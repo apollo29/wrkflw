@@ -394,18 +394,27 @@ describe('WorkflowBuilderComponent', () => {
    * Karte), nur in die andere Richtung.
    */
   describe('Schreib-Schritt', () => {
+    /**
+     * Eine Definition, wie der Builder sie speichert. `values` wird nur
+     * geschrieben, wenn es Werte gibt — ein leeres Feld löscht `schreibeMap`,
+     * es kommt also in einer gespeicherten Definition gar nicht vor. Stünde
+     * hier trotzdem `values: {}`, prüften die Tests unten einen Zustand, den
+     * es nicht gibt.
+     */
     function schreibSchritt(values: Record<string, string>, as?: string) {
+      const config: Record<string, unknown> = { entity: 'order', id: '{{orderId}}' };
+      if (Object.keys(values).length > 0) {
+        config['values'] = values;
+      }
+      if (as) {
+        config['as'] = as;
+      }
       component.model.set(
         fromDefinition({
           id: 'flow',
           startStep: 'speichern',
           steps: {
-            speichern: {
-              type: 'automatic',
-              action: 'write_data',
-              config: { entity: 'order', id: '{{orderId}}', values, ...(as ? { as } : {}) },
-              transitions: [],
-            },
+            speichern: { type: 'automatic', action: 'write_data', config, transitions: [] },
           },
         }),
       );
@@ -475,6 +484,7 @@ describe('WorkflowBuilderComponent', () => {
 
       component.setConfigMapValue(step, 'values', 'status', 'bezahlt');
 
+      expect(component.configMap(step, 'values')).toEqual({});
       expect(step.config['values']).toBeUndefined();
     });
 
