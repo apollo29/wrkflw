@@ -48,6 +48,27 @@ Mitgeliefert:
 | `check_data` | einen **Wert aus einer Tabelle** lesen | `entity`, `id` (mit `{{platzhalter}}`), `field`, `as` (Kontext-Key); schreibt `<as>` und `<as>Found` — der Vergleich läuft danach über die Übergangs-Bedingung |
 | `write_data` | Werte **in eine Tabelle** schreiben | `entity`, `id` (mit `{{platzhalter}}`), `values` (Spalte => Wert, Wert mit `{{platzhalter}}`), `as` (Default `written`); schreibt `<as>` (ob geschrieben wurde) und `<as>Count`. Nur verfügbar, wenn die Host-App `DataWriterInterface` bindet |
 
+Ein Eintrag in `values` darf statt eines Wertes auch eine **Bedingung** tragen:
+
+```jsonc
+"values": {
+  "kodex_datum":  "{{now}}",
+  "kodex_status": {
+    "wert":  "unterzeichnet",
+    "wenn":  "context['kodex_gelesen'] == true",
+    "sonst": ""          // weglassen = Spalte bleibt unberührt
+  }
+}
+```
+
+`wenn` ist dieselbe Sprache und derselbe Geltungsbereich wie bei den
+Übergangs-Bedingungen (`context[...]`, `now`) — ein Ausdruck bedeutet an beiden
+Stellen dasselbe. Fehlt `sonst`, wird die Spalte im anderen Fall **gar nicht
+angefasst**: «auf leer setzen» und «stehen lassen» sind verschiedene Dinge, und
+beides kommt vor. Benutzt eine Definition `wenn` und bindet die Host-App keinen
+`ExpressionEvaluatorInterface`, wirft die Aktion — eine ignorierte Bedingung
+schriebe, wo gerade nicht geschrieben werden sollte.
+
 In `write_data` gibt es neben den Kontext-Schlüsseln drei **eingebaute**
 Platzhalter für die Uhr: `{{now}}` (Datum, ISO), `{{now.datetime}}` und
 `{{now.year}}`. «Setze das Datum auf heute» ist der Normalfall eines

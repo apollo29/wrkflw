@@ -7,6 +7,7 @@ namespace WorkflowEngine\Action;
 use WorkflowEngine\Contracts\ActionInterface;
 use WorkflowEngine\Contracts\ConfigurableActionInterface;
 use WorkflowEngine\Contracts\DataWriterInterface;
+use WorkflowEngine\Contracts\ExpressionEvaluatorInterface;
 use WorkflowEngine\Definition\Step;
 use WorkflowEngine\Instance\WorkflowInstance;
 
@@ -22,7 +23,14 @@ use WorkflowEngine\Instance\WorkflowInstance;
  *       "id":     "{{diplomId}}",         // Datensatz (mit {{platzhalter}})
  *       "values": {                        // Spalte => Wert, Wert mit {{platzhalter}}
  *           "status":      "anerkannt",
- *           "gueltig_bis": "{{neu_gueltig_bis}}"
+ *           "gueltig_bis": "{{neu_gueltig_bis}}",
+ *           "erworben_am": "{{now}}",      // eingebaute Uhr, siehe eingebaut()
+ *           // Bedingt: nur schreiben, wenn der Ausdruck zutrifft.
+ *           "kodex_status": {
+ *               "wert":  "unterzeichnet",
+ *               "wenn":  "context['kodex_gelesen'] == true",
+ *               "sonst": ""                // weglassen = Spalte unberuehrt
+ *           }
  *       },
  *       "as":     "gespeichert"            // Kontext-Key (Default: written)
  *   }
@@ -46,8 +54,19 @@ use WorkflowEngine\Instance\WorkflowInstance;
  */
 final class WriteDataAction implements ActionInterface, ConfigurableActionInterface
 {
-    public function __construct(private readonly DataWriterInterface $writer)
-    {
+    public function __construct(
+        private readonly DataWriterInterface $writer,
+        /**
+         * Fuer `wenn` je Feld — dieselbe Sprache und derselbe Geltungsbereich
+         * wie bei den Uebergangs-Bedingungen (`context[...]`, `now`).
+         *
+         * Optional, weil eine Host-App ohne bedingte Werte ihn nicht braucht.
+         * Fehlt er und eine Definition benutzt `wenn`, wirft die Aktion. Eine
+         * ignorierte Bedingung waere schlimmer: sie schriebe, wo gerade nicht
+         * geschrieben werden sollte.
+         */
+        private readonly ?ExpressionEvaluatorInterface $expr = null,
+    ) {
     }
 
     public function configSchema(): array
@@ -127,6 +146,14 @@ final class WriteDataAction implements ActionInterface, ConfigurableActionInterf
             if (!is_string($spalte) || preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $spalte) !== 1) {
                 continue;
             }
+            // Bedingte Form: {"wert": ..., "wenn": ..., "sonst": ...}
+            if (is_array($wert)) {
+                $entschieden = $this->bedingt($wert, $context);
+                if ($entschieden !== self::NICHT_SCHREIBEN) {
+                    $out[$spalte] = $entschieden;
+                }
+                continue;
+            }
             if (is_string($wert)) {
                 $out[$spalte] = $this->interpolate($wert, $context);
                 continue;
@@ -134,12 +161,70 @@ final class WriteDataAction implements ActionInterface, ConfigurableActionInterf
             if (is_bool($wert) || is_int($wert) || is_float($wert) || $wert === null) {
                 $out[$spalte] = $wert;
             }
-            // Alles andere (Arrays, Objekte) hat in einer Spalte nichts zu
-            // suchen und wird weggelassen — nicht als leerer String
-            // geschrieben, denn das waere eine Aenderung, die niemand wollte.
+            // Alles andere (Objekte) hat in einer Spalte nichts zu suchen und
+            // wird weggelassen — nicht als leerer String geschrieben, denn das
+            // waere eine Aenderung, die niemand wollte.
         }
 
         return $out;
+    }
+
+    /**
+     * Ein Wert, der NICHT geschrieben werden soll. Ein eigener Sentinel und
+     * nicht `null`: `null` ist ein gueltiger Spaltenwert, «gar nicht anfassen»
+     * ist etwas anderes als «auf leer setzen».
+     */
+    private const NICHT_SCHREIBEN = "\0nicht-schreiben\0";
+
+    /**
+     * Die bedingte Form eines Wertes.
+     *
+     *   {"wert": "unterzeichnet", "wenn": "context['x'] == true", "sonst": ""}
+     *
+     * Trifft `wenn` zu, gilt `wert`. Trifft es nicht zu, gilt `sonst` — und
+     * fehlt `sonst`, wird die Spalte gar nicht angefasst. Das ist der
+     * Unterschied zwischen «setze auf leer» und «lass stehen», und beides
+     * kommt vor: ein Status, der zurueckgesetzt werden soll, und ein Datum,
+     * das bleiben soll, wie es ist.
+     *
+     * Ohne `wenn` ist die Form nur eine umstaendliche Schreibweise fuer `wert`
+     * — erlaubt, damit der Editor sie nicht aufloesen muss, wenn jemand eine
+     * Bedingung wieder entfernt.
+     *
+     * @param array<mixed>        $eintrag
+     * @param array<string,mixed> $context
+     *
+     * @return scalar|null Oder self::NICHT_SCHREIBEN
+     */
+    private function bedingt(array $eintrag, array $context): string|int|float|bool|null
+    {
+        $wenn = isset($eintrag['wenn']) && is_string($eintrag['wenn']) ? trim($eintrag['wenn']) : '';
+        $trifftZu = true;
+
+        if ($wenn !== '') {
+            if ($this->expr === null) {
+                throw new \RuntimeException(
+                    'write_data: `wenn` verlangt einen ExpressionEvaluator, der Host bindet keinen.'
+                );
+            }
+            // Derselbe Geltungsbereich wie bei den Uebergangs-Bedingungen,
+            // damit ein Ausdruck an beiden Stellen dasselbe bedeutet.
+            $trifftZu = $this->expr->evaluate($wenn, ['context' => $context, 'now' => time()]);
+        }
+
+        $schluessel = $trifftZu ? 'wert' : 'sonst';
+        if (!array_key_exists($schluessel, $eintrag)) {
+            return self::NICHT_SCHREIBEN;
+        }
+
+        $wert = $eintrag[$schluessel];
+        if (is_string($wert)) {
+            return $this->interpolate($wert, $context);
+        }
+
+        return is_bool($wert) || is_int($wert) || is_float($wert) || $wert === null
+            ? $wert
+            : self::NICHT_SCHREIBEN;
     }
 
     /**
