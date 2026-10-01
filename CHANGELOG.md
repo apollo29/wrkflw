@@ -64,6 +64,23 @@ Der npm-Client geht auf **1.17.0**: die Builder-Karte «Daten schreiben», die
 Feldtypen `write-entity-ref` und `field-value-map`, und
 `WorkflowService.writableDataCatalog()`. Ebenfalls nur Zuwachs.
 
+### Fixed
+- **Startkontext: die Eingabezeile lief aus der Seitenspalte heraus.** Name,
+  Label, «Pflicht» und das Entfernen-Kreuz standen nebeneinander und brauchten
+  486px — die Spalte hat 284px. Weil ein `<input>` im Flex-Container nicht
+  unter seine Mindestbreite schrumpft und `.wfb__fields` den Ueberlauf
+  abschneidet, war der Name links angeschnitten und nicht mehr erreichbar.
+  Je Angabe stehen Name, Label und Beispiel jetzt untereinander.
+
+### Changed
+- **Ein Merge nach `main` erzeugt das Release selbst** (`auto-release.yml`).
+  Den Sprung entscheidet ein Label am Pull Request (`release:major|minor|patch`,
+  Vorgabe `patch`) — die Groesse einer Aenderung liest kein Werkzeug aus einem
+  Diff ab, also steht sie da, wo sie ohnehin beurteilt wird. Steht im CHANGELOG
+  schon eine benannte Version ohne Tag, gilt diese; ist `[Unreleased]` leer,
+  passiert gar nichts. `release.yml` bleibt fuer Tags von Hand, und beide lesen
+  den CHANGELOG-Abschnitt jetzt mit demselben Skript (`scripts/version.sh`).
+
 ### Added
 - **Schreib-Schritt (`write_data`): ein automatischer Schritt, der Werte in eine
   Host-Tabelle schreibt.** Gleich aufgebaut wie der Datencheck — eine eingebaute
@@ -89,11 +106,12 @@ Feldtypen `write-entity-ref` und `field-value-map`, und
   nachher nicht gilt, ist schlimmer als keine: der Fehler fiele erst im Log auf,
   lange nach dem Speichern.
 
-  Was die Aktion bewusst NICHT kann: Datensaetze anlegen oder loeschen, mehrere
-  Zeilen auf einmal (kein `where`), und den Spaltennamen aus dem Kontext
-  bestimmen. Welche Spalten ein Schritt anfasst, steht in der Definition und ist
-  dort nachlesbar; stammte der Name aus dem Kontext, waere er von einer Eingabe
-  abhaengig und damit von aussen steuerbar.
+  Was die Aktion bewusst NICHT kann: Datensaetze loeschen, mehrere Zeilen auf
+  einmal (kein `where`), und den Spaltennamen aus dem Kontext bestimmen. Welche
+  Spalten ein Schritt anfasst, steht in der Definition und ist dort nachlesbar;
+  stammte der Name aus dem Kontext, waere er von einer Eingabe abhaengig und
+  damit von aussen steuerbar. Anlegen kann sie, aber nur wenn es am Schritt
+  ausdruecklich angehakt ist — siehe `anlegen` weiter unten.
 
   `<as> == false` ist eine ANTWORT, kein Abbruch: kein Datensatz, keine erlaubte
   Spalte uebrig — darauf kann eine Uebergangs-Bedingung verzweigen. Fuer echte
@@ -103,8 +121,35 @@ Feldtypen `write-entity-ref` und `field-value-map`, und
   Jeder Schreibversuch nennt dem Host seine Herkunft (`workflow:<definition>#<instanz>`)
   — fuer dessen Audit. Steht in einer geaenderten Zeile nur «ein Workflow», ist
   im Nachhinein nicht mehr zuzuordnen, welcher.
+- **Bedingte Werte in `write_data`.** Ein Eintrag in `values` darf statt eines
+  Wertes `{"wert": ..., "wenn": ..., "sonst": ...}` sein. `wenn` ist dieselbe
+  Sprache und derselbe Geltungsbereich wie bei den Uebergangs-Bedingungen
+  (`context[...]`, `now`) — ein Ausdruck bedeutet an beiden Stellen dasselbe.
+
+  GEMELDET: ein Ja/Nein-Wert im Kontext soll zu einem Status werden —
+  «unterzeichnet», wenn der Kodex gelesen wurde, und sonst nichts. Bisher
+  liess sich das nur ueber zwei Schritte und eine Verzweigung bauen.
+
+  Fehlt `sonst`, wird die Spalte im anderen Fall GAR NICHT angefasst. «Auf leer
+  setzen» und «stehen lassen» sind verschiedene Dinge: ein Status, der
+  zurueckgesetzt werden soll, und ein Datum, das bleiben soll, wie es ist.
+
+  Die Aktion nimmt den `ExpressionEvaluatorInterface` dafuer optional entgegen.
+  Benutzt eine Definition `wenn` und ist keiner gebunden, wirft sie — eine
+  ignorierte Bedingung schriebe, wo gerade nicht geschrieben werden sollte.
+
+  Im Builder: ein Schalter «nur unter einer Bedingung» je angehakter Spalte,
+  darunter die beiden Felder. Ohne Bedingung bleibt die kurze Schreibweise
+  (`"spalte": "wert"`) — die lange nur dort, wo sie etwas bedeutet.
+- **`anlegen` in `write_data`.** Fehlt der Datensatz, entsteht er unter der
+  angegebenen ID — statt dass der Schritt `false` meldet. Im Builder eine
+  Checkbox am Schritt, Vorgabe AUS: eine Zeile, die aus einer ID und ein paar
+  Werten entsteht, ist in manchen Tabellen sinnvoll und in anderen eine
+  halbe. Der Host darf weiterhin ablehnen; verlangt die Tabelle eine Spalte,
+  die nicht freigegeben ist, scheitert das Anlegen hoerbar statt still.
 - **Eingebaute Platzhalter fuer die Uhr in `write_data`:** `{{now}}` (Datum,
-  ISO), `{{now.datetime}}` und `{{now.year}}`. «Setze das Datum auf heute» ist
+  ISO — `2026-10-25`), gleichbedeutend `{{now.ymd}}` und `{{now.date}}`, dazu
+  `{{now.datetime}}` und `{{now.year}}`. «Setze das Datum auf heute» ist
   der Normalfall eines Schreib-Schritts; ohne eingebaute Uhr muesste der Wert
   von aussen in den Kontext kommen, und bei einem Ablauf, der durch einen Timer
   weiterlaeuft, waere das der Zeitpunkt des STARTS — also nicht das, was
