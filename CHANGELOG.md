@@ -44,6 +44,16 @@ Format orientiert an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
   Jeder Schreibversuch nennt dem Host seine Herkunft (`workflow:<definition>#<instanz>`)
   — fuer dessen Audit. Steht in einer geaenderten Zeile nur «ein Workflow», ist
   im Nachhinein nicht mehr zuzuordnen, welcher.
+- **Eingebaute Platzhalter fuer die Uhr in `write_data`:** `{{now}}` (Datum,
+  ISO), `{{now.datetime}}` und `{{now.year}}`. «Setze das Datum auf heute» ist
+  der Normalfall eines Schreib-Schritts; ohne eingebaute Uhr muesste der Wert
+  von aussen in den Kontext kommen, und bei einem Ablauf, der durch einen Timer
+  weiterlaeuft, waere das der Zeitpunkt des STARTS — also nicht das, was
+  jemand meint, der «heute» schreibt. `now` ist in den Uebergangs-Bedingungen
+  schon ein eingebauter Name; dass er hier dasselbe bedeutet, ist Absicht, und
+  ein Kontext-Schluessel gleichen Namens wird verdeckt. Alles andere unter
+  `now.` ist ein gewoehnlicher Kontext-Schluessel und bleibt leer — die drei
+  oben sind die Liste.
 - `GET /data-catalog/writable` — der Schreib-Katalog. Antwortet mit einer leeren
   Liste statt mit 404, wenn die Host-App keinen bindet: sonst schriebe jedes
   Oeffnen des Editors einen Fehler ins Log.

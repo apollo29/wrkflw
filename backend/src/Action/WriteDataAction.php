@@ -153,7 +153,8 @@ final class WriteDataAction implements ActionInterface, ConfigurableActionInterf
     }
 
     /**
-     * Ersetzt {{key}}-Platzhalter durch Kontextwerte.
+     * Ersetzt {{key}}-Platzhalter durch Kontextwerte — und durch die
+     * eingebauten, die kein Kontext liefern kann (siehe eingebaut()).
      *
      * @param array<string,mixed> $context
      */
@@ -161,12 +162,51 @@ final class WriteDataAction implements ActionInterface, ConfigurableActionInterf
     {
         return preg_replace_callback(
             '/\{\{\s*([\w.]+)\s*\}\}/',
-            static function (array $m) use ($context): string {
+            function (array $m) use ($context): string {
+                $eingebaut = $this->eingebaut($m[1]);
+                if ($eingebaut !== null) {
+                    return $eingebaut;
+                }
+
                 $value = $context[$m[1]] ?? '';
 
                 return is_scalar($value) || $value instanceof \Stringable ? (string) $value : '';
             },
             $template,
         ) ?? $template;
+    }
+
+    /**
+     * Eingebaute Platzhalter — heute nur die Uhr.
+     *
+     * WARUM ES SIE BRAUCHT: «setze das Datum auf heute» ist der Normalfall
+     * eines Schreib-Schritts, und ohne eingebaute Uhr müsste der Wert von
+     * aussen in den Kontext kommen. Bei einem Ablauf, der vor zwei Wochen
+     * gestartet ist und jetzt durch einen Timer weiterläuft, wäre das der
+     * Zeitpunkt des STARTS — also nicht das, was jemand meint, der «heute»
+     * schreibt.
+     *
+     * `now` ist in den Übergangs-Bedingungen bereits ein eingebauter Name
+     * (ExpressionLanguage). Dass er hier dasselbe bedeutet, ist Absicht; ein
+     * Kontext-Schlüssel gleichen Namens wird deshalb verdeckt.
+     *
+     *   {{now}}          2026-10-01    Datum, ISO — so stehen Datumswerte in
+     *                                  den Tabellen, und so vergleichen die
+     *                                  Trigger sie
+     *   {{now.datetime}} 2026-10-01T14:32:05+02:00
+     *   {{now.year}}     2026
+     *
+     * Ein unbekanntes `now.irgendwas` ist KEIN eingebauter Platzhalter und
+     * fällt damit auf die Kontext-Suche zurück — wie jeder andere Schlüssel,
+     * den es nicht gibt, wird es leer. Die drei oben sind die Liste.
+     */
+    private function eingebaut(string $key): ?string
+    {
+        return match ($key) {
+            'now', 'now.date' => date('Y-m-d'),
+            'now.datetime' => date('c'),
+            'now.year' => date('Y'),
+            default => null,
+        };
     }
 }

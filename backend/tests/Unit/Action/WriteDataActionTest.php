@@ -244,6 +244,96 @@ final class WriteDataActionTest extends TestCase
         self::assertSame('offen', $writer->wert('js_diplom', '7', 'status'));
     }
 
+    // ------------------------------------------- eingebaute Platzhalter (Uhr)
+
+    /**
+     * «Setze das Datum auf heute» ist der Normalfall. Ohne eingebaute Uhr
+     * müsste der Wert von aussen in den Kontext kommen — bei einem Ablauf, der
+     * durch einen Timer weiterläuft, wäre das der Zeitpunkt des STARTS.
+     */
+    public function testNowSchreibtDasHeutigeDatum(): void
+    {
+        $writer = new InMemoryDataWriter();
+        $writer->seed('js_diplom', '7', ['erworben_am' => '', 'bemerkung' => '']);
+        $action = new WriteDataAction($writer);
+
+        $action->execute(
+            $this->instance([]),
+            $this->step([
+                'entity' => 'js_diplom',
+                'id' => '7',
+                'values' => ['erworben_am' => '{{now}}', 'bemerkung' => 'erfasst am {{now}}'],
+            ]),
+        );
+
+        $heute = date('Y-m-d');
+        self::assertSame($heute, $writer->wert('js_diplom', '7', 'erworben_am'));
+        self::assertSame('erfasst am ' . $heute, $writer->wert('js_diplom', '7', 'bemerkung'));
+    }
+
+    /** ISO, weil die Datumsspalten so gefüllt sind und die Trigger so vergleichen. */
+    public function testNowLiefertIsoUndKennDreiFormen(): void
+    {
+        $writer = new InMemoryDataWriter();
+        $writer->seed('js_diplom', '7', ['a' => '', 'b' => '', 'c' => '']);
+        $action = new WriteDataAction($writer);
+
+        $action->execute(
+            $this->instance([]),
+            $this->step([
+                'entity' => 'js_diplom',
+                'id' => '7',
+                'values' => ['a' => '{{now}}', 'b' => '{{now.year}}', 'c' => '{{now.date}}'],
+            ]),
+        );
+
+        self::assertSame(date('Y-m-d'), $writer->wert('js_diplom', '7', 'a'));
+        self::assertSame(date('Y'), $writer->wert('js_diplom', '7', 'b'));
+        self::assertSame(date('Y-m-d'), $writer->wert('js_diplom', '7', 'c'));
+    }
+
+    /**
+     * `now` ist in den Übergangs-Bedingungen schon ein eingebauter Name. Dass
+     * er hier dasselbe bedeutet, ist Absicht — ein Kontext-Schlüssel gleichen
+     * Namens wird verdeckt und nicht etwa zufällig mal so, mal so aufgelöst.
+     */
+    public function testEingebautesNowSchlaegtDenKontext(): void
+    {
+        $writer = new InMemoryDataWriter();
+        $writer->seed('js_diplom', '7', ['erworben_am' => '']);
+        $action = new WriteDataAction($writer);
+
+        $action->execute(
+            $this->instance(['now' => '1999-01-01']),
+            $this->step(['entity' => 'js_diplom', 'id' => '7', 'values' => ['erworben_am' => '{{now}}']]),
+        );
+
+        self::assertSame(date('Y-m-d'), $writer->wert('js_diplom', '7', 'erworben_am'));
+    }
+
+    /**
+     * Die drei Formen sind die Liste. Alles andere unter `now.` ist ein
+     * gewöhnlicher Kontext-Schlüssel — und den gibt es nicht, also bleibt er
+     * leer, wie jeder andere Tippfehler auch.
+     */
+    public function testUnbekanntesNowIstKeinEingebauterPlatzhalter(): void
+    {
+        $writer = new InMemoryDataWriter();
+        $writer->seed('js_diplom', '7', ['erworben_am' => 'alt']);
+        $action = new WriteDataAction($writer);
+
+        $action->execute(
+            $this->instance([]),
+            $this->step([
+                'entity' => 'js_diplom',
+                'id' => '7',
+                'values' => ['erworben_am' => '{{now.morgen}}'],
+            ]),
+        );
+
+        self::assertSame('', $writer->wert('js_diplom', '7', 'erworben_am'));
+    }
+
     /**
      * Die Schluessel des Ergebnisses, sortiert — geprueft wird, dass GENAU
      * diese entstehen, nicht in welcher Folge.

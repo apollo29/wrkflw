@@ -48,6 +48,15 @@ Mitgeliefert:
 | `check_data` | einen **Wert aus einer Tabelle** lesen | `entity`, `id` (mit `{{platzhalter}}`), `field`, `as` (Kontext-Key); schreibt `<as>` und `<as>Found` — der Vergleich läuft danach über die Übergangs-Bedingung |
 | `write_data` | Werte **in eine Tabelle** schreiben | `entity`, `id` (mit `{{platzhalter}}`), `values` (Spalte => Wert, Wert mit `{{platzhalter}}`), `as` (Default `written`); schreibt `<as>` (ob geschrieben wurde) und `<as>Count`. Nur verfügbar, wenn die Host-App `DataWriterInterface` bindet |
 
+In `write_data` gibt es neben den Kontext-Schlüsseln drei **eingebaute**
+Platzhalter für die Uhr: `{{now}}` (Datum, ISO), `{{now.datetime}}` und
+`{{now.year}}`. «Setze das Datum auf heute» ist der Normalfall eines
+Schreib-Schritts, und ohne eingebaute Uhr müsste der Wert von aussen in den
+Kontext kommen — bei einem Ablauf, der durch einen Timer weiterläuft, wäre das
+der Zeitpunkt des *Starts*. `now` ist in den Übergangs-Bedingungen bereits ein
+eingebauter Name; dass er hier dasselbe bedeutet, ist Absicht, und ein
+Kontext-Schlüssel gleichen Namens wird verdeckt.
+
 `write_data` ändert **einen** bestehenden Datensatz. Es legt keinen an, löscht keinen
 und kennt kein `where` — ein Tippfehler in einer Definition soll höchstens eine Zeile
 treffen. Welche Entität und welche Spalte überhaupt beschreibbar ist, entscheidet
