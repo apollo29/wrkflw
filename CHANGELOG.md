@@ -67,11 +67,12 @@ Feldtypen `write-entity-ref` und `field-value-map`, und
   nachher nicht gilt, ist schlimmer als keine: der Fehler fiele erst im Log auf,
   lange nach dem Speichern.
 
-  Was die Aktion bewusst NICHT kann: Datensaetze anlegen oder loeschen, mehrere
-  Zeilen auf einmal (kein `where`), und den Spaltennamen aus dem Kontext
-  bestimmen. Welche Spalten ein Schritt anfasst, steht in der Definition und ist
-  dort nachlesbar; stammte der Name aus dem Kontext, waere er von einer Eingabe
-  abhaengig und damit von aussen steuerbar.
+  Was die Aktion bewusst NICHT kann: Datensaetze loeschen, mehrere Zeilen auf
+  einmal (kein `where`), und den Spaltennamen aus dem Kontext bestimmen. Welche
+  Spalten ein Schritt anfasst, steht in der Definition und ist dort nachlesbar;
+  stammte der Name aus dem Kontext, waere er von einer Eingabe abhaengig und
+  damit von aussen steuerbar. Anlegen kann sie, aber nur wenn es am Schritt
+  ausdruecklich angehakt ist — siehe `anlegen` weiter unten.
 
   `<as> == false` ist eine ANTWORT, kein Abbruch: kein Datensatz, keine erlaubte
   Spalte uebrig — darauf kann eine Uebergangs-Bedingung verzweigen. Fuer echte
