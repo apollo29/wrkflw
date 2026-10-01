@@ -5,6 +5,55 @@ Format orientiert an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **Schreib-Schritt (`write_data`): ein automatischer Schritt, der Werte in eine
+  Host-Tabelle schreibt.** Gleich aufgebaut wie der Datencheck — eine eingebaute
+  Aktion, im Builder eine eigene Karte, Tabellen- und Feld-Auswahl aus einem
+  Katalog —, nur in die andere Richtung.
+
+  Konfiguration: `entity`, `id` (mit `{{platzhalter}}`), `values` (Spalte => Wert,
+  der Wert ebenfalls mit `{{platzhalter}}`) und `as` (Default `written`). Im
+  Kontext entstehen `<as>` (ob geschrieben wurde) und `<as>Count`.
+
+  **ZWEI PORTS, NICHT EINER MEHR AM DataProvider.** `DataWriterInterface` und
+  `DataWriteCatalogInterface` sind getrennt vom Lesen, und zwar aus einem Grund,
+  der sich im Betrieb zeigt: wer den Lese-Port implementiert, hat damit noch
+  nicht entschieden, dass eine im Editor bearbeitbare Definition seine Tabellen
+  auch aendern darf. Als eigener Port ist Schreiben etwas, das eine Host-App
+  ausdruecklich dazunimmt — und eine, die ihn nicht bindet, hat die Aktion gar
+  nicht: `write_data` erscheint dann nicht im Katalog, und der Schreib-Schritt
+  sagt im Editor, dass keine Tabelle freigegeben ist.
+
+  Der Schreib-Katalog ist bewusst eine EIGENE, engere Liste und nicht der
+  Lese-Katalog. Stuende im Schreib-Schritt die Lese-Liste, liesse sich eine
+  Spalte waehlen, die der Host beim Ausfuehren abweist — eine Auswahl, die
+  nachher nicht gilt, ist schlimmer als keine: der Fehler fiele erst im Log auf,
+  lange nach dem Speichern.
+
+  Was die Aktion bewusst NICHT kann: Datensaetze anlegen oder loeschen, mehrere
+  Zeilen auf einmal (kein `where`), und den Spaltennamen aus dem Kontext
+  bestimmen. Welche Spalten ein Schritt anfasst, steht in der Definition und ist
+  dort nachlesbar; stammte der Name aus dem Kontext, waere er von einer Eingabe
+  abhaengig und damit von aussen steuerbar.
+
+  `<as> == false` ist eine ANTWORT, kein Abbruch: kein Datensatz, keine erlaubte
+  Spalte uebrig — darauf kann eine Uebergangs-Bedingung verzweigen. Fuer echte
+  Fehler wirft der Host, dann faellt die Instanz auf `failed` und der Grund steht
+  in `wf_instance.last_error`, statt lautlos zu verschwinden.
+
+  Jeder Schreibversuch nennt dem Host seine Herkunft (`workflow:<definition>#<instanz>`)
+  — fuer dessen Audit. Steht in einer geaenderten Zeile nur «ein Workflow», ist
+  im Nachhinein nicht mehr zuzuordnen, welcher.
+- `GET /data-catalog/writable` — der Schreib-Katalog. Antwortet mit einer leeren
+  Liste statt mit 404, wenn die Host-App keinen bindet: sonst schriebe jedes
+  Oeffnen des Editors einen Fehler ins Log.
+- Builder (Client, noch unveroeffentlicht): Karte **Daten schreiben**, eigener
+  Farbton und eigenes Symbol (dieselbe Trommel wie der Datencheck, mit einem
+  Pfeil hinein — an der Richtung ist der Schritt in der Liste zu unterscheiden),
+  neuer Feldtyp `field-value-map` (Spalte anhaken, Wert daneben) und
+  `write-entity-ref`. Die Ergebnis-Variablen des Schritts stehen in der Liste der
+  Kontext-Variablen, damit sie sich nicht erraten lassen muessen.
+
 ## [2.1.0] - 2026-09-02
 
 ### Warum 2.1.0 und nicht 3.0.0
