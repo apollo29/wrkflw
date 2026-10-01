@@ -245,6 +245,81 @@ final class WriteDataActionTest extends TestCase
         self::assertSame('offen', $writer->wert('js_diplom', '7', 'status'));
     }
 
+    // ------------------------------------------------- anlegen (Vorgabe: nein)
+
+    /**
+     * Ohne `anlegen` bleibt es beim bisherigen Verhalten: ein fehlender
+     * Datensatz ist eine Antwort, kein Auftrag.
+     */
+    public function testOhneAnlegenBleibtEinFehlenderDatensatzEineAntwort(): void
+    {
+        $writer = new InMemoryDataWriter();
+        $writer->seed('js_diplom', '7', ['status' => 'offen']);
+        $action = new WriteDataAction($writer);
+
+        $result = $action->execute(
+            $this->instance([]),
+            $this->step(['entity' => 'js_diplom', 'id' => '999', 'values' => ['status' => 'anerkannt']]),
+        );
+
+        self::assertFalse($result['written']);
+        self::assertFalse($writer->calls[0]['anlegen']);
+        self::assertNull($writer->row('js_diplom', '999'));
+    }
+
+    /** Mit `anlegen` entsteht der Datensatz unter der angegebenen ID. */
+    public function testMitAnlegenEntstehtDerDatensatz(): void
+    {
+        $writer = new InMemoryDataWriter();
+        $writer->seed('js_diplom', '7', ['status' => 'offen']);
+        $action = new WriteDataAction($writer);
+
+        $result = $action->execute(
+            $this->instance([]),
+            $this->step([
+                'entity' => 'js_diplom',
+                'id' => '999',
+                'values' => ['status' => 'anerkannt'],
+                'anlegen' => true,
+            ]),
+        );
+
+        self::assertTrue($result['written']);
+        self::assertTrue($writer->calls[0]['anlegen']);
+        self::assertSame('anerkannt', $writer->wert('js_diplom', '999', 'status'));
+    }
+
+    /**
+     * Der Schalter kommt aus einer Definition, die auch von Hand bearbeitet
+     * wird. `"false"` ist dort NEIN — PHPs (bool) macht daraus sonst ein Ja.
+     *
+     * @param mixed $wert
+     */
+    #[DataProvider('neinWerte')]
+    public function testNeinBleibtNein(mixed $wert): void
+    {
+        $writer = new InMemoryDataWriter();
+        $action = new WriteDataAction($writer);
+
+        $action->execute(
+            $this->instance([]),
+            $this->step([
+                'entity' => 'js_diplom',
+                'id' => '999',
+                'values' => ['status' => 'x'],
+                'anlegen' => $wert,
+            ]),
+        );
+
+        self::assertFalse($writer->calls[0]['anlegen']);
+    }
+
+    /** @return array<string,array{0:mixed}> */
+    public static function neinWerte(): array
+    {
+        return ['false' => [false], '"false"' => ['false'], '"0"' => ['0'], 'leer' => [''], 'fehlt' => [null]];
+    }
+
     // --------------------------------------------- bedingte Werte (wenn/sonst)
 
     /**
@@ -473,11 +548,15 @@ final class WriteDataActionTest extends TestCase
         self::assertSame('erfasst am ' . $heute, $writer->wert('js_diplom', '7', 'bemerkung'));
     }
 
-    /** ISO, weil die Datumsspalten so gefüllt sind und die Trigger so vergleichen. */
-    public function testNowLiefertIsoUndKennDreiFormen(): void
+    /**
+     * ISO, weil die Datumsspalten so gefüllt sind und die Trigger so
+     * vergleichen. `now.ymd` ist dasselbe, nur nach dem Format benannt — wer
+     * das Format im Kopf hat, sucht danach und nicht nach «date».
+     */
+    public function testNowLiefertIsoUndKenntSeineFormen(): void
     {
         $writer = new InMemoryDataWriter();
-        $writer->seed('js_diplom', '7', ['a' => '', 'b' => '', 'c' => '']);
+        $writer->seed('js_diplom', '7', ['a' => '', 'b' => '', 'c' => '', 'd' => '']);
         $action = new WriteDataAction($writer);
 
         $action->execute(
@@ -485,13 +564,14 @@ final class WriteDataActionTest extends TestCase
             $this->step([
                 'entity' => 'js_diplom',
                 'id' => '7',
-                'values' => ['a' => '{{now}}', 'b' => '{{now.year}}', 'c' => '{{now.date}}'],
+                'values' => ['a' => '{{now}}', 'b' => '{{now.year}}', 'c' => '{{now.date}}', 'd' => '{{now.ymd}}'],
             ]),
         );
 
         self::assertSame(date('Y-m-d'), $writer->wert('js_diplom', '7', 'a'));
         self::assertSame(date('Y'), $writer->wert('js_diplom', '7', 'b'));
         self::assertSame(date('Y-m-d'), $writer->wert('js_diplom', '7', 'c'));
+        self::assertSame(date('Y-m-d'), $writer->wert('js_diplom', '7', 'd'));
     }
 
     /**

@@ -476,8 +476,10 @@
                   <div class="wfb__hint">
                     Jede angehakte Spalte wird überschrieben — mit dem Wert daneben.
                     <code>{{ '{{' }}platzhalter{{ '}}' }}</code> setzt einen Wert aus dem Kontext ein,
-                    <code>{{ '{{' }}now{{ '}}' }}</code> das heutige Datum
-                    (dazu <code>{{ '{{' }}now.datetime{{ '}}' }}</code> und <code>{{ '{{' }}now.year{{ '}}' }}</code>).
+                    <code>{{ '{{' }}now{{ '}}' }}</code> das heutige Datum als
+                    <code>2026-10-25</code> (gleichbedeutend: <code>{{ '{{' }}now.ymd{{ '}}' }}</code>,
+                    <code>{{ '{{' }}now.date{{ '}}' }}</code>; dazu <code>{{ '{{' }}now.datetime{{ '}}' }}</code>
+                    und <code>{{ '{{' }}now.year{{ '}}' }}</code>).
                     Der Schritt ändert genau einen Datensatz, den aus der ID oben; er legt keinen
                     an und löscht keinen.
                   </div>

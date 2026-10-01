@@ -32,6 +32,7 @@ use WorkflowEngine\Instance\WorkflowInstance;
  *               "sonst": ""                // weglassen = Spalte unberuehrt
  *           }
  *       },
+ *       "anlegen": true,                  // fehlt der Datensatz: anlegen
  *       "as":     "gespeichert"            // Kontext-Key (Default: written)
  *   }
  *
@@ -42,9 +43,7 @@ use WorkflowEngine\Instance\WorkflowInstance;
  *
  * WAS DIE AKTION BEWUSST NICHT KANN:
  *
- *  - Datensaetze ANLEGEN oder LOESCHEN. Sie aendert einen, der schon da ist.
- *    Ein Ablauf, der im Editor entsteht, soll Bestand pflegen und keine
- *    Zeilen erzeugen, deren Herkunft niemand mehr zuordnen kann.
+ *  - LOESCHEN. Sie aendert einen Datensatz; weg nimmt sie keinen.
  *  - Eine Spalte aus dem Kontext bestimmen (`"spalte": "{{welche}}"` als
  *    SCHLUESSEL). Welche Spalten ein Schritt anfasst, steht in der Definition
  *    und ist dort nachlesbar; stammte der Name aus dem Kontext, waere er von
@@ -75,6 +74,11 @@ final class WriteDataAction implements ActionInterface, ConfigurableActionInterf
             ['name' => 'entity', 'label' => 'Tabelle', 'type' => 'write-entity-ref'],
             ['name' => 'id', 'label' => 'Datensatz-ID (z. B. {{diplomId}})', 'type' => 'text'],
             ['name' => 'values', 'label' => 'Zu schreibende Felder', 'type' => 'field-value-map'],
+            [
+                'name' => 'anlegen',
+                'label' => 'Datensatz anlegen, wenn es ihn noch nicht gibt',
+                'type' => 'boolean',
+            ],
             ['name' => 'as', 'label' => 'Ergebnis-Variable', 'type' => 'text'],
         ];
     }
@@ -101,7 +105,13 @@ final class WriteDataAction implements ActionInterface, ConfigurableActionInterf
             return [$as => false, $as . 'Count' => 0];
         }
 
-        $ok = $this->writer->write($entity, $id, $values, $this->herkunft($instance));
+        $ok = $this->writer->write(
+            $entity,
+            $id,
+            $values,
+            $this->herkunft($instance),
+            $this->boolConfig($config, 'anlegen'),
+        );
 
         return [$as => $ok, $as . 'Count' => count($values)];
     }
@@ -228,6 +238,25 @@ final class WriteDataAction implements ActionInterface, ConfigurableActionInterf
     }
 
     /**
+     * Ein Ja/Nein-Schalter aus der Konfiguration.
+     *
+     * Der Editor schreibt `true`/`false`; eine von Hand bearbeitete Definition
+     * kann `"true"` oder `"1"` enthalten. `"false"` und `"0"` sind NEIN —
+     * PHPs `(bool)` macht aus `"false"` sonst ein Ja.
+     *
+     * @param array<string,mixed> $config
+     */
+    private function boolConfig(array $config, string $key): bool
+    {
+        $wert = $config[$key] ?? false;
+        if (is_string($wert)) {
+            return !in_array(strtolower(trim($wert)), ['', '0', 'false', 'nein', 'no'], true);
+        }
+
+        return (bool) $wert;
+    }
+
+    /**
      * @param array<string,mixed> $config
      */
     private function stringConfig(array $config, string $key): string
@@ -278,6 +307,9 @@ final class WriteDataAction implements ActionInterface, ConfigurableActionInterf
      *   {{now}}          2026-10-01    Datum, ISO — so stehen Datumswerte in
      *                                  den Tabellen, und so vergleichen die
      *                                  Trigger sie
+     *   {{now.date}}     2026-10-01    dasselbe, ausgeschrieben
+     *   {{now.ymd}}      2026-10-01    dasselbe, nach dem Format benannt —
+     *                                  wer das Format meint, sucht danach
      *   {{now.datetime}} 2026-10-01T14:32:05+02:00
      *   {{now.year}}     2026
      *
@@ -288,7 +320,7 @@ final class WriteDataAction implements ActionInterface, ConfigurableActionInterf
     private function eingebaut(string $key): ?string
     {
         return match ($key) {
-            'now', 'now.date' => date('Y-m-d'),
+            'now', 'now.date', 'now.ymd' => date('Y-m-d'),
             'now.datetime' => date('c'),
             'now.year' => date('Y'),
             default => null,
