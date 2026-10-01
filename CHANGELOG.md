@@ -5,6 +5,26 @@ Format orientiert an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-10-01
+
+### Warum 2.2.0 und nicht 3.0.0
+
+Kein bestehender Port aendert sich. Dazu kommen zwei neue
+(`DataWriterInterface`, `DataWriteCatalogInterface`), eine neue eingebaute
+Aktion und eine neue Route. Der `DataCatalogController` und
+`ApiFactory::create()` bekommen je einen OPTIONALEN Parameter ans Ende. Wer die
+Engine benutzt, hat nichts zu tun; wer den Schreib-Schritt will, bindet die
+zwei neuen Ports.
+
+Eine Host-App, die sie NICHT bindet, hat `write_data` gar nicht — die Aktion
+erscheint dann nicht im Katalog, und `/data-catalog/writable` antwortet mit
+einer leeren Liste. Das ist die Vorgabe und keine Fehlkonfiguration: Schreiben
+ist etwas, das eine Anwendung ausdruecklich dazunimmt.
+
+Der npm-Client geht auf **1.17.0**: die Builder-Karte «Daten schreiben», die
+Feldtypen `write-entity-ref` und `field-value-map`, und
+`WorkflowService.writableDataCatalog()`. Ebenfalls nur Zuwachs.
+
 ### Added
 - **Schreib-Schritt (`write_data`): ein automatischer Schritt, der Werte in eine
   Host-Tabelle schreibt.** Gleich aufgebaut wie der Datencheck — eine eingebaute
