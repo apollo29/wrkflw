@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { afterRender, Component, ElementRef, inject, OnInit, signal, viewChild } from '@angular/core';
+import { afterEveryRender, Component, ElementRef, inject, OnInit, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   BuilderModel,
@@ -222,7 +222,7 @@ export class WorkflowBuilderComponent implements OnInit {
     // Schrittname oder ein Schritt mehr aendern die Umbrueche. Die Zuweisung
     // passiert nur, wenn sich wirklich etwas geaendert hat — sonst stiesse
     // jedes Messen das naechste Rendern an.
-    afterRender(() => this.messeUmbrueche());
+    afterEveryRender(() => this.messeUmbrueche());
   }
 
   /** Bricht das Plaettchen `index` in Abschnitt `abschnitt` eine neue Zeile an? */
