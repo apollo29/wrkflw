@@ -7,42 +7,65 @@ namespace WorkflowEngine\Definition;
 use WorkflowEngine\Exception\InvalidDefinitionException;
 
 /**
- * Eine Kante im Workflow-Graphen.
- *
- *  - $to:    Ziel-Step.
- *  - $when:  Expression (z. B. "context['amount'] > 100"), die wahr sein muss.
- *  - $event: Optional. Nur fuer interaktive Schritte: diese Transition feuert
- *            erst, wenn ein Event mit diesem Namen eintrifft.
+ * Ein Übergang zum nächsten Schritt, optional an eine Bedingung (`when`) und bei
+ * interaktiven Schritten an ein Ereignis (`event`) gebunden.
  */
-final class Transition
+final readonly class Transition
 {
     public function __construct(
-        public readonly string $to,
-        public readonly string $when = 'true',
-        public readonly ?string $event = null,
+        public string $to,
+        public string $when = 'true',
+        public ?string $event = null,
+        public ?string $label = null,
     ) {
     }
 
     /**
-     * @param array<string,mixed> $d
+     * @param array<mixed> $d
      */
-    public static function fromArray(array $d): self
+    public static function fromArray(array $d, string $stepName): self
     {
         $to = $d['to'] ?? null;
         if (!is_string($to) || $to === '') {
-            throw InvalidDefinitionException::single("Transition ohne gueltiges 'to'-Ziel.");
+            throw InvalidDefinitionException::single("Schritt '{$stepName}' hat einen Übergang ohne Ziel.");
         }
 
         $when = $d['when'] ?? 'true';
-        if (!is_string($when) || $when === '') {
-            throw InvalidDefinitionException::single("Transition '{$to}' hat ein ungueltiges 'when'.");
+        if (!is_string($when) || trim($when) === '') {
+            throw InvalidDefinitionException::single("Schritt '{$stepName}': Übergang nach '{$to}' hat eine ungültige Bedingung.");
         }
 
         $event = $d['event'] ?? null;
-        if ($event !== null && !is_string($event)) {
-            throw InvalidDefinitionException::single("Transition '{$to}' hat ein ungueltiges 'event'.");
+        if ($event !== null && (!is_string($event) || $event === '')) {
+            throw InvalidDefinitionException::single("Schritt '{$stepName}': Übergang nach '{$to}' hat ein ungültiges Ereignis.");
         }
 
-        return new self(to: $to, when: $when, event: $event);
+        $label = $d['label'] ?? null;
+
+        return new self($to, $when, $event, is_string($label) && $label !== '' ? $label : null);
+    }
+
+    public function isConditional(): bool
+    {
+        return trim($this->when) !== 'true';
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function toArray(): array
+    {
+        $out = ['to' => $this->to];
+        if ($this->when !== 'true') {
+            $out['when'] = $this->when;
+        }
+        if ($this->event !== null) {
+            $out['event'] = $this->event;
+        }
+        if ($this->label !== null) {
+            $out['label'] = $this->label;
+        }
+
+        return $out;
     }
 }

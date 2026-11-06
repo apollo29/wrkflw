@@ -5,33 +5,24 @@ declare(strict_types=1);
 namespace WorkflowEngine\Definition;
 
 /**
- * Ein Wert, den ein Workflow beim Start erwartet.
- *
- * Bisher stand nirgends, was eine Definition braucht. Wer sie startet, musste
- * die Schritte lesen und die Platzhalter zusammensuchen; fehlte etwas, lief
- * der Ablauf trotzdem an und verschickte eine Mail an eine leere Adresse.
- *
- * Die Deklaration ist freiwillig — eine Definition ohne `inputs` verhaelt sich
- * wie bisher.
+ * Ein Wert, den ein Ablauf beim Start braucht (F-04). Im JSON heisst das Beispiel
+ * `beispiel` (2.x-Format, F-114).
  */
-final class WorkflowInput
+final readonly class WorkflowInput
 {
-    private function __construct(
-        public readonly string $name,
-        public readonly string $label,
-        public readonly bool $required,
-        /** Ein Beispielwert fuer den Editor; rein erklaerend. */
-        public readonly string $beispiel,
+    public function __construct(
+        public string $name,
+        public string $label,
+        public bool $required = false,
+        public string $example = '',
     ) {
     }
 
     /**
-     * Liest einen Eintrag, oder null, wenn er keinen Namen hat.
+     * Namenlose Angaben werden ignoriert. Ohne Angabe ist ein Wert NICHT Pflicht: der
+     * umgekehrte Vorgabewert schaltete bestehende Definitionen ungefragt scharf.
      *
-     * Namenlos passiert im Alltag: der Editor legt eine leere Zeile an, sobald
-     * jemand «+ Feld» drueckt. Eine solche Zeile darf keinen Start blockieren.
-     *
-     * @param array<string,mixed> $d
+     * @param array<mixed> $d
      */
     public static function fromArray(array $d): ?self
     {
@@ -39,56 +30,46 @@ final class WorkflowInput
         if ($name === '') {
             return null;
         }
-
         $label = self::text($d['label'] ?? null);
 
         return new self(
             name: $name,
             label: $label !== '' ? $label : $name,
-            // Ohne Angabe NICHT Pflicht: der umgekehrte Vorgabewert wuerde
-            // bestehende Definitionen beim ersten Speichern im Editor scharf
-            // schalten, ohne dass jemand das wollte.
             required: ($d['required'] ?? false) === true,
-            beispiel: self::text($d['beispiel'] ?? null),
+            example: self::text($d['beispiel'] ?? null),
         );
     }
 
     /**
-     * Ein Textwert aus der Definition, oder '' wenn keiner dasteht.
+     * Ein leerer Wert zählt als fehlend, `0` und `false` zählen als Wert (F-21).
      *
-     * Nur echte Zeichenketten zaehlen. Eine Zahl als Name waere zwar
-     * technisch moeglich, aber niemand meint das — sie als «nicht angegeben»
-     * zu behandeln ist ehrlicher als sie stillschweigend umzuwandeln.
+     * @param array<string, mixed> $context
      */
-    private static function text(mixed $wert): string
-    {
-        return is_string($wert) ? trim($wert) : '';
-    }
-
-    /**
-     * Fehlt dieser Wert im uebergebenen Kontext?
-     *
-     * Ein Schluessel, der da ist, aber leer, zaehlt als fehlend — genau der
-     * Fall, der eine Mail an eine leere Adresse schickt. `false` und `0` sind
-     * dagegen Werte: wer ein Ja/Nein-Feld als Pflicht deklariert, meint «muss
-     * gesetzt sein», nicht «muss wahr sein».
-     *
-     * @param array<string,mixed> $context
-     */
-    public function fehltIn(array $context): bool
+    public function isMissingIn(array $context): bool
     {
         if (!$this->required) {
             return false;
         }
-        if (!array_key_exists($this->name, $context)) {
-            return true;
+        $value = $context[$this->name] ?? null;
+
+        return $value === null || (is_string($value) && trim($value) === '');
+    }
+
+    /**
+     * @return array{name: string, label: string, required: bool, beispiel?: string}
+     */
+    public function toArray(): array
+    {
+        $out = ['name' => $this->name, 'label' => $this->label, 'required' => $this->required];
+        if ($this->example !== '') {
+            $out['beispiel'] = $this->example;
         }
 
-        $wert = $context[$this->name];
-        if ($wert === null) {
-            return true;
-        }
+        return $out;
+    }
 
-        return is_string($wert) && trim($wert) === '';
+    private static function text(mixed $value): string
+    {
+        return is_string($value) ? trim($value) : '';
     }
 }

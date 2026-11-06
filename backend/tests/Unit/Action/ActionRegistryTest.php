@@ -4,45 +4,40 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Tests\Unit\Action;
 
-use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use WorkflowEngine\Action\ActionRegistry;
+use WorkflowEngine\Action\SendEmailAction;
 use WorkflowEngine\Contracts\ActionInterface;
+use WorkflowEngine\Contracts\ActionResult;
 use WorkflowEngine\Definition\Step;
-use WorkflowEngine\Exception\WorkflowException;
+use WorkflowEngine\Exception\NotFoundException;
 use WorkflowEngine\Instance\WorkflowInstance;
+use WorkflowEngine\Tests\Support\ArrayMailer;
 
-#[CoversClass(ActionRegistry::class)]
 final class ActionRegistryTest extends TestCase
 {
-    public function testRegisterGetAndHas(): void
+    public function testUnknownKeysThrow(): void
     {
-        $registry = new ActionRegistry();
-        $action = $this->dummyAction();
-
-        self::assertFalse($registry->has('demo'));
-
-        $registry->register('demo', $action);
-
-        self::assertTrue($registry->has('demo'));
-        self::assertSame($action, $registry->get('demo'));
+        $this->expectException(NotFoundException::class);
+        (new ActionRegistry())->get('weg');
     }
 
-    public function testUnknownActionKeyThrows(): void
+    public function testCatalogUsesReadableLabelsAndFallsBackToTheKey(): void
     {
         $registry = new ActionRegistry();
-
-        $this->expectException(WorkflowException::class);
-        $registry->get('nope');
-    }
-
-    private function dummyAction(): ActionInterface
-    {
-        return new class () implements ActionInterface {
-            public function execute(WorkflowInstance $instance, Step $step): array
+        $registry->register('send_email', new SendEmailAction(new ArrayMailer()));
+        $registry->register('mark_vip', new class () implements ActionInterface {
+            public function execute(WorkflowInstance $instance, Step $step): ActionResult
             {
-                return [];
+                return ActionResult::of(['vip' => true]);
             }
-        };
+        });
+
+        $catalog = $registry->catalog();
+
+        self::assertSame(['send_email', 'mark_vip'], $registry->keys());
+        self::assertSame('E-Mail senden', $catalog[0]['label']);
+        self::assertSame(['key' => 'mark_vip', 'label' => 'mark_vip', 'fields' => []], $catalog[1]);
+        self::assertTrue($registry->has('mark_vip'));
     }
 }

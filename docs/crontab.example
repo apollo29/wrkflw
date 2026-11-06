@@ -1,10 +1,11 @@
-# Beispiel-Crontab für die Workflow-Engine
+# Beispiel-Crontab für die Workflow-Engine v3
 #
-# Ruft den Runner jede Minute auf: fällige Timer-Instanzen werden aufgeweckt und
-# datengetriebene Trigger geprüft. Mehrere parallele Läufe sind sicher
-# (FOR UPDATE SKIP LOCKED, siehe docs/adr/0004-concurrency-skip-locked.md).
+# Ruft den Runner jede Minute auf: fällige Durchläufe werden geweckt, hängende nach der
+# Lease wieder aufgenommen und Trigger geprüft. Parallele Läufe sind sicher
+# (FOR UPDATE SKIP LOCKED, docs/adr/0004-concurrency-skip-locked.md).
 #
-# Umgebungsvariablen (DB_*) entweder hier setzen oder in der Umgebung des Cron-Users.
+# WF_BOOTSTRAP zeigt auf eine PHP-Datei der Host-App, die einen
+# WorkflowEngine\Engine\WorkflowRunner zurückgibt (siehe backend/bin/run-workflows.php).
 
-* * * * * DB_HOST=127.0.0.1 DB_PORT=3306 DB_NAME=workflow DB_USER=workflow DB_PASS=secret \
-  php /pfad/zur/app/backend/bin/run-workflows.php >> /var/log/workflow-runner.log 2>&1
+* * * * * WF_BOOTSTRAP=/pfad/zur/app/config/wrkflw-runner.php \
+  php /pfad/zur/app/vendor/apollo29/workflow-engine/backend/bin/run-workflows.php >> /var/log/workflow-runner.log 2>&1

@@ -5,44 +5,22 @@ declare(strict_types=1);
 namespace WorkflowEngine\Tests\Support;
 
 use Psr\Log\AbstractLogger;
-use Stringable;
 
-/**
- * Test-Double: sammelt Log-Aufrufe im Speicher.
- */
+/** Sammelt Log-Einträge für Tests. */
 final class ArrayLogger extends AbstractLogger
 {
-    /** @var list<array{level:mixed,message:string,context:array<mixed>}> */
-    private array $records = [];
+    /** @var list<array{level: string, message: string, context: array<mixed>}> */
+    public array $records = [];
 
     /**
      * @param array<mixed> $context
      */
-    public function log(mixed $level, string|Stringable $message, array $context = []): void
+    public function log($level, string|\Stringable $message, array $context = []): void
     {
         $this->records[] = [
-            'level' => $level,
+            'level' => is_string($level) ? $level : 'unknown',
             'message' => (string) $message,
             'context' => $context,
         ];
-    }
-
-    /**
-     * @return list<array{level:mixed,message:string,context:array<mixed>}>
-     */
-    public function records(): array
-    {
-        return $this->records;
-    }
-
-    public function hasMessage(string $message): bool
-    {
-        foreach ($this->records as $record) {
-            if ($record['message'] === $message) {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

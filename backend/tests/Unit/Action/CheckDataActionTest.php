@@ -4,228 +4,94 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Tests\Unit\Action;
 
-use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use WorkflowEngine\Action\CheckDataAction;
 use WorkflowEngine\Definition\Step;
+use WorkflowEngine\Definition\StepType;
+use WorkflowEngine\Engine\PlaceholderRenderer;
+use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Instance\WorkflowInstance;
-use WorkflowEngine\Tests\Support\InMemoryDataProvider;
+use WorkflowEngine\Model\DataGateway;
+use WorkflowEngine\Model\DataModelException;
+use WorkflowEngine\Model\DataModelRegistry;
+use WorkflowEngine\Model\StaticDataModelSource;
+use WorkflowEngine\Persistence\InMemoryPersistence;
+use WorkflowEngine\Persistence\PersistenceRegistry;
+use WorkflowEngine\Tests\Support\FrozenClock;
+use WorkflowEngine\Tests\Support\Models;
 
-#[CoversClass(CheckDataAction::class)]
 final class CheckDataActionTest extends TestCase
 {
-    /** @param array<string,mixed> $context */
-    private function instance(array $context): WorkflowInstance
+    private CheckDataAction $action;
+
+    protected function setUp(): void
     {
-        return new WorkflowInstance(
-            id: 'i1',
-            definitionId: 'flow',
-            definitionVersion: 1,
-            currentStep: 'check',
-            status: WorkflowInstance::RUNNING,
-            context: $context,
+        $storage = new InMemoryPersistence();
+        $storage->seed('antrag', [Models::antragRow('A-1'), Models::antragRow('A-3', archiviert: 1)]);
+        $gateway = new DataGateway(
+            new DataModelRegistry([new StaticDataModelSource([Models::antrag()])]),
+            new PersistenceRegistry(['db' => $storage]),
         );
-    }
-
-    /** @param array<string,mixed> $config */
-    private function step(array $config): Step
-    {
-        return Step::fromArray('check', ['type' => 'automatic', 'action' => 'check_data', 'config' => $config]);
-    }
-
-    public function testReadsFieldIntoContextUnderAlias(): void
-    {
-        $data = new InMemoryDataProvider();
-        $data->set('order', '42', ['id' => 42, 'status' => 'paid', 'total' => 99]);
-        $action = new CheckDataAction($data);
-
-        $result = $action->execute(
-            $this->instance(['orderId' => 42]),
-            $this->step(['entity' => 'order', 'id' => '{{orderId}}', 'field' => 'status', 'as' => 'orderStatus']),
-        );
-
-        self::assertSame('paid', $result['orderStatus']);
-        self::assertTrue($result['orderStatusFound']);
-    }
-
-    public function testMissingRowYieldsNullAndNotFound(): void
-    {
-        $data = new InMemoryDataProvider();
-        $action = new CheckDataAction($data);
-
-        $result = $action->execute(
-            $this->instance(['orderId' => 999]),
-            $this->step(['entity' => 'order', 'id' => '{{orderId}}', 'field' => 'status', 'as' => 'orderStatus']),
-        );
-
-        self::assertNull($result['orderStatus']);
-        self::assertFalse($result['orderStatusFound']);
-    }
-
-    public function testDefaultAliasWhenNotConfigured(): void
-    {
-        $data = new InMemoryDataProvider();
-        $data->set('user', '7', ['id' => 7, 'vip' => true]);
-        $action = new CheckDataAction($data);
-
-        $result = $action->execute(
-            $this->instance(['uid' => 7]),
-            $this->step(['entity' => 'user', 'id' => '{{uid}}', 'field' => 'vip']),
-        );
-
-        self::assertTrue($result['checkedValue']);
-        self::assertTrue($result['checkedValueFound']);
-    }
-
-    // --------------------------------------------------- mehrere Felder (2a)
-
-    /**
-     * `fields` liest mehrere Spalten auf einmal. Die Schluessel tragen den
-     * Spaltennamen als Endung, damit zwei Datencheck-Schritte im selben
-     * Workflow sich nicht gegenseitig ueberschreiben.
-     */
-    public function testReadsSeveralFieldsUnderPrefixedKeys(): void
-    {
-        $data = new InMemoryDataProvider();
-        $data->set('trainer', '7', ['id' => 7, 'vorname' => 'Max', 'mail' => 'max@example.test']);
-        $action = new CheckDataAction($data);
-
-        $result = $action->execute(
-            $this->instance(['tid' => 7]),
-            $this->step(['entity' => 'trainer', 'id' => '{{tid}}', 'fields' => ['vorname', 'mail'], 'as' => 'p']),
-        );
-
-        self::assertSame('Max', $result['p_vorname']);
-        self::assertSame('max@example.test', $result['p_mail']);
-        self::assertTrue($result['pFound']);
+        $this->action = new CheckDataAction($gateway, new PlaceholderRenderer(new FrozenClock()));
     }
 
     /**
-     * Die ganze Zeile gibt es bewusst nicht. Der Kontext ist auf der
-     * oeffentlichen Seite sichtbar; was gelesen wird, soll in der Definition
-     * dastehen — und nicht davon abhaengen, welche Spalten die Tabelle gerade
-     * hat.
+     * @param array<string, mixed> $config
+     *
+     * @return array<string, mixed>
      */
-    public function testStarIsNotAWildcard(): void
+    private function check(array $config, string $antragId = 'A-1'): array
     {
-        $data = new InMemoryDataProvider();
-        $data->set('trainer', '7', ['id' => 7, 'vorname' => 'Max', 'ahv' => '756.1234']);
-        $action = new CheckDataAction($data);
+        $instance = new WorkflowInstance('i', 'w', 1, 's', InstanceStatus::Running, ['antrag_id' => $antragId]);
 
-        $ausStern = $action->execute(
-            $this->instance(['tid' => 7]),
-            $this->step(['entity' => 'trainer', 'id' => '{{tid}}', 'fields' => '*', 'as' => 'p']),
-        );
-        $ausListe = $action->execute(
-            $this->instance(['tid' => 7]),
-            $this->step(['entity' => 'trainer', 'id' => '{{tid}}', 'fields' => ['*'], 'as' => 'p']),
-        );
+        return $this->action->execute($instance, new Step('s', StepType::Automatic, 'check_data', $config))->context;
+    }
 
-        foreach ([$ausStern, $ausListe] as $result) {
-            self::assertSame(['p', 'pFound'], $this->schluessel($result));
-            self::assertNull($result['p']);
-            self::assertTrue($result['pFound']);
+    public function testReadsTheFieldAndTheExtraFieldsIntoTheContext(): void
+    {
+        $result = $this->check(['entity' => 'antrag', 'id' => '{{antrag_id}}', 'field' => 'status', 'fields' => ['betrag', 'mail', 'betrag'], 'as' => 'antrag']);
+
+        self::assertSame([
+            'antrag' => 'offen',
+            'antragFound' => true,
+            'antrag_betrag' => 1250,
+            'antrag_mail' => 'p@example.org',
+        ], $result);
+    }
+
+    public function testNotFoundIsAnAnswerAndStillSetsEveryKey(): void
+    {
+        $config = ['entity' => 'antrag', 'id' => '{{antrag_id}}', 'field' => 'status', 'fields' => ['betrag'], 'as' => 'antrag'];
+        $expected = ['antrag' => null, 'antragFound' => false, 'antrag_betrag' => null];
+
+        self::assertSame($expected, $this->check($config, 'A-9'));
+        self::assertSame($expected, $this->check($config, 'A-3'), 'ausserhalb der Teilmenge');
+        self::assertSame($expected, $this->check($config, ''), 'ohne ID');
+    }
+
+    public function testDefaultResultVariable(): void
+    {
+        self::assertSame(['checkedValue' => 'offen', 'checkedValueFound' => true], $this->check(['entity' => 'antrag', 'id' => 'A-1', 'field' => 'status']));
+    }
+
+    public function testAllColumnsDoesNotExistAndUnknownFieldsAreErrors(): void
+    {
+        foreach ([['fields' => ['*']], ['field' => 'iban'], ['fields' => ['iban']]] as $extra) {
+            try {
+                $this->check($extra + ['entity' => 'antrag', 'id' => 'A-1', 'field' => 'status']);
+                self::fail('Nicht abgelehnt: ' . json_encode($extra));
+            } catch (DataModelException) {
+                self::addToAssertionCount(1);
+            }
         }
     }
 
-    /** Eine Spalte, die es nicht gibt, ist leer — kein Absturz, kein Auslassen. */
-    public function testUnknownColumnBecomesNull(): void
+    public function testDescribesItselfForTheEditor(): void
     {
-        $data = new InMemoryDataProvider();
-        $data->set('trainer', '7', ['id' => 7, 'vorname' => 'Max']);
-        $action = new CheckDataAction($data);
-
-        $result = $action->execute(
-            $this->instance(['tid' => 7]),
-            $this->step(['entity' => 'trainer', 'id' => '{{tid}}', 'fields' => ['vorname', 'gibtsnicht'], 'as' => 'p']),
+        self::assertSame('Datencheck', $this->action->label());
+        self::assertSame(
+            ['entity', 'id', 'field', 'fields', 'as'],
+            array_column($this->action->configSchema(), 'name'),
         );
-
-        self::assertSame('Max', $result['p_vorname']);
-        self::assertArrayHasKey('p_gibtsnicht', $result);
-        self::assertNull($result['p_gibtsnicht']);
-    }
-
-    /**
-     * Ohne Datensatz sind alle angeforderten Schluessel da und leer. Sie
-     * muessen erscheinen: ein Anzeigefeld, dessen Schluessel fehlt, bliebe
-     * sonst vom vorherigen Durchlauf stehen.
-     */
-    public function testMissingRowLeavesEveryFieldNull(): void
-    {
-        $action = new CheckDataAction(new InMemoryDataProvider());
-
-        $result = $action->execute(
-            $this->instance(['tid' => 999]),
-            $this->step(['entity' => 'trainer', 'id' => '{{tid}}', 'fields' => ['vorname', 'mail'], 'as' => 'p']),
-        );
-
-        self::assertNull($result['p_vorname']);
-        self::assertNull($result['p_mail']);
-        self::assertFalse($result['pFound']);
-    }
-
-    /**
-     * `field` und `fields` nebeneinander: beides gilt. `field` bleibt der
-     * Pruefwert fuer die Uebergangsbedingung, `fields` sind die Werte zum
-     * Anzeigen — die eine Aufgabe soll die andere nicht verdraengen.
-     */
-    public function testFieldAndFieldsCoexist(): void
-    {
-        $data = new InMemoryDataProvider();
-        $data->set('trainer', '7', ['id' => 7, 'status' => 'aktiv', 'mail' => 'max@example.test']);
-        $action = new CheckDataAction($data);
-
-        $result = $action->execute(
-            $this->instance(['tid' => 7]),
-            $this->step([
-                'entity' => 'trainer',
-                'id' => '{{tid}}',
-                'field' => 'status',
-                'fields' => ['mail'],
-                'as' => 'p',
-            ]),
-        );
-
-        self::assertSame('aktiv', $result['p']);
-        self::assertSame('max@example.test', $result['p_mail']);
-    }
-
-    /** Unbrauchbare Eintraege (Zahlen, Arrays, leere Namen) zaehlen nicht mit. */
-    public function testUnusableEntriesAreIgnored(): void
-    {
-        $data = new InMemoryDataProvider();
-        $data->set('trainer', '7', ['id' => 7, 'mail' => 'max@example.test']);
-        $action = new CheckDataAction($data);
-
-        $result = $action->execute(
-            $this->instance(['tid' => 7]),
-            $this->step([
-                'entity' => 'trainer',
-                'id' => '{{tid}}',
-                'fields' => ['mail', '', '  ', 42, ['mail']],
-                'as' => 'p',
-            ]),
-        );
-
-        self::assertSame(['p', 'pFound', 'p_mail'], $this->schluessel($result));
-        self::assertSame('max@example.test', $result['p_mail']);
-    }
-
-    /**
-     * Die Schluessel des Ergebnisses, sortiert.
-     *
-     * Sortiert, weil die Reihenfolge nicht Teil der Zusage ist — geprueft
-     * wird, dass GENAU diese Schluessel entstehen, nicht in welcher Folge.
-     *
-     * @param array<string,mixed> $result
-     *
-     * @return list<string>
-     */
-    private function schluessel(array $result): array
-    {
-        $keys = array_keys($result);
-        sort($keys);
-
-        return $keys;
     }
 }

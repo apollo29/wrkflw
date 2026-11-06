@@ -6,146 +6,113 @@ namespace WorkflowEngine\Http;
 
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
-use WorkflowEngine\Contracts\TemplateRepositoryInterface;
-use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
+use WorkflowEngine\Contracts\Template;
+use WorkflowEngine\Contracts\TemplateType;
+use WorkflowEngine\Contracts\TemplateUsage;
+use WorkflowEngine\Exception\NotFoundException;
 
-/**
- * Verwaltung wiederverwendbarer Templates (Liste, lesen, anlegen/aktualisieren,
- * loeschen, Verwendungs-Anzeige). Liefert ausschliesslich JSON.
- */
-final class TemplateController
+/** Vorlagen für E-Mails und Seiten (F-70 bis F-75). */
+final readonly class TemplateController
 {
-    public function __construct(
-        private readonly TemplateRepositoryInterface $templates,
-        private readonly WorkflowRepositoryInterface $workflows,
-    ) {
+    private const string ID_PATTERN = '/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/';
+
+    public function __construct(private ApiServices $s)
+    {
     }
 
-    /**
-     * GET /templates — optional per ?type=email|page gefiltert.
-     */
     public function list(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
-        $params = $request->getQueryParams();
-        $typeParam = $params['type'] ?? null;
-        $type = is_string($typeParam) && $typeParam !== '' ? $this->normalizeType($typeParam) : null;
+        $type = JsonIo::query($request, 'type');
 
-        return $this->json($response, ['templates' => $this->templates->listTemplates($type)]);
-    }
-
-    /**
-     * GET /templates/{id}
-     *
-     * @param array<string,string> $args
-     */
-    public function get(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
-    {
-        $template = $this->templates->findTemplate($args['id'] ?? '');
-        if ($template === null) {
-            return $this->error($response, 'not_found', 'Template nicht gefunden.', 404);
-        }
-
-        return $this->json($response, $template);
-    }
-
-    /**
-     * POST /templates/{id}
-     *
-     * @param array<string,string> $args
-     */
-    public function save(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
-    {
-        $id = $args['id'] ?? '';
-        if ($id === '') {
-            return $this->error($response, 'validation_error', "Feld 'id' ist erforderlich.", 422);
-        }
-
-        $body = $this->assoc($request->getParsedBody());
-        $name = $this->stringField($body, 'name', $id);
-        $subject = $this->stringField($body, 'subject', '');
-        $content = $this->stringField($body, 'body', '');
-        $type = $this->normalizeType($this->stringField($body, 'type', 'email'));
-
-        $this->templates->saveTemplate($id, $name, $subject, $content, $type);
-
-        return $this->json($response, ['id' => $id], 201);
-    }
-
-    /**
-     * DELETE /templates/{id}
-     *
-     * @param array<string,string> $args
-     */
-    public function delete(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
-    {
-        $id = $args['id'] ?? '';
-        $this->templates->deleteTemplate($id);
-
-        return $this->json($response, ['id' => $id, 'deleted' => true]);
-    }
-
-    /**
-     * GET /templates/{id}/usage — welche Workflow-Schritte referenzieren dieses Template.
-     *
-     * @param array<string,string> $args
-     */
-    public function usage(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
-    {
-        $id = $args['id'] ?? '';
-
-        return $this->json($response, [
-            'templateId' => $id,
-            'usage' => $this->workflows->findTemplateUsage($id),
+        return JsonIo::json($response, [
+            'templates' => array_map(
+                static fn (Template $t): array => ['id' => $t->id, 'name' => $t->name, 'type' => $t->type->value],
+                $this->s->templates->listTemplates($type === null ? null : self::type($type)),
+            ),
         ]);
     }
 
-    // ---------------------------------------------------------------- intern
+    /**
+     * @param array<string, string> $args
+     */
+    public function get(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $id = JsonIo::arg($args, 'id');
+        $template = $this->s->templates->findTemplate($id) ?? throw new NotFoundException("Vorlage '{$id}' nicht gefunden.");
+
+        return JsonIo::json($response, self::full($template));
+    }
 
     /**
-     * @return array<string,mixed>
+     * @param array<string, string> $args
      */
-    private function assoc(mixed $value): array
+    public function save(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
-        if (!is_array($value)) {
-            return [];
+        $id = JsonIo::arg($args, 'id');
+        if (preg_match(self::ID_PATTERN, $id) !== 1) {
+            throw RequestValidationException::field('id', 'Die ID besteht aus Buchstaben, Ziffern, _, . und - (höchstens 100 Zeichen).');
         }
+        $body = JsonIo::body($request);
+        $name = trim(JsonIo::string($body, 'name') ?? '');
+        $template = new Template(
+            $id,
+            $name !== '' ? $name : $id,
+            self::type(JsonIo::string($body, 'type') ?? TemplateType::Email->value),
+            JsonIo::string($body, 'subject') ?? '',
+            JsonIo::string($body, 'body') ?? '',
+        );
+        $this->s->templates->saveTemplate($template);
 
-        $out = [];
-        foreach ($value as $key => $val) {
-            $out[(string) $key] = $val;
+        return JsonIo::json($response, self::full($template), 201);
+    }
+
+    /**
+     * Gesperrt, solange eine Definition die Vorlage verwendet.
+     *
+     * @param array<string, string> $args
+     */
+    public function delete(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $id = JsonIo::arg($args, 'id');
+        if ($this->s->templates->findTemplate($id) === null) {
+            throw new NotFoundException("Vorlage '{$id}' nicht gefunden.");
         }
+        $usage = $this->s->definitions->templateUsage($id);
+        if ($usage !== []) {
+            $where = array_map(static fn (TemplateUsage $u): string => "{$u->definitionId} v{$u->version} ({$u->step})", $usage);
+            throw new ConflictException('Die Vorlage wird noch verwendet in: ' . implode(', ', array_unique($where)) . '.', 'in_use');
+        }
+        $this->s->templates->deleteTemplate($id);
 
-        return $out;
+        return JsonIo::empty($response);
     }
 
     /**
-     * @param array<string,mixed> $data
+     * @param array<string, string> $args
      */
-    private function stringField(array $data, string $key, string $default): string
+    public function usage(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
-        $value = $data[$key] ?? null;
+        $id = JsonIo::arg($args, 'id');
 
-        return is_string($value) ? $value : $default;
+        return JsonIo::json($response, [
+            'templateId' => $id,
+            'usage' => array_map(
+                static fn (TemplateUsage $u): array => ['definitionId' => $u->definitionId, 'version' => $u->version, 'step' => $u->step],
+                $this->s->definitions->templateUsage($id),
+            ),
+        ]);
     }
 
-    /** Erlaubte Template-Typen; alles andere faellt auf 'email' zurueck. */
-    private function normalizeType(string $type): string
+    private static function type(string $raw): TemplateType
     {
-        return $type === 'page' ? 'page' : 'email';
+        return TemplateType::tryFrom($raw) ?? throw RequestValidationException::field('type', "Unbekannte Art '{$raw}'; erlaubt sind email und page.");
     }
 
     /**
-     * @param array<string,mixed> $payload
+     * @return array{id: string, name: string, type: string, subject: string, body: string}
      */
-    private function json(ResponseInterface $response, array $payload, int $status = 200): ResponseInterface
+    private static function full(Template $t): array
     {
-        $response->getBody()->write(json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
-
-        return $response->withHeader('Content-Type', 'application/json')->withStatus($status);
-    }
-
-    private function error(ResponseInterface $response, string $code, string $message, int $status): ResponseInterface
-    {
-        return $this->json($response, ['error' => ['code' => $code, 'message' => $message]], $status);
+        return ['id' => $t->id, 'name' => $t->name, 'type' => $t->type->value, 'subject' => $t->subject, 'body' => $t->body];
     }
 }

@@ -4,11 +4,19 @@
   "lib": {
     "entryFile": "src/public-api.ts"
   },
+  "assets": [
+    {
+      "input": "src/lib/styles",
+      "glob": "**/*.css",
+      "output": "styles"
+    }
+  ],
   "allowedNonPeerDependencies": [
     "@tiptap/core",
-    "@tiptap/pm",
-    "@tiptap/starter-kit",
+    "@tiptap/extension-image",
+    "@tiptap/extension-table",
     "@tiptap/extension-text-align",
-    "@tiptap/extension-image"
+    "@tiptap/pm",
+    "@tiptap/starter-kit"
   ]
 }

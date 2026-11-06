@@ -7,13 +7,13 @@ namespace WorkflowEngine\Tests\Support;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Basis fuer Integrationstests gegen ein echtes MariaDB.
+ * Basis für Integrationstests gegen ein echtes MariaDB.
  *
- * Verbindung kommt aus WF_DB_DSN / WF_DB_USER / WF_DB_PASS. Ist WF_DB_DSN leer,
- * werden die Tests uebersprungen (so bleibt die Suite ohne DB gruen).
+ * Die Verbindung kommt aus WF_DB_DSN / WF_DB_USER / WF_DB_PASS. Ist WF_DB_DSN leer,
+ * werden die Tests übersprungen, damit die Suite ohne Datenbank grün bleibt.
  *
- * Vor jedem Test wird die in der DSN genannte Datenbank angelegt (falls noetig)
- * und das Schema aus schema.sql frisch eingespielt - jeder Test startet sauber.
+ * Vor jedem Test wird die Datenbank aus der DSN angelegt (falls nötig), alle
+ * vorhandenen Tabellen werden entfernt und schema.sql frisch eingespielt.
  */
 abstract class IntegrationTestCase extends TestCase
 {
@@ -21,68 +21,72 @@ abstract class IntegrationTestCase extends TestCase
 
     protected function setUp(): void
     {
-        $dsn = (string) (getenv('WF_DB_DSN') ?: '');
+        $dsn = self::env('WF_DB_DSN', '');
         if ($dsn === '') {
-            self::markTestSkipped('WF_DB_DSN nicht gesetzt - Integrationstest uebersprungen.');
+            self::markTestSkipped('WF_DB_DSN nicht gesetzt – Integrationstest übersprungen.');
         }
 
-        $user = (string) (getenv('WF_DB_USER') ?: 'root');
-        $pass = (string) (getenv('WF_DB_PASS') ?: '');
-
-        $this->ensureDatabaseExists($dsn, $user, $pass);
-
-        $this->pdo = new \PDO($dsn, $user, $pass, [
-            \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
-        ]);
-
-        $this->loadSchema($this->pdo);
+        $this->ensureDatabaseExists($dsn);
+        $this->pdo = $this->newConnection();
+        $this->resetSchema($this->pdo);
     }
 
     protected function pdo(): \PDO
     {
         if ($this->pdo === null) {
-            throw new \LogicException('PDO nicht initialisiert - setUp() nicht gelaufen?');
+            throw new \LogicException('PDO nicht initialisiert – setUp() nicht gelaufen?');
         }
 
         return $this->pdo;
     }
 
     /**
-     * Eigene, unabhaengige Verbindung (z. B. um in Nebenlaeufigkeits-Tests
-     * eine Zeile aus einer zweiten Transaktion heraus zu sperren).
+     * Eigene, unabhängige Verbindung, etwa um in Nebenläufigkeits-Tests eine
+     * Zeile aus einer zweiten Transaktion heraus zu sperren.
      */
     protected function newConnection(): \PDO
     {
         return new \PDO(
-            (string) (getenv('WF_DB_DSN') ?: ''),
-            (string) (getenv('WF_DB_USER') ?: 'root'),
-            (string) (getenv('WF_DB_PASS') ?: ''),
+            self::env('WF_DB_DSN', ''),
+            self::env('WF_DB_USER', 'root'),
+            self::env('WF_DB_PASS', ''),
             [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION],
         );
     }
 
-    private function ensureDatabaseExists(string $dsn, string $user, string $pass): void
+    private static function env(string $name, string $default): string
     {
-        if (preg_match('/dbname=([^;]+)/', $dsn, $m) !== 1) {
-            return; // keine dbname in der DSN -> nichts anzulegen
-        }
-        $dbName = $m[1];
+        $value = getenv($name);
 
-        $serverDsn = (string) preg_replace('/;?dbname=[^;]+/', '', $dsn);
-        $server = new \PDO($serverDsn, $user, $pass, [
-            \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
-        ]);
-        $server->exec(
-            "CREATE DATABASE IF NOT EXISTS `{$dbName}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
-        );
+        return is_string($value) && $value !== '' ? $value : $default;
     }
 
-    private function loadSchema(\PDO $pdo): void
+    private function ensureDatabaseExists(string $dsn): void
     {
-        // Frisch: bestehende Tabellen entfernen (FK-Reihenfolge beachten).
+        if (preg_match('/dbname=([^;]+)/', $dsn, $m) !== 1) {
+            return;
+        }
+
+        $server = new \PDO(
+            (string) preg_replace('/;?dbname=[^;]+/', '', $dsn),
+            self::env('WF_DB_USER', 'root'),
+            self::env('WF_DB_PASS', ''),
+            [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION],
+        );
+        $server->exec(sprintf(
+            'CREATE DATABASE IF NOT EXISTS `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci',
+            str_replace('`', '', $m[1]),
+        ));
+    }
+
+    private function resetSchema(\PDO $pdo): void
+    {
         $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
-        foreach (['wf_history', 'wf_instance', 'wf_definition', 'wf_template'] as $table) {
-            $pdo->exec("DROP TABLE IF EXISTS {$table}");
+        $tables = $pdo->query('SHOW TABLES');
+        foreach ($tables === false ? [] : $tables->fetchAll(\PDO::FETCH_COLUMN) as $table) {
+            if (is_string($table)) {
+                $pdo->exec(sprintf('DROP TABLE IF EXISTS `%s`', str_replace('`', '', $table)));
+            }
         }
         $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
 
@@ -92,7 +96,7 @@ abstract class IntegrationTestCase extends TestCase
             throw new \RuntimeException("schema.sql nicht lesbar: {$path}");
         }
 
-        foreach ($this->splitStatements($sql) as $statement) {
+        foreach (self::splitStatements($sql) as $statement) {
             $pdo->exec($statement);
         }
     }
@@ -102,16 +106,10 @@ abstract class IntegrationTestCase extends TestCase
      *
      * @return list<string>
      */
-    private function splitStatements(string $sql): array
+    private static function splitStatements(string $sql): array
     {
         $lines = preg_split('/\r?\n/', $sql) ?: [];
-        $clean = [];
-        foreach ($lines as $line) {
-            if (str_starts_with(ltrim($line), '--')) {
-                continue;
-            }
-            $clean[] = $line;
-        }
+        $clean = array_filter($lines, static fn (string $line): bool => !str_starts_with(ltrim($line), '--'));
 
         $statements = [];
         foreach (explode(';', implode("\n", $clean)) as $part) {

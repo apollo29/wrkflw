@@ -5,21 +5,24 @@ declare(strict_types=1);
 namespace WorkflowEngine\Instance;
 
 /**
- * Der reservierte Namensraum der Engine im Instanz-Kontext.
- *
- * Schluessel mit dem Prefix "__" gehoeren der Engine selbst: die Idempotenz-Liste
- * (siehe ADR 0005) und die Marker verknuepfter Workflows
- * ({@see \WorkflowEngine\Contracts\WorkflowStarterInterface}). Sie steuern das
- * Verhalten der Engine und duerfen deshalb niemals aus einem Event-Payload
- * stammen — siehe ADR 0006.
- *
- * Diese Klasse ist die einzige Stelle, an der "intern" definiert ist. Vorher
- * stand dieselbe Schleife zweimal im Code (Engine und SubWorkflowAction), und
- * zwei Kopien einer Sicherheitsregel laufen frueher oder spaeter auseinander.
+ * Engine-interne Kontext-Schlüssel beginnen mit `__`. Sie lassen sich nie über ein
+ * Ereignis setzen und verlassen die Engine nicht (F-101, ADR 6).
  */
 final class ContextKeys
 {
-    public const INTERNAL_PREFIX = '__';
+    public const string INTERNAL_PREFIX = '__';
+
+    /** Verweis eines Kind-Ablaufs auf den wartenden Eltern-Ablauf. */
+    public const string PARENT_LINK = '__parent';
+
+    /** Der Eltern-Ablauf wartet auf diesen Kind-Durchlauf. */
+    public const string AWAIT_WORKFLOW = '__awaitWorkflow';
+
+    /** Verschachtelungstiefe verknüpfter Abläufe. */
+    public const string SUB_DEPTH = '__subDepth';
+
+    /** Bereits angewendete Ereignis-IDs (Idempotenz, Q-04). */
+    public const string APPLIED_EVENTS = '__appliedEventIds';
 
     private function __construct()
     {
@@ -31,21 +34,12 @@ final class ContextKeys
     }
 
     /**
-     * Der Kontext ohne die engine-internen Schluessel.
+     * @param array<string, mixed> $context
      *
-     * @param array<string,mixed> $context
-     *
-     * @return array<string,mixed>
+     * @return array<string, mixed>
      */
     public static function stripInternal(array $context): array
     {
-        $out = [];
-        foreach ($context as $key => $value) {
-            if (!self::isInternal((string) $key)) {
-                $out[$key] = $value;
-            }
-        }
-
-        return $out;
+        return array_filter($context, static fn (string $key): bool => !self::isInternal($key), ARRAY_FILTER_USE_KEY);
     }
 }

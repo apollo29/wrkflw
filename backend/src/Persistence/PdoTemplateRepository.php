@@ -4,95 +4,72 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Persistence;
 
+use WorkflowEngine\Contracts\Template;
 use WorkflowEngine\Contracts\TemplateRepositoryInterface;
-use WorkflowEngine\Exception\WorkflowException;
+use WorkflowEngine\Contracts\TemplateType;
 
-/**
- * Default-Repository fuer Templates auf Basis von PDO (MariaDB, Tabelle wf_template).
- */
-final class PdoTemplateRepository implements TemplateRepositoryInterface
+/** Ablage der E-Mail- und Seitenvorlagen in `wf_template`. */
+final readonly class PdoTemplateRepository implements TemplateRepositoryInterface
 {
-    public function __construct(private readonly \PDO $pdo)
+    public function __construct(private \PDO $pdo)
     {
         $this->pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
     }
 
-    public function listTemplates(?string $type = null): array
+    public function listTemplates(?TemplateType $type = null): array
     {
-        if ($type !== null) {
-            $stmt = $this->pdo->prepare('SELECT id, name, type FROM wf_template WHERE type = :type ORDER BY name ASC');
-            $stmt->execute([':type' => $type]);
-        } else {
-            $stmt = $this->pdo->query('SELECT id, name, type FROM wf_template ORDER BY name ASC');
-            if ($stmt === false) {
-                return [];
-            }
-        }
+        $statement = $this->pdo->prepare(
+            'SELECT id, name, type, subject, body FROM wf_template'
+            . ($type === null ? '' : ' WHERE type = ?')
+            . ' ORDER BY name, id',
+        );
+        $statement->execute($type === null ? [] : [$type->value]);
 
         $out = [];
-        foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $row) {
-            if (!is_array($row)) {
-                continue;
+        foreach ($statement->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+            if (is_array($row)) {
+                $out[] = self::hydrate($row);
             }
-            $out[] = [
-                'id' => $this->str($row, 'id'),
-                'name' => $this->str($row, 'name'),
-                'type' => $this->str($row, 'type'),
-            ];
         }
 
         return $out;
     }
 
-    public function findTemplate(string $id): ?array
+    public function findTemplate(string $id): ?Template
     {
-        $stmt = $this->pdo->prepare('SELECT id, name, type, subject, body FROM wf_template WHERE id = :id');
-        $stmt->execute([':id' => $id]);
-        $row = $stmt->fetch(\PDO::FETCH_ASSOC);
-        if (!is_array($row)) {
-            return null;
-        }
+        $statement = $this->pdo->prepare('SELECT id, name, type, subject, body FROM wf_template WHERE id = ?');
+        $statement->execute([$id]);
+        $row = $statement->fetch(\PDO::FETCH_ASSOC);
 
-        return [
-            'id' => $this->str($row, 'id'),
-            'name' => $this->str($row, 'name'),
-            'type' => $this->str($row, 'type'),
-            'subject' => $this->str($row, 'subject'),
-            'body' => $this->str($row, 'body'),
-        ];
+        return is_array($row) ? self::hydrate($row) : null;
     }
 
-    public function saveTemplate(
-        string $id,
-        string $name,
-        string $subject,
-        string $body,
-        string $type = 'email',
-    ): void {
+    public function saveTemplate(Template $template): void
+    {
         $this->pdo->prepare(
-            'INSERT INTO wf_template (id, name, type, subject, body)
-             VALUES (:id, :name, :type, :subject, :body)
-             ON DUPLICATE KEY UPDATE
-                 name = VALUES(name), type = VALUES(type),
-                 subject = VALUES(subject), body = VALUES(body)'
-        )->execute([':id' => $id, ':name' => $name, ':type' => $type, ':subject' => $subject, ':body' => $body]);
+            'INSERT INTO wf_template (id, name, type, subject, body) VALUES (?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE name = VALUES(name), type = VALUES(type), subject = VALUES(subject), body = VALUES(body)',
+        )->execute([$template->id, $template->name, $template->type->value, $template->subject, $template->body]);
     }
 
     public function deleteTemplate(string $id): void
     {
-        $this->pdo->prepare('DELETE FROM wf_template WHERE id = :id')->execute([':id' => $id]);
+        $this->pdo->prepare('DELETE FROM wf_template WHERE id = ?')->execute([$id]);
     }
 
     /**
-     * @param array<mixed,mixed> $row
+     * @param array<array-key, mixed> $row
      */
-    private function str(array $row, string $key): string
+    private static function hydrate(array $row): Template
     {
-        $value = $row[$key] ?? null;
-        if (!is_string($value)) {
-            throw new WorkflowException("Spalte '{$key}' fehlt oder ist kein String.");
-        }
+        $text = static fn (string $key): string => is_scalar($row[$key] ?? null) ? (string) $row[$key] : '';
 
-        return $value;
+        return new Template(
+            $text('id'),
+            $text('name'),
+            TemplateType::tryFrom($text('type')) ?? TemplateType::Email,
+            $text('subject'),
+            $text('body'),
+        );
     }
 }

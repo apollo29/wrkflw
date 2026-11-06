@@ -4,224 +4,201 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Http;
 
-use Psr\Container\ContainerInterface;
+use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
-use Psr\Http\Server\MiddlewareInterface;
 use Slim\App;
-use Slim\Exception\HttpException;
-use Slim\Exception\HttpMethodNotAllowedException;
-use Slim\Exception\HttpNotFoundException;
 use Slim\Factory\AppFactory;
-use WorkflowEngine\Action\ActionRegistry;
-use WorkflowEngine\Contracts\DataCatalogInterface;
-use WorkflowEngine\Contracts\DataWriteCatalogInterface;
-use WorkflowEngine\Contracts\TemplateRepositoryInterface;
-use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
-use WorkflowEngine\Definition\DefinitionValidator;
-use WorkflowEngine\Engine\WorkflowEngine;
+use Slim\Interfaces\RouteCollectorProxyInterface;
+use Slim\Middleware\BodyParsingMiddleware;
+use WorkflowEngine\Contracts\AccessResolverInterface;
 
 /**
- * Baut die Slim-Anwendung der Workflow-Engine auf: Routen, Body-Parsing,
- * einheitliches JSON-Fehlerformat und optionale Auth-Middleware.
+ * Baut die Slim-Anwendung der Engine: Routen, Body-Parsing, Zugriff über den Port und
+ * ein einheitliches Fehlerformat (ADR 11).
  *
- * Zwei Wege:
- *  - create():               direkte Injektion von Engine + Repository (z. B. für Tests)
- *  - createFromContainer():  Wiring über einen PSR-11-Container (z. B. php-di)
+ * Die Host-App muss einen {@see AccessResolverInterface} angeben; für Entwicklung und Demo
+ * gibt es {@see OpenAccessResolver}, ausdrücklich.
  */
 final class ApiFactory
 {
-    /** @var list<array{0:string,1:string,2:string}> Methode, Pfad, WorkflowController-Aktion */
-    private const WORKFLOW_ROUTES = [
+    /** @var list<array{0: string, 1: string, 2: string}> Methode, Pfad, Aktion */
+    public const array INSTANCE_ROUTES = [
         ['POST', '/workflows/{def}/instances', 'start'],
+        ['GET', '/instances', 'list'],
         ['GET', '/instances/{id}', 'show'],
         ['GET', '/instances/{id}/current-step', 'currentStep'],
         ['POST', '/instances/{id}/events', 'postEvent'],
         ['POST', '/instances/{id}/back', 'back'],
+        ['POST', '/instances/{id}/cancel', 'cancel'],
         ['GET', '/instances/{id}/history', 'history'],
     ];
 
-    /** @var list<array{0:string,1:string,2:string}> Methode, Pfad, DefinitionController-Aktion */
-    private const DEFINITION_ROUTES = [
+    /** @var list<array{0: string, 1: string, 2: string}> */
+    public const array DEFINITION_ROUTES = [
         ['GET', '/workflows', 'list'],
+        ['POST', '/workflows/validate', 'validate'],
         ['GET', '/workflows/{def}', 'get'],
         ['POST', '/workflows/{def}', 'save'],
-        // Muss NACH '/workflows/{def}' stehen? Nein — anderer Pfad und andere
-        // Methode, es gibt keine Ueberschneidung. Die Reihenfolge hier ist nur
-        // Lesbarkeit.
+        ['GET', '/workflows/{def}/versions', 'versions'],
+        ['GET', '/workflows/{def}/versions/{version}', 'getVersion'],
         ['DELETE', '/workflows/{def}/versions/{version}', 'deleteVersion'],
     ];
 
-    /** @var list<array{0:string,1:string,2:string}> Methode, Pfad, ActionController-Aktion */
-    private const ACTION_ROUTES = [
-        ['GET', '/actions', 'list'],
+    /** @var list<array{0: string, 1: string, 2: string}> */
+    public const array CATALOG_ROUTES = [
+        ['GET', '/actions', 'actions'],
+        ['GET', '/data-models', 'dataModels'],
+        ['GET', '/upload-handlers', 'uploadHandlers'],
     ];
 
-    /** @var list<array{0:string,1:string,2:string}> Methode, Pfad, DataCatalogController-Aktion */
-    private const DATACATALOG_ROUTES = [
-        ['GET', '/data-catalog', 'list'],
-        // Getrennte Liste: was ein Ablauf AENDERN darf, ist viel weniger als
-        // das, was er lesen darf (siehe DataWriteCatalogInterface).
-        ['GET', '/data-catalog/writable', 'writable'],
-    ];
-
-    /** @var list<array{0:string,1:string,2:string}> Methode, Pfad, TemplateController-Aktion */
-    private const TEMPLATE_ROUTES = [
+    /** @var list<array{0: string, 1: string, 2: string}> */
+    public const array TEMPLATE_ROUTES = [
         ['GET', '/templates', 'list'],
-        ['GET', '/templates/{id}/usage', 'usage'],
         ['GET', '/templates/{id}', 'get'],
         ['POST', '/templates/{id}', 'save'],
         ['DELETE', '/templates/{id}', 'delete'],
+        ['GET', '/templates/{id}/usage', 'usage'],
     ];
 
+    /** @var list<array{0: string, 1: string, 2: string}> Pfade unter `/data-sources`, nur Admin */
+    public const array DATA_SOURCE_ROUTES = [
+        ['GET', '/connections', 'listConnections'],
+        ['POST', '/connections', 'createConnection'],
+        ['GET', '/connections/{id}', 'getConnection'],
+        ['PUT', '/connections/{id}', 'updateConnection'],
+        ['DELETE', '/connections/{id}', 'deleteConnection'],
+        ['PUT', '/connections/{id}/secret', 'replaceSecret'],
+        ['POST', '/connections/{id}/test', 'testConnection'],
+        ['GET', '/connections/{id}/usage', 'connectionUsage'],
+        ['GET', '/models', 'listModels'],
+        ['POST', '/models', 'createModel'],
+        ['POST', '/models/sample', 'sample'],
+        ['GET', '/models/{name}', 'getModel'],
+        ['PUT', '/models/{name}', 'updateModel'],
+        ['DELETE', '/models/{name}', 'deleteModel'],
+        ['GET', '/models/{name}/usage', 'modelUsage'],
+        ['GET', '/triggers', 'listTriggers'],
+        ['POST', '/triggers', 'createTrigger'],
+        ['GET', '/triggers/{id}', 'getTrigger'],
+        ['PUT', '/triggers/{id}', 'updateTrigger'],
+        ['DELETE', '/triggers/{id}', 'deleteTrigger'],
+        ['POST', '/triggers/{id}/check-now', 'checkTrigger'],
+        ['GET', '/audit', 'audit'],
+    ];
+
+    public const string DATA_SOURCE_PREFIX = '/data-sources';
+
     /**
      * @return App<\Psr\Container\ContainerInterface|null>
      */
-    public static function create(
-        WorkflowEngine $engine,
-        WorkflowRepositoryInterface $repo,
-        ?MiddlewareInterface $auth = null,
-        ?ActionRegistry $actions = null,
-        ?TemplateRepositoryInterface $templates = null,
-        ?DataCatalogInterface $catalog = null,
-        ?DataWriteCatalogInterface $writeCatalog = null,
-    ): App {
+    public static function create(ApiServices $services, AccessResolverInterface $access): App
+    {
         $app = AppFactory::create();
-        self::addWorkflowRoutes($app, new WorkflowController($engine, $repo));
-        self::addDefinitionRoutes($app, new DefinitionController($repo, new DefinitionValidator()));
-        if ($actions !== null) {
-            self::addActionRoutes($app, new ActionController($actions));
-        }
-        if ($templates !== null) {
-            self::addTemplateRoutes($app, new TemplateController($templates, $repo));
-        }
-        if ($catalog !== null) {
-            self::addDataCatalogRoutes($app, new DataCatalogController($catalog, $writeCatalog));
-        }
-        self::finalize($app, $auth);
+        $responses = $app->getResponseFactory();
+        self::mapAll($app, $services, $responses, null);
 
-        return $app;
-    }
-
-    /**
-     * Wiring über einen PSR-11-Container. Der Container muss WorkflowController
-     * auflösen können (z. B. via Autowiring in examples/bootstrap.php).
-     *
-     * @return App<\Psr\Container\ContainerInterface|null>
-     */
-    public static function createFromContainer(
-        ContainerInterface $container,
-        ?MiddlewareInterface $auth = null,
-    ): App {
-        AppFactory::setContainer($container);
-        $app = AppFactory::create();
-        self::addWorkflowRoutes($app, WorkflowController::class);
-        self::addDefinitionRoutes($app, DefinitionController::class);
-        self::addActionRoutes($app, ActionController::class);
-        self::addTemplateRoutes($app, TemplateController::class);
-        self::addDataCatalogRoutes($app, DataCatalogController::class);
-        self::finalize($app, $auth);
-
-        return $app;
-    }
-
-    /**
-     * @param App<\Psr\Container\ContainerInterface|null> $app
-     */
-    private static function addWorkflowRoutes(App $app, WorkflowController|string $controller): void
-    {
-        foreach (self::WORKFLOW_ROUTES as [$method, $pattern, $action]) {
-            $handler = is_string($controller) ? "{$controller}:{$action}" : [$controller, $action];
-            $app->map([$method], $pattern, $handler);
-        }
-    }
-
-    /**
-     * @param App<\Psr\Container\ContainerInterface|null> $app
-     */
-    private static function addDefinitionRoutes(App $app, DefinitionController|string $controller): void
-    {
-        foreach (self::DEFINITION_ROUTES as [$method, $pattern, $action]) {
-            $handler = is_string($controller) ? "{$controller}:{$action}" : [$controller, $action];
-            $app->map([$method], $pattern, $handler);
-        }
-    }
-
-    /**
-     * @param App<\Psr\Container\ContainerInterface|null> $app
-     */
-    private static function addActionRoutes(App $app, ActionController|string $controller): void
-    {
-        foreach (self::ACTION_ROUTES as [$method, $pattern, $action]) {
-            $handler = is_string($controller) ? "{$controller}:{$action}" : [$controller, $action];
-            $app->map([$method], $pattern, $handler);
-        }
-    }
-
-    /**
-     * @param App<\Psr\Container\ContainerInterface|null> $app
-     */
-    private static function addTemplateRoutes(App $app, TemplateController|string $controller): void
-    {
-        foreach (self::TEMPLATE_ROUTES as [$method, $pattern, $action]) {
-            $handler = is_string($controller) ? "{$controller}:{$action}" : [$controller, $action];
-            $app->map([$method], $pattern, $handler);
-        }
-    }
-
-    /**
-     * @param App<\Psr\Container\ContainerInterface|null> $app
-     */
-    private static function addDataCatalogRoutes(App $app, DataCatalogController|string $controller): void
-    {
-        foreach (self::DATACATALOG_ROUTES as [$method, $pattern, $action]) {
-            $handler = is_string($controller) ? "{$controller}:{$action}" : [$controller, $action];
-            $app->map([$method], $pattern, $handler);
-        }
-    }
-
-    /**
-     * @param App<\Psr\Container\ContainerInterface|null> $app
-     */
-    private static function finalize(App $app, ?MiddlewareInterface $auth): void
-    {
         $app->addBodyParsingMiddleware();
-
-        if ($auth !== null) {
-            $app->add($auth);
-        }
-
+        $app->add(new AccessMiddleware($access, $responses));
         $app->addRoutingMiddleware();
-
-        $responseFactory = $app->getResponseFactory();
-        $errorMiddleware = $app->addErrorMiddleware(false, false, false);
-        $errorMiddleware->setDefaultErrorHandler(
-            static function (ServerRequestInterface $request, \Throwable $exception) use ($responseFactory): ResponseInterface {
-                [$status, $code] = self::mapException($exception);
-
-                $response = $responseFactory->createResponse($status);
-                $response->getBody()->write(json_encode([
-                    'error' => [
-                        'code' => $code,
-                        'message' => $status >= 500 ? 'Interner Serverfehler.' : $exception->getMessage(),
-                    ],
-                ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
-
-                return $response->withHeader('Content-Type', 'application/json');
-            }
+        $app->addErrorMiddleware(false, false, false)->setDefaultErrorHandler(
+            static fn (ServerRequestInterface $request, \Throwable $e): ResponseInterface => ErrorMapper::respond($e, $responses->createResponse()),
         );
+
+        return $app;
     }
 
     /**
-     * @return array{0:int,1:string}
+     * Hängt die API als Gruppe in eine bestehende Slim-Anwendung der Host-App, z. B. unter
+     * `/api/v1/wf` neben deren eigenen Routen (ADR 11, Nachtrag 3.1).
+     *
+     * Zugriff, Body-Parsing und das Fehlerformat gelten nur in dieser Gruppe; die
+     * Routing-Middleware stellt die Host-App. Der Guard entscheidet nach dem Zugriff je
+     * Route, etwa nach Rollen der Host-App; er bekommt den Schlüssel aus {@see routeList()}
+     * («POST /instances/{id}/events») und den Zugriff. `false` heisst 403.
+     *
+     * @param RouteCollectorProxyInterface<\Psr\Container\ContainerInterface|null> $parent
+     * @param (\Closure(string, Access): bool)|null                                    $guard
      */
-    private static function mapException(\Throwable $exception): array
+    public static function mount(
+        RouteCollectorProxyInterface $parent,
+        string $prefix,
+        ApiServices $services,
+        AccessResolverInterface $access,
+        ?\Closure $guard = null,
+    ): void {
+        $responses = $parent->getResponseFactory();
+        // Als Objekt, nicht als Closure: Slim bindet Gruppen-Closures an den Container
+        // der Host-App, und eine aus statischem Kontext liesse sich nicht binden.
+        $parent->group($prefix, new RouteGroup(static function (RouteCollectorProxyInterface $group) use ($services, $responses, $guard): void {
+            self::mapAll($group, $services, $responses, $guard);
+        }))
+            ->add(new BodyParsingMiddleware())
+            ->add(new AccessMiddleware($access, $responses))
+            ->add(new ErrorBoundaryMiddleware($responses));
+    }
+
+    /**
+     * @param RouteCollectorProxyInterface<\Psr\Container\ContainerInterface|null> $collector
+     * @param (\Closure(string, Access): bool)|null                                    $guard
+     */
+    private static function mapAll(RouteCollectorProxyInterface $collector, ApiServices $services, ResponseFactoryInterface $responses, ?\Closure $guard): void
     {
-        return match (true) {
-            $exception instanceof HttpNotFoundException => [404, 'not_found'],
-            $exception instanceof HttpMethodNotAllowedException => [405, 'method_not_allowed'],
-            $exception instanceof HttpException => [$exception->getCode(), 'http_error'],
-            default => [500, 'internal_error'],
-        };
+        self::map($collector, self::INSTANCE_ROUTES, new InstanceController($services), '', $guard, $responses);
+        self::map($collector, self::DEFINITION_ROUTES, new DefinitionController($services), '', $guard, $responses);
+        self::map($collector, self::CATALOG_ROUTES, new CatalogController($services), '', $guard, $responses);
+        self::map($collector, self::TEMPLATE_ROUTES, new TemplateController($services), '', $guard, $responses);
+
+        if ($services->dataSources !== null) {
+            $controller = new DataSourceController($services->dataSources);
+            $collector->group(self::DATA_SOURCE_PREFIX, new RouteGroup(static function (RouteCollectorProxyInterface $group) use ($controller, $guard, $responses): void {
+                self::map($group, self::DATA_SOURCE_ROUTES, $controller, self::DATA_SOURCE_PREFIX, $guard, $responses);
+            }))->add(new RequireAdminMiddleware($responses));
+        }
+    }
+
+    /**
+     * Alle Routen als «METHODE /pfad», z. B. für den Abgleich mit `docs/openapi.yaml`.
+     *
+     * @return list<string>
+     */
+    public static function routeList(bool $withDataSources = true): array
+    {
+        $routes = [];
+        foreach ([self::INSTANCE_ROUTES, self::DEFINITION_ROUTES, self::CATALOG_ROUTES, self::TEMPLATE_ROUTES] as $table) {
+            foreach ($table as [$method, $path]) {
+                $routes[] = "{$method} {$path}";
+            }
+        }
+        if ($withDataSources) {
+            foreach (self::DATA_SOURCE_ROUTES as [$method, $path]) {
+                $routes[] = $method . ' ' . self::DATA_SOURCE_PREFIX . $path;
+            }
+        }
+
+        return $routes;
+    }
+
+    /**
+     * @param RouteCollectorProxyInterface<\Psr\Container\ContainerInterface|null> $collector
+     * @param list<array{0: string, 1: string, 2: string}>                         $routes
+     * @param (\Closure(string, Access): bool)|null                                 $guard
+     */
+    private static function map(
+        RouteCollectorProxyInterface $collector,
+        array $routes,
+        object $controller,
+        string $keyPrefix,
+        ?\Closure $guard,
+        ResponseFactoryInterface $responses,
+    ): void {
+        foreach ($routes as [$method, $pattern, $action]) {
+            $handler = [$controller, $action];
+            assert(is_callable($handler));
+            $route = $collector->map([$method], $pattern, $handler);
+            if ($guard !== null) {
+                $route->add(new RouteGuardMiddleware("{$method} {$keyPrefix}{$pattern}", $guard, $responses));
+            }
+        }
     }
 }

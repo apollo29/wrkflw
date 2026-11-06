@@ -4,217 +4,219 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Tests\Integration\Persistence;
 
-use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\Attributes\Group;
+use WorkflowEngine\Definition\DefinitionParser;
+use WorkflowEngine\Definition\DefinitionStatus;
+use WorkflowEngine\Definition\VersionDeleteBlock;
+use WorkflowEngine\Definition\WorkflowDefinition;
+use WorkflowEngine\Exception\NotFoundException;
+use WorkflowEngine\Instance\HistoryKind;
+use WorkflowEngine\Instance\InstanceFilter;
+use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Persistence\PdoWorkflowRepository;
+use WorkflowEngine\Tests\Support\FrozenClock;
 use WorkflowEngine\Tests\Support\IntegrationTestCase;
 
-#[CoversClass(PdoWorkflowRepository::class)]
-#[Group('integration')]
 final class PdoWorkflowRepositoryTest extends IntegrationTestCase
 {
+    private FrozenClock $clock;
+
     private PdoWorkflowRepository $repo;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->repo = new PdoWorkflowRepository($this->pdo());
+        $this->clock = new FrozenClock('2026-10-31 09:00:00');
+        $this->repo = new PdoWorkflowRepository($this->pdo(), $this->clock);
     }
 
-    public function testSaveAndLoadInstanceRoundtrip(): void
+    private static function def(string $finalStep = 'ende', string $name = 'Antrag prüfen'): WorkflowDefinition
     {
-        $instance = new WorkflowInstance(
-            id: 'inst-1',
-            definitionId: 'onboarding',
-            definitionVersion: 2,
-            currentStep: 'await_profile',
-            status: WorkflowInstance::WAITING_EVENT,
-            context: [
-                'name' => 'Mara',
-                'vip' => true,
-                'prefs' => ['lang' => 'de', 'tags' => [1, 2, 3]],
+        return DefinitionParser::fromArray([
+            'id' => 'antrag',
+            'name' => $name,
+            'startStep' => 'start',
+            'steps' => [
+                'start' => ['type' => 'interactive', 'transitions' => [['to' => $finalStep, 'event' => 'submit']]],
+                $finalStep => ['action' => 'check_data', 'config' => ['entity' => 'antrag']],
             ],
-            wakeAt: null,
-            subjectType: 'user',
-            subjectId: '42',
-            lastError: null,
-        );
-
-        $this->repo->saveInstance($instance);
-        $loaded = $this->repo->findInstance('inst-1');
-
-        self::assertNotNull($loaded);
-        self::assertSame('inst-1', $loaded->id);
-        self::assertSame('onboarding', $loaded->definitionId);
-        self::assertSame(2, $loaded->definitionVersion);
-        self::assertSame('await_profile', $loaded->currentStep);
-        self::assertSame(WorkflowInstance::WAITING_EVENT, $loaded->status);
-        self::assertSame('user', $loaded->subjectType);
-        self::assertSame('42', $loaded->subjectId);
-        self::assertEquals($instance->context, $loaded->context);
+        ]);
     }
 
-    public function testSaveInstanceUpdatesExisting(): void
+    private function instance(int $version, InstanceStatus $status, string $id = ''): WorkflowInstance
     {
         $instance = new WorkflowInstance(
-            id: 'inst-2',
-            definitionId: 'onboarding',
-            definitionVersion: 1,
-            currentStep: 'send_welcome',
-            status: WorkflowInstance::RUNNING,
+            $id !== '' ? $id : sprintf('00000000-0000-4000-8000-%012d', random_int(1, 999_999_999)),
+            'antrag',
+            $version,
+            'start',
+            $status,
+            ['antrag_id' => 'A-1', 'name' => 'Müller'],
+            subjectType: 'antrag',
+            subjectId: 'A-1',
         );
         $this->repo->saveInstance($instance);
 
-        $instance->currentStep = 'done';
-        $instance->status = WorkflowInstance::COMPLETED;
-        $instance->set('result', 'ok');
+        return $instance;
+    }
+
+    public function testActiveSavesCreateVersionsAndOnlyTheNewestActiveStarts(): void
+    {
+        $v1 = $this->repo->save(self::def(), DefinitionStatus::Active);
+        $this->clock->advance('+1 hour');
+        $v2 = $this->repo->save(self::def('fertig'), DefinitionStatus::Active);
+
+        self::assertSame([1, true], [$v1->version, $v1->newVersion]);
+        self::assertSame([2, true], [$v2->version, $v2->newVersion]);
+        self::assertSame(2, $this->repo->findDefinition('antrag')->version);
+        self::assertTrue($this->repo->findDefinition('antrag', 1)->hasStep('ende'));
+        self::assertTrue($this->repo->findDefinition('antrag')->hasStep('fertig'));
+    }
+
+    public function testDraftOverwritesTheCurrentVersionWithoutRuns(): void
+    {
+        $this->repo->save(self::def(), DefinitionStatus::Active);
+        $this->clock->advance('+1 hour');
+
+        $draft = $this->repo->save(self::def('fertig', 'Neu'), DefinitionStatus::Draft);
+
+        self::assertSame([1, false, DefinitionStatus::Draft], [$draft->version, $draft->newVersion, $draft->status]);
+        self::assertStringContainsString('fertig', (string) $this->repo->findJson('antrag'));
+        $versions = $this->repo->versions('antrag');
+        self::assertCount(1, $versions);
+        self::assertSame('Neu', $versions[0]->name);
+        self::assertEquals($this->clock->now(), $versions[0]->updatedAt);
+
+        $this->expectException(NotFoundException::class);
+        $this->repo->findDefinition('antrag');
+    }
+
+    public function testDraftCreatesANewVersionWhenRunsReferenceTheCurrentOne(): void
+    {
+        $this->repo->save(self::def(), DefinitionStatus::Active);
+        $this->instance(1, InstanceStatus::Completed);
+
+        $draft = $this->repo->save(self::def('fertig'), DefinitionStatus::Inactive);
+
+        self::assertSame([2, true], [$draft->version, $draft->newVersion]);
+        self::assertTrue($this->repo->findDefinition('antrag', 1)->hasStep('ende'), 'Version 1 bleibt unverändert.');
+        self::assertSame([2, 1], array_map(static fn ($v): int => $v->version, $this->repo->versions('antrag')));
+    }
+
+    public function testListShowsOneRowPerWorkflowWithCountsAndStructure(): void
+    {
+        $this->repo->save(self::def(), DefinitionStatus::Active);
+        $this->instance(1, InstanceStatus::Completed);
+        $this->repo->save(self::def('fertig'), DefinitionStatus::Active);
+        $this->instance(2, InstanceStatus::WaitingEvent);
+        $this->instance(2, InstanceStatus::Cancelled);
+        $this->instance(2, InstanceStatus::WaitingTimer);
+
+        $list = $this->repo->listDefinitions();
+
+        self::assertCount(1, $list);
+        $row = $list[0];
+        self::assertSame(['antrag', 'Antrag prüfen', 2, DefinitionStatus::Active], [$row->id, $row->name, $row->version, $row->status]);
+        self::assertSame([2, 4, 1], [$row->runningInstances, $row->totalInstances, $row->olderVersions]);
+        self::assertSame([], $row->olderRunning, 'v1 hat nur einen abgeschlossenen Durchlauf');
+
+        $this->instance(1, InstanceStatus::Running);
+        self::assertSame([['version' => 1, 'running' => 1]], $this->repo->listDefinitions()[0]->olderRunning);
+        self::assertNotNull($row->structure);
+        self::assertSame('start', $row->structure['startStep']);
+        self::assertSame(['interactive', 'check'], array_column($row->structure['steps'], 'kind'));
+    }
+
+    public function testVersionsCanOnlyBeDeletedWithoutRunsAndNeverTheNewest(): void
+    {
+        $this->repo->save(self::def(), DefinitionStatus::Active);
+        $this->repo->save(self::def(), DefinitionStatus::Active);
+        $this->repo->save(self::def(), DefinitionStatus::Active);
+        $this->instance(1, InstanceStatus::Completed);
+
+        $versions = $this->repo->versions('antrag');
+        self::assertSame(
+            [VersionDeleteBlock::Latest, null, VersionDeleteBlock::Referenced],
+            array_map(static fn ($v): ?VersionDeleteBlock => $v->deleteBlockedBy, $versions),
+        );
+
+        self::assertSame(VersionDeleteBlock::Latest, $this->repo->deleteVersion('antrag', 3));
+        self::assertSame(VersionDeleteBlock::Referenced, $this->repo->deleteVersion('antrag', 1));
+        self::assertSame(VersionDeleteBlock::NotFound, $this->repo->deleteVersion('antrag', 9));
+        self::assertNull($this->repo->deleteVersion('antrag', 2));
+        self::assertSame([3, 1], array_map(static fn ($v): int => $v->version, $this->repo->versions('antrag')));
+    }
+
+    public function testInstancesRoundTripIncludingCancelledAndTime(): void
+    {
+        $this->repo->save(self::def(), DefinitionStatus::Active);
+        $instance = $this->instance(1, InstanceStatus::WaitingTimer);
+        $instance->wakeAt = $this->clock->now()->modify('+1 day');
+        $instance->attempts = 2;
+        $instance->lastError = 'Zeitüberschreitung';
         $this->repo->saveInstance($instance);
 
-        $loaded = $this->repo->findInstance('inst-2');
-        self::assertNotNull($loaded);
-        self::assertSame('done', $loaded->currentStep);
-        self::assertSame(WorkflowInstance::COMPLETED, $loaded->status);
-        self::assertSame('ok', $loaded->context['result']);
+        self::assertEquals($instance, $this->repo->findInstance($instance->id));
+
+        $instance->status = InstanceStatus::Cancelled;
+        $instance->wakeAt = null;
+        $this->repo->saveInstance($instance);
+        self::assertSame(InstanceStatus::Cancelled, $this->repo->findInstance($instance->id)?->status);
+        self::assertNull($this->repo->findInstance('nope'));
     }
 
-    public function testFindInstanceReturnsNullWhenMissing(): void
+    public function testHistoryIsOrderedAndTimedByTheClock(): void
     {
-        self::assertNull($this->repo->findInstance('does-not-exist'));
+        $this->repo->save(self::def(), DefinitionStatus::Active);
+        $instance = $this->instance(1, InstanceStatus::Running);
+
+        $this->repo->logHistory($instance->id, HistoryKind::Start, 'start', ['contextKeys' => ['antrag_id']]);
+        $this->clock->advance('+5 minutes');
+        $this->repo->logHistory($instance->id, HistoryKind::Event, 'start', ['event' => 'submit', 'payloadKeys' => []]);
+
+        $history = $this->repo->findHistory($instance->id);
+        self::assertSame([HistoryKind::Start, HistoryKind::Event], array_map(static fn ($e): HistoryKind => $e->kind, $history));
+        self::assertSame(['contextKeys' => ['antrag_id']], $history[0]->detail);
+        self::assertEquals($this->clock->now(), $history[1]->at);
     }
 
-    public function testFindDueInstancesReturnsOnlyDueTimers(): void
+    public function testInstanceListAndCounts(): void
     {
-        $now = new \DateTimeImmutable('2026-06-29 12:00:00');
+        $this->repo->save(self::def(), DefinitionStatus::Active);
+        $failed = $this->instance(1, InstanceStatus::Failed, '00000000-0000-4000-8000-000000000001');
+        $this->clock->advance('+1 minute');
+        $this->instance(1, InstanceStatus::WaitingEvent, '00000000-0000-4000-8000-000000000002');
 
-        $due = new WorkflowInstance(
-            id: 'timer-due',
-            definitionId: 'd',
-            definitionVersion: 1,
-            currentStep: 'wait',
-            status: WorkflowInstance::WAITING_TIMER,
-            wakeAt: $now->modify('-1 minute'),
-        );
-        $future = new WorkflowInstance(
-            id: 'timer-future',
-            definitionId: 'd',
-            definitionVersion: 1,
-            currentStep: 'wait',
-            status: WorkflowInstance::WAITING_TIMER,
-            wakeAt: $now->modify('+1 hour'),
-        );
-        $running = new WorkflowInstance(
-            id: 'running',
-            definitionId: 'd',
-            definitionVersion: 1,
-            currentStep: 'go',
-            status: WorkflowInstance::RUNNING,
-        );
+        $all = $this->repo->listInstances(new InstanceFilter());
+        $onlyFailed = $this->repo->listInstances(new InstanceFilter(status: InstanceStatus::Failed));
+        $page = $this->repo->listInstances(new InstanceFilter(limit: 1, offset: 1));
 
-        $this->repo->saveInstance($due);
-        $this->repo->saveInstance($future);
-        $this->repo->saveInstance($running);
+        self::assertSame(['00000000-0000-4000-8000-000000000002', $failed->id], array_map(static fn ($s): string => $s->id, $all));
+        self::assertSame('Antrag prüfen', $all[0]->definitionName);
+        self::assertSame([$failed->id], array_map(static fn ($s): string => $s->id, $onlyFailed));
+        self::assertSame([$failed->id], array_map(static fn ($s): string => $s->id, $page));
 
-        $result = $this->repo->findDueInstances($now);
-
-        $ids = array_map(static fn (WorkflowInstance $i): string => $i->id, $result);
-        self::assertSame(['timer-due'], $ids);
+        $counts = $this->repo->countByStatus();
+        self::assertSame(1, $counts['failed']);
+        self::assertSame(1, $counts['waiting_event']);
+        self::assertSame(0, $counts['cancelled']);
     }
 
-    public function testLogHistoryWritesRow(): void
+    public function testTemplateUsageFindsMailAndPageTemplates(): void
     {
-        // FK: erst eine Instanz, dann History.
-        $this->repo->saveInstance(new WorkflowInstance(
-            id: 'inst-hist',
-            definitionId: 'd',
-            definitionVersion: 1,
-            currentStep: 'send_welcome',
-            status: WorkflowInstance::RUNNING,
-        ));
+        $this->repo->save(DefinitionParser::fromArray([
+            'id' => 'mit-vorlagen',
+            'startStep' => 'seite',
+            'steps' => [
+                'seite' => ['type' => 'interactive', 'ui' => ['template' => 'info'], 'transitions' => [['to' => 'mail', 'event' => 'submit']]],
+                'mail' => ['action' => 'send_email', 'config' => ['templateId' => 'antrag-ok', 'to' => 'x@example.org']],
+            ],
+        ]), DefinitionStatus::Active);
 
-        $this->repo->logHistory('inst-hist', 'action', 'send_welcome', ['action' => 'send_email']);
-        $this->repo->logHistory('inst-hist', 'transition', 'send_welcome', ['to' => 'await_profile']);
+        $usage = $this->repo->templateUsage('antrag-ok');
 
-        $stmt = $this->pdo()->prepare(
-            'SELECT kind, step, detail FROM wf_history WHERE instance_id = :id ORDER BY id ASC'
-        );
-        $stmt->execute([':id' => 'inst-hist']);
-        $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
-
-        self::assertCount(2, $rows);
-        self::assertIsArray($rows[0]);
-        self::assertSame('action', $rows[0]['kind']);
-        self::assertSame('send_welcome', $rows[0]['step']);
-        self::assertIsString($rows[0]['detail']);
-        self::assertStringContainsString('send_email', $rows[0]['detail']);
-    }
-
-    public function testFindDefinitionReturnsLatestActiveVersion(): void
-    {
-        $this->seedDefinition('onboarding', 1, '{"startStep":"a","steps":{"a":{"type":"automatic"}}}', true);
-        $this->seedDefinition('onboarding', 2, '{"startStep":"b","steps":{"b":{"type":"automatic"}}}', true);
-        $this->seedDefinition('onboarding', 3, '{"startStep":"c","steps":{"c":{"type":"automatic"}}}', false);
-
-        $def = $this->repo->findDefinition('onboarding');
-        self::assertSame(2, $def->version);
-        self::assertSame('b', $def->startStep);
-
-        $explicit = $this->repo->findDefinition('onboarding', 1);
-        self::assertSame(1, $explicit->version);
-        self::assertSame('a', $explicit->startStep);
-    }
-
-    public function testFindHistoryReturnsEntriesInOrder(): void
-    {
-        $this->repo->saveInstance(new WorkflowInstance(
-            id: 'h1',
-            definitionId: 'd',
-            definitionVersion: 1,
-            currentStep: 'a',
-            status: WorkflowInstance::RUNNING,
-        ));
-        $this->repo->logHistory('h1', 'start', 'a', ['context' => ['x' => 1]]);
-        $this->repo->logHistory('h1', 'transition', 'a', ['to' => 'b']);
-
-        $history = $this->repo->findHistory('h1');
-
-        self::assertCount(2, $history);
-        self::assertSame('start', $history[0]['kind']);
-        self::assertSame('transition', $history[1]['kind']);
-        self::assertSame('b', $history[1]['detail']['to'] ?? null);
-        self::assertNotSame('', $history[0]['createdAt']);
-    }
-
-    public function testFindTemplateUsageScansDefinitions(): void
-    {
-        $this->repo->saveDefinition(
-            'flow',
-            'Flow',
-            '{"startStep":"m","steps":{"m":{"type":"automatic","action":"send_email","config":{"templateId":"welcome"}}}}'
-        );
-        $this->repo->saveDefinition('other', 'Other', '{"startStep":"a","steps":{"a":{"type":"automatic"}}}');
-
-        $usage = $this->repo->findTemplateUsage('welcome');
         self::assertCount(1, $usage);
-        self::assertSame('flow', $usage[0]['definitionId']);
-        self::assertSame('m', $usage[0]['step']);
-        self::assertSame(1, $usage[0]['version']);
-
-        self::assertSame([], $this->repo->findTemplateUsage('unused'));
-    }
-
-    private function seedDefinition(string $id, int $version, string $json, bool $active): void
-    {
-        $stmt = $this->pdo()->prepare(
-            'INSERT INTO wf_definition (id, version, name, definition, active)
-             VALUES (:id, :v, :name, :def, :active)'
-        );
-        $stmt->execute([
-            ':id' => $id,
-            ':v' => $version,
-            ':name' => $id,
-            ':def' => $json,
-            ':active' => $active ? 1 : 0,
-        ]);
+        self::assertSame(['mit-vorlagen', 1, 'mail'], [$usage[0]->definitionId, $usage[0]->version, $usage[0]->step]);
+        self::assertSame('seite', $this->repo->templateUsage('info')[0]->step ?? null);
     }
 }

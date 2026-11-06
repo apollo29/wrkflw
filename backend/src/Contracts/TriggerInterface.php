@@ -4,23 +4,17 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Contracts;
 
+use WorkflowEngine\Trigger\TriggerStart;
+
 /**
- * PORT: Ein datengetriebener Start-Trigger, den der Cron-Runner periodisch prueft.
- * Beispiel: "Starte 'dunning', wenn eine Rechnung > 14 Tage ueberfaellig ist."
- *
- * Die Host-App implementiert solche Trigger und registriert sie im Runner.
+ * Eine Regel, die Abläufe aufgrund von Daten selbst startet (F-61). Der Hintergrundlauf
+ * fragt sie regelmässig ab. Trigger, die mehrere Tabellen verknüpfen, bleiben eigene
+ * Klassen der Host-App (5.6); einfache Fälle deckt {@see \WorkflowEngine\Trigger\ModelSearchTrigger} ab.
  */
 interface TriggerInterface
 {
     /**
-     * Liefert eine Liste zu startender Workflows.
-     *
-     * @return list<array{
-     *     definition:string,
-     *     context?:array<string,mixed>,
-     *     subjectType?:string,
-     *     subjectId?:string
-     * }>
+     * @return list<TriggerStart>
      */
     public function poll(): array;
 }

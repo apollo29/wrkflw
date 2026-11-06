@@ -4,202 +4,111 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Tests\Unit\Action;
 
-use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use WorkflowEngine\Action\SendEmailAction;
+use WorkflowEngine\Contracts\Template;
+use WorkflowEngine\Contracts\TemplateType;
 use WorkflowEngine\Definition\Step;
+use WorkflowEngine\Definition\StepType;
+use WorkflowEngine\Engine\PlaceholderRenderer;
+use WorkflowEngine\Exception\WorkflowException;
+use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Tests\Support\ArrayMailer;
+use WorkflowEngine\Tests\Support\FrozenClock;
 use WorkflowEngine\Tests\Support\InMemoryTemplateRepository;
 
-#[CoversClass(SendEmailAction::class)]
 final class SendEmailActionTest extends TestCase
 {
-    /** @param array<string,mixed> $context */
-    private function instance(array $context): WorkflowInstance
+    private ArrayMailer $mailer;
+
+    private InMemoryTemplateRepository $templates;
+
+    private SendEmailAction $action;
+
+    protected function setUp(): void
     {
-        return new WorkflowInstance(
-            id: 'i1',
-            definitionId: 'onboarding',
-            definitionVersion: 1,
-            currentStep: 'send_welcome',
-            status: WorkflowInstance::RUNNING,
-            context: $context,
-        );
-    }
-
-    /** @param array<string,mixed> $config */
-    private function step(array $config): Step
-    {
-        return Step::fromArray('send_welcome', [
-            'type' => 'automatic',
-            'action' => 'send_email',
-            'config' => $config,
-        ]);
-    }
-
-    public function testReferencedTemplateProvidesSubjectAndBody(): void
-    {
-        $mailer = new ArrayMailer();
-        $templates = new InMemoryTemplateRepository();
-        $templates->saveTemplate('welcome', 'Willkommen', 'Hallo {{name}}!', '<p>Hallo {{name}}</p>');
-        $action = new SendEmailAction($mailer, $templates);
-
-        $action->execute(
-            $this->instance(['name' => 'Mara', 'email' => 'mara@example.com']),
-            $this->step(['templateId' => 'welcome', 'to' => '{{email}}', 'subject' => 'inline', 'body' => 'inline']),
-        );
-
-        $last = $mailer->last();
-        self::assertNotNull($last);
-        self::assertSame('mara@example.com', $last['to']);
-        self::assertSame('Hallo Mara!', $last['subject']);
-        self::assertSame('<p>Hallo Mara</p>', $last['body']);
-    }
-
-    public function testFallsBackToInlineWhenTemplateMissing(): void
-    {
-        $mailer = new ArrayMailer();
-        $action = new SendEmailAction($mailer, new InMemoryTemplateRepository());
-
-        $action->execute(
-            $this->instance(['name' => 'Mara', 'email' => 'm@x.de']),
-            $this->step(['templateId' => 'unknown', 'to' => '{{email}}', 'subject' => 'Hi {{name}}', 'body' => 'B']),
-        );
-
-        $last = $mailer->last();
-        self::assertNotNull($last);
-        self::assertSame('Hi Mara', $last['subject']);
-    }
-
-    public function testInterpolatesPlaceholdersAndSendsMail(): void
-    {
-        $mailer = new ArrayMailer();
-        $action = new SendEmailAction($mailer);
-
-        $action->execute(
-            $this->instance(['name' => 'Mara', 'email' => 'mara@example.com']),
-            $this->step([
-                'to' => '{{email}}',
-                'subject' => 'Willkommen, {{name}}!',
-                'body' => 'Hallo {{name}}, schoen dich zu sehen.',
-            ]),
-        );
-
-        $last = $mailer->last();
-        self::assertNotNull($last);
-        self::assertSame('mara@example.com', $last['to']);
-        self::assertSame('Willkommen, Mara!', $last['subject']);
-        self::assertSame('Hallo Mara, schoen dich zu sehen.', $last['body']);
-    }
-
-    public function testSetsFromCcAndBcc(): void
-    {
-        $mailer = new ArrayMailer();
-        $action = new SendEmailAction($mailer);
-
-        $action->execute(
-            $this->instance(['email' => 'm@x.de', 'boss' => 'chef@x.de']),
-            $this->step([
-                'to' => '{{email}}',
-                'from' => 'team@x.de',
-                'cc' => '{{boss}}, audit@x.de',
-                'bcc' => 'archive@x.de',
-                'subject' => 'S',
-                'body' => 'B',
-            ]),
-        );
-
-        $last = $mailer->last();
-        self::assertNotNull($last);
-        self::assertSame('team@x.de', $last['from']);
-        self::assertSame(['chef@x.de', 'audit@x.de'], $last['cc']);
-        self::assertSame(['archive@x.de'], $last['bcc']);
-    }
-
-    public function testEmptyFromAndBlankAddressesAreOmitted(): void
-    {
-        $mailer = new ArrayMailer();
-        $action = new SendEmailAction($mailer);
-
-        $action->execute(
-            $this->instance(['email' => 'm@x.de']),
-            $this->step(['to' => '{{email}}', 'cc' => ' , ,', 'subject' => 'S', 'body' => 'B']),
-        );
-
-        $last = $mailer->last();
-        self::assertNotNull($last);
-        self::assertSame('', $last['from']);
-        self::assertSame([], $last['cc']);
-    }
-
-    public function testReturnsLastEmailToForContextMerge(): void
-    {
-        $mailer = new ArrayMailer();
-        $action = new SendEmailAction($mailer);
-
-        $result = $action->execute(
-            $this->instance(['email' => 'x@y.de']),
-            $this->step(['to' => '{{email}}', 'subject' => 'S', 'body' => 'B']),
-        );
-
-        self::assertSame('x@y.de', $result['lastEmailTo']);
-    }
-
-    public function testMissingPlaceholderBecomesEmptyString(): void
-    {
-        $mailer = new ArrayMailer();
-        $action = new SendEmailAction($mailer);
-
-        $action->execute(
-            $this->instance(['name' => 'Mara']),
-            $this->step(['to' => '{{email}}', 'subject' => 'Hi {{name}}', 'body' => 'x']),
-        );
-
-        $last = $mailer->last();
-        self::assertNotNull($last);
-        self::assertSame('', $last['to']);
-        self::assertSame('Hi Mara', $last['subject']);
-    }
-
-    public function testPassesContextAsVars(): void
-    {
-        $mailer = new ArrayMailer();
-        $action = new SendEmailAction($mailer);
-        $context = ['name' => 'Mara', 'email' => 'm@x.de'];
-
-        $action->execute(
-            $this->instance($context),
-            $this->step(['to' => '{{email}}', 'subject' => 'S', 'body' => 'B']),
-        );
-
-        $last = $mailer->last();
-        self::assertNotNull($last);
-        self::assertSame($context, $last['vars']);
+        $this->mailer = new ArrayMailer();
+        $this->templates = new InMemoryTemplateRepository();
+        $this->action = new SendEmailAction($this->mailer, $this->templates, new PlaceholderRenderer(new FrozenClock()));
     }
 
     /**
-     * `vars` geht an den Host-Mailer und ins Template-Rendering. Die
-     * Idempotenz-Liste und die Workflow-Marker haben dort nichts verloren
-     * (ADR 0006).
+     * @param array<string, mixed> $config
      */
-    public function testInternalContextKeysAreNotPassedToMailerVars(): void
+    private function send(array $config): void
     {
-        $mailer = new ArrayMailer();
-        $action = new SendEmailAction($mailer);
+        $instance = new WorkflowInstance('i', 'w', 1, 's', InstanceStatus::Running, [
+            'name' => 'Muster',
+            'mail' => 'p@example.org',
+            'chef' => 'c@example.org',
+            '__parent' => ['instanceId' => 'x'],
+        ]);
+        $result = $this->action->execute($instance, new Step('s', StepType::Automatic, 'send_email', $config));
+        self::assertSame(['lastEmailTo' => $this->mailer->last()->to], $result->context);
+    }
 
-        $action->execute(
-            $this->instance([
-                'name' => 'Mara',
-                'email' => 'm@x.de',
-                '__appliedEventIds' => ['key-1'],
-                '__parent' => ['instanceId' => 'p1'],
-            ]),
-            $this->step(['to' => '{{email}}', 'subject' => 'S', 'body' => 'B']),
+    public function testInlineContentWithPlaceholders(): void
+    {
+        $this->send([
+            'to' => '{{mail}}',
+            'cc' => '{{chef}}, b@example.org; ',
+            'subject' => 'Hallo {{name}}',
+            'body' => '<p>Am {{now}}</p>',
+        ]);
+
+        $mail = $this->mailer->sent[0];
+        self::assertSame('p@example.org', $mail->to);
+        self::assertSame('', $mail->from);
+        self::assertSame(['c@example.org', 'b@example.org'], $mail->cc);
+        self::assertSame([], $mail->bcc);
+        self::assertSame('Hallo Muster', $mail->subject);
+        self::assertSame('<p>Am 2026-10-31</p>', $mail->body);
+        self::assertArrayNotHasKey('__parent', $mail->vars);
+    }
+
+    public function testValuesAreEscapedInTheHtmlBodyButNotInTheSubject(): void
+    {
+        $instance = new WorkflowInstance('i', 'w', 1, 's', InstanceStatus::Running, ['name' => '<script>x</script> & Co', 'mail' => 'p@example.org']);
+        $this->action->execute($instance, new Step('s', StepType::Automatic, 'send_email', [
+            'to' => '{{mail}}',
+            'subject' => 'Für {{name}}',
+            'body' => '<p>Hallo {{name}}</p>',
+        ]));
+
+        self::assertSame('Für <script>x</script> & Co', $this->mailer->sent[0]->subject);
+        self::assertSame('<p>Hallo &lt;script&gt;x&lt;/script&gt; &amp; Co</p>', $this->mailer->sent[0]->body);
+    }
+
+    public function testATemplateOverridesSubjectAndBody(): void
+    {
+        $this->templates->saveTemplate(new Template('t', 'Vorlage', TemplateType::Email, 'Für {{name}}', 'Inhalt'));
+
+        $this->send(['to' => 'x@example.org', 'templateId' => 't', 'subject' => 'ignoriert', 'body' => 'ignoriert']);
+
+        self::assertSame('Für Muster', $this->mailer->sent[0]->subject);
+        self::assertSame('Inhalt', $this->mailer->sent[0]->body);
+    }
+
+    public function testMissingRecipientOrTemplateIsATechnicalError(): void
+    {
+        foreach ([['to' => '{{fehlt}}'], ['to' => 'x@example.org', 'templateId' => 'weg']] as $config) {
+            try {
+                $this->send($config);
+                self::fail('Keine Exception: ' . json_encode($config));
+            } catch (WorkflowException) {
+                self::addToAssertionCount(1);
+            }
+        }
+        self::assertSame([], $this->mailer->sent);
+    }
+
+    public function testDescribesItselfForTheEditor(): void
+    {
+        self::assertSame('E-Mail senden', $this->action->label());
+        self::assertContains(
+            ['name' => 'templateId', 'label' => 'Vorlage (optional)', 'type' => 'template-ref'],
+            $this->action->configSchema(),
         );
-
-        $last = $mailer->last();
-        self::assertNotNull($last);
-        self::assertSame(['name' => 'Mara', 'email' => 'm@x.de'], $last['vars']);
     }
 }

@@ -5,15 +5,13 @@ declare(strict_types=1);
 namespace WorkflowEngine\Action;
 
 use WorkflowEngine\Contracts\ActionInterface;
-use WorkflowEngine\Exception\WorkflowException;
+use WorkflowEngine\Contracts\ConfigurableActionInterface;
+use WorkflowEngine\Exception\NotFoundException;
 
-/**
- * Registry aller verfuegbaren Aktionen. Die Host-App registriert hier ihre eigenen
- * Aktionen zusaetzlich zu den eingebauten (z. B. send_email).
- */
+/** Verzeichnis der Aktionen nach Schlüssel (`send_email`, `start_workflow` …). */
 final class ActionRegistry
 {
-    /** @var array<string,ActionInterface> */
+    /** @var array<string, ActionInterface> */
     private array $actions = [];
 
     public function register(string $key, ActionInterface $action): void
@@ -23,8 +21,7 @@ final class ActionRegistry
 
     public function get(string $key): ActionInterface
     {
-        return $this->actions[$key]
-            ?? throw new WorkflowException("Keine Aktion fuer Schluessel '{$key}' registriert.");
+        return $this->actions[$key] ?? throw NotFoundException::action($key);
     }
 
     public function has(string $key): bool
@@ -33,10 +30,29 @@ final class ActionRegistry
     }
 
     /**
-     * @return list<string> die registrierten Action-Schluessel
+     * @return list<string>
      */
     public function keys(): array
     {
         return array_keys($this->actions);
+    }
+
+    /**
+     * Katalog für den Editor: lesbare Bezeichnung und Felder je Aktion (9.7, 9.14).
+     *
+     * @return list<array{key: string, label: string, fields: list<array{name: string, label: string, type: string}>}>
+     */
+    public function catalog(): array
+    {
+        $out = [];
+        foreach ($this->actions as $key => $action) {
+            $out[] = [
+                'key' => $key,
+                'label' => $action instanceof ConfigurableActionInterface ? $action->label() : $key,
+                'fields' => $action instanceof ConfigurableActionInterface ? $action->configSchema() : [],
+            ];
+        }
+
+        return $out;
     }
 }

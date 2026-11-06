@@ -4,139 +4,117 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Tests\Unit\Engine;
 
-use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
-use WorkflowEngine\Action\ActionRegistry;
 use WorkflowEngine\Contracts\TriggerInterface;
-use WorkflowEngine\Definition\WorkflowDefinition;
-use WorkflowEngine\Engine\SymfonyExpressionEvaluator;
-use WorkflowEngine\Engine\WorkflowEngine;
 use WorkflowEngine\Engine\WorkflowRunner;
-use WorkflowEngine\Instance\WorkflowInstance;
+use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Tests\Support\ArrayLogger;
-use WorkflowEngine\Tests\Support\InMemoryWorkflowRepository;
+use WorkflowEngine\Tests\Support\EngineHarness;
+use WorkflowEngine\Tests\Support\InMemoryTriggerLock;
+use WorkflowEngine\Trigger\TriggerStart;
 
-#[CoversClass(WorkflowRunner::class)]
 final class WorkflowRunnerTest extends TestCase
 {
-    private InMemoryWorkflowRepository $repo;
-    private WorkflowRunner $runner;
+    private EngineHarness $h;
+
+    private InMemoryTriggerLock $lock;
+
+    private ArrayLogger $logger;
 
     protected function setUp(): void
     {
-        $this->repo = new InMemoryWorkflowRepository();
-        $this->repo->addDefinition(WorkflowDefinition::fromArray([
-            'id' => 'timer-flow',
-            'startStep' => 'wait',
+        $this->h = new EngineHarness();
+        $this->lock = new InMemoryTriggerLock();
+        $this->logger = new ArrayLogger();
+        $this->h->define([
+            'id' => 'erinnern', 'startStep' => 'warten',
+            'inputs' => [['name' => 'person', 'required' => true]],
             'steps' => [
-                'wait' => ['type' => 'timer', 'delaySeconds' => 60, 'transitions' => [['to' => 'done']]],
-                'done' => ['type' => 'automatic'],
+                'warten' => ['type' => 'timer', 'delaySeconds' => 3600, 'transitions' => [['to' => 'ende']]],
+                'ende' => [],
             ],
-        ]));
-
-        $engine = new WorkflowEngine($this->repo, new ActionRegistry(), new SymfonyExpressionEvaluator());
-        $this->runner = new WorkflowRunner($engine, $this->repo);
+        ]);
     }
 
-    private function dueTimerInstance(string $id, string $definitionId = 'timer-flow'): WorkflowInstance
+    private function runner(): WorkflowRunner
     {
-        return new WorkflowInstance(
-            id: $id,
-            definitionId: $definitionId,
-            definitionVersion: 1,
-            currentStep: 'wait',
-            status: WorkflowInstance::WAITING_TIMER,
-            wakeAt: (new \DateTimeImmutable())->modify('-1 minute'),
-        );
+        return new WorkflowRunner($this->h->engine, $this->h->repo, $this->lock, $this->h->clock, $this->logger);
     }
 
-    public function testTickAdvancesDueTimerInstance(): void
+    /**
+     * @param list<TriggerStart> $starts
+     */
+    private static function trigger(array $starts): TriggerInterface
     {
-        $this->repo->saveInstance($this->dueTimerInstance('t1'));
+        return new class ($starts) implements TriggerInterface {
+            /**
+             * @param list<TriggerStart> $starts
+             */
+            public function __construct(private readonly array $starts)
+            {
+            }
 
-        $stats = $this->runner->tick();
-
-        self::assertSame(1, $stats['woken']);
-        $loaded = $this->repo->findInstance('t1');
-        self::assertNotNull($loaded);
-        self::assertSame(WorkflowInstance::COMPLETED, $loaded->status);
-    }
-
-    public function testTickIgnoresInstancesNotYetDue(): void
-    {
-        $future = $this->dueTimerInstance('t2');
-        $future->wakeAt = (new \DateTimeImmutable())->modify('+1 hour');
-        $this->repo->saveInstance($future);
-
-        $stats = $this->runner->tick();
-
-        self::assertSame(0, $stats['woken']);
-        $loaded = $this->repo->findInstance('t2');
-        self::assertNotNull($loaded);
-        self::assertSame(WorkflowInstance::WAITING_TIMER, $loaded->status);
-    }
-
-    public function testTickDoesNotDoubleProcess(): void
-    {
-        $this->repo->saveInstance($this->dueTimerInstance('t3'));
-
-        $first = $this->runner->tick();
-        $second = $this->runner->tick();
-
-        self::assertSame(1, $first['woken']);
-        self::assertSame(0, $second['woken']);
-    }
-
-    public function testTickStartsInstancesFromTrigger(): void
-    {
-        $trigger = new class () implements TriggerInterface {
             public function poll(): array
             {
-                return [[
-                    'definition' => 'timer-flow',
-                    'context' => ['source' => 'trigger'],
-                    'subjectType' => 'invoice',
-                    'subjectId' => '99',
-                ]];
+                return $this->starts;
             }
         };
-        $this->runner->addTrigger($trigger);
-
-        $stats = $this->runner->tick();
-
-        self::assertSame(1, $stats['started']);
-        $started = array_filter(
-            $this->repo->allInstances(),
-            static fn (WorkflowInstance $i): bool => $i->definitionId === 'timer-flow'
-                && ($i->context['source'] ?? null) === 'trigger',
-        );
-        self::assertCount(1, $started);
     }
 
-    public function testTickCountsErrorsWithoutAborting(): void
+    public function testWakesDueInstancesOnly(): void
     {
-        // Instanz verweist auf eine unbekannte Definition -> advance wirft -> Fehler gezaehlt.
-        $this->repo->saveInstance($this->dueTimerInstance('bad', 'ghost-def'));
-        $this->repo->saveInstance($this->dueTimerInstance('good'));
+        $due = $this->h->engine->start('erinnern', ['person' => 'a']);
+        $this->h->clock->advance('+30 minutes');
+        $later = $this->h->engine->start('erinnern', ['person' => 'b']);
+        $this->h->clock->advance('+31 minutes');
 
-        $stats = $this->runner->tick();
+        $stats = $this->runner()->tick();
 
-        self::assertSame(1, $stats['errors']);
-        self::assertSame(1, $stats['woken']);
-        $good = $this->repo->findInstance('good');
-        self::assertNotNull($good);
-        self::assertSame(WorkflowInstance::COMPLETED, $good->status);
+        self::assertSame(1, $stats->woken);
+        self::assertSame(InstanceStatus::Completed, $this->h->reload($due->id)->status);
+        self::assertSame(InstanceStatus::WaitingTimer, $this->h->reload($later->id)->status);
     }
 
-    public function testTickLogsStructuredSummary(): void
+    public function testATriggerStartsOncePerSubjectWithinItsLockPeriod(): void
     {
-        $logger = new ArrayLogger();
-        $engine = new WorkflowEngine($this->repo, new ActionRegistry(), new SymfonyExpressionEvaluator());
-        $runner = new WorkflowRunner($engine, $this->repo, $logger);
-        $this->repo->saveInstance($this->dueTimerInstance('t-log'));
+        $runner = $this->runner();
+        $runner->addTrigger(self::trigger([
+            new TriggerStart('erinnern', ['person' => 'P-1'], 'person', 'P-1'),
+            new TriggerStart('erinnern', ['person' => 'P-2'], 'person', 'P-2'),
+        ]), 'frist', lockSeconds: 7 * 86400);
+
+        self::assertSame(2, $runner->tick()->started);
+        self::assertSame(0, $runner->tick()->started, 'gesperrt');
+
+        $this->h->clock->advance('+8 days');
+        self::assertSame(2, $runner->tick()->started);
+    }
+
+    public function testFailuresAreCountedAndDoNotStopTheTick(): void
+    {
+        $runner = $this->runner();
+        $runner->addTrigger(self::trigger([
+            new TriggerStart('erinnern', [], 'person', 'P-1'),
+            new TriggerStart('gibt-es-nicht', []),
+            new TriggerStart('erinnern', ['person' => 'P-2'], 'person', 'P-2'),
+        ]), 'frist', lockSeconds: 3600);
+
+        $stats = $runner->tick();
+
+        self::assertSame(1, $stats->started);
+        self::assertSame(2, $stats->errors);
+        self::assertCount(2, array_filter($this->logger->records, static fn (array $r): bool => $r['level'] === 'error'));
+        self::assertTrue($this->lock->acquire('frist', 'person:P-1', $this->h->clock->now(), $this->h->clock->now()), 'Sperre nach gescheitertem Start wieder frei');
+    }
+
+    public function testATriggerWithoutLockStartsEveryTime(): void
+    {
+        $runner = $this->runner();
+        $runner->addTrigger(self::trigger([new TriggerStart('erinnern', ['person' => 'P-1'])]), 'ohne-sperre');
 
         $runner->tick();
+        $runner->tick();
 
-        self::assertTrue($logger->hasMessage('workflow.tick'));
+        self::assertCount(2, $this->h->repo->allInstances());
     }
 }

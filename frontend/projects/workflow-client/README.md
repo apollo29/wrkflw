@@ -1,63 +1,148 @@
-# WorkflowClient
+# @apollo29/workflow-client
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 19.2.0.
+Angular-Client der Workflow-Engine v3: Übersicht, Editor, Instanzen, Vorlagen und
+Datenquellen. Veröffentlicht in GitHub Packages (Tag `client-vX.Y.Z`). Standalone,
+zoneless, Signals; Angular ≥ 22.2.
 
-## Code scaffolding
+## Installieren
 
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+`.npmrc` im Projekt (Token mit `read:packages`):
 
-```bash
-ng generate component component-name
+```
+@apollo29:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}
 ```
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
-
 ```bash
-ng generate --help
+npm install @apollo29/workflow-client@^3.0.0
 ```
 
-## Building
+Umstieg von 1.x: `docs/migration-v3.md`, Kapitel 6.
 
-To build the library, run:
+## Einbinden
 
-```bash
-ng build workflow-client
+```ts
+// app.config.ts
+import { provideHttpClient, withFetch } from '@angular/common/http';
+import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { provideWorkflowAdmin, workflowAdminRoutes } from '@apollo29/workflow-client';
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideHttpClient(withFetch()),
+    provideRouter([{ path: 'workflows-admin', children: workflowAdminRoutes }], withComponentInputBinding()),
+    provideWorkflowAdmin({
+      apiBaseUrl: '/api/wrkflw',
+      authToken: () => session.token(), // oder apiKey: '…'
+      theme: 'system', // 'hell' | 'dunkel' | 'system'
+    }),
+  ],
+};
 ```
 
-This command will compile your project, and the build artifacts will be placed in the `dist/` directory.
+Gestaltung in `angular.json` einbinden; Schriften (IBM Plex Sans/Mono) lädt die Host-App:
 
-### Publishing the Library
-
-Once the project is built, you can publish your library by following these steps:
-
-1. Navigate to the `dist` directory:
-   ```bash
-   cd dist/workflow-client
-   ```
-
-2. Run the `npm publish` command to publish your library to the npm registry:
-   ```bash
-   npm publish
-   ```
-
-## Running unit tests
-
-To execute unit tests with the [Karma](https://karma-runner.github.io) test runner, use the following command:
-
-```bash
-ng test
+```json
+"styles": ["node_modules/@apollo29/workflow-client/styles/wf.css", "src/styles.css"]
 ```
 
-## Running end-to-end tests
+Der Anmelde-Header geht nur an `apiBaseUrl`, nie an andere Adressen.
 
-For end-to-end (e2e) testing, run:
+## Gestaltung anpassen
 
-```bash
-ng e2e
+Alles liegt unter `.wf` und richtet sich nach Tokens (`styles/tokens.css`). Überschreiben:
+
+```css
+.wf {
+  --wfb-primary: #0f766e;
+  --wfb-font-sans: 'Inter', system-ui, sans-serif;
+}
 ```
 
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
+Dunkel: `data-theme="dunkel"` am Element mit `.wf` (setzt die Shell selbst). Spalten
+richten sich nach dem verfügbaren Platz (Container Queries): breit ≥ 1200 px, mittel,
+schmal < 768 px mit 44-px-Touch-Zielen.
 
-## Additional Resources
+## Texte ersetzen
 
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+Jeder Text kommt aus dem Katalog `MESSAGES_DE`. Einzelne Texte oder eine ganze Sprache:
+
+```ts
+provideWorkflowAdmin({ apiBaseUrl: '/api', messages: { 'nav.instances': 'Läufe' } });
+```
+
+In eigenen Templates: `{{ 'nav.workflows' | wfT }}`, im Code `inject(WfI18n).t(…)`.
+
+## Bausteine
+
+`wf-icon`, `button[wfButton]`, `wf-segment`, `wf-pill`, `wf-field`, `wf-banner`,
+`WfDialogService.confirm()`, `WfToastService` (mit «Rückgängig»), `WorkflowApi`
+(alle Routen der API, Fehler als `WfApiError`), `WorkflowResources` (Listen als
+`httpResource`). Seiten mit Eingaben schützen sich mit `wfUnsavedChangesGuard` und
+`wfBeforeUnload()` vor Verlust (E-08). Die Demo zeigt alle Bausteine unter `/bausteine`.
+
+## Editor
+
+`workflowAdminRoutes` enthält den Editor unter `workflows/neu`, `workflows/:id` und
+`workflows/:id/v/:version` (ältere Versionen schreibgeschützt). Er braucht von der API
+`/workflows`, `/workflows/validate`, `/actions`, `/data-models`, `/upload-handlers` und
+`/templates`. Fehlende Kataloge sind kein Fehler: die Auswahl bleibt leer und das Feld
+erklärt es.
+
+Der HTML-Editor für E-Mail-Inhalte (`wf-html-editor`, TipTap 3) wird erst geladen, wenn
+ein solches Feld erscheint. Die Modell-Funktionen (`fromDefinition`, `toDefinition`,
+`renameStep`, `flowSections` …) sind exportiert und ohne Angular nutzbar.
+
+## Runner
+
+`<wf-workflow-runner [instanceId]="id" (finished)="…" (stepChange)="…" />` zeigt einen
+Durchlauf für Endnutzer an, etwa auf der öffentlichen Seite der Host-App. Ereignisse tragen
+einen `Idempotency-Key`; ein Doppelklick wirkt einmal.
+
+Datei-Felder lädt die Host-App hoch:
+
+```ts
+provideWorkflowAdmin({
+  apiBaseUrl: '/api',
+  uploadFile: async (file, { handler, instanceId, field }) => {
+    const res = await myUpload(file, handler);
+    return res.ok ? { value: res.fileId } : { rejected: res.reason };
+  },
+});
+```
+
+Ohne `uploadFile` zeigt der Runner bei Datei-Feldern nur einen Hinweis.
+
+## Vorlagen
+
+Der Reiter `vorlagen` verwaltet E-Mail- und Seitenvorlagen (`?type=email|page&id=…`):
+Betreff (nur E-Mail), Inhalt im HTML-Editor, Vorschau mit Beispielwerten, Verwendung je
+Ablauf und Schritt. Eine verwendete Vorlage lässt sich nicht löschen; die Seite zeigt den
+Grund der Engine. Platzhalter-Vorschläge kommen aus den Abläufen, die die Vorlage verwenden.
+
+Der HTML-Editor schreibt Tabellen e-mail-tauglich: Rahmen und Abstände als Inline-Stile,
+Spaltenbreiten in Prozent. Die Vorschau läuft in einem `iframe` mit `sandbox` ohne Skripte.
+
+Bilder lädt die Host-App hoch und gibt eine Adresse zurück (`https:` oder relativ):
+
+```ts
+provideWorkflowAdmin({
+  apiBaseUrl: '/api',
+  uploadImage: async (file) => (await myImageUpload(file)).url,
+});
+```
+
+Ohne `uploadImage` gibt es nur «Bild-URL». Daten-URLs (Base64) nimmt der Editor nicht an.
+
+## Datenquellen
+
+Der Reiter `datenquellen` pflegt REST-Verbindungen, REST-Datenmodelle und Trigger
+(`?bereich=verbindungen|modelle|trigger&id=…`). Die Engine erlaubt `/data-sources/*` nur
+Administratoren. Ohne dieses Recht zeigt die Seite die Meldung der Engine («Für Datenquellen
+ist das Admin-Recht nötig.»).
+
+- Zugangsdaten gehen nur hin: beim Anlegen im Formular, danach über «Ersetzen». Angezeigt
+  werden sie nie.
+- «Beispiel abrufen» schickt die ungespeicherte Beschreibung; nichts wird gespeichert.
+- Datenmodelle der Host-App erscheinen im Editor, lassen sich hier aber nicht ändern.
+- Unter jedem Eintrag steht das Protokoll mit den letzten 5 Änderungen.

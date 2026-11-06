@@ -1,274 +1,161 @@
-# Bauplan: Workflow Engine
-
-Dieser Plan ist dafür gedacht, **mit Claude Code** abgearbeitet zu werden — Phase für
-Phase, jede Phase als eigene Session, jeweils im **Plan-Modus** starten, von **Tests**
-absichern und am Ende **committen**.
-
-> Ausgangspunkt: das vorhandene Scaffold (`workflow-engine.zip`). Es dient als
-> Referenz-Design. Claude Code soll es zu einer getesteten, produktionsreifen
-> Engine ausbauen — nicht von Null neu erfinden, sondern härten und vervollständigen.
-
----
-
-## Festgelegte Entscheidungen (nicht mehr zur Diskussion)
-
-- **Backend:** PHP ≥ 8.1, Slim 4 für die REST-API
-- **Persistenz:** MariaDB, Definitionen & Kontext als JSON
-- **Hintergrundausführung:** Cron + DB-Polling (keine Message-Queue)
-- **Integration:** Ports & Adapters — die Engine hängt **nie** von der Host-App ab;
-  die Host-App implementiert PHP-Interfaces (DataProvider, Mailer, Action, Trigger)
-- **Bedingungen:** Symfony ExpressionLanguage (sandboxed, kein `eval`)
-- **Frontend:** Angular (standalone Components, Signals), generisches Rendering
-  interaktiver Schritte aus der Definition
-
----
-
-## Globale Definition of Done
-
-Eine Phase gilt erst als fertig, wenn **alle** Punkte erfüllt sind:
-
-1. Code geschrieben und `declare(strict_types=1)` überall
-2. Tests vorhanden und grün (`composer test`)
-3. Statische Analyse ohne Fehler (`composer stan` → PHPStan Level max)
-4. Code-Style sauber (`composer cs`)
-5. Kurzer Eintrag in `CHANGELOG.md`
-6. Ein Commit mit aussagekräftiger Message (Conventional Commits)
-
----
-
-## Wie diese Phasen mit Claude Code abzuarbeiten sind
-
-1. Claude Code **aus dem Repo-Root** starten.
-2. Pro Phase eine eigene Session; den jeweiligen Prompt unten einfügen.
-3. Immer **Plan-Modus** zuerst: Claude soll den Plan zeigen, du bestätigst, dann ausführen.
-4. **Tests sind das Gate** — eine Phase ist nicht fertig, solange Tests rot sind.
-5. Am Ende jeder Phase committen, dann erst die nächste Session beginnen.
-6. Die `CLAUDE.md` im Repo enthält die dauerhaften Konventionen (siehe separate Datei).
-
----
-
-## Phase 0 — Projekt-Setup & Tooling
-
-**Ziel:** Reproduzierbares Gerüst mit allen Qualitäts-Werkzeugen.
-
-**Aufgaben**
-- Monorepo-Layout: `backend/`, `frontend/`, `docker/`, `docs/`
-- `composer.json`: `require` (php, ext-pdo, ext-json, symfony/expression-language,
-  slim/slim, slim/psr7) und `require-dev` (phpunit, phpstan, friendsofphp/php-cs-fixer)
-- Composer-Scripts: `test`, `stan`, `cs`, `cs:fix`
-- PHPUnit-Konfiguration (`phpunit.xml`), Trennung Unit/Integration
-- PHPStan auf Level max, `phpstan.neon`
-- `docker-compose.yml`: MariaDB + PHP-CLI; `.env.example`
-- Angular-Workspace mit Library `workflow-client` + Demo-App
-
-**Akzeptanz**
-- `composer install` läuft fehlerfrei
-- `composer test` läuft (auch mit 0 Tests grün)
-- `composer stan` und `composer cs` laufen
-- `docker compose up` startet MariaDB; `ng build` baut die Demo
-
-**Prompt für Claude Code**
-> Lies die `CLAUDE.md` und diese `PLAN.md`. Setze **Phase 0** um. Starte im Plan-Modus,
-> zeig mir den Plan, dann ausführen. Lege Tooling und Verzeichnisstruktur an, noch keine
-> Domänenlogik. Am Ende: alle Composer-Scripts laufen, dann committen.
-
----
-
-## Phase 1 — Domänenmodell & Definition-Parsing
-
-**Ziel:** Definition/Step/Transition/Instance als typisierte Value-Objects plus
-robustes Laden & **Validieren** einer Definition.
-
-**Aufgaben**
-- `WorkflowDefinition`, `Step`, `Transition`, `WorkflowInstance` (siehe Scaffold)
-- `DefinitionValidator`: prüft Start-Step existiert, alle `to`-Ziele existieren,
-  keine unerreichbaren Steps, Erkennung trivialer Zyklen ohne Ausgang
-- Klare Exceptions (`InvalidDefinitionException`)
-
-**Tests**
-- `examples/onboarding.json` parst korrekt
-- defekte Definition (unbekanntes Transition-Ziel) wirft Exception
-- Start-Step fehlt → Exception
-
-**Prompt**
-> Phase 1 umsetzen: Domänenmodell + `DefinitionValidator`. Schreibe **zuerst die Tests**
-> (auch für die Fehlerfälle), dann die Implementierung, bis grün. Plan-Modus zuerst.
-
----
-
-## Phase 2 — Persistenz (MariaDB)
-
-**Ziel:** `WorkflowRepositoryInterface` + `PdoWorkflowRepository` inklusive
-Integrationstests gegen echtes MariaDB.
-
-**Aufgaben**
-- `schema.sql` finalisieren (Definition, Instance, History)
-- `PdoWorkflowRepository`: save/load Instanz, `findDefinition` (neueste aktive Version),
-  `findDueInstances`, `logHistory`
-- Einfaches Migrations-/Seed-Skript (Definition aus JSON einspielen)
-
-**Tests (Integration, gegen Docker-MariaDB)**
-- Instanz speichern → laden → identischer Zustand (inkl. JSON-Kontext)
-- `findDueInstances` liefert nur fällige Timer-Instanzen
-- History-Einträge werden geschrieben
-
-**Prompt**
-> Phase 2 umsetzen. Integrationstests gegen die MariaDB aus `docker-compose.yml`
-> (eigene Testdatenbank, Schema vor jedem Lauf frisch). Plan-Modus zuerst.
-
----
-
-## Phase 3 — Expression-Evaluator
-
-**Ziel:** Sichere Auswertung der `when`-Bedingungen.
-
-**Aufgaben**
-- `ExpressionEvaluatorInterface` (`evaluate`, `evaluateValue`)
-- `SymfonyExpressionEvaluator`; Scope mit `context` und `now`
-- Optional registrierbare, **freigegebene** Hilfsfunktionen (Whitelist), z. B. `days(n)`
-- Dokumentierte Beispiel-Ausdrücke
-
-**Tests**
-- Vergleiche, Boolesche Verknüpfungen, Datumsvergleiche
-- Ausdruck mit unbekannter Variable → kontrolliertes Verhalten (keine Fatal-Error)
-- kein Zugriff auf beliebige PHP-Funktionen
-
-**Prompt**
-> Phase 3 umsetzen. Fokus auf Sicherheit: nur freigegebene Funktionen, kein `eval`.
-> Tests zuerst. Plan-Modus zuerst.
-
----
-
-## Phase 4 — Core-Engine (start / advance / handleEvent)
-
-**Ziel:** Die eigentliche Zustandsmaschine — Kern des Systems.
-
-**Aufgaben**
-- `start()`, `advance()`, `handleEvent()` (siehe Scaffold-Logik)
-- Step-Typen: `automatic`, `interactive`, `timer`
-- Transition-Auswahl (mit/ohne Event-Bindung), Schleifenschutz, Fehler → `failed`
-- History-Logging an allen Übergängen
-
-**Tests (Unit, mit In-Memory-Repository-Fake)**
-- Happy Path Onboarding bis `completed`
-- Verzweigung (`plan == enterprise` vs. Standard)
-- Interaktiver Schritt: `handleEvent('submit', …)` führt weiter
-- Bedingung nicht erfüllt → bleibt im selben Schritt
-- Timer-Schritt setzt `wake_at`, `advance` nach Fälligkeit läuft weiter
-- fehlerhafte Action → Status `failed`, `last_error` gesetzt
-
-**Prompt**
-> Phase 4 umsetzen: die Engine. Nutze einen In-Memory-Fake des Repositories für schnelle
-> Unit-Tests; decke alle oben genannten Fälle ab. Tests zuerst. Plan-Modus zuerst.
-
----
-
-## Phase 5 — Actions & Mailer
-
-**Ziel:** Erweiterbare Aktionen plus eingebauter E-Mail-Versand.
-
-**Aufgaben**
-- `ActionInterface`, `ActionRegistry`
-- `SendEmailAction` mit `{{platzhalter}}`-Interpolation
-- `MailerInterface` + Test-Doubles (`ArrayMailer`, der versendete Mails sammelt)
-- Beispiel einer Host-App-Action (Demo), die den Kontext verändert
-
-**Tests**
-- `send_email`: korrekte Interpolation, Mailer wird mit erwarteten Werten aufgerufen
-- unbekannter Action-Key → Exception
-- Custom Action mergt Rückgabewerte in den Kontext
-
-**Prompt**
-> Phase 5 umsetzen. `ArrayMailer` für Tests. Tests zuerst. Plan-Modus zuerst.
-
----
-
-## Phase 6 — Background-Runner & Trigger (inkl. Nebenläufigkeit)
-
-**Ziel:** Cron-getriebene Hintergrundausführung, die auch bei mehreren Workern korrekt ist.
-
-**Aufgaben**
-- `WorkflowRunner::tick()`: fällige Timer aufwecken, Trigger pollen
-- `TriggerInterface` + Beispiel-Trigger über den `DataProvider`
-- **Nebenläufigkeit:** Instanzen beim Abholen sperren
-  (`SELECT … FOR UPDATE SKIP LOCKED` in einer Transaktion **oder** Versionsspalte
-  mit Optimistic Locking) — zwei parallele Crons dürfen dieselbe Instanz nicht doppelt verarbeiten
-- `bin/run-workflows.php` als Cron-Einstieg
-
-**Tests**
-- fällige Timer-Instanz wird fortgeschrieben
-- Trigger startet neue Instanz aus Beispieldaten
-- Nebenläufigkeit: zwei `tick()`-Läufe verarbeiten dieselbe Instanz **nicht** doppelt
-
-**Prompt**
-> Phase 6 umsetzen, mit besonderem Fokus auf das Locking. Schreibe einen Test, der zwei
-> gleichzeitige `tick()`-Läufe simuliert und Doppelverarbeitung ausschließt. Plan-Modus zuerst.
-
----
-
-## Phase 7 — REST-API (Slim)
-
-**Ziel:** Saubere HTTP-Schicht mit Validierung, Fehlerbehandlung und Auth-Haken.
-
-**Aufgaben**
-- DI-Container-Setup, Routen aus dem Scaffold übernehmen/härten
-- Request-Validierung, einheitliches JSON-Fehlerformat
-- Auth-Middleware (API-Key/Bearer als Platzhalter, austauschbar)
-- Endpunkt `GET /instances/{id}/history`
-- OpenAPI-Spezifikation in `docs/openapi.yaml`
-
-**Tests**
-- Endpunkt-Tests über Slims Test-Request (start, current-step, events, history)
-- 404 bei unbekannter Instanz, 422 bei fehlendem Event
-
-**Prompt**
-> Phase 7 umsetzen. Endpunkt-Tests mit dem PSR-7-Test-Request. Auth als austauschbare
-> Middleware. Plan-Modus zuerst.
-
----
-
-## Phase 8 — Angular-Integration
-
-**Ziel:** Wiederverwendbare Client-Library + Demo, die einen Workflow durchspielt.
-
-**Aufgaben**
-- Library `workflow-client`: `models`, `WorkflowService`, `WorkflowRunnerComponent`
-- Generisches Feld-Rendering aus `ui.fields`; Polling, solange Status `running`
-- Lade-/Fehler-/Abschluss-Zustände
-- Demo-App, die `onboarding` startet und bis `completed` führt
-- HTTP-Interceptor für Auth-Header
-
-**Akzeptanz**
-- Demo durchläuft den interaktiven Schritt und erreicht `completed`
-- Unit-Tests für `WorkflowService` (HttpTestingController)
-
-**Prompt**
-> Phase 8 umsetzen. Standalone Components + Signals. Service-Tests mit
-> `HttpTestingController`. Demo, die den Onboarding-Workflow real durchspielt. Plan-Modus zuerst.
-
----
-
-## Phase 9 — Härtung & Dokumentation
-
-**Ziel:** Produktionsreife.
-
-**Aufgaben**
-- Retry/Backoff für fehlgeschlagene Actions (statt direktem `failed`), mit Obergrenze
-- Idempotenz beim Event-Handling (doppelte Submits abfangen)
-- Strukturiertes Logging/Metriken im Runner
-- Versionierung: Strategie, wie laufende Instanzen bei neuer Definition-Version weiterlaufen
-- `README.md`, kurze ADRs in `docs/adr/`, Beispiel-Crontab
-- End-to-End-Smoke-Test (API + DB + Runner zusammen)
-
-**Prompt**
-> Phase 9 umsetzen. Beginne mit Retry/Backoff und Idempotenz inkl. Tests, dann Doku und
-> ein E2E-Smoke-Test. Plan-Modus zuerst.
-
----
-
-## Reihenfolge-Logik (warum so)
-
-Modell → Persistenz → Evaluator sind die Bausteine, auf denen die Engine (Phase 4)
-aufsetzt. Erst danach machen Actions, Runner und API Sinn. Das Frontend kommt spät,
-weil es eine stabile API braucht. Härtung zuletzt, wenn die Funktionalität steht.
-Jede Phase ist eigenständig testbar — ideal für getrennte Claude-Code-Sessions.
+# Plan: wrkflw v3 – Neubau von Engine und Client auf Branch `v3`
+
+## Context
+Grundlage ist `docs/wrkflw-anforderungen.md` (coach-admin, Stand 31.10.2026) mit dem
+Design-Canvas «wrkflw Editor» (https://claude.ai/artifact/KXrLsRfSaLwM4VtVBhi2MG) als
+visueller Vorgabe. `main` hat Engine 2.3.1 (PHP 8.4/Slim, ~4.9k Zeilen, gut getestet) und
+Client 1.18.0 (Angular 19, Builder mit 1283 Zeilen). v3 ist eine neue Hauptversion (Q-10):
+Datenmodelle ersetzen die Lese- und Schreib-Ports (3.11/5.6), REST-Datenquellen ohne Code
+(F-133–F-145), ein neuer Editor nach Abschnitt 9 inkl. aller Punkte aus 9.14, Instanzen
+mit Abbrechen und E-Mail-taugliche Tabellen.
+
+**Entscheide (aus den Rückfragen):** Neubau Engine + Client · PHP 8.4 + Slim 4 · Angular 20+
+zoneless · eigenes CSS mit Custom Properties `--wfb-*`, kein Framework · Migration von 2.x
+mitliefern · alle geplanten Teile in v3.0 · UI deutsch, i18n-fähig, Code englisch, Doku/ADR
+deutsch · PHPUnit + Vitest + Playwright · TipTap 3 · libsodium, Schlüssel aus Umgebung ·
+Entwicklung hier im Branch `v3`, Release `v3.0.0` / `client-v3.0.0`.
+
+**Leitregeln (bleiben aus main):** Ports & Adapter, die Engine kennt keine Host-App;
+Bedingungen nur über `ExpressionEvaluatorInterface`; `declare(strict_types=1)`, PSR-12,
+PHPStan max; Tests vor der Engine-Logik; eine Phase = ein Conventional Commit +
+CHANGELOG-Eintrag, erst fertig bei grünem `composer test/stan/cs` bzw. `ng test/build`.
+
+## Wiederverwendung aus `main` (per `git show main:<pfad>` übernehmen und anpassen, nicht neu erfinden)
+- `backend/src/Engine/WorkflowEngine.php` – start/advance/handleEvent/goBack, Retry-Backoff,
+  `__appliedEventIds`, `STEP_LIMIT` → Kern für Phase 1, um `cancel` erweitert.
+- `backend/src/Definition/*` (`WorkflowDefinition`, `Step`, `Transition`, `WorkflowInput`,
+  `DefinitionValidator`), `backend/src/Instance/{WorkflowInstance,ContextKeys}.php`.
+- `backend/src/Engine/SymfonyExpressionEvaluator.php`, `EventPayloadPolicy`.
+- `backend/src/Persistence/PdoWorkflowRepository.php` (SKIP-LOCKED-Claim, Versionsnummern),
+  `PdoTemplateRepository.php`, `backend/schema.sql` + `migrations/`.
+- `backend/src/Action/{SendEmail,SubWorkflow}Action.php`, `ActionRegistry`.
+- `backend/src/Http/ApiFactory.php` + Controller, `ApiKeyAuthMiddleware`.
+- Test-Fakes `backend/tests/Support/*` (`InMemoryWorkflowRepository`, `ArrayMailer`, …).
+- Tooling: `backend/phpstan.neon`, `.php-cs-fixer.dist.php`, `docker/docker-compose.yml`,
+  `.github/workflows/{ci,auto-release,release,publish-npm}.yml`, `scripts/version.sh`.
+- Client: `flow-geometry.ts` (Fan/Merge-Pfade, `LANE_H=56`), `definition-mapping.ts`
+  (`compileCondition`/`parseCondition`, `fromDefinition`/`toDefinition`, `removeStep`,
+  `orderedStepNames`, `previewFlow`), `email-extensions.ts` (Platzhalter, CTA-Button),
+  `workflow.status.ts`, `auth.interceptor.ts`, `docs/openapi.yaml`, ADR 1–7.
+
+## Repo-Layout auf `v3`
+```
+backend/  src/{Contracts,Definition,Instance,Engine,Action,Model,Persistence,Rest,Security,Trigger,Http,Exception}
+          bin/ migrations/ schema.sql tests/{Unit,Integration,Support}
+frontend/ projects/workflow-client/ (Library)  projects/demo/ (Demo-App)  e2e/ (Playwright)
+docker/   docs/{openapi.yaml,adr/,migration-v3.md}  CLAUDE.md  PLAN.md  CHANGELOG.md
+```
+
+## Phasen
+
+### 0 – Fundament ✅ (2026-10-31)
+- Gerüst wie oben, `composer.json` (php ≥8.4, slim 4, symfony/expression-language 7.4,
+  symfony/http-client 7.4, psr/log; dev: phpunit 12, phpstan + phpunit-ext, php-cs-fixer).
+- Angular 22 Workspace (zoneless ist dort Standard), Unit-Tests über
+  `@angular/build:unit-test` (Vitest), Playwright in `frontend/e2e`.
+- CI aus main übernehmen, Frontend-Job auf Vitest + Playwright (gegen Demo + MariaDB-Service).
+- `CLAUDE.md`/`PLAN.md` für v3 neu (Abschnitt «Wo dieser Code lebt»: v3 hier eigenständig),
+  ADR 8 «Neubau v3».
+
+### 1 – Engine-Kern (TDD, In-Memory-Repo) ✅ (2026-10-31)
+- Definition/Validator portieren; neu: eindeutige Schrittnamen, alle Fehler je Schritt
+  adressierbar (für Live-Prüfung 9.14), Prüfung von Datenmodell/Feld/Freigabe (F-118).
+- Instanz-Status inkl. `cancelled`; Engine: `cancel()` (offener Punkt 4), Rücksprung F-56
+  inkl. Abbruch des Unter-Ablaufs, Retry Q-01, Idempotenz Q-04, Schleifenschutz Q-05.
+- `EventPayloadPolicy` Standard **Enforce** (offener Punkt 1 auflösen, ADR 6 nachführen).
+- Zähler «laufend» ohne abgebrochene; `updated_at` je Version.
+
+### 2 – Datenmodelle (3.11, 5.6) ✅ (2026-10-31)
+- `Model/`: readonly `DataModel` (Name, Label, ID-Feld, Felder, Teilmenge, Regeln,
+  Persistenz-Referenz), `Field` (Typ text/number/bool/date/datetime, `actual`, `writable`),
+  `Record` als eigener Wert, Dirty-Tracking, `ChangeOrigin` (Ablauf/Durchlauf, F-128).
+- Port `PersistenceInterface` mit genau load/find/update/create (F-120), `find` mit UND und
+  Obergrenze (F-122); `PdoTablePersistence`, `InMemoryPersistence`; Port für eigene
+  Persistenzen der Host-App.
+- `RuleInterface` (vor dem Speichern, sieht Dirty-Felder, meldet Fehler je Feld).
+- `DataModelRegistry` vereint Host-Modelle + REST-Modelle, Namenskonflikt = Fehler (F-138).
+- Aktionen `check_data`/`write_data` auf Datenmodelle umbauen; Katalog-Endpunkte daraus
+  ableiten; Trigger-Suche über Modelle. ADR 9 «Datenmodelle statt Lese-/Schreib-Ports».
+
+### 3 – Ablage, Worker, Migration ✅ (2026-10-31)
+- `schema.sql` v3: `wf_definition` (+`updated_at`), `wf_instance` (+`cancelled`),
+  `wf_history`, `wf_template`, `wf_trigger_lock` (Sperrfrist F-143), `wf_schema_version`.
+  Die REST-Tabellen (`wf_rest_connection`, `wf_rest_model`, `wf_trigger`, `wf_audit`)
+  kommen mit Phase 4 als eigene Migration.
+- PDO-Repositories portieren/erweitern (Instanzenliste mit Filter, Versionen, Verwendung).
+- `bin/run-workflows.php` (Claim, Lease, Trigger-Poll), `bin/migrate.php`.
+- `migrations/3.0.0-*.sql` + `docs/migration-v3.md`: 2.x-Daten unverändert lauffähig
+  (Tabellenname = Modellname, F-114); Integrationstest «2.x-Dump migrieren und weiterlaufen».
+
+### 4 – REST-Persistenz und Sicherheit (F-129–F-145) ✅ (2026-10-31)
+- `Security/SecretStoreInterface` + `SodiumSecretStore` (secretbox, `WF_SECRET_KEY`),
+  CLI `bin/rotate-secret-key.php`; Geheimnisse nie in Logs/Verlauf/API.
+- `Rest/HttpClient` mit SSRF-Schutz: nur HTTPS, DNS auflösen und private/interne Bereiche
+  sperren, Weiterleitungen neu prüfen, optionale Allowlist, Timeout und Grössenlimit (F-144).
+- `RestPersistence` (Pfade je Vorgang, Trefferliste, Teilmenge, Feldpfade), Verbindungstest
+  (nur Status+Dauer), Beispielabruf ohne Speichern, Admin-Trigger mit Sperrfrist, Audit.
+- ADR 10 «REST-Datenquellen und Geheimnisse».
+
+### 5 – HTTP-API ✅ (2026-11-01)
+- Bestehende Routen portieren; neu/erweitert: `GET /workflows` mit Struktur, Zählern,
+  `updated_at`; `GET /workflows/{id}/versions/{v}`; `GET /instances` (Filter),
+  `POST /instances/{id}/cancel`; `GET /data-models`; CRUD `/data-sources/{connections,models,triggers}`
+  + `…/test`, `…/sample`, `…/check-now`; `GET /upload-handlers` endlich registrieren.
+- Auth weiter als austauschbare Middleware (F-104), Admin-Recht für Datenquellen.
+- `docs/openapi.yaml` v3, Controller-Tests.
+
+### 6 – Client-Fundament ✅ (2026-11-01)
+- Styles: `styles/tokens.css` (Tokens 9.12 hell + `[data-theme="dunkel"]`, `--wfb-*`),
+  `grid.css` (12er-Raster mit Container Queries: breit ≥1200, mittel ≥768, schmal),
+  Icon-Set (6 Schritt-Arten, 16 px, 1.4 px Strich), IBM Plex als Default.
+- Primitive: Button, Segment, Pill/Badge, Feld, Banner, Dialog, Rückfrage/Undo-Toast.
+- i18n: `WF_MESSAGES`-Token mit deutschem Katalog, Pipe/Funktion `t()`; Host kann ersetzen.
+- `provideWorkflowAdmin({ apiBaseUrl, … })` + exportierte Routen (Übersicht, Editor
+  `/workflows/:id[/v/:version]`, Instanzen, Vorlagen, Datenquellen); `canDeactivate` +
+  `beforeunload` für E-08. Service-Schicht mit Signals/`httpResource`.
+
+### 7 – Editor (9.3–9.10, 9.14) ✅ (2026-11-02)
+- Store (Signals) auf Basis von `definition-mapping.ts`, erweitert um: Umbenennen zieht
+  Verweise mit, keine doppelten Namen, Live-Prüfung je Schritt, sechs Schritt-Arten
+  (Automatisch/Interaktiv/Timer + Workflow/Datencheck/Daten schreiben über Aktion).
+- Komponenten statt Monolith: `editor-header`, `flow-preview` (Geometrie aus
+  `flow-geometry.ts`, Knopf-Beschriftung statt «SONST», einklappbar mit Speicherung),
+  `step-list`, `start-context`, `context-vars`, `step-detail/*` je Art, `transitions`
+  (Assistent/Erweitert, «Bedingung…» öffnet den Assistenten), `add-step-cards`, `json-view`
+  (Klick auf «Visuell» in visueller Ansicht tut nichts). Aktionsfelder generisch nach Typ.
+- Löschen mit Undo, alles per Tastatur, Hinweistexte korrekt.
+
+### 8 – Übersicht und Instanzen ✅ (2026-11-02)
+- Übersicht 9.2 (Zeile je Workflow, Mini-Vorschau aus derselben Layout-Berechnung,
+  Versionen-Aufklapper, schreibgeschützte alte Version, Entfernen mit Grund).
+- Instanzen: Status-Filter, Tabelle, Verlauf (nur Feldnamen), Fehlergrund, Abbrechen.
+
+### 9 – Runner ✅ (2026-11-04)
+- Generische Darstellung interaktiver Schritte (F-50–F-56, F-85): Felder, Datei-Prüfung
+  mit Fehlermeldung, Knöpfe je Ereignis, «Ein Schritt zurück» nur wenn möglich,
+  idempotente Event-IDs.
+
+### 10 – Vorlagen und HTML-Editor ✅ (2026-11-05)
+- TipTap 3 portieren; Tabellen-Extension (3×3 Vorgabe, Kopfzeile, Zeile/Spalte ±,
+  Inline-Styles, Breiten in %), Link/Button/Bild-URL inline statt Browser-Dialog,
+  Platzhalter-Vorschläge aus den verwendenden Abläufen, Vorschau, Verwendung, Löschen mit Rückfrage.
+
+### 11 – Datenquellen-UI (9.16) ✅ (2026-11-05)
+- Verbindungen (Hinterlegt/Ersetzen, Test), Datenmodelle (Vorgänge, Trefferliste, Teilmenge,
+  Beispielbaum → Feld übernehmen, Felder mit gesperrtem «×»), Trigger (Bedingungen,
+  Startkontext-Zuordnung, Takt ≥5 min, Sperrfrist, «Jetzt prüfen»).
+
+### 12 – Demo, Abnahme, Release ✅ (2026-11-05)
+- Demo-App mit Beispieldaten 9.13 (Seed-Skripte), Playwright-Suite = Abnahme 9.15 (1–14)
+  + 9.16, inkl. 375 px ohne waagrechtes Scrollen und Dunkelmodus.
+- README, CHANGELOG `3.0.0`, ADR 12 «Client-Architektur v3», Migrationsleitfaden für die
+  Coach-Admin; Tags `v3.0.0` / `client-v3.0.0`.
+
+## Verifikation
+- Je Phase: `composer test`, `composer stan`, `composer cs` (Integration gegen
+  `docker compose -f docker/docker-compose.yml up -d`, `WF_DB_DSN` gesetzt).
+- Frontend: `cd frontend && npm ci && ng test && ng build workflow-client && ng build demo`.
+- E2E: Demo + Backend (`php -S` auf `backend/api`) + MariaDB, `npx playwright test`
+  deckt 9.15/9.16 ab; visueller Abgleich mit dem Design-Canvas.
+- Migration: 2.x-Schema mit Beispieldaten laden, `bin/migrate.php`, laufende Instanz
+  weiterführen, alte Definition unverändert starten.

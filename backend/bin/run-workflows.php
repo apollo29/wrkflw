@@ -2,31 +2,46 @@
 
 declare(strict_types=1);
 
-/**
- * Cron-Einstieg. Beispiel-Crontab (jede Minute):
- *   * * * * * php /pfad/backend/bin/run-workflows.php >> /var/log/wf.log 2>&1
+/*
+ * Ein Hintergrundlauf (Cron, jede Minute; siehe docs/crontab.example).
  *
- * Verarbeitet faellige Timer-Instanzen (nebenlaeufigkeitssicher) und prueft
- * datengetriebene Trigger. Mehrere parallele Laeufe sind sicher.
+ * WF_BOOTSTRAP zeigt auf eine PHP-Datei der Host-App, die einen fertig verdrahteten
+ * WorkflowEngine\Engine\WorkflowRunner zurückgibt – mit ihren Aktionen, Datenmodellen,
+ * Mailer und Triggern. Die Engine selbst kennt die Host-App nicht (ADR 1).
+ *
+ *     // config/wrkflw-runner.php
+ *     return $container->get(WorkflowEngine\Engine\WorkflowRunner::class);
  */
 
-require __DIR__ . '/../vendor/autoload.php';
+use WorkflowEngine\Engine\WorkflowRunner;
 
-$dsn = sprintf(
-    'mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4',
-    getenv('DB_HOST') ?: '127.0.0.1',
-    getenv('DB_PORT') ?: '3306',
-    getenv('DB_NAME') ?: 'workflow',
-);
-$pdo = new PDO($dsn, getenv('DB_USER') ?: 'root', getenv('DB_PASS') ?: '', [
-    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-]);
+$autoload = [dirname(__DIR__) . '/vendor/autoload.php', dirname(__DIR__, 4) . '/autoload.php'];
+foreach ($autoload as $file) {
+    if (is_file($file)) {
+        require $file;
+        break;
+    }
+}
 
-require __DIR__ . '/../examples/bootstrap.php';
-[$engine, $runner, $repo] = buildEngine($pdo);
+$bootstrap = getenv('WF_BOOTSTRAP');
+if (!is_string($bootstrap) || !is_file($bootstrap)) {
+    fwrite(STDERR, 'WF_BOOTSTRAP muss auf eine PHP-Datei zeigen, die einen WorkflowRunner zurückgibt.' . PHP_EOL);
+    exit(2);
+}
 
-// Datengetriebene Trigger der Host-App registrieren:
-// $runner->addTrigger(new OverdueInvoiceTrigger($dataProvider));
+$runner = require $bootstrap;
+if (!$runner instanceof WorkflowRunner) {
+    fwrite(STDERR, "{$bootstrap} hat keinen WorkflowRunner zurückgegeben." . PHP_EOL);
+    exit(2);
+}
 
 $stats = $runner->tick();
-printf("[%s] woken=%d started=%d errors=%d\n", date('c'), $stats['woken'], $stats['started'], $stats['errors']);
+printf(
+    "[%s] geweckt: %d, gestartet: %d, gesperrt: %d, Fehler: %d\n",
+    date('c'),
+    $stats->woken,
+    $stats->started,
+    $stats->locked,
+    $stats->errors,
+);
+exit($stats->errors > 0 ? 1 : 0);

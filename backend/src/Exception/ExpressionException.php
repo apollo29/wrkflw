@@ -4,11 +4,7 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Exception;
 
-/**
- * Wird geworfen, wenn ein "when"-Ausdruck syntaktisch ungueltig ist oder auf eine
- * nicht freigegebene Funktion/Variable zugreift. Kapselt die zugrunde liegende
- * Symfony-Exception, damit die Engine kontrolliert reagieren kann (kein Fatal).
- */
+/** Ein Ausdruck (Bedingung, Zeitangabe) ist ungültig oder liess sich nicht auswerten. */
 final class ExpressionException extends WorkflowException
 {
 }

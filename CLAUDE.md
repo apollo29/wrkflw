@@ -1,87 +1,85 @@
-# CLAUDE.md — Workflow Engine
+# CLAUDE.md — Workflow Engine v3
 
 Dauerhafte Konventionen für dieses Repo. Kein Ausführungsplan (der steht in `PLAN.md`).
 Claude liest diese Datei zu Beginn jeder Session.
 
 ## Wo dieser Code lebt (IMPORTANT)
 
-Dieses Repo liegt zusätzlich als **git subtree** unter `packages/wrkflw/` im Repo
-`fclaenggasse/coach-admin`; dort findet die aktive Entwicklung statt. Beim Arbeiten
-gilt deshalb:
+v3 ist ein **Neubau** von Engine und Client und entsteht **hier, im Branch `v3`** von
+`apollo29/wrkflw` — eigenständig, mit Demo-App und eigener CI. Die Coach-Admin
+(`fclaenggasse/coach-admin`, git subtree unter `packages/wrkflw/`) bleibt bis zum Release
+auf 2.x und stellt erst danach um.
 
-- **In coach-admin:** Engine und Host-App im selben Commit ändern. `composer install`
-  bzw. `npm install` sind nach Engine-Änderungen **nicht** nötig — das Backend hängt
-  per Composer-path-Repo (Symlink) daran, das Frontend per tsconfig-`paths` auf
-  `frontend/projects/workflow-client/src/public-api.ts`.
-- **NEVER** in coach-admin ein `npm install` innerhalb von `packages/wrkflw/frontend/`
-  ausführen — das erzeugt eine zweite Angular-Kopie und bricht das App-Bundle. Die
-  npm-Pakete kommen dort aus dem Workspace im coach-admin-Root.
-- **In diesem Repo eigenständig:** unverändert `composer install` und
-  `cd frontend && npm ci`.
-- Rückweg ins öffentliche Repo: `./scripts/wrkflw-sync.sh push <branch>` (in
-  coach-admin). Releases weiterhin nur hier, über Tags `vX.Y.Z` / `client-vX.Y.Z`.
+- Fachliche Grundlage: `docs/wrkflw-anforderungen.md` in coach-admin (F-, Q-, E-Nummern).
+- Visuelle Vorgabe: Design-Canvas «wrkflw Editor» (Link in `PLAN.md`).
+- Code aus `main` (2.x) wird gezielt übernommen: `git show main:<pfad>`, dann anpassen.
+- Releases nur über Tags `vX.Y.Z` (Engine) und `client-vX.Y.Z` (npm-Client).
 
 ## Was das Projekt ist
 
 Eingebettete Workflow-Engine als PHP-Library. Eine **Definition** (JSON, versioniert) ist
 ein Graph aus **Steps** und **Transitions**; eine **Instanz** ist ein laufender Durchlauf
-mit eigenem Kontext. Steps sind `automatic` (Hintergrund), `interactive` (Frontend führt
-den Benutzer) oder `timer` (vom Cron aufgeweckt).
+mit eigenem Kontext. Steps sind `automatic`, `interactive` oder `timer`. Daten der
+Host-App erreicht die Engine nur über **Datenmodelle** (Persistenz: Datenbank, REST-API,
+Arbeitsspeicher oder eigene der Host-App).
 
 ## Stack
 
-- PHP ≥ 8.1, Slim 4, Symfony ExpressionLanguage
-- MariaDB (Definitionen & Kontext als JSON), Zugriff über PDO
-- Angular (standalone Components, Signals)
+- PHP ≥ 8.4, Slim 4, Symfony ExpressionLanguage 7.4, Symfony HttpClient 7.4, libsodium
+- MariaDB ≥ 10.6 / MySQL 8 (Definitionen & Kontext als JSON), Zugriff über PDO
+- Angular 22, zoneless, standalone Components, Signals; TipTap 3 für den HTML-Editor
+- Eigenes CSS mit Custom Properties `--wfb-*` und 12er-Raster (Container Queries), kein CSS-Framework
 - Hintergrund: Cron + DB-Polling, **keine** Message-Queue
 
 ## Architektur-Grenzen (IMPORTANT)
 
 - **YOU MUST** die Engine frei von Host-App-Abhängigkeiten halten. Die Engine definiert
-  Ports (Interfaces in `src/Contracts/`); die Host-App liefert Adapter. Kein Code in
-  `src/Engine`, `src/Definition`, `src/Instance` darf konkrete App-Klassen kennen.
+  Ports (Interfaces in `backend/src/Contracts/`); die Host-App liefert Adapter.
 - **NEVER** `eval()` oder direkte Ausführung von Ausdrücken — Bedingungen laufen
-  ausschließlich über den `ExpressionEvaluatorInterface`.
-- Datenzugriff der Engine nur über `DataProviderInterface`, nie direkt auf App-Tabellen.
+  ausschliesslich über den `ExpressionEvaluatorInterface`.
+- Datenzugriff der Engine nur über Datenmodelle, nie direkt auf App-Tabellen.
+- Zugangsdaten nie in Definitionen, Logs, Verlauf oder API-Antworten.
 
 ## Code-Konventionen
 
-- Immer `declare(strict_types=1);`
-- PSR-12, geprüft via php-cs-fixer
-- PHPStan Level max, keine Fehler
-- Sprechende Exceptions im Namespace `WorkflowEngine\Exception`
-- Value-Objects bevorzugt `readonly`
+- PHP: immer `declare(strict_types=1);`, PSR-12 (php-cs-fixer), PHPStan Level max,
+  sprechende Exceptions in `WorkflowEngine\Exception`, Value-Objects `readonly`.
+- Bezeichner englisch; Kommentare, Doku und ADRs deutsch.
+- Oberfläche deutsch, aber jeder Text über den Nachrichtenkatalog (`WF_MESSAGES`), nie
+  fest im Template.
+- Farben, Abstände, Radien nur über Tokens; Spaltenbreiten nur über das 12er-Raster.
 
 ## Build- & Testbefehle
 
-- `composer install`
-- `composer test` — PHPUnit (Unit + Integration)
-- `composer stan` — statische Analyse
-- `composer cs` / `composer cs:fix` — Code-Style
-- `docker compose up -d` — MariaDB für Integrationstests
-- Frontend: `cd frontend && npm ci && ng test && ng build`
+- Backend (`cd backend`): `composer install`, `composer test`, `composer stan`,
+  `composer cs` / `composer cs:fix`
+- MariaDB für Integrationstests: `docker compose -f docker/docker-compose.yml up -d`,
+  dann `WF_DB_DSN=…` setzen (siehe `.env.example`)
+- Frontend (`cd frontend`): `npm ci`, `npm test` (Vitest), `npx ng build workflow-client`,
+  `npx ng build demo`, `npx playwright test` (E2E; lokales Chromium per `PW_CHROMIUM_PATH`)
 
 ## Test-Erwartungen (IMPORTANT)
 
 - **YOU MUST** für Engine-Logik die Tests **vor** der Implementierung schreiben.
-- Engine-Unit-Tests nutzen einen In-Memory-Fake des `WorkflowRepositoryInterface`.
+- Engine-Unit-Tests nutzen In-Memory-Fakes (`backend/tests/Support/`).
 - Persistenz wird mit Integrationstests gegen echtes MariaDB geprüft.
-- Eine Phase aus `PLAN.md` ist erst fertig, wenn `composer test`, `composer stan` und
-  `composer cs` grün sind.
+- Die Abnahme 9.15/9.16 läuft als Playwright-Suite in `frontend/e2e/`.
+- Eine Phase aus `PLAN.md` ist erst fertig, wenn Backend (`test`, `stan`, `cs`) und
+  Frontend (`npm test`, Builds, E2E) grün sind.
 
 ## Workflow-Gewohnheiten
 
-- Pro `PLAN.md`-Phase eine Session; im Plan-Modus starten, Plan zeigen, dann ausführen.
+- Pro `PLAN.md`-Phase eine Session; Plan zeigen, dann ausführen.
 - Am Ende jeder Phase ein Commit (Conventional Commits) und ein `CHANGELOG.md`-Eintrag.
-- Bei Unsicherheit über das Verhalten: zuerst den entsprechenden Abschnitt in `PLAN.md`
-  lesen, dann fragen, statt zu raten.
+- Architekturentscheide als ADR in `docs/adr/`.
+- Bei Unsicherheit: zuerst Anforderungen und `PLAN.md` lesen, dann fragen, statt zu raten.
 
 ## Projektlayout
 
 ```
-backend/   src/{Contracts,Definition,Instance,Engine,Action,Persistence,Exception}
-           api/  bin/  examples/  tests/{Unit,Integration}  schema.sql
-frontend/  projects/workflow-client/  + Demo-App
+backend/   src/{Contracts,Definition,Instance,Engine,Action,Model,Persistence,Rest,Security,Trigger,Http,Exception}
+           bin/  migrations/  schema.sql  tests/{Unit,Integration,Support}
+frontend/  projects/workflow-client/  projects/demo/  e2e/
 docker/    docker-compose.yml
-docs/      openapi.yaml  adr/
+docs/      adr/  migration-v3.md  crontab.example  (ab Phase 5: openapi.yaml)
 ```

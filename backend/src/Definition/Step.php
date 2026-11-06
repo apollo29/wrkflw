@@ -5,119 +5,181 @@ declare(strict_types=1);
 namespace WorkflowEngine\Definition;
 
 use WorkflowEngine\Exception\InvalidDefinitionException;
+use WorkflowEngine\Instance\ContextKeys;
 
 /**
- * Ein Knoten im Workflow.
- *
- * Typen:
- *  - automatic   : laeuft im Hintergrund durch (fuehrt $action aus, dann Transitionen).
- *  - interactive : haelt an und wartet auf ein Frontend-Event.
- *  - timer       : wartet bis zu einem Zeitpunkt (siehe $delaySeconds / $untilExpr),
- *                  der Cron-Runner weckt die Instanz dann auf.
+ * Ein Knoten im Ablauf. `ui` beschreibt bei interaktiven Schritten die Oberfläche
+ * (Titel, Felder, Knöpfe) und bleibt ein offenes Array, weil der Client es generisch
+ * darstellt (F-50).
  */
-final class Step
+final readonly class Step
 {
-    public const AUTOMATIC = 'automatic';
-    public const INTERACTIVE = 'interactive';
-    public const TIMER = 'timer';
-
-    private const TYPES = [self::AUTOMATIC, self::INTERACTIVE, self::TIMER];
+    /** Feldtyp für reine Anzeige: nimmt keine Eingabe entgegen (F-51). */
+    public const string FIELD_DISPLAY = 'display';
 
     /**
-     * Feldtyp in `ui.fields`, der einen Kontextwert nur ANZEIGT.
-     *
-     * Er nimmt keine Eingabe entgegen. Das ist keine Frage der Darstellung:
-     * ein Anzeigefeld darf nicht in der Payload-Whitelist stehen, sonst waere
-     * der Name, unter dem ein Wert angezeigt wird, zugleich der Name, unter
-     * dem er sich ueberschreiben liesse. Die Engine wertet `ui` sonst nicht
-     * aus — dieser eine Wert steht hier, damit Engine und Host-App nicht zwei
-     * Schreibweisen desselben Begriffs pflegen.
-     */
-    public const FIELD_DISPLAY = 'display';
-
-    /**
-     * @param list<Transition>    $transitions
-     * @param array<string,mixed> $config
-     * @param array<string,mixed> $ui
+     * @param array<string, mixed> $config
+     * @param list<Transition>     $transitions
+     * @param array<string, mixed> $ui
      */
     public function __construct(
-        public readonly string $name,
-        public readonly string $type,
-        public readonly ?string $action = null,
-        public readonly array $config = [],
-        public readonly array $transitions = [],
-        public readonly ?int $delaySeconds = null,
-        public readonly ?string $untilExpr = null,
-        public readonly array $ui = [],
+        public string $name,
+        public StepType $type,
+        public ?string $action = null,
+        public array $config = [],
+        public array $transitions = [],
+        public ?int $delaySeconds = null,
+        public ?string $untilExpr = null,
+        public array $ui = [],
     ) {
     }
 
     /**
-     * @param array<string,mixed> $d
+     * @param array<mixed> $d
      */
     public static function fromArray(string $name, array $d): self
     {
-        $type = $d['type'] ?? self::AUTOMATIC;
-        if (!is_string($type) || !in_array($type, self::TYPES, true)) {
-            throw InvalidDefinitionException::single(
-                "Step '{$name}' hat einen unbekannten Typ. Erlaubt: " . implode(', ', self::TYPES) . '.'
-            );
+        $rawType = $d['type'] ?? StepType::Automatic->value;
+        $type = is_string($rawType) ? StepType::tryFrom($rawType) : null;
+        if ($type === null) {
+            throw InvalidDefinitionException::single(sprintf(
+                "Schritt '%s' hat einen unbekannten Typ. Erlaubt: %s.",
+                $name,
+                implode(', ', array_map(static fn (StepType $t): string => $t->value, StepType::cases())),
+            ));
         }
 
         $action = $d['action'] ?? null;
-        if ($action !== null && !is_string($action)) {
-            throw InvalidDefinitionException::single("Step '{$name}' hat eine ungueltige 'action'.");
+        if ($action !== null && (!is_string($action) || $action === '')) {
+            throw InvalidDefinitionException::single("Schritt '{$name}' hat eine ungültige Aktion.");
         }
 
-        $config = self::assocArray($d['config'] ?? [], 'config', $name);
-        $ui = self::assocArray($d['ui'] ?? [], 'ui', $name);
-
-        $delaySeconds = $d['delaySeconds'] ?? null;
-        if ($delaySeconds !== null && !is_int($delaySeconds)) {
-            throw InvalidDefinitionException::single("Step '{$name}' hat ein ungueltiges 'delaySeconds'.");
+        $delay = $d['delaySeconds'] ?? null;
+        if ($delay !== null && !is_int($delay)) {
+            throw InvalidDefinitionException::single("Schritt '{$name}' hat eine ungültige Wartezeit.");
         }
 
         $until = $d['until'] ?? null;
         if ($until !== null && !is_string($until)) {
-            throw InvalidDefinitionException::single("Step '{$name}' hat ein ungueltiges 'until'.");
+            throw InvalidDefinitionException::single("Schritt '{$name}' hat einen ungültigen Zeitpunkt.");
+        }
+
+        $rawTransitions = $d['transitions'] ?? [];
+        if (!is_array($rawTransitions)) {
+            throw InvalidDefinitionException::single("Schritt '{$name}' hat ungültige Übergänge.");
+        }
+        $transitions = [];
+        foreach ($rawTransitions as $entry) {
+            if (!is_array($entry)) {
+                throw InvalidDefinitionException::single("Schritt '{$name}' enthält einen Übergang, der kein Objekt ist.");
+            }
+            $transitions[] = Transition::fromArray($entry, $name);
         }
 
         return new self(
             name: $name,
             type: $type,
             action: $action,
-            config: $config,
-            transitions: self::parseTransitions($name, $d['transitions'] ?? []),
-            delaySeconds: $delaySeconds,
+            config: self::map($d['config'] ?? [], 'config', $name),
+            transitions: $transitions,
+            delaySeconds: $delay,
             untilExpr: $until,
-            ui: $ui,
+            ui: self::map($d['ui'] ?? [], 'ui', $name),
         );
     }
 
     public function isInteractive(): bool
     {
-        return $this->type === self::INTERACTIVE;
+        return $this->type === StepType::Interactive;
     }
 
     public function isTimer(): bool
     {
-        return $this->type === self::TIMER;
+        return $this->type === StepType::Timer;
     }
 
+    public function isAutomatic(): bool
+    {
+        return $this->type === StepType::Automatic;
+    }
+
+    /** Ohne Übergänge ist hier Schluss. */
     public function isTerminal(): bool
     {
         return $this->transitions === [];
     }
 
+    /** «Ein Schritt zurück» ist nur erlaubt, wenn der Autor es eingeschaltet hat (F-56). */
+    public function allowsBack(): bool
+    {
+        return ($this->ui['back'] ?? null) === true;
+    }
+
     /**
-     * Normalisiert ein JSON-Objekt zu einem assoziativen Array mit String-Keys.
+     * Die Namen der Eingabefelder, die dieser Schritt tatsächlich anbietet. Anzeigefelder
+     * und intern benannte Felder zählen nicht (ADR 6): sonst liesse sich über sie ein
+     * Kontextwert überschreiben.
      *
-     * @return array<string,mixed>
+     * @return list<string>
      */
-    private static function assocArray(mixed $raw, string $field, string $stepName): array
+    public function inputFieldNames(): array
+    {
+        $fields = $this->ui['fields'] ?? null;
+        if (!is_array($fields)) {
+            return [];
+        }
+
+        $names = [];
+        foreach ($fields as $field) {
+            if (!is_array($field)) {
+                continue;
+            }
+            $name = $field['name'] ?? null;
+            if (!is_string($name) || $name === '' || ContextKeys::isInternal($name)) {
+                continue;
+            }
+            if (($field['type'] ?? null) === self::FIELD_DISPLAY) {
+                continue;
+            }
+            $names[] = $name;
+        }
+
+        return $names;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(): array
+    {
+        $out = ['type' => $this->type->value];
+        if ($this->action !== null) {
+            $out['action'] = $this->action;
+        }
+        if ($this->config !== []) {
+            $out['config'] = $this->config;
+        }
+        if ($this->delaySeconds !== null) {
+            $out['delaySeconds'] = $this->delaySeconds;
+        }
+        if ($this->untilExpr !== null) {
+            $out['until'] = $this->untilExpr;
+        }
+        if ($this->ui !== []) {
+            $out['ui'] = $this->ui;
+        }
+        $out['transitions'] = array_map(static fn (Transition $t): array => $t->toArray(), $this->transitions);
+
+        return $out;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function map(mixed $raw, string $field, string $stepName): array
     {
         if (!is_array($raw)) {
-            throw InvalidDefinitionException::single("Step '{$stepName}' hat ein ungueltiges '{$field}'.");
+            throw InvalidDefinitionException::single("Schritt '{$stepName}' hat ein ungültiges '{$field}'.");
         }
 
         $out = [];
@@ -126,28 +188,5 @@ final class Step
         }
 
         return $out;
-    }
-
-    /**
-     * @return list<Transition>
-     */
-    private static function parseTransitions(string $name, mixed $raw): array
-    {
-        if (!is_array($raw)) {
-            throw InvalidDefinitionException::single("Step '{$name}' hat ungueltige 'transitions'.");
-        }
-
-        $transitions = [];
-        foreach ($raw as $entry) {
-            if (!is_array($entry)) {
-                throw InvalidDefinitionException::single(
-                    "Step '{$name}' enthaelt eine Transition, die kein Objekt ist."
-                );
-            }
-            /** @var array<string,mixed> $entry */
-            $transitions[] = Transition::fromArray($entry);
-        }
-
-        return $transitions;
     }
 }

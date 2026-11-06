@@ -8,17 +8,13 @@ use WorkflowEngine\Definition\Step;
 use WorkflowEngine\Instance\WorkflowInstance;
 
 /**
- * PORT: Eine ausfuehrbare Aktion eines automatischen Schritts.
- * Eigene Aktionen werden in der ActionRegistry unter einem Schluessel registriert
- * und im Step ueber "action": "<key>" referenziert.
+ * Was ein automatischer Schritt tut (Mail senden, Daten lesen …). Die Host-App kann
+ * eigene Aktionen ergänzen (F-40, Q-08).
+ *
+ * Eine Exception gilt als technischer Fehler: die Engine wiederholt den Schritt mit
+ * wachsendem Abstand und markiert den Durchlauf danach als fehlgeschlagen (Q-01).
  */
 interface ActionInterface
 {
-    /**
-     * Fuehrt die Aktion aus. Darf den Kontext der Instanz veraendern
-     * (z. B. Ergebnisse zurueckschreiben), die dann in Transitionen nutzbar sind.
-     *
-     * @return array<string,mixed> Werte, die in den Kontext gemerged werden
-     */
-    public function execute(WorkflowInstance $instance, Step $step): array;
+    public function execute(WorkflowInstance $instance, Step $step): ActionResult;
 }

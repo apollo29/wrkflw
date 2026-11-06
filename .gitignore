@@ -1,32 +1,28 @@
 # PHP / Composer
 /vendor/
 /backend/vendor/
-# Root-Lock wird nicht benoetigt (Library; backend/composer.lock bleibt getrackt)
+# Root-Lock wird nicht benötigt (Library; backend/composer.lock bleibt getrackt)
 /composer.lock
-
-# IDE
-/.idea/
-
-# Lokale npm-Auth (GitHub Packages) — enthaelt ggf. einen Token, nie committen.
-# Vorlage: .npmrc.example
-.npmrc
 /backend/.phpunit.cache/
 /backend/.phpstan.cache/
 /backend/.php-cs-fixer.cache
 
-# Node / Angular
+# Lokale npm-Auth (GitHub Packages) — enthält ggf. einen Token, nie committen.
+# Vorlage: .npmrc.example
+.npmrc
+
+# Node / Angular / Playwright (weitere Regeln in frontend/.gitignore)
 node_modules/
-/frontend/dist/
-/frontend/.angular/
+/frontend/test-results/
+/frontend/playwright-report/
+/frontend/playwright-report-echt/
 
 # Umgebung & lokale Konfiguration
 .env
 .env.local
 
-# Referenz-Scaffold (wird Phase fuer Phase test-getrieben eingebaut)
-/workflow-engine.zip
-
-# OS / Editor
+# IDE / OS
+/.idea/
 .DS_Store
 Thumbs.db
 *.log

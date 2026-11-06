@@ -1,26 +1,30 @@
 {
   "name": "@apollo29/workflow-client",
-  "version": "1.18.0",
-  "description": "Angular-Client (Service, Runner- und Editor-Komponenten) fuer die Workflow-Engine.",
+  "version": "3.1.1",
+  "peerDependencies": {
+    "@angular/common": "^22.2.0",
+    "@angular/core": "^22.2.0",
+    "@angular/platform-browser": "^22.2.0",
+    "@angular/router": "^22.2.0"
+  },
+  "dependencies": {
+    "@tiptap/core": "^3.32.2",
+    "@tiptap/pm": "^3.32.2",
+    "@tiptap/starter-kit": "^3.32.2",
+    "tslib": "^2.3.0",
+    "@tiptap/extension-table": "^3.32.2",
+    "@tiptap/extension-text-align": "^3.32.2",
+    "@tiptap/extension-image": "^3.32.2"
+  },
+  "sideEffects": false,
+  "description": "Angular-Client der Workflow-Engine: Editor, Übersicht, Runner, Vorlagen und Datenquellen.",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/apollo29/wrkflw.git"
-  },
-  "peerDependencies": {
-    "@angular/common": "^19.2.0",
-    "@angular/core": "^19.2.0"
-  },
-  "dependencies": {
-    "tslib": "^2.3.0",
-    "@tiptap/core": "^3.27.1",
-    "@tiptap/pm": "^3.27.1",
-    "@tiptap/starter-kit": "^3.27.1",
-    "@tiptap/extension-text-align": "^3.27.1",
-    "@tiptap/extension-image": "^3.27.1"
+    "url": "https://github.com/apollo29/wrkflw.git",
+    "directory": "frontend/projects/workflow-client"
   },
   "publishConfig": {
-    "access": "public"
-  },
-  "sideEffects": false
+    "registry": "https://npm.pkg.github.com"
+  }
 }

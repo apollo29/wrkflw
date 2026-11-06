@@ -4,29 +4,27 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Contracts;
 
+use WorkflowEngine\Exception\ExpressionException;
+
 /**
- * PORT: Auswertung von Transitions-Bedingungen ("when").
- * Default: SymfonyExpressionEvaluator (sandboxed, ohne Ausfuehrung beliebigen Codes).
- * Austauschbar, falls eine andere Ausdruckssprache gewuenscht ist.
+ * Wertet Bedingungen und Zeitangaben aus. Die einzige Stelle, an der Ausdrücke laufen;
+ * beliebiger Programmcode ist nie ausführbar (F-100).
+ *
+ * Im Scope stehen `context` (die Daten des Durchlaufs) und `now` (Unix-Zeit).
  */
 interface ExpressionEvaluatorInterface
 {
     /**
-     * Wertet einen Ausdruck als Boolean aus (fuer Transitions-Bedingungen).
+     * @param array<string, mixed> $scope
      *
-     * @param array<string,mixed> $scope z. B. ['context' => [...], 'now' => 173...]
-     *
-     * @throws \WorkflowEngine\Exception\ExpressionException bei ungueltigem Ausdruck
+     * @throws ExpressionException
      */
     public function evaluate(string $expression, array $scope): bool;
 
     /**
-     * Wertet einen Ausdruck als beliebigen Wert aus (z. B. fuer einen Timer-"until",
-     * der einen Unix-Timestamp liefern soll).
+     * @param array<string, mixed> $scope
      *
-     * @param array<string,mixed> $scope
-     *
-     * @throws \WorkflowEngine\Exception\ExpressionException bei ungueltigem Ausdruck
+     * @throws ExpressionException
      */
     public function evaluateValue(string $expression, array $scope): mixed;
 }

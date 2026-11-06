@@ -5,37 +5,37 @@ declare(strict_types=1);
 namespace WorkflowEngine\Action;
 
 use WorkflowEngine\Contracts\ActionInterface;
+use WorkflowEngine\Contracts\ActionResult;
 use WorkflowEngine\Contracts\ConfigurableActionInterface;
-use WorkflowEngine\Contracts\DataProviderInterface;
 use WorkflowEngine\Definition\Step;
+use WorkflowEngine\Engine\PlaceholderRenderer;
 use WorkflowEngine\Instance\WorkflowInstance;
+use WorkflowEngine\Model\DataGateway;
+use WorkflowEngine\Model\DataModelException;
 
 /**
- * Eingebaute Aktion, die einen Wert aus einer Host-Tabelle liest und in den Kontext
- * schreibt — der eigentliche Vergleich passiert danach ganz normal ueber die
- * Uebergangs-Bedingungen (Assistent). Zugriff nur ueber den DataProviderInterface-Port.
+ * Liest Werte eines Datensatzes in den Kontext (F-32, F-33). Konfiguration wie in 2.x:
  *
- * Step-Konfiguration:
- *   "action": "check_data",
- *   "config": {
- *       "entity": "order",        // Tabelle/Entitaet (aus dem Daten-Katalog)
- *       "id":     "{{orderId}}",  // ID des Datensatzes (mit {{platzhalter}})
- *       "field":  "status",       // zu lesende Spalte (der Pruefwert)
- *       "fields": ["vorname", "mail"], // weitere Spalten, zum Anzeigen
- *       "as":     "orderStatus"   // Kontext-Key fuer den Wert (Default: checkedValue)
- *   }
+ *     "action": "check_data",
+ *     "config": { "entity": "antrag", "id": "{{antrag_id}}", "field": "status",
+ *                 "fields": ["betrag", "mail"], "as": "antrag" }
  *
- * Ergebnis im Kontext: <as> = Feldwert (oder null), <as>Found = ob der Datensatz
- * existierte, und je Eintrag aus `fields` ein <as>_<spalte>.
- *
- * Die ganze Zeile (`fields: "*"`) gibt es bewusst NICHT: der Kontext ist auf der
- * oeffentlichen Seite sichtbar, und was gelesen wird, soll in der Definition
- * dastehen statt davon abzuhaengen, welche Spalten die Tabelle gerade hat.
+ * Ergebnis: `antrag` (Wert von `field`), `antragFound`, und je weiteres Feld
+ * `antrag_<feld>`. Jeder Schlüssel entsteht auch ohne Datensatz, damit kein alter Wert
+ * stehen bleibt. Was gelesen wird, steht ausdrücklich in der Definition; «alle Felder»
+ * gibt es nicht, weil der Kontext auf öffentlichen Seiten sichtbar sein kann.
  */
-final class CheckDataAction implements ActionInterface, ConfigurableActionInterface
+final readonly class CheckDataAction implements ActionInterface, ConfigurableActionInterface
 {
-    public function __construct(private readonly DataProviderInterface $data)
+    public function __construct(
+        private DataGateway $data,
+        private PlaceholderRenderer $renderer = new PlaceholderRenderer(),
+    ) {
+    }
+
+    public function label(): string
     {
+        return 'Datencheck';
     }
 
     public function configSchema(): array
@@ -49,94 +49,72 @@ final class CheckDataAction implements ActionInterface, ConfigurableActionInterf
         ];
     }
 
-    public function execute(WorkflowInstance $instance, Step $step): array
+    public function execute(WorkflowInstance $instance, Step $step): ActionResult
     {
         $config = $step->config;
-        $context = $instance->context;
+        $entity = self::text($config, 'entity');
+        $field = self::text($config, 'field');
+        $as = self::text($config, 'as');
+        $as = $as === '' ? 'checkedValue' : $as;
+        $id = trim($this->renderer->render(self::text($config, 'id'), $instance->publicContext()));
+        $extra = self::fieldList($config['fields'] ?? null);
 
-        $entity = $this->stringConfig($config, 'entity');
-        $id = $this->interpolate($this->stringConfig($config, 'id'), $context);
-        $field = $this->stringConfig($config, 'field');
-        $as = $this->stringConfig($config, 'as');
-        if ($as === '') {
-            $as = 'checkedValue';
+        $record = null;
+        if ($entity !== '') {
+            $model = $this->data->model($entity);
+            foreach ([$field, ...$extra] as $name) {
+                if ($name !== '') {
+                    $model->field($name);
+                }
+            }
+            if ($id !== '') {
+                $record = $this->data->load($entity, $id);
+            }
         }
 
-        $row = ($entity !== '' && $id !== '') ? $this->data->get($entity, $id) : null;
-        $value = is_array($row) ? ($row[$field] ?? null) : null;
-
-        $ergebnis = [
-            $as => $value,
-            $as . 'Found' => $row !== null,
+        $result = [
+            $as => $record !== null && $field !== '' ? $record->get($field) : null,
+            $as . 'Found' => $record !== null,
         ];
-
-        // Auch ohne Datensatz entsteht je Spalte ein Schluessel — sonst bliebe
-        // ein Anzeigefeld beim naechsten Durchlauf auf dem alten Wert stehen.
-        foreach ($this->columns($config) as $spalte) {
-            $ergebnis[$as . '_' . $spalte] = is_array($row) ? ($row[$spalte] ?? null) : null;
+        foreach ($extra as $name) {
+            $result[$as . '_' . $name] = $record?->get($name);
         }
 
-        return $ergebnis;
+        return ActionResult::of($result);
     }
 
     /**
-     * Die Spalten aus `fields` — nur brauchbare Namen, ohne Dubletten.
-     *
-     * `*` ist kein Platzhalter, sondern ein gewoehnlicher Name, den keine
-     * Tabelle traegt: er faellt hier heraus, damit aus einem Tippfehler kein
-     * versehentliches «alles lesen» wird.
-     *
-     * @param array<string,mixed> $config
-     *
      * @return list<string>
      */
-    private function columns(array $config): array
+    public static function fieldList(mixed $raw): array
     {
-        $roh = $config['fields'] ?? null;
-        if (!is_array($roh)) {
+        if (!is_array($raw)) {
             return [];
         }
-
-        $spalten = [];
-        foreach ($roh as $eintrag) {
-            if (!is_string($eintrag)) {
+        $names = [];
+        foreach ($raw as $entry) {
+            if (!is_string($entry) || trim($entry) === '') {
                 continue;
             }
-            $name = trim($eintrag);
-            if ($name === '' || $name === '*' || in_array($name, $spalten, true)) {
-                continue;
+            $name = trim($entry);
+            if ($name === '*') {
+                throw new DataModelException('«Alle Felder» gibt es nicht; bitte die Felder einzeln wählen.');
             }
-            $spalten[] = $name;
+            if (!in_array($name, $names, true)) {
+                $names[] = $name;
+            }
         }
 
-        return $spalten;
+        return $names;
     }
 
     /**
-     * @param array<string,mixed> $config
+     * @param array<string, mixed> $config
      */
-    private function stringConfig(array $config, string $key): string
+    private static function text(array $config, string $key): string
     {
         $value = $config[$key] ?? '';
 
-        return is_string($value) ? $value : '';
-    }
-
-    /**
-     * Ersetzt {{key}}-Platzhalter durch Kontextwerte.
-     *
-     * @param array<string,mixed> $context
-     */
-    private function interpolate(string $template, array $context): string
-    {
-        return preg_replace_callback(
-            '/\{\{\s*([\w.]+)\s*\}\}/',
-            static function (array $m) use ($context): string {
-                $value = $context[$m[1]] ?? '';
-
-                return is_scalar($value) || $value instanceof \Stringable ? (string) $value : '';
-            },
-            $template,
-        ) ?? $template;
+        return is_string($value) ? trim($value) : '';
     }
 }

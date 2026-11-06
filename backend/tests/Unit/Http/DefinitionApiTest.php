@@ -4,152 +4,132 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Tests\Unit\Http;
 
-use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
-use Psr\Http\Message\ResponseInterface;
-use Slim\App;
-use Slim\Psr7\Factory\ServerRequestFactory;
-use WorkflowEngine\Action\ActionRegistry;
-use WorkflowEngine\Engine\SymfonyExpressionEvaluator;
-use WorkflowEngine\Engine\WorkflowEngine;
-use WorkflowEngine\Http\ApiFactory;
-use WorkflowEngine\Http\DefinitionController;
-use WorkflowEngine\Tests\Support\InMemoryWorkflowRepository;
+use WorkflowEngine\Tests\Support\ApiDefinitions;
+use WorkflowEngine\Tests\Support\ApiHarness;
 
-#[CoversClass(DefinitionController::class)]
+/** Definitionen über die API: Übersicht, Versionen, Speichern, Prüfen, Entfernen (E-60 bis E-66). */
 final class DefinitionApiTest extends TestCase
 {
-    private InMemoryWorkflowRepository $repo;
-    /** @var App<\Psr\Container\ContainerInterface|null> */
-    private App $app;
+    private ApiHarness $api;
 
     protected function setUp(): void
     {
-        $this->repo = new InMemoryWorkflowRepository();
-        $engine = new WorkflowEngine($this->repo, new ActionRegistry(), new SymfonyExpressionEvaluator());
-        $this->app = ApiFactory::create($engine, $this->repo);
+        $this->api = new ApiHarness();
     }
 
-    /** @var array<string,mixed> */
-    private const VALID_DEFINITION = [
-        'startStep' => 'a',
-        'steps' => [
-            'a' => ['type' => 'interactive', 'transitions' => [['event' => 'go', 'to' => 'b']]],
-            'b' => ['type' => 'automatic'],
-        ],
-    ];
-
-    public function testSaveListGetRoundtrip(): void
+    /**
+     * @param array<string, mixed> $definition
+     */
+    private function save(array $definition, string $status = 'active', ?string $id = null): \Psr\Http\Message\ResponseInterface
     {
-        $create = $this->send('POST', '/workflows/myflow', [
-            'name' => 'My Flow',
-            'definition' => self::VALID_DEFINITION,
-        ]);
-        self::assertSame(201, $create->getStatusCode());
-        $created = $this->decode($create);
-        self::assertSame('myflow', $created['id']);
-        self::assertSame(1, $created['version']);
+        $id ??= is_string($definition['id'] ?? null) ? $definition['id'] : '';
 
-        $list = $this->decode($this->send('GET', '/workflows'));
-        $definitions = $list['definitions'] ?? null;
-        self::assertIsArray($definitions);
-        self::assertCount(1, $definitions);
-
-        $get = $this->send('GET', '/workflows/myflow');
-        self::assertSame(200, $get->getStatusCode());
-        $definition = $this->decode($get)['definition'] ?? null;
-        self::assertIsArray($definition);
-        self::assertSame('a', $definition['startStep']);
-        self::assertSame('myflow', $definition['id']);
+        return $this->api->send('POST', "/workflows/{$id}", ['definition' => $definition, 'status' => $status]);
     }
 
-    public function testGetUnknownDefinitionReturns404(): void
+    public function testSaveListAndGet(): void
     {
-        self::assertSame(404, $this->send('GET', '/workflows/ghost')->getStatusCode());
+        $saved = $this->save(ApiDefinitions::antrag());
+        self::assertSame(201, $saved->getStatusCode(), (string) $saved->getBody());
+        self::assertSame(['id' => 'antrag', 'version' => 1, 'status' => 'active', 'newVersion' => true, 'validation' => []], ApiHarness::json($saved));
+
+        $list = $this->api->send('GET', '/workflows');
+        self::assertSame('antrag', ApiHarness::at($list, 'definitions.0.id'));
+        self::assertSame('Antrag prüfen', ApiHarness::at($list, 'definitions.0.name'));
+        self::assertSame('erfassen', ApiHarness::at($list, 'definitions.0.structure.startStep'));
+        self::assertSame(0, ApiHarness::at($list, 'definitions.0.runningInstances'));
+        self::assertNotNull(ApiHarness::at($list, 'definitions.0.updatedAt'));
+
+        $get = $this->api->send('GET', '/workflows/antrag');
+        self::assertSame(1, ApiHarness::at($get, 'version'));
+        self::assertFalse(ApiHarness::at($get, 'readOnly'));
+        self::assertSame('erfassen', ApiHarness::at($get, 'definition.startStep'));
+        self::assertSame(404, $this->api->send('GET', '/workflows/gibts-nicht')->getStatusCode());
     }
 
-    public function testSaveWithoutDefinitionReturns422(): void
+    public function testIdComesFromThePath(): void
     {
-        $response = $this->send('POST', '/workflows/x', ['name' => 'X']);
+        $saved = $this->save(ApiDefinitions::antrag('anders'), 'active', 'antrag');
 
-        self::assertSame(422, $response->getStatusCode());
-        $error = $this->decode($response)['error'] ?? null;
-        self::assertIsArray($error);
-        self::assertSame('validation_error', $error['code']);
+        self::assertSame('antrag', ApiHarness::at($saved, 'id'));
+        self::assertSame('antrag', ApiHarness::at($this->api->send('GET', '/workflows/antrag'), 'definition.id'));
     }
 
-    public function testSaveInvalidDefinitionReturns400(): void
+    public function testActiveNeedsAValidDefinitionDraftMayContainErrors(): void
     {
-        // Transition verweist auf unbekanntes Ziel -> DefinitionValidator schlaegt an.
-        $response = $this->send('POST', '/workflows/broken', [
-            'definition' => [
-                'startStep' => 'a',
-                'steps' => ['a' => ['type' => 'automatic', 'transitions' => [['to' => 'ghost']]]],
-            ],
-        ]);
+        $broken = ApiDefinitions::antragWith('erfassen', ['transitions' => [['to' => 'nirgends', 'event' => 'weiter']]]);
 
-        self::assertSame(400, $response->getStatusCode());
-        $error = $this->decode($response)['error'] ?? null;
-        self::assertIsArray($error);
-        self::assertSame('invalid_definition', $error['code']);
-    }
+        $active = $this->save($broken);
+        self::assertSame(422, $active->getStatusCode());
+        self::assertSame('invalid_definition', ApiHarness::at($active, 'error.code'));
+        self::assertSame('erfassen', ApiHarness::at($active, 'error.details.errors.0.step'));
 
-    public function testSaveCreatesUsableDefinitionForStart(): void
-    {
-        $this->send('POST', '/workflows/myflow', ['definition' => self::VALID_DEFINITION]);
-
-        $start = $this->send('POST', '/workflows/myflow/instances', ['context' => []]);
-        self::assertSame(201, $start->getStatusCode());
-        self::assertSame('waiting_event', $this->decode($start)['status']);
-    }
-
-    public function testDraftSaveKeepsVersionAndIsNotStartable(): void
-    {
-        // Aktiv anlegen (v1), dann als Entwurf speichern -> gleiche Version.
-        $this->send('POST', '/workflows/myflow', ['definition' => self::VALID_DEFINITION]);
-        $draft = $this->send('POST', '/workflows/myflow', [
-            'definition' => self::VALID_DEFINITION,
-            'status' => 'draft',
-        ]);
+        $draft = $this->save($broken, 'draft');
         self::assertSame(201, $draft->getStatusCode());
-        $body = $this->decode($draft);
-        self::assertSame(1, $body['version']);
-        self::assertSame('draft', $body['status']);
-        self::assertFalse($body['active']);
+        self::assertNotSame([], ApiHarness::at($draft, 'validation'));
 
-        // Entwurf wird nicht gestartet.
-        $start = $this->send('POST', '/workflows/myflow/instances', ['context' => []]);
-        self::assertSame(404, $start->getStatusCode());
+        $start = $this->api->send('POST', '/workflows/antrag/instances', ['context' => ['antragId' => 'A-1']]);
+        self::assertSame(404, $start->getStatusCode(), 'Entwurf ist nicht startbar');
     }
 
-    // ---------------------------------------------------------------- Helpers
-
-    /**
-     * @param array<string,mixed>|null $body
-     */
-    private function send(string $method, string $path, ?array $body = null): ResponseInterface
+    public function testMalformedRequestsAre422(): void
     {
-        $request = (new ServerRequestFactory())->createServerRequest($method, $path);
-        if ($body !== null) {
-            $request = $request->withParsedBody($body)->withHeader('Content-Type', 'application/json');
-        }
-
-        return $this->app->handle($request);
+        self::assertSame('validation_error', ApiHarness::at($this->api->send('POST', '/workflows/x', []), 'error.code'));
+        self::assertSame(422, $this->save(ApiDefinitions::antrag(), 'aktiv')->getStatusCode());
+        $noStart = ApiDefinitions::antrag();
+        unset($noStart['startStep']);
+        self::assertSame('invalid_definition', ApiHarness::at($this->save($noStart), 'error.code'));
     }
 
-    /**
-     * @return array<string,mixed>
-     */
-    private function decode(ResponseInterface $response): array
+    public function testVersionsAndReadOnlyOldVersion(): void
     {
-        $data = json_decode((string) $response->getBody(), true, 512, JSON_THROW_ON_ERROR);
-        self::assertIsArray($data);
+        $this->save(ApiDefinitions::antrag());
+        $this->api->send('POST', '/workflows/antrag/instances', ['context' => ['antragId' => 'A-1']]);
+        $changed = ApiDefinitions::antrag();
+        $changed['name'] = 'Antrag prüfen (neu)';
+        $second = $this->save($changed, 'draft');
+        self::assertSame(2, ApiHarness::at($second, 'version'), 'Durchlauf auf v1 → neue Version');
 
-        $out = [];
-        foreach ($data as $key => $value) {
-            $out[(string) $key] = $value;
-        }
+        $versions = $this->api->send('GET', '/workflows/antrag/versions');
+        self::assertSame([2, 1], ApiHarness::column($versions, 'versions', 'version'));
+        self::assertSame(['latest', 'referenced'], ApiHarness::column($versions, 'versions', 'deleteBlockedBy'));
+        self::assertSame(1, ApiHarness::at($versions, 'versions.1.runningInstances'));
+        self::assertSame([['version' => 1, 'running' => 1]], ApiHarness::at($this->api->send('GET', '/workflows'), 'definitions.0.olderRunning'), 'E-66');
 
-        return $out;
+        $old = $this->api->send('GET', '/workflows/antrag/versions/1');
+        self::assertTrue(ApiHarness::at($old, 'readOnly'));
+        self::assertSame('Antrag prüfen', ApiHarness::at($old, 'definition.name'));
+        self::assertSame(404, $this->api->send('GET', '/workflows/antrag/versions/9')->getStatusCode());
+        self::assertSame(422, $this->api->send('GET', '/workflows/antrag/versions/abc')->getStatusCode());
+    }
+
+    public function testDeleteVersionUsesTheUnifiedErrorFormat(): void
+    {
+        $this->save(ApiDefinitions::antrag());
+        $this->save(ApiDefinitions::antrag());
+
+        $latest = $this->api->send('DELETE', '/workflows/antrag/versions/2');
+        self::assertSame(409, $latest->getStatusCode());
+        self::assertSame('not_deletable', ApiHarness::at($latest, 'error.code'));
+        self::assertSame('Die neueste Version bleibt immer erhalten.', ApiHarness::at($latest, 'error.message'));
+
+        self::assertSame(204, $this->api->send('DELETE', '/workflows/antrag/versions/1')->getStatusCode());
+        self::assertSame(404, $this->api->send('DELETE', '/workflows/antrag/versions/1')->getStatusCode());
+    }
+
+    public function testValidateOnlyReports(): void
+    {
+        $ok = $this->api->send('POST', '/workflows/validate', ['definition' => ApiDefinitions::antrag()]);
+        self::assertSame(['valid' => true, 'errors' => []], ApiHarness::json($ok));
+
+        $broken = ApiDefinitions::antragWith('erfassen', ['action' => 'gibts_nicht', 'type' => 'automatic']);
+        $report = $this->api->send('POST', '/workflows/validate', ['definition' => $broken]);
+        self::assertSame(200, $report->getStatusCode());
+        self::assertFalse(ApiHarness::at($report, 'valid'));
+        self::assertSame('erfassen', ApiHarness::at($report, 'errors.0.step'));
+
+        self::assertFalse(ApiHarness::at($this->api->send('POST', '/workflows/validate', ['definition' => ['steps' => []]]), 'valid'));
+        self::assertSame([], ApiHarness::at($this->api->send('GET', '/workflows'), 'definitions'), 'nichts gespeichert');
     }
 }

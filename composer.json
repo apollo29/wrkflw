@@ -3,16 +3,25 @@
     "description": "Eingebettete Workflow-Engine als PHP-Library (Slim/MariaDB), mit Angular-Client.",
     "type": "library",
     "license": "MIT",
-    "keywords": ["workflow", "engine", "state-machine", "slim", "mariadb"],
+    "keywords": [
+        "workflow",
+        "engine",
+        "state-machine",
+        "slim",
+        "mariadb"
+    ],
     "require": {
-        "php": ">=8.4",
-        "ext-pdo": "*",
         "ext-json": "*",
-        "psr/container": "^1.1 || ^2.0",
+        "ext-pdo": "*",
+        "ext-sodium": "*",
+        "php": ">=8.4",
+        "psr/clock": "^1.0",
+        "psr/container": "^2.0",
         "psr/log": "^3.0",
-        "symfony/expression-language": "^6.4 || ^7.0",
-        "slim/slim": "^4.12",
-        "slim/psr7": "^1.6"
+        "slim/psr7": "^1.7",
+        "slim/slim": "^4.14",
+        "symfony/expression-language": "^7.4",
+        "symfony/http-client": "^7.4"
     },
     "autoload": {
         "psr-4": {

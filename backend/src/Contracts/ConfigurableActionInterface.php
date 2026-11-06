@@ -5,23 +5,20 @@ declare(strict_types=1);
 namespace WorkflowEngine\Contracts;
 
 /**
- * Optionales Zusatz-Interface fuer Actions, die ihr Config-Schema beschreiben.
- * Wird vom Action-Katalog (GET /actions) genutzt, damit ein Editor die passenden
- * Eingabefelder anbieten kann. Actions muessen dies nicht implementieren.
+ * Eine Aktion, die ihre Einstellungen beschreibt. Der Editor zeichnet daraus passende
+ * Eingabefelder, ohne die Aktion zu kennen (F-40, 9.7).
+ *
+ * Typen: text, number, textarea, boolean, html, template-ref, workflow-ref, entity-ref,
+ * field-ref, field-ref-list, write-entity-ref, field-value-map. Unbekannte Typen zeigt
+ * der Editor als Textfeld.
  */
 interface ConfigurableActionInterface
 {
+    /** Lesbare Bezeichnung für die Auswahl im Editor (9.14 «Aktions-Auswahl»). */
+    public function label(): string;
+
     /**
-     * Beschreibt die erwarteten Config-Felder der Action.
-     *
-     * Der Editor kennt neben den einfachen Typen (`text`, `textarea`, `boolean`,
-     * `number`, `html`) auch solche, die ihre Auswahl von der Host-App holen:
-     * `workflow-ref`, `template-ref`, `entity-ref` und `field-ref`/`field-ref-list`
-     * (Lese-Katalog) sowie `write-entity-ref` und `field-value-map`
-     * (Schreib-Katalog). Einen unbekannten Typ zeichnet er als Textfeld — eine
-     * Aktion bleibt damit bedienbar, auch wenn der Client aelter ist.
-     *
-     * @return list<array{name:string,label:string,type:string}>
+     * @return list<array{name: string, label: string, type: string}>
      */
     public function configSchema(): array;
 }

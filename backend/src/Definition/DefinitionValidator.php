@@ -5,216 +5,215 @@ declare(strict_types=1);
 namespace WorkflowEngine\Definition;
 
 use WorkflowEngine\Contracts\ExpressionCheckerInterface;
+use WorkflowEngine\Contracts\StepRuleInterface;
 use WorkflowEngine\Exception\ExpressionException;
 use WorkflowEngine\Exception\InvalidDefinitionException;
 
 /**
- * Prueft eine bereits geparste WorkflowDefinition auf graph-semantische Fehler:
+ * Prüft den Graphen einer Definition fachlich (F-05) und sammelt ALLE Fehler (F-06).
  *
- *  - der Start-Step existiert,
- *  - alle Transition-Ziele ('to') verweisen auf existierende Steps,
- *  - es gibt keine unerreichbaren Steps,
- *  - kein erreichbarer Step sitzt in einem Zyklus ohne Ausgang
- *    (jeder erreichbare Step muss einen Endzustand erreichen koennen),
- *  - kein nicht-interaktiver Step haengt an lauter Ereignis-Uebergaengen, und
- *    kein interaktiver haengt an lauter ereignislosen,
- *  - jede Bedingung (`when`) und jeder Timer-Ausdruck (`until`) laesst sich
- *    uebersetzen — sofern ein {@see ExpressionCheckerInterface} uebergeben wird.
- *
- * Alle gefundenen Fehler werden gesammelt und gebuendelt geworfen.
+ * Geprüft wird: Start-Schritt und Übergangsziele existieren; jeder Schritt ist vom
+ * Start aus erreichbar und kann ein Ende erreichen; interaktive Schritte haben einen
+ * Ausgang mit Ereignis, alle anderen einen ohne; Wartezeiten und Ausdrücke sind
+ * gültig; dazu die Regeln je Schritt der Host-App.
  */
-final class DefinitionValidator
+final readonly class DefinitionValidator
 {
     /**
-     * @param ExpressionCheckerInterface|null $checker prueft `when` und `until`
-     *        beim Speichern. Optional, damit eine Anwendung mit eigenem
-     *        Evaluator (und eigenen Wurzeln) den Validator unveraendert
-     *        weiterbenutzen kann — ohne ihn bleibt alles wie zuvor.
+     * @param iterable<StepRuleInterface> $rules
      */
-    public function __construct(private readonly ?ExpressionCheckerInterface $checker = null)
-    {
+    public function __construct(
+        private ?ExpressionCheckerInterface $checker = null,
+        private iterable $rules = [],
+    ) {
     }
 
     /**
-     * @throws InvalidDefinitionException wenn die Definition ungueltig ist
+     * @throws InvalidDefinitionException mit allen Fehlern
      */
     public function validate(WorkflowDefinition $def): void
     {
+        $report = $this->check($def);
+        if (!$report->isValid()) {
+            throw InvalidDefinitionException::fromReport($report);
+        }
+    }
+
+    public function check(WorkflowDefinition $def): ValidationReport
+    {
         $errors = [];
 
-        $this->checkTransitionTargets($def, $errors);
-        $this->checkEventlessExit($def, $errors);
-        $this->checkExpressions($def, $errors);
-        $startExists = $def->hasStep($def->startStep);
-        if (!$startExists) {
-            $errors[] = "Start-Step '{$def->startStep}' existiert nicht.";
+        if (!$def->hasStep($def->startStep)) {
+            $errors[] = new ValidationError(
+                ValidationCode::StartStepMissing,
+                "Start-Schritt '{$def->startStep}' existiert nicht.",
+            );
         }
 
-        if ($startExists) {
-            $reachable = $this->reachableSteps($def);
-            $this->checkUnreachable($def, $reachable, $errors);
-            $this->checkExitReachable($def, $reachable, $errors);
+        foreach ($def->steps as $name => $step) {
+            array_push(
+                $errors,
+                ...$this->checkTargets($def, $step),
+                ...$this->checkExits($step),
+                ...$this->checkTimer($step),
+                ...$this->checkExpressions($step),
+            );
         }
 
-        if ($errors !== []) {
-            throw new InvalidDefinitionException(array_values(array_unique($errors)));
+        if ($def->hasStep($def->startStep)) {
+            $reachable = $this->reachableFromStart($def);
+            $canFinish = $this->stepsThatCanFinish($def);
+            foreach (array_keys($def->steps) as $name) {
+                if (!isset($reachable[$name])) {
+                    $errors[] = new ValidationError(
+                        ValidationCode::Unreachable,
+                        "Schritt '{$name}' ist vom Start aus nicht erreichbar.",
+                        $name,
+                    );
+                } elseif (!isset($canFinish[$name])) {
+                    $errors[] = new ValidationError(
+                        ValidationCode::NoExit,
+                        "Schritt '{$name}' kann kein Ende erreichen (Schleife ohne Ausgang).",
+                        $name,
+                    );
+                }
+            }
         }
+
+        foreach ($this->rules as $rule) {
+            foreach ($def->steps as $step) {
+                array_push($errors, ...$rule->check($step, $def));
+            }
+        }
+
+        usort($errors, static fn (ValidationError $a, ValidationError $b): int => self::stepOrder($def, $a) <=> self::stepOrder($def, $b));
+
+        return new ValidationReport($errors);
     }
 
     /**
-     * Laesst sich jede Bedingung uebersetzen?
-     *
-     * GEMELDET: `"when": "daten_korrekt == true"` — gemeint war
-     * `context['daten_korrekt']`. Die Sprache kennt nur die Wurzeln `context`
-     * und `now`; ein blosser Name ist ein Fehler. Beim AUSWERTEN faellt das
-     * erst auf, wenn jemand den Knopf drueckt — als Serverfehler auf der
-     * oeffentlichen Seite, mitten im Ablauf.
-     *
-     * @param list<string> $errors
+     * @return list<ValidationError>
      */
-    private function checkExpressions(WorkflowDefinition $def, array &$errors): void
+    private function checkTargets(WorkflowDefinition $def, Step $step): array
+    {
+        $errors = [];
+        foreach ($step->transitions as $i => $t) {
+            if (!$def->hasStep($t->to)) {
+                $errors[] = new ValidationError(
+                    ValidationCode::TargetUnknown,
+                    "Schritt '{$step->name}' verweist auf das unbekannte Ziel '{$t->to}'.",
+                    $step->name,
+                    $i,
+                );
+            }
+        }
+
+        return $errors;
+    }
+
+    /**
+     * Ein interaktiver Schritt wartet auf einen Knopfdruck; ohne Übergang mit Ereignis
+     * gibt es keinen Knopf. Jeder andere Schritt bekommt nie einen Knopfdruck und
+     * braucht einen Übergang ohne Ereignis.
+     *
+     * @return list<ValidationError>
+     */
+    private function checkExits(Step $step): array
+    {
+        if ($step->isTerminal()) {
+            return [];
+        }
+
+        $withEvent = array_filter($step->transitions, static fn (Transition $t): bool => $t->event !== null);
+
+        if ($step->isInteractive() && $withEvent === []) {
+            return [new ValidationError(
+                ValidationCode::InteractiveWithoutEvent,
+                "Schritt '{$step->name}' ist interaktiv, aber kein Übergang hat ein Ereignis. Ohne Ereignis entsteht kein Knopf.",
+                $step->name,
+            )];
+        }
+
+        if (!$step->isInteractive() && count($withEvent) === count($step->transitions)) {
+            return [new ValidationError(
+                ValidationCode::NoEventlessExit,
+                "Schritt '{$step->name}' braucht einen Übergang ohne Ereignis: ein Schritt vom Typ '{$step->type->value}' bekommt nie einen Knopfdruck.",
+                $step->name,
+            )];
+        }
+
+        return [];
+    }
+
+    /**
+     * @return list<ValidationError>
+     */
+    private function checkTimer(Step $step): array
+    {
+        if ($step->delaySeconds !== null && $step->delaySeconds < 0) {
+            return [new ValidationError(
+                ValidationCode::DelayInvalid,
+                "Schritt '{$step->name}' hat eine negative Wartezeit.",
+                $step->name,
+            )];
+        }
+
+        return [];
+    }
+
+    /**
+     * @return list<ValidationError>
+     */
+    private function checkExpressions(Step $step): array
     {
         if ($this->checker === null) {
-            return;
+            return [];
         }
 
-        foreach ($def->steps as $name => $step) {
-            foreach ($step->transitions as $t) {
-                try {
-                    $this->checker->check($t->when);
-                } catch (ExpressionException $e) {
-                    $errors[] = "Step '{$name}', Uebergang nach '{$t->to}': {$e->getMessage()}";
-                }
-            }
-
-            if ($step->untilExpr !== null) {
-                try {
-                    $this->checker->check($step->untilExpr);
-                } catch (ExpressionException $e) {
-                    $errors[] = "Step '{$name}', 'until': {$e->getMessage()}";
-                }
+        $errors = [];
+        foreach ($step->transitions as $i => $t) {
+            try {
+                $this->checker->check($t->when);
+            } catch (ExpressionException $e) {
+                $errors[] = new ValidationError(
+                    ValidationCode::ExpressionInvalid,
+                    "Schritt '{$step->name}', Übergang nach '{$t->to}': {$e->getMessage()}",
+                    $step->name,
+                    $i,
+                );
             }
         }
+
+        if ($step->untilExpr !== null) {
+            try {
+                $this->checker->check($step->untilExpr);
+            } catch (ExpressionException $e) {
+                $errors[] = new ValidationError(
+                    ValidationCode::ExpressionInvalid,
+                    "Schritt '{$step->name}', Zeitpunkt: {$e->getMessage()}",
+                    $step->name,
+                );
+            }
+        }
+
+        return $errors;
     }
 
     /**
-     * Ein nicht-interaktiver Step, dessen saemtliche Uebergaenge ein Ereignis
-     * verlangen, ist eine Sackgasse.
-     *
-     * GEMELDET: ein Schritt «starte anderen Workflow, warte auf Abschluss»,
-     * dessen einziger Uebergang `"event": "submit"` trug. Automatische und
-     * Timer-Schritte bekommen nie einen Knopfdruck — die Engine fand keinen
-     * Weg hinaus und hielt das fuer das Ende des Ablaufs. Die restlichen
-     * Schritte liefen nie, und nichts zeigte an, dass etwas fehlte.
-     *
-     * Die Engine scheitert seitdem sichtbar daran; hier faellt es frueher auf,
-     * beim Speichern. KEINE Uebergaenge bleibt erlaubt: das ist ein Endschritt
-     * und keine Sackgasse.
-     *
-     * @param list<string> $errors
+     * @return array<string, true>
      */
-    private function checkEventlessExit(WorkflowDefinition $def, array &$errors): void
-    {
-        foreach ($def->steps as $name => $step) {
-            if ($step->transitions === []) {
-                continue;
-            }
-
-            // Die andere Richtung derselben Sackgasse: ein interaktiver Schritt
-            // WARTET auf ein Ereignis. Traegt keiner seiner Uebergaenge eines,
-            // gibt es keinen Knopf — die oeffentliche Seite leitet ihre Knoepfe
-            // aus den Uebergaengen ab, nicht aus `ui.events` — und der Ablauf
-            // steht dort fuer immer.
-            if ($step->isInteractive()) {
-                foreach ($step->transitions as $t) {
-                    if ($t->event !== null) {
-                        continue 2;
-                    }
-                }
-
-                $errors[] = "Step '{$name}' hat keinen Uebergang MIT Ereignis. Ein interaktiver "
-                    . 'Schritt wartet auf einen Knopfdruck; ohne Ereignis entsteht kein Knopf, '
-                    . 'und der Ablauf bleibt dort stehen. Ergaenze ein Ereignis am Uebergang '
-                    . '(`ui.events` allein genuegt nicht — die Knoepfe kommen aus den '
-                    . 'Uebergaengen), oder mache den Schritt automatisch.';
-
-                continue;
-            }
-
-            foreach ($step->transitions as $t) {
-                if ($t->event === null) {
-                    continue 2;
-                }
-            }
-
-            $errors[] = "Step '{$name}' hat keinen Uebergang ohne Ereignis. Ein Schritt vom Typ "
-                . "'{$step->type}' bekommt nie einen Knopfdruck und kaeme nicht weiter. "
-                . 'Entferne das Ereignis am Uebergang, oder mache den Schritt interaktiv.';
-        }
-    }
-
-    /**
-     * @param list<string> $errors
-     */
-    private function checkTransitionTargets(WorkflowDefinition $def, array &$errors): void
-    {
-        foreach ($def->steps as $name => $step) {
-            foreach ($step->transitions as $t) {
-                if (!$def->hasStep($t->to)) {
-                    $errors[] = "Step '{$name}' verweist auf unbekanntes Ziel '{$t->to}'.";
-                }
-            }
-        }
-    }
-
-    /**
-     * @param array<string,true> $reachable
-     * @param list<string>        $errors
-     */
-    private function checkUnreachable(WorkflowDefinition $def, array $reachable, array &$errors): void
-    {
-        foreach ($def->steps as $name => $step) {
-            if (!isset($reachable[$name])) {
-                $errors[] = "Step '{$name}' ist vom Start aus nicht erreichbar.";
-            }
-        }
-    }
-
-    /**
-     * @param array<string,true> $reachable
-     * @param list<string>        $errors
-     */
-    private function checkExitReachable(WorkflowDefinition $def, array $reachable, array &$errors): void
-    {
-        $canReachEnd = $this->stepsThatCanReachTerminal($def);
-
-        foreach (array_keys($reachable) as $name) {
-            if (!isset($canReachEnd[$name])) {
-                $errors[] = "Step '{$name}' kann keinen Endzustand erreichen (Zyklus ohne Ausgang).";
-            }
-        }
-    }
-
-    /**
-     * Vorwaerts-Erreichbarkeit ab dem Start-Step (ueber alle Transitionen,
-     * unabhaengig von Event-Bindung). Nur existierende Ziele werden verfolgt.
-     *
-     * @return array<string,true>
-     */
-    private function reachableSteps(WorkflowDefinition $def): array
+    private function reachableFromStart(WorkflowDefinition $def): array
     {
         $reachable = [];
         $queue = [$def->startStep];
-
         while ($queue !== []) {
             $name = array_shift($queue);
             if (isset($reachable[$name])) {
                 continue;
             }
             $reachable[$name] = true;
-
             foreach ($def->step($name)->transitions as $t) {
-                if ($def->hasStep($t->to) && !isset($reachable[$t->to])) {
+                if ($def->hasStep($t->to)) {
                     $queue[] = $t->to;
                 }
             }
@@ -224,44 +223,46 @@ final class DefinitionValidator
     }
 
     /**
-     * Rueckwaerts-Erreichbarkeit von den Endzustaenden (Steps ohne Transitionen):
-     * alle Steps, von denen aus ein Endzustand erreichbar ist.
+     * Rückwärtssuche von den Endschritten über die Vorgänger.
      *
-     * @return array<string,true>
+     * @return array<string, true>
      */
-    private function stepsThatCanReachTerminal(WorkflowDefinition $def): array
+    private function stepsThatCanFinish(WorkflowDefinition $def): array
     {
-        // Vorgaenger-Graph aufbauen (nur ueber existierende Ziele).
         $predecessors = [];
-        $terminals = [];
+        $queue = [];
         foreach ($def->steps as $name => $step) {
             if ($step->isTerminal()) {
-                $terminals[] = $name;
-                continue;
+                $queue[] = $name;
             }
             foreach ($step->transitions as $t) {
-                if ($def->hasStep($t->to)) {
-                    $predecessors[$t->to][] = $name;
-                }
+                $predecessors[$t->to][] = $name;
             }
         }
 
-        $canReach = [];
-        $queue = $terminals;
+        $canFinish = [];
         while ($queue !== []) {
             $name = array_shift($queue);
-            if (isset($canReach[$name])) {
+            if (isset($canFinish[$name])) {
                 continue;
             }
-            $canReach[$name] = true;
-
+            $canFinish[$name] = true;
             foreach ($predecessors[$name] ?? [] as $pred) {
-                if (!isset($canReach[$pred])) {
-                    $queue[] = $pred;
-                }
+                $queue[] = $pred;
             }
         }
 
-        return $canReach;
+        return $canFinish;
+    }
+
+    /** Fehler ohne Schritt zuerst, danach in der Reihenfolge der Schritte; stabil. */
+    private static function stepOrder(WorkflowDefinition $def, ValidationError $e): int
+    {
+        if ($e->step === null) {
+            return -1;
+        }
+        $index = array_search($e->step, array_keys($def->steps), true);
+
+        return $index === false ? PHP_INT_MAX : $index;
     }
 }

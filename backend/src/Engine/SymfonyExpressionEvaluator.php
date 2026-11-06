@@ -4,44 +4,43 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Engine;
 
-use Symfony\Component\ExpressionLanguage\ExpressionFunction;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\ExpressionLanguage\ExpressionLanguage;
 use Symfony\Component\ExpressionLanguage\SyntaxError;
 use WorkflowEngine\Contracts\ExpressionCheckerInterface;
 use WorkflowEngine\Contracts\ExpressionEvaluatorInterface;
+use WorkflowEngine\Contracts\ExpressionFunctionProviderInterface;
 use WorkflowEngine\Exception\ExpressionException;
 
 /**
- * Default-Evaluator auf Basis der Symfony ExpressionLanguage (sandboxed).
+ * Standard-Auswertung von Bedingungen mit Symfony ExpressionLanguage in einer
+ * abgeschotteten Umgebung (F-100):
  *
- * Sicherheit:
- *  - KEINE eingebauten Funktionen (auch nicht das standardmaessige constant()) —
- *    die zugrunde liegende Sprache wird ohne Default-Funktionen initialisiert.
- *  - Nur ausdruecklich freigegebene Funktionen sind aufrufbar: die eingebauten
- *    Zeitfunktionen days()/hours()/minutes() sowie per Konstruktor uebergebene.
- *  - Beliebige PHP-Funktionen sind nicht erreichbar (fuehren zu ExpressionException).
+ * - keine eingebauten Funktionen (`constant`, `enum`, `min` … sind gesperrt),
+ * - nur die Namen `context` und `now`,
+ * - Zeitfunktionen `days()`, `hours()`, `minutes()` (liefern Sekunden),
+ * - dazu nur, was die Host-App über einen Provider freigibt.
  *
- * Beispiele fuer "when"-Ausdruecke in Transitionen:
- *   "context['amount'] > 100"
- *   "context['status'] == 'approved'"
- *   "context['dueDate'] < now"
- *   "context['vip'] and context['amount'] > 1000"
- *   "context['lastSeen'] < now - days(30)"
+ * Fehlende Kontext-Schlüssel ergeben `null` statt einer Warnung: ein Feld, das ein
+ * Ablauf noch nicht gesetzt hat, soll eine Bedingung nicht sprengen.
  */
 final class SymfonyExpressionEvaluator implements ExpressionEvaluatorInterface, ExpressionCheckerInterface
 {
-    private readonly ExpressionLanguage $el;
+    private const array NAMES = ['context', 'now'];
+
+    private readonly ExpressionLanguage $language;
 
     /**
-     * @param list<ExpressionFunction> $functions zusaetzlich freigegebene Funktionen der Host-App
+     * @param iterable<ExpressionFunctionProviderInterface> $providers
      */
-    public function __construct(array $functions = [])
-    {
-        // Sprache ohne Default-Funktionen (Sandbox): registerFunctions() bleibt leer.
-        $this->el = new class () extends ExpressionLanguage {
+    public function __construct(
+        private readonly ClockInterface $clock = new SystemClock(),
+        iterable $providers = [],
+    ) {
+        $this->language = new class () extends ExpressionLanguage {
             protected function registerFunctions(): void
             {
-                // bewusst leer — keine eingebauten Funktionen freigeben.
+                // Bewusst leer: keine eingebauten Funktionen freigeben.
             }
         };
 
@@ -49,25 +48,23 @@ final class SymfonyExpressionEvaluator implements ExpressionEvaluatorInterface, 
         $this->registerDuration('hours', 3_600);
         $this->registerDuration('minutes', 60);
 
-        foreach ($functions as $function) {
-            $this->el->addFunction($function);
+        foreach ($providers as $provider) {
+            foreach ($provider->functions() as $name => $function) {
+                $this->language->register(
+                    $name,
+                    static fn (): string => throw new \LogicException('Ausdrücke werden nicht kompiliert.'),
+                    static fn (array $values, mixed ...$args): mixed => $function(...$args),
+                );
+            }
         }
     }
 
-    /**
-     * Uebersetzt den Ausdruck, ohne ihn auszuwerten.
-     *
-     * `parse()` bekommt die Namen der erlaubten Wurzeln mit und meldet damit
-     * genau den Fall, der im Betrieb teuer ist: einen Namen, den es nicht gibt
-     * (`daten_korrekt` statt `context['daten_korrekt']`). Beim AUSWERTEN faellt
-     * das erst auf, wenn jemand den Knopf drueckt.
-     */
     public function check(string $expression): void
     {
         try {
-            $this->el->parse($expression, ['context', 'now']);
+            $this->language->parse($expression, self::NAMES);
         } catch (SyntaxError $e) {
-            throw new ExpressionException("Ungueltiger Ausdruck: {$e->getMessage()}", 0, $e);
+            throw new ExpressionException("Ungültiger Ausdruck: {$e->getMessage()}", 0, $e);
         }
     }
 
@@ -78,32 +75,28 @@ final class SymfonyExpressionEvaluator implements ExpressionEvaluatorInterface, 
 
     public function evaluateValue(string $expression, array $scope): mixed
     {
-        if (!array_key_exists('now', $scope)) {
-            $scope['now'] = time();
-        }
+        $scope = array_intersect_key($scope, array_flip(self::NAMES));
+        $scope['context'] ??= [];
+        $scope['now'] ??= $this->clock->now()->getTimestamp();
 
-        // Fehlende Kontext-Keys/Variablen tolerieren: zu null auswerten statt Warnung.
-        set_error_handler(static function (int $errno, string $message): bool {
-            return str_contains($message, 'Undefined array key')
-                || str_contains($message, 'Undefined variable');
-        }, E_WARNING | E_NOTICE);
+        set_error_handler(static fn (int $errno, string $message): bool => str_contains($message, 'Undefined array key')
+            || str_contains($message, 'Undefined variable')
+            || str_contains($message, 'on null'), E_WARNING | E_NOTICE);
 
         try {
-            return $this->el->evaluate($expression, $scope);
-        } catch (SyntaxError $e) {
-            throw new ExpressionException("Ungueltiger Ausdruck: {$e->getMessage()}", 0, $e);
+            return $this->language->evaluate($expression, $scope);
+        } catch (ExpressionException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            throw new ExpressionException("Ausdruck '{$expression}' lässt sich nicht auswerten: {$e->getMessage()}", 0, $e);
         } finally {
             restore_error_handler();
         }
     }
 
-    /**
-     * Registriert eine freigegebene Zeitfunktion, die einen Faktor in Sekunden liefert
-     * (z. B. days(3) => 259200), nutzbar in Kombination mit "now".
-     */
     private function registerDuration(string $name, int $secondsPerUnit): void
     {
-        $this->el->register(
+        $this->language->register(
             $name,
             static fn (string $n): string => "({$n} * {$secondsPerUnit})",
             static function (array $values, mixed $n) use ($name, $secondsPerUnit): int {
@@ -111,7 +104,7 @@ final class SymfonyExpressionEvaluator implements ExpressionEvaluatorInterface, 
                     throw new ExpressionException("Funktion '{$name}()' erwartet eine Zahl.");
                 }
 
-                return (int) $n * $secondsPerUnit;
+                return (int) round((float) $n * $secondsPerUnit);
             },
         );
     }

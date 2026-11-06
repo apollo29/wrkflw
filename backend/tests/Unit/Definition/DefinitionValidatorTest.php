@@ -4,280 +4,163 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Tests\Unit\Definition;
 
-use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use WorkflowEngine\Contracts\StepRuleInterface;
+use WorkflowEngine\Definition\DefinitionParser;
 use WorkflowEngine\Definition\DefinitionValidator;
+use WorkflowEngine\Definition\Step;
+use WorkflowEngine\Definition\ValidationCode;
+use WorkflowEngine\Definition\ValidationError;
 use WorkflowEngine\Definition\WorkflowDefinition;
 use WorkflowEngine\Engine\SymfonyExpressionEvaluator;
 use WorkflowEngine\Exception\InvalidDefinitionException;
 
-#[CoversClass(DefinitionValidator::class)]
 final class DefinitionValidatorTest extends TestCase
 {
-    private DefinitionValidator $validator;
-
-    protected function setUp(): void
+    public function testTheExampleFlowIsValid(): void
     {
-        $this->validator = new DefinitionValidator();
+        $report = $this->validator()->check(DefinitionParser::fromJson(DefinitionParserTest::fixture()));
+
+        self::assertTrue($report->isValid(), implode("\n", $report->messages()));
     }
 
-    /** @param array<string,mixed> $steps */
-    private function def(string $startStep, array $steps): WorkflowDefinition
+    public function testMissingStartStep(): void
     {
-        return WorkflowDefinition::fromArray([
-            'id' => 'test',
-            'startStep' => $startStep,
-            'steps' => $steps,
-        ]);
+        $report = $this->validator()->check(self::def(['a' => []], start: 'x'));
+
+        self::assertSame([ValidationCode::StartStepMissing], self::codes($report->errors));
     }
 
-    public function testValidOnboardingPasses(): void
+    public function testUnknownTargetIsReportedAtStepAndTransition(): void
     {
-        $path = dirname(__DIR__, 3) . '/examples/onboarding.json';
-        $json = file_get_contents($path);
-        self::assertIsString($json);
-        /** @var array<string,mixed> $data */
-        $data = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+        $report = $this->validator()->check(self::def([
+            'a' => ['transitions' => [['to' => 'b'], ['to' => 'zz']]],
+            'b' => [],
+        ]));
 
-        $def = WorkflowDefinition::fromArray($data);
-
-        // Wirft keine Exception -> Definition ist gueltig.
-        $this->validator->validate($def);
+        $errors = $report->forStep('a');
+        self::assertCount(1, $errors);
+        self::assertSame(ValidationCode::TargetUnknown, $errors[0]->code);
+        self::assertSame(1, $errors[0]->transitionIndex);
     }
 
-    public function testStartStepNotInStepsThrows(): void
+    public function testUnreachableStep(): void
     {
-        $def = $this->def('nope', ['a' => ['transitions' => []]]);
+        $report = $this->validator()->check(self::def(['a' => [], 'b' => []]));
 
-        $this->expectException(InvalidDefinitionException::class);
-        $this->validator->validate($def);
+        self::assertSame([ValidationCode::Unreachable], self::codes($report->forStep('b')));
     }
 
-    public function testUnknownTransitionTargetThrows(): void
+    public function testCycleWithoutExit(): void
     {
-        $def = $this->def('a', [
-            'a' => ['transitions' => [['to' => 'ghost']]],
-        ]);
-
-        try {
-            $this->validator->validate($def);
-            self::fail('Erwartete InvalidDefinitionException');
-        } catch (InvalidDefinitionException $e) {
-            self::assertNotEmpty($e->errors());
-        }
-    }
-
-    public function testUnreachableStepThrows(): void
-    {
-        $def = $this->def('a', [
-            'a' => ['transitions' => []],            // Endzustand
-            'orphan' => ['transitions' => []],        // nie erreichbar
-        ]);
-
-        $this->expectException(InvalidDefinitionException::class);
-        $this->validator->validate($def);
-    }
-
-    public function testCycleWithoutExitThrows(): void
-    {
-        // a -> b -> a, kein Endzustand erreichbar
-        $def = $this->def('a', [
+        $report = $this->validator()->check(self::def([
             'a' => ['transitions' => [['to' => 'b']]],
             'b' => ['transitions' => [['to' => 'a']]],
-        ]);
+        ]));
 
-        $this->expectException(InvalidDefinitionException::class);
-        $this->validator->validate($def);
+        self::assertSame([ValidationCode::NoExit], self::codes($report->forStep('a')));
+        self::assertSame([ValidationCode::NoExit], self::codes($report->forStep('b')));
     }
 
-    public function testEventTransitionsAreFollowedForReachability(): void
+    public function testInteractiveStepNeedsATransitionWithEvent(): void
     {
-        // erreichbar nur ueber eine Event-Transition -> darf nicht als unerreichbar gelten
-        $def = $this->def('a', [
-            'a' => ['type' => 'interactive', 'transitions' => [['event' => 'submit', 'to' => 'b']]],
-            'b' => ['transitions' => []],
-        ]);
+        $report = $this->validator()->check(self::def([
+            'a' => ['type' => 'interactive', 'transitions' => [['to' => 'b']]],
+            'b' => [],
+        ]));
 
-        $this->validator->validate($def);
-        $this->expectNotToPerformAssertions();
+        self::assertSame([ValidationCode::InteractiveWithoutEvent], self::codes($report->forStep('a')));
     }
 
-    /**
-     * GEMELDET: ein Workflow-Schritt («starte anderen Workflow, warte auf
-     * Abschluss»), dessen einziger Uebergang `"event": "submit"` trug. Ein
-     * nicht-interaktiver Schritt bekommt nie einen Knopfdruck; der Ablauf
-     * endete deshalb still mitten drin, statt weiterzulaufen.
-     *
-     * Die Engine scheitert seitdem sichtbar daran. Hier faellt es frueher auf:
-     * beim Speichern im Editor, bevor jemand den Ablauf startet.
-     */
-    public function testAnAutomaticStepWhoseOnlyExitNeedsAnEventThrows(): void
+    public function testNonInteractiveStepNeedsATransitionWithoutEvent(): void
     {
-        $def = $this->def('a', [
-            'a' => ['transitions' => [['to' => 'b', 'event' => 'submit']]],
-            'b' => ['transitions' => []],
+        $report = $this->validator()->check(self::def([
+            'a' => ['type' => 'automatic', 'transitions' => [['to' => 'b', 'event' => 'submit']]],
+            'b' => [],
+        ]));
+
+        self::assertSame([ValidationCode::NoEventlessExit], self::codes($report->forStep('a')));
+    }
+
+    public function testInvalidExpressionsAndNegativeDelay(): void
+    {
+        $report = $this->validator()->check(self::def([
+            'a' => ['transitions' => [['to' => 'b', 'when' => 'context[']]],
+            'b' => ['type' => 'timer', 'delaySeconds' => -5, 'until' => 'now +', 'transitions' => [['to' => 'c']]],
+            'c' => [],
+        ]));
+
+        self::assertSame([ValidationCode::ExpressionInvalid], self::codes($report->forStep('a')));
+        self::assertSame(
+            [ValidationCode::DelayInvalid, ValidationCode::ExpressionInvalid],
+            self::codes($report->forStep('b')),
+        );
+    }
+
+    public function testAllErrorsAreReportedTogether(): void
+    {
+        $def = self::def([
+            'a' => ['transitions' => [['to' => 'zz']]],
+            'b' => ['type' => 'interactive', 'transitions' => [['to' => 'a']]],
         ]);
 
         try {
-            $this->validator->validate($def);
-            self::fail('Erwartete InvalidDefinitionException');
+            $this->validator()->validate($def);
+            self::fail('Keine Exception.');
         } catch (InvalidDefinitionException $e) {
-            self::assertStringContainsString('a', implode(' ', $e->errors()));
+            self::assertGreaterThanOrEqual(3, count($e->errors()));
+            self::assertNotNull($e->report());
+            self::assertSame($e->errors(), $e->report()->messages());
         }
     }
 
-    /**
-     * GEMELDET: «bei mir erscheint kein Button.»
-     *
-     * Die andere Richtung derselben Sackgasse. Ein interaktiver Schritt WARTET
-     * auf ein Ereignis; traegt keiner seiner Uebergaenge eines, entsteht kein
-     * Knopf und der Ablauf steht dort fuer immer. Die oeffentliche Seite leitet
-     * ihre Knoepfe aus den UEBERGAENGEN ab — `ui.events` ist reine Zierde, und
-     * genau das verleitet dazu, es dort zu deklarieren und am Uebergang zu
-     * vergessen.
-     */
-    public function testAnInteractiveStepWithoutAnyEventTransitionThrows(): void
+    public function testStepRulesAreApplied(): void
     {
-        $def = $this->def('a', [
-            'a' => ['type' => 'interactive', 'ui' => ['events' => ['submit']], 'transitions' => [['to' => 'b']]],
-            'b' => ['transitions' => []],
-        ]);
+        $rule = new class () implements StepRuleInterface {
+            public function check(Step $step, WorkflowDefinition $definition): array
+            {
+                return $step->action === 'unknown'
+                    ? [new ValidationError(ValidationCode::RuleViolation, 'Aktion unbekannt.', $step->name)]
+                    : [];
+            }
+        };
 
-        try {
-            $this->validator->validate($def);
-            self::fail('Erwartete InvalidDefinitionException');
-        } catch (InvalidDefinitionException $e) {
-            self::assertStringContainsString('Ereignis', implode(' ', $e->errors()));
-        }
+        $report = (new DefinitionValidator(rules: [$rule]))->check(self::def(['a' => ['action' => 'unknown']]));
+
+        self::assertSame(['Aktion unbekannt.'], $report->messages());
+        self::assertSame('a', $report->errors[0]->step);
     }
 
-    /**
-     * Ein interaktiver Schritt OHNE Uebergaenge ist dagegen ein Endschritt und
-     * bleibt erlaubt — dieselbe Ausnahme wie bei den automatischen.
-     */
-    public function testAnInteractiveEndStepIsFine(): void
+    public function testReportSerialisesForTheApi(): void
     {
-        $def = $this->def('a', [
-            'a' => ['type' => 'interactive', 'transitions' => []],
-        ]);
+        $report = $this->validator()->check(self::def(['a' => [], 'b' => []]));
 
-        $this->expectNotToPerformAssertions();
-        $this->validator->validate($def);
+        self::assertSame(
+            [['code' => 'unreachable', 'message' => "Schritt 'b' ist vom Start aus nicht erreichbar.", 'step' => 'b', 'transition' => null]],
+            $report->toArray(),
+        );
     }
 
-    /** Ein interaktiver Schritt lebt von Ereignissen — dort ist es richtig so. */
-    public function testAnInteractiveStepMayHaveOnlyEventTransitions(): void
-    {
-        $def = $this->def('a', [
-            'a' => ['type' => 'interactive', 'transitions' => [['to' => 'b', 'event' => 'submit']]],
-            'b' => ['transitions' => []],
-        ]);
-
-        // Wirft keine Exception -> Definition ist gueltig.
-        $this->expectNotToPerformAssertions();
-        $this->validator->validate($def);
-    }
-
-    /**
-     * Und die Mischung ist der eigentliche Sinn der Regel: ein Timer-Schritt
-     * darf einen Ereignis-Ausgang haben, solange er auch ohne einen
-     * weiterkommt — sonst bliebe er stehen, wenn die Zeit abgelaufen ist.
-     */
-    public function testAMixOfEventAndEventlessExitsIsFine(): void
-    {
-        $def = $this->def('a', [
-            'a' => ['type' => 'timer', 'delaySeconds' => 60, 'transitions' => [
-                ['to' => 'b', 'event' => 'abbrechen'],
-                ['to' => 'b'],
-            ]],
-            'b' => ['transitions' => []],
-        ]);
-
-        // Wirft keine Exception -> Definition ist gueltig.
-        $this->expectNotToPerformAssertions();
-        $this->validator->validate($def);
-    }
-
-    // ------------------------------------------------ Bedingungen (Ausdruecke)
-
-    /**
-     * GEMELDET, aus einem im Editor gebauten Ablauf:
-     *
-     *     "when": "daten_korrekt == true"
-     *
-     * Gemeint war `context['daten_korrekt']`. Die ExpressionLanguage kennt nur
-     * die Wurzeln `context` und `now`; ein blosser Name ist keine Variable,
-     * sondern ein Fehler — und zwar einer, der erst beim Klick auf «Absenden»
-     * auffliegt, als 500er auf der oeffentlichen Seite.
-     *
-     * Mit einem Pruefer faellt es beim Speichern auf, wo der Autor noch
-     * danebensteht.
-     */
-    public function testAnUnknownVariableInAConditionThrows(): void
-    {
-        $def = $this->def('a', [
-            'a' => ['type' => 'interactive', 'transitions' => [
-                ['to' => 'b', 'event' => 'submit', 'when' => 'daten_korrekt == true'],
-            ]],
-            'b' => ['transitions' => []],
-        ]);
-
-        try {
-            $this->mitPruefer()->validate($def);
-            self::fail('Erwartete InvalidDefinitionException');
-        } catch (InvalidDefinitionException $e) {
-            $text = implode(' ', $e->errors());
-            self::assertStringContainsString('a', $text);
-            self::assertStringContainsString('daten_korrekt', $text);
-        }
-    }
-
-    /** Die richtige Schreibweise geht durch. */
-    public function testTheCorrectSpellingPasses(): void
-    {
-        $def = $this->def('a', [
-            'a' => ['type' => 'interactive', 'transitions' => [
-                ['to' => 'b', 'event' => 'submit', 'when' => "context['daten_korrekt'] == true"],
-            ]],
-            'b' => ['transitions' => []],
-        ]);
-
-        $this->expectNotToPerformAssertions();
-        $this->mitPruefer()->validate($def);
-    }
-
-    /** Auch der Timer-Ausdruck wird geprueft — dieselbe Falle, andere Stelle. */
-    public function testATimerExpressionIsCheckedToo(): void
-    {
-        $def = $this->def('a', [
-            'a' => ['type' => 'timer', 'until' => 'faelligkeit + days(3)', 'transitions' => [['to' => 'b']]],
-            'b' => ['transitions' => []],
-        ]);
-
-        $this->expectException(InvalidDefinitionException::class);
-        $this->mitPruefer()->validate($def);
-    }
-
-    /**
-     * Ohne Pruefer bleibt alles wie bisher: die Ausdruecke werden nicht
-     * angefasst. Das haelt den Validator fuer Anwendungen brauchbar, die einen
-     * eigenen Evaluator mit eigenen Wurzeln mitbringen.
-     */
-    public function testWithoutACheckerExpressionsAreNotTouched(): void
-    {
-        $def = $this->def('a', [
-            'a' => ['type' => 'interactive', 'transitions' => [
-                ['to' => 'b', 'event' => 'submit', 'when' => 'daten_korrekt == true'],
-            ]],
-            'b' => ['transitions' => []],
-        ]);
-
-        $this->expectNotToPerformAssertions();
-        (new DefinitionValidator())->validate($def);
-    }
-
-    private function mitPruefer(): DefinitionValidator
+    private function validator(): DefinitionValidator
     {
         return new DefinitionValidator(new SymfonyExpressionEvaluator());
+    }
+
+    /**
+     * @param array<string, array<string, mixed>> $steps
+     */
+    private static function def(array $steps, string $start = 'a'): WorkflowDefinition
+    {
+        return DefinitionParser::fromArray(['id' => 'test', 'startStep' => $start, 'steps' => $steps]);
+    }
+
+    /**
+     * @param list<ValidationError> $errors
+     *
+     * @return list<ValidationCode>
+     */
+    private static function codes(array $errors): array
+    {
+        return array_map(static fn (ValidationError $e): ValidationCode => $e->code, $errors);
     }
 }

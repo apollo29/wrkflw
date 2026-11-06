@@ -4,25 +4,29 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Exception;
 
+use WorkflowEngine\Definition\ValidationReport;
+
 /**
- * Wird geworfen, wenn eine Workflow-Definition strukturell oder semantisch
- * ungueltig ist (z. B. fehlender Start-Step, unbekanntes Transition-Ziel,
- * unerreichbare Steps, Zyklus ohne Ausgang).
- *
- * Kann mehrere einzelne Fehlermeldungen buendeln.
+ * Eine Definition ist fehlerhaft. Trägt immer ALLE gefundenen Fehler (F-06), damit
+ * Editor und API sie gemeinsam anzeigen können.
  */
 final class InvalidDefinitionException extends WorkflowException
 {
-    /** @param list<string> $errors */
+    /**
+     * @param list<string> $errors
+     */
     public function __construct(
         private readonly array $errors,
+        private readonly ?ValidationReport $report = null,
         ?\Throwable $previous = null,
     ) {
-        $message = $errors === []
-            ? 'Ungueltige Workflow-Definition.'
-            : 'Ungueltige Workflow-Definition: ' . implode('; ', $errors);
-
-        parent::__construct($message, 0, $previous);
+        parent::__construct(
+            $errors === []
+                ? 'Ungültige Workflow-Definition.'
+                : 'Ungültige Workflow-Definition: ' . implode('; ', $errors),
+            0,
+            $previous,
+        );
     }
 
     public static function single(string $error): self
@@ -30,9 +34,22 @@ final class InvalidDefinitionException extends WorkflowException
         return new self([$error]);
     }
 
-    /** @return list<string> */
+    public static function fromReport(ValidationReport $report): self
+    {
+        return new self($report->messages(), $report);
+    }
+
+    /**
+     * @return list<string>
+     */
     public function errors(): array
     {
         return $this->errors;
+    }
+
+    /** Fehler je Schritt, falls die Prüfung des Validators sie geliefert hat. */
+    public function report(): ?ValidationReport
+    {
+        return $this->report;
     }
 }

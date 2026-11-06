@@ -5,101 +5,91 @@ declare(strict_types=1);
 namespace WorkflowEngine\Action;
 
 use WorkflowEngine\Contracts\ActionInterface;
+use WorkflowEngine\Contracts\ActionResult;
 use WorkflowEngine\Contracts\ConfigurableActionInterface;
 use WorkflowEngine\Contracts\EmailMessage;
 use WorkflowEngine\Contracts\MailerInterface;
 use WorkflowEngine\Contracts\TemplateRepositoryInterface;
 use WorkflowEngine\Definition\Step;
-use WorkflowEngine\Instance\ContextKeys;
+use WorkflowEngine\Engine\PlaceholderRenderer;
+use WorkflowEngine\Exception\WorkflowException;
 use WorkflowEngine\Instance\WorkflowInstance;
 
 /**
- * Eingebaute Aktion zum E-Mail-Versand.
- *
- * Step-Konfiguration:
- *   "action": "send_email",
- *   "config": {
- *       "to":      "{{email}}",          // {{key}} wird aus dem Kontext ersetzt
- *       "subject": "Willkommen, {{name}}",
- *       "body":    "Hallo {{name}}, ..."
- *   }
+ * Versendet eine E-Mail (F-30, F-31). Eine Vorlage überschreibt Betreff und Inhalt;
+ * ohne Absender gilt die Standard-Mailbox der Host-App.
  */
-final class SendEmailAction implements ActionInterface, ConfigurableActionInterface
+final readonly class SendEmailAction implements ActionInterface, ConfigurableActionInterface
 {
     public function __construct(
-        private readonly MailerInterface $mailer,
-        private readonly ?TemplateRepositoryInterface $templates = null,
+        private MailerInterface $mailer,
+        private ?TemplateRepositoryInterface $templates = null,
+        private PlaceholderRenderer $renderer = new PlaceholderRenderer(),
     ) {
+    }
+
+    public function label(): string
+    {
+        return 'E-Mail senden';
     }
 
     public function configSchema(): array
     {
         return [
-            // Referenz auf ein wiederverwendbares Template; ist es gesetzt und
-            // auffindbar, liefert es Betreff + Body (die inline-Felder dienen dann
-            // nur als Fallback).
             ['name' => 'templateId', 'label' => 'Vorlage (optional)', 'type' => 'template-ref'],
             ['name' => 'to', 'label' => 'An', 'type' => 'text'],
-            // Leer = Standard-Mailbox des Host-Mailers.
             ['name' => 'from', 'label' => 'Absender (leer = Standard)', 'type' => 'text'],
             ['name' => 'cc', 'label' => 'CC (mit Komma getrennt)', 'type' => 'text'],
             ['name' => 'bcc', 'label' => 'BCC (mit Komma getrennt)', 'type' => 'text'],
             ['name' => 'subject', 'label' => 'Betreff', 'type' => 'text'],
-            // 'html' signalisiert dem Editor einen WYSIWYG-/Template-Editor; der
-            // Body ist ein HTML-Template mit {{platzhalter}} aus dem Kontext.
             ['name' => 'body', 'label' => 'Inhalt (HTML)', 'type' => 'html'],
         ];
     }
 
-    public function execute(WorkflowInstance $instance, Step $step): array
+    public function execute(WorkflowInstance $instance, Step $step): ActionResult
     {
-        $config = $step->config;
-        $context = $instance->context;
-        $to = $this->interpolate($this->stringConfig($config, 'to'), $context);
+        $context = $instance->publicContext();
+        $render = fn (string $key): string => trim($this->renderer->render(self::text($step->config, $key), $context));
 
-        $subject = $this->stringConfig($config, 'subject');
-        $body = $this->stringConfig($config, 'body');
+        $to = $render('to');
+        if ($to === '') {
+            throw new WorkflowException("Schritt '{$step->name}': die E-Mail hat keinen Empfänger.");
+        }
 
-        // Referenziertes Template hat Vorrang (zentrale Pflege).
-        $templateId = $this->stringConfig($config, 'templateId');
-        if ($templateId !== '' && $this->templates !== null) {
-            $template = $this->templates->findTemplate($templateId);
-            if ($template !== null) {
-                $subject = $template['subject'];
-                $body = $template['body'];
-            }
+        $subject = self::text($step->config, 'subject');
+        $body = self::text($step->config, 'body');
+        $templateId = self::text($step->config, 'templateId');
+        if ($templateId !== '') {
+            $template = $this->templates?->findTemplate($templateId)
+                ?? throw new WorkflowException("Schritt '{$step->name}': Vorlage '{$templateId}' nicht gefunden.");
+            $subject = $template->subject;
+            $body = $template->body;
         }
 
         $this->mailer->send(new EmailMessage(
             to: $to,
-            subject: $this->interpolate($subject, $context),
-            body: $this->interpolate($body, $context),
-            from: $this->interpolate($this->stringConfig($config, 'from'), $context),
-            cc: $this->addressList($this->stringConfig($config, 'cc'), $context),
-            bcc: $this->addressList($this->stringConfig($config, 'bcc'), $context),
-            // Ohne die engine-internen Schluessel: `vars` geht an den
-            // Host-Mailer und ins Template-Rendering. Idempotenz-Liste und
-            // Workflow-Marker haben dort nichts verloren (ADR 0006).
-            vars: ContextKeys::stripInternal($context),
+            subject: $this->renderer->render($subject, $context),
+            // Werte aus dem Kontext dürfen kein HTML in die Mail bringen.
+            body: $this->renderer->render($body, $context, html: true),
+            from: $render('from'),
+            cc: $this->addresses(self::text($step->config, 'cc'), $context),
+            bcc: $this->addresses(self::text($step->config, 'bcc'), $context),
+            vars: $context,
         ));
 
-        return ['lastEmailTo' => $to];
+        return ActionResult::of(['lastEmailTo' => $to]);
     }
 
     /**
-     * Zerlegt eine mit Komma/Semikolon getrennte Adressliste und interpoliert jede
-     * Adresse; leere Eintraege werden verworfen.
-     *
-     * @param array<string,mixed> $context
+     * @param array<string, mixed> $context
      *
      * @return list<string>
      */
-    private function addressList(string $raw, array $context): array
+    private function addresses(string $raw, array $context): array
     {
-        $parts = preg_split('/[,;]/', $raw) ?: [];
         $out = [];
-        foreach ($parts as $part) {
-            $address = trim($this->interpolate($part, $context));
+        foreach (preg_split('/[,;]/', $this->renderer->render($raw, $context)) ?: [] as $part) {
+            $address = trim($part);
             if ($address !== '') {
                 $out[] = $address;
             }
@@ -109,34 +99,12 @@ final class SendEmailAction implements ActionInterface, ConfigurableActionInterf
     }
 
     /**
-     * @param array<string,mixed> $config
+     * @param array<string, mixed> $config
      */
-    private function stringConfig(array $config, string $key): string
+    private static function text(array $config, string $key): string
     {
         $value = $config[$key] ?? '';
 
         return is_string($value) ? $value : '';
-    }
-
-    /**
-     * Ersetzt {{key}}-Platzhalter durch Kontextwerte. Fehlende oder nicht
-     * darstellbare Werte werden zu einem leeren String.
-     *
-     * @param array<string,mixed> $context
-     */
-    private function interpolate(string $template, array $context): string
-    {
-        return preg_replace_callback(
-            '/\{\{\s*([\w.]+)\s*\}\}/',
-            static function (array $m) use ($context): string {
-                $value = $context[$m[1]] ?? '';
-                if (is_scalar($value) || $value instanceof \Stringable) {
-                    return (string) $value;
-                }
-
-                return '';
-            },
-            $template,
-        ) ?? $template;
     }
 }

@@ -6,7 +6,7 @@ namespace WorkflowEngine\Exception;
 
 /**
  * Basis-Exception der Workflow-Engine. Alle spezifischen Fehler erben hiervon,
- * damit die Host-App sie gebuendelt fangen kann.
+ * damit die Host-App sie gebündelt fangen kann.
  */
 class WorkflowException extends \RuntimeException
 {

@@ -4,126 +4,73 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Definition;
 
-use WorkflowEngine\Exception\InvalidDefinitionException;
-use WorkflowEngine\Exception\WorkflowException;
+use WorkflowEngine\Exception\NotFoundException;
 
 /**
- * Die unveraenderliche Beschreibung eines Workflows (das "Template").
- * Wird als JSON in wf_definition.definition gespeichert.
- *
- * fromArray() prueft die Struktur (Typen, Pflichtfelder). Die graph-semantische
- * Pruefung (erreichbare Steps, gueltige Ziele, Zyklen) macht der DefinitionValidator.
+ * Eine Version eines Ablaufs: ein gerichteter Graph aus Schritten und Übergängen.
+ * Unveränderlich; laufende Durchläufe bleiben auf ihrer Version (ADR 3).
  */
-final class WorkflowDefinition
+final readonly class WorkflowDefinition
 {
     /**
-     * @param array<string,Step>   $steps
-     * @param list<WorkflowInput>  $inputs deklarierter Startkontext; leer = nicht deklariert
+     * @param array<string, Step>  $steps
+     * @param list<WorkflowInput>  $inputs
      */
-    private function __construct(
-        public readonly string $id,
-        public readonly int $version,
-        public readonly string $name,
-        public readonly string $startStep,
-        public readonly array $steps,
-        public readonly array $inputs = [],
+    public function __construct(
+        public string $id,
+        public int $version,
+        public string $name,
+        public string $startStep,
+        public array $steps,
+        public array $inputs = [],
     ) {
-    }
-
-    /**
-     * Welche deklarierten Pflichtangaben in diesem Kontext fehlen?
-     *
-     * Leere Liste heisst «alles da» — und bei einer Definition ohne
-     * Deklaration immer, denn dann gibt es nichts zu pruefen.
-     *
-     * @param array<string,mixed> $context
-     *
-     * @return list<string> die Namen, in der Reihenfolge der Deklaration
-     */
-    public function missingInputs(array $context): array
-    {
-        $fehlt = [];
-        foreach ($this->inputs as $input) {
-            if ($input->fehltIn($context)) {
-                $fehlt[] = $input->name;
-            }
-        }
-
-        return $fehlt;
-    }
-
-    /**
-     * @param array<string,mixed> $d
-     */
-    public static function fromArray(array $d): self
-    {
-        $id = $d['id'] ?? null;
-        if (!is_string($id) || $id === '') {
-            throw InvalidDefinitionException::single("Definition ohne gueltige 'id'.");
-        }
-
-        $startStep = $d['startStep'] ?? null;
-        if (!is_string($startStep) || $startStep === '') {
-            throw InvalidDefinitionException::single("Definition '{$id}' ohne gueltigen 'startStep'.");
-        }
-
-        $version = $d['version'] ?? 1;
-        if (!is_int($version)) {
-            throw InvalidDefinitionException::single("Definition '{$id}' hat eine ungueltige 'version'.");
-        }
-
-        $name = $d['name'] ?? $id;
-        if (!is_string($name) || $name === '') {
-            $name = $id;
-        }
-
-        $rawSteps = $d['steps'] ?? null;
-        if (!is_array($rawSteps) || $rawSteps === []) {
-            throw InvalidDefinitionException::single("Definition '{$id}' hat keine 'steps'.");
-        }
-
-        $steps = [];
-        foreach ($rawSteps as $stepName => $stepDef) {
-            $stepName = (string) $stepName;
-            if (!is_array($stepDef)) {
-                throw InvalidDefinitionException::single("Step '{$stepName}' ist kein Objekt.");
-            }
-            /** @var array<string,mixed> $stepDef */
-            $steps[$stepName] = Step::fromArray($stepName, $stepDef);
-        }
-
-        // Fehlt `inputs` ganz, ist nichts deklariert — bestehende Definitionen
-        // bleiben damit unveraendert gueltig.
-        $inputs = [];
-        foreach (is_array($d['inputs'] ?? null) ? $d['inputs'] : [] as $rohInput) {
-            if (!is_array($rohInput)) {
-                continue;
-            }
-            /** @var array<string,mixed> $rohInput */
-            $input = WorkflowInput::fromArray($rohInput);
-            if ($input !== null) {
-                $inputs[] = $input;
-            }
-        }
-
-        return new self(
-            id: $id,
-            version: $version,
-            name: $name,
-            startStep: $startStep,
-            steps: $steps,
-            inputs: $inputs,
-        );
     }
 
     public function step(string $name): Step
     {
-        return $this->steps[$name]
-            ?? throw new WorkflowException("Unbekannter Step '{$name}' in Workflow '{$this->id}'.");
+        return $this->steps[$name] ?? throw NotFoundException::step($this->id, $name);
     }
 
     public function hasStep(string $name): bool
     {
         return isset($this->steps[$name]);
+    }
+
+    /**
+     * Die Namen aller fehlenden Pflichtwerte, in der Reihenfolge der Deklaration.
+     *
+     * @param array<string, mixed> $context
+     *
+     * @return list<string>
+     */
+    public function missingInputs(array $context): array
+    {
+        $missing = [];
+        foreach ($this->inputs as $input) {
+            if ($input->isMissingIn($context)) {
+                $missing[] = $input->name;
+            }
+        }
+
+        return $missing;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(): array
+    {
+        $out = [
+            'id' => $this->id,
+            'version' => $this->version,
+            'name' => $this->name,
+            'startStep' => $this->startStep,
+        ];
+        if ($this->inputs !== []) {
+            $out['inputs'] = array_map(static fn (WorkflowInput $i): array => $i->toArray(), $this->inputs);
+        }
+        $out['steps'] = array_map(static fn (Step $s): array => $s->toArray(), $this->steps);
+
+        return $out;
     }
 }

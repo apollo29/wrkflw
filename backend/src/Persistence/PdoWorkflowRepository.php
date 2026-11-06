@@ -4,420 +4,245 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Persistence;
 
+use Psr\Clock\ClockInterface;
+use WorkflowEngine\Contracts\DefinitionRepositoryInterface;
+use WorkflowEngine\Contracts\InstanceQueryInterface;
+use WorkflowEngine\Contracts\InstanceQueueInterface;
+use WorkflowEngine\Contracts\ModelUsageQueryInterface;
+use WorkflowEngine\Contracts\TemplateUsage;
 use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
+use WorkflowEngine\Definition\DefinitionParser;
+use WorkflowEngine\Definition\DefinitionStatus;
+use WorkflowEngine\Definition\DefinitionStructure;
+use WorkflowEngine\Definition\DefinitionSummary;
+use WorkflowEngine\Definition\SavedVersion;
+use WorkflowEngine\Definition\VersionDeleteBlock;
+use WorkflowEngine\Definition\VersionSummary;
 use WorkflowEngine\Definition\WorkflowDefinition;
+use WorkflowEngine\Engine\SystemClock;
+use WorkflowEngine\Exception\InvalidDefinitionException;
+use WorkflowEngine\Exception\NotFoundException;
 use WorkflowEngine\Exception\WorkflowException;
+use WorkflowEngine\Instance\HistoryEntry;
+use WorkflowEngine\Instance\HistoryKind;
+use WorkflowEngine\Instance\InstanceFilter;
+use WorkflowEngine\Instance\InstanceStatus;
+use WorkflowEngine\Instance\InstanceSummary;
 use WorkflowEngine\Instance\WorkflowInstance;
+use WorkflowEngine\Model\ModelUsage;
 
 /**
- * Default-Repository auf Basis von PDO (MariaDB).
- * Definition und Kontext werden als JSON gespeichert.
+ * Ablage von Definitionen, Durchläufen und Verlauf in MariaDB (Schema `schema.sql`).
+ *
+ * Zeitpunkte stehen als DATETIME in der Zeitzone der Uhr, wie in 2.x. Alle Zeitpunkte
+ * (auch `updated_at` und der Verlauf) kommen aus der Uhr, damit Tests und Lease
+ * deterministisch sind.
  */
-final class PdoWorkflowRepository implements WorkflowRepositoryInterface
+final readonly class PdoWorkflowRepository implements
+    WorkflowRepositoryInterface,
+    DefinitionRepositoryInterface,
+    InstanceQueryInterface,
+    InstanceQueueInterface,
+    ModelUsageQueryInterface
 {
-    public function __construct(private readonly \PDO $pdo)
-    {
+    private const string FORMAT = 'Y-m-d H:i:s';
+
+    /** Status, die als «laufend» zählen; abgebrochene zählen als beendet (9.14). */
+    private const string RUNNING_SQL = "status IN ('running', 'waiting_event', 'waiting_timer')";
+
+    public function __construct(
+        private \PDO $pdo,
+        private ClockInterface $clock = new SystemClock(),
+    ) {
         $this->pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
     }
+
+    // ---------------------------------------------------------------- Definitionen (Engine)
 
     public function findDefinition(string $id, ?int $version = null): WorkflowDefinition
     {
         if ($version === null) {
-            // Ohne Versionsangabe: die ausgelieferte Version (aktuell UND aktiv).
-            // Entwuerfe/inaktive Definitionen werden so nicht gestartet/getriggert.
-            $stmt = $this->pdo->prepare(
-                "SELECT version, definition FROM wf_definition
-                 WHERE id = :id AND active = 1 AND status = 'active'
-                 ORDER BY version DESC LIMIT 1"
+            $row = $this->fetchOne(
+                'SELECT version, status, definition FROM wf_definition WHERE id = ? ORDER BY version DESC LIMIT 1',
+                [$id],
             );
-            $stmt->execute([':id' => $id]);
+            if ($row === null || self::str($row, 'status') !== DefinitionStatus::Active->value) {
+                throw new NotFoundException($row === null
+                    ? "Workflow '{$id}' nicht gefunden."
+                    : "Workflow '{$id}' ist nicht aktiv und lässt sich nicht starten.");
+            }
         } else {
-            // Mit expliziter Version: exakt diese Zeile (fuer laufende Instanzen),
-            // unabhaengig vom Status.
-            $stmt = $this->pdo->prepare(
-                'SELECT version, definition FROM wf_definition WHERE id = :id AND version = :v'
+            $row = $this->fetchOne('SELECT version, definition FROM wf_definition WHERE id = ? AND version = ?', [$id, $version])
+                ?? throw NotFoundException::definition($id, $version);
+        }
+
+        return $this->parse($id, $row);
+    }
+
+    // ---------------------------------------------------------------- Definitionen (Verwaltung)
+
+    public function save(WorkflowDefinition $definition, DefinitionStatus $status): SavedVersion
+    {
+        $data = $definition->toArray();
+        unset($data['version']);
+        $json = json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $now = $this->now();
+
+        return $this->transaction(function () use ($definition, $status, $json, $now): SavedVersion {
+            $current = $this->fetchOne(
+                'SELECT version FROM wf_definition WHERE id = ? ORDER BY version DESC LIMIT 1 FOR UPDATE',
+                [$definition->id],
             );
-            $stmt->execute([':id' => $id, ':v' => $version]);
-        }
+            $currentVersion = $current === null ? null : self::int($current, 'version');
 
-        $row = $stmt->fetch(\PDO::FETCH_ASSOC);
-        if (!is_array($row)) {
-            throw new WorkflowException("Workflow-Definition '{$id}' nicht gefunden.");
-        }
+            $overwrite = $currentVersion !== null
+                && $status !== DefinitionStatus::Active
+                && $this->countInstances($definition->id, $currentVersion) === 0;
 
-        // id und version sind in der DB massgeblich und werden in die JSON-Daten injiziert.
-        $data = $this->decodeObject($this->reqString($row, 'definition'));
-        $data['id'] ??= $id;
-        $data['version'] = $this->reqInt($row, 'version');
+            if ($overwrite) {
+                $this->execute(
+                    'UPDATE wf_definition SET name = ?, definition = ?, status = ?, updated_at = ? WHERE id = ? AND version = ?',
+                    [$definition->name, $json, $status->value, $now, $definition->id, $currentVersion],
+                );
 
-        return WorkflowDefinition::fromArray($data);
+                return new SavedVersion($definition->id, (int) $currentVersion, $status, false);
+            }
+
+            $version = ($currentVersion ?? 0) + 1;
+            $this->execute('UPDATE wf_definition SET active = 0 WHERE id = ?', [$definition->id]);
+            $this->execute(
+                'INSERT INTO wf_definition (id, version, name, definition, active, status, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?, ?)',
+                [$definition->id, $version, $definition->name, $json, $status->value, $now, $now],
+            );
+
+            return new SavedVersion($definition->id, $version, $status, true);
+        });
     }
 
     public function listDefinitions(): array
     {
-        // Die Zaehlung der Durchlaeufe steht bewusst im SELECT und nicht in
-        // einer zweiten Runde pro Zeile: die Uebersicht traegt bei jedem
-        // Oeffnen des Editors saemtliche Versionen, und N+1 Abfragen dafuer
-        // waeren eine Abfrage zu viel pro Zeile.
-        $stmt = $this->pdo->query(
-            "SELECT d.id, d.version, d.name, d.active, d.status,
-                    (SELECT COUNT(*) FROM wf_instance i
-                      WHERE i.definition_id = d.id AND i.definition_ver = d.version) AS instances,
-                    (SELECT COUNT(*) FROM wf_instance i
-                      WHERE i.definition_id = d.id AND i.definition_ver = d.version
-                        AND i.status NOT IN ('completed', 'failed')) AS running
-               FROM wf_definition d
-              ORDER BY d.id ASC, d.version ASC"
+        $rows = $this->fetchAll(
+            'SELECT d.id, d.version, d.name, d.status, d.definition, d.updated_at,
+                    (SELECT COUNT(*) FROM wf_definition o WHERE o.id = d.id AND o.version < d.version) AS older,
+                    (SELECT COUNT(*) FROM wf_instance i WHERE i.definition_id = d.id) AS total,
+                    (SELECT COUNT(*) FROM wf_instance i WHERE i.definition_id = d.id AND i.' . self::RUNNING_SQL . ') AS running
+             FROM wf_definition d
+             WHERE d.version = (SELECT MAX(m.version) FROM wf_definition m WHERE m.id = d.id)
+             ORDER BY d.name, d.id',
         );
-        if ($stmt === false) {
-            return [];
+
+        // Laufende Durchläufe auf älteren Versionen (E-66), eine Abfrage für alle Abläufe.
+        $older = [];
+        foreach ($this->fetchAll(
+            'SELECT i.definition_id, i.definition_ver, COUNT(*) AS n FROM wf_instance i
+             WHERE i.' . self::RUNNING_SQL . '
+               AND i.definition_ver < (SELECT MAX(m.version) FROM wf_definition m WHERE m.id = i.definition_id)
+             GROUP BY i.definition_id, i.definition_ver ORDER BY i.definition_id, i.definition_ver DESC',
+        ) as $row) {
+            $older[self::str($row, 'definition_id')][] = ['version' => self::int($row, 'definition_ver'), 'running' => self::int($row, 'n')];
         }
 
         $out = [];
-        foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $row) {
-            if (!is_array($row)) {
-                continue;
+        foreach ($rows as $row) {
+            $id = self::str($row, 'id');
+            try {
+                $structure = DefinitionStructure::of($this->parse($id, $row));
+            } catch (InvalidDefinitionException) {
+                $structure = null;
             }
-            $out[] = [
-                'id' => $this->reqString($row, 'id'),
-                'version' => $this->reqInt($row, 'version'),
-                'name' => $this->reqString($row, 'name'),
-                'active' => $this->reqInt($row, 'active') === 1,
-                'status' => $this->reqString($row, 'status'),
-                'instances' => $this->reqInt($row, 'instances'),
-                'runningInstances' => $this->reqInt($row, 'running'),
-            ];
+            $out[] = new DefinitionSummary(
+                id: $id,
+                name: self::str($row, 'name'),
+                version: self::int($row, 'version'),
+                status: self::status($row),
+                updatedAt: $this->time(self::str($row, 'updated_at')),
+                runningInstances: self::int($row, 'running'),
+                totalInstances: self::int($row, 'total'),
+                olderVersions: self::int($row, 'older'),
+                structure: $structure,
+                olderRunning: $older[$id] ?? [],
+            );
         }
 
         return $out;
     }
 
-    public function findDefinitionJson(string $id, ?int $version = null): ?string
+    public function versions(string $id): array
     {
-        if ($version === null) {
-            $stmt = $this->pdo->prepare(
-                'SELECT definition FROM wf_definition
-                 WHERE id = :id AND active = 1 ORDER BY version DESC LIMIT 1'
-            );
-            $stmt->execute([':id' => $id]);
-        } else {
-            $stmt = $this->pdo->prepare(
-                'SELECT definition FROM wf_definition WHERE id = :id AND version = :v'
-            );
-            $stmt->execute([':id' => $id, ':v' => $version]);
-        }
-
-        $row = $stmt->fetch(\PDO::FETCH_ASSOC);
-
-        return is_array($row) ? $this->reqString($row, 'definition') : null;
-    }
-
-    public function saveDefinition(string $id, string $name, string $json, string $status = 'active'): int
-    {
-        $status = in_array($status, ['active', 'inactive', 'draft'], true) ? $status : 'active';
-
-        $this->pdo->beginTransaction();
-        try {
-            if ($status === 'active') {
-                $version = $this->nextVersion($id);
-                // Bisherige aktuelle Version zuruecksetzen, neue anlegen.
-                $this->pdo->prepare('UPDATE wf_definition SET active = 0 WHERE id = :id')->execute([':id' => $id]);
-                $this->pdo->prepare(
-                    "INSERT INTO wf_definition (id, version, name, definition, active, status)
-                     VALUES (:id, :v, :name, :def, 1, 'active')"
-                )->execute([':id' => $id, ':v' => $version, ':name' => $name, ':def' => $json]);
-            } else {
-                // Entwurf/inaktiv: KEINE neue Version — die aktuelle in-place ueberschreiben.
-                $version = $this->currentVersion($id);
-                if ($version === null) {
-                    $version = $this->nextVersion($id);
-                    $this->pdo->prepare(
-                        'INSERT INTO wf_definition (id, version, name, definition, active, status)
-                         VALUES (:id, :v, :name, :def, 1, :status)'
-                    )->execute([':id' => $id, ':v' => $version, ':name' => $name, ':def' => $json, ':status' => $status]);
-                } else {
-                    $this->pdo->prepare(
-                        'UPDATE wf_definition SET name = :name, definition = :def, active = 1, status = :status
-                         WHERE id = :id AND version = :v'
-                    )->execute([':id' => $id, ':v' => $version, ':name' => $name, ':def' => $json, ':status' => $status]);
-                }
-            }
-
-            $this->pdo->commit();
-
-            return $version;
-        } catch (\Throwable $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
-
-            throw $e;
-        }
-    }
-
-    public function deleteDefinitionVersion(string $id, int $version): bool
-    {
-        // Pruefen und loeschen in EINER Transaktion, und die Sperre sitzt auf
-        // der neuesten Zeile dieser id: zwischen «darf ich?» und «dann weg
-        // damit» koennte sonst eine neue Version entstehen und die hier
-        // geloeschte ploetzlich die zweitneueste sein.
-        //
-        // Die Bedingungen stehen bewusst NICHT als Unterabfragen IM DELETE.
-        // Das waere eine Anweisung weniger, aber eine Unterabfrage auf
-        // dieselbe Tabelle, die geloescht wird, behandeln MariaDB und MySQL
-        // verschieden — und diese Engine laeuft auf beiden. Zwei schlichte
-        // Abfragen sind hier die verlaesslichere Antwort.
-        $this->pdo->beginTransaction();
-        try {
-            $stmt = $this->pdo->prepare(
-                'SELECT version FROM wf_definition WHERE id = :id ORDER BY version DESC LIMIT 1 FOR UPDATE'
-            );
-            $stmt->execute([':id' => $id]);
-            $neueste = $stmt->fetchColumn();
-
-            // Nichts da, oder es ist die neueste Version: bleibt stehen.
-            if ($neueste === false || $version >= (int) $neueste) {
-                $this->pdo->commit();
-
-                return false;
-            }
-
-            // Jede Version, auf die noch ein Durchlauf zeigt, bleibt ebenfalls
-            // — auch ein abgeschlossener. Seine Schritte stehen in dieser
-            // Definition; ohne sie waere sein Verlauf nicht mehr aufloesbar.
-            $stmt = $this->pdo->prepare(
-                'SELECT COUNT(*) FROM wf_instance WHERE definition_id = :id AND definition_ver = :v'
-            );
-            $stmt->execute([':id' => $id, ':v' => $version]);
-            if ((int) $stmt->fetchColumn() > 0) {
-                $this->pdo->commit();
-
-                return false;
-            }
-
-            $stmt = $this->pdo->prepare('DELETE FROM wf_definition WHERE id = :id AND version = :v');
-            $stmt->execute([':id' => $id, ':v' => $version]);
-            $geloescht = $stmt->rowCount() === 1;
-            $this->pdo->commit();
-
-            return $geloescht;
-        } catch (\Throwable $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
-
-            throw $e;
-        }
-    }
-
-    private function nextVersion(string $id): int
-    {
-        $stmt = $this->pdo->prepare('SELECT COALESCE(MAX(version), 0) + 1 FROM wf_definition WHERE id = :id');
-        $stmt->execute([':id' => $id]);
-        $next = $stmt->fetchColumn();
-
-        return is_numeric($next) ? (int) $next : 1;
-    }
-
-    /** Die aktuelle (editierbare) Version einer id, oder null wenn es noch keine gibt. */
-    private function currentVersion(string $id): ?int
-    {
-        $stmt = $this->pdo->prepare('SELECT version FROM wf_definition WHERE id = :id AND active = 1 LIMIT 1');
-        $stmt->execute([':id' => $id]);
-        $value = $stmt->fetchColumn();
-
-        return is_numeric($value) ? (int) $value : null;
-    }
-
-    public function saveInstance(WorkflowInstance $i): void
-    {
-        $sql = 'INSERT INTO wf_instance
-                  (id, definition_id, definition_ver, current_step, status, context,
-                   wake_at, attempts, subject_type, subject_id, last_error)
-                VALUES
-                  (:id, :did, :dver, :step, :status, :context,
-                   :wake, :attempts, :stype, :sid, :err)
-                ON DUPLICATE KEY UPDATE
-                   current_step = VALUES(current_step),
-                   status       = VALUES(status),
-                   context      = VALUES(context),
-                   wake_at      = VALUES(wake_at),
-                   attempts     = VALUES(attempts),
-                   last_error   = VALUES(last_error)';
-
-        $this->pdo->prepare($sql)->execute([
-            ':id' => $i->id,
-            ':did' => $i->definitionId,
-            ':dver' => $i->definitionVersion,
-            ':step' => $i->currentStep,
-            ':status' => $i->status,
-            ':context' => json_encode($i->context, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-            ':wake' => $i->wakeAt?->format('Y-m-d H:i:s'),
-            ':attempts' => $i->attempts,
-            ':stype' => $i->subjectType,
-            ':sid' => $i->subjectId,
-            ':err' => $i->lastError,
-        ]);
-    }
-
-    public function findInstance(string $id): ?WorkflowInstance
-    {
-        $stmt = $this->pdo->prepare('SELECT * FROM wf_instance WHERE id = :id');
-        $stmt->execute([':id' => $id]);
-        $row = $stmt->fetch(\PDO::FETCH_ASSOC);
-
-        return is_array($row) ? $this->hydrate($row) : null;
-    }
-
-    public function findDueInstances(\DateTimeImmutable $now, int $limit = 50): array
-    {
-        $stmt = $this->pdo->prepare(
-            'SELECT * FROM wf_instance
-             WHERE status = :st AND wake_at IS NOT NULL AND wake_at <= :now
-             ORDER BY wake_at ASC LIMIT ' . max(1, $limit)
+        $rows = $this->fetchAll(
+            'SELECT d.version, d.name, d.status, d.created_at, d.updated_at,
+                    (SELECT COUNT(*) FROM wf_instance i WHERE i.definition_id = d.id AND i.definition_ver = d.version) AS total,
+                    (SELECT COUNT(*) FROM wf_instance i WHERE i.definition_id = d.id AND i.definition_ver = d.version AND i.' . self::RUNNING_SQL . ') AS running
+             FROM wf_definition d WHERE d.id = ? ORDER BY d.version DESC',
+            [$id],
         );
-        $stmt->execute([
-            ':st' => WorkflowInstance::WAITING_TIMER,
-            ':now' => $now->format('Y-m-d H:i:s'),
-        ]);
 
-        $instances = [];
-        foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $row) {
-            if (is_array($row)) {
-                $instances[] = $this->hydrate($row);
-            }
-        }
-
-        return $instances;
-    }
-
-    /**
-     * @return list<WorkflowInstance>
-     */
-    public function claimDueInstances(\DateTimeImmutable $now, int $limit = 50, int $staleAfterSeconds = 0): array
-    {
-        $nowSql = $now->format('Y-m-d H:i:s');
-
-        // Faellige Timer-Instanzen ...
-        $where = '(status = :timer AND wake_at IS NOT NULL AND wake_at <= :now)';
-        $params = [':timer' => WorkflowInstance::WAITING_TIMER, ':now' => $nowSql];
-
-        // ... und optional haengende RUNNING-Instanzen (Lease abgelaufen).
-        if ($staleAfterSeconds > 0) {
-            $where .= ' OR (status = :running AND updated_at <= :stale)';
-            $params[':running'] = WorkflowInstance::RUNNING;
-            $params[':stale'] = $now->modify("-{$staleAfterSeconds} seconds")->format('Y-m-d H:i:s');
-        }
-
-        $this->pdo->beginTransaction();
-        try {
-            // Zeilen sperren; bereits gesperrte (von anderen Workern) ueberspringen.
-            $select = $this->pdo->prepare(
-                "SELECT * FROM wf_instance
-                 WHERE {$where}
-                 ORDER BY wake_at ASC
-                 LIMIT " . max(1, $limit) . '
-                 FOR UPDATE SKIP LOCKED'
+        $out = [];
+        foreach ($rows as $index => $row) {
+            $total = self::int($row, 'total');
+            $out[] = new VersionSummary(
+                version: self::int($row, 'version'),
+                name: self::str($row, 'name'),
+                status: self::status($row),
+                createdAt: $this->time(self::str($row, 'created_at')),
+                updatedAt: $this->time(self::str($row, 'updated_at')),
+                runningInstances: self::int($row, 'running'),
+                totalInstances: $total,
+                deleteBlockedBy: $index === 0 ? VersionDeleteBlock::Latest : ($total > 0 ? VersionDeleteBlock::Referenced : null),
             );
-            $select->execute($params);
-
-            // updated_at explizit erneuern (Lease), auch wenn der Status bereits running ist.
-            $claim = $this->pdo->prepare(
-                'UPDATE wf_instance SET status = :run, updated_at = :now WHERE id = :id'
-            );
-
-            $instances = [];
-            foreach ($select->fetchAll(\PDO::FETCH_ASSOC) as $row) {
-                if (!is_array($row)) {
-                    continue;
-                }
-                $instance = $this->hydrate($row);
-                $claim->execute([':run' => WorkflowInstance::RUNNING, ':now' => $nowSql, ':id' => $instance->id]);
-                $instance->status = WorkflowInstance::RUNNING;
-                $instances[] = $instance;
-            }
-
-            $this->pdo->commit();
-
-            return $instances;
-        } catch (\Throwable $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
-
-            throw $e;
-        }
-    }
-
-    public function logHistory(string $instanceId, string $kind, ?string $step, array $detail = []): void
-    {
-        $sql = 'INSERT INTO wf_history (instance_id, kind, step, detail)
-                VALUES (:iid, :kind, :step, :detail)';
-        $this->pdo->prepare($sql)->execute([
-            ':iid' => $instanceId,
-            ':kind' => $kind,
-            ':step' => $step,
-            ':detail' => $detail === []
-                ? null
-                : json_encode($detail, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-        ]);
-    }
-
-    public function findHistory(string $instanceId): array
-    {
-        $stmt = $this->pdo->prepare(
-            'SELECT kind, step, detail, created_at FROM wf_history
-             WHERE instance_id = :id ORDER BY id ASC'
-        );
-        $stmt->execute([':id' => $instanceId]);
-
-        $entries = [];
-        foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $row) {
-            if (!is_array($row)) {
-                continue;
-            }
-            $detailRaw = $row['detail'] ?? null;
-            $detail = is_string($detailRaw) && $detailRaw !== '' ? $this->decodeObject($detailRaw) : [];
-
-            $entries[] = [
-                'kind' => $this->reqString($row, 'kind'),
-                'step' => $this->nullableString($row, 'step'),
-                'detail' => $detail,
-                'createdAt' => $this->reqString($row, 'created_at'),
-            ];
         }
 
-        return $entries;
+        return $out;
     }
 
-    public function findTemplateUsage(string $templateId): array
+    public function deleteVersion(string $id, int $version): ?VersionDeleteBlock
     {
-        $stmt = $this->pdo->query('SELECT id, version, definition FROM wf_definition');
-        if ($stmt === false) {
-            return [];
-        }
+        // Prüfen und löschen in einer Transaktion mit Sperre auf der neuesten Zeile: sonst
+        // könnte dazwischen eine neue Version entstehen (aus 2.x übernommen).
+        return $this->transaction(function () use ($id, $version): ?VersionDeleteBlock {
+            $newest = $this->fetchOne('SELECT version FROM wf_definition WHERE id = ? ORDER BY version DESC LIMIT 1 FOR UPDATE', [$id]);
+            $exists = $this->fetchOne('SELECT version FROM wf_definition WHERE id = ? AND version = ?', [$id, $version]);
+            if ($newest === null || $exists === null) {
+                return VersionDeleteBlock::NotFound;
+            }
+            if ($version >= self::int($newest, 'version')) {
+                return VersionDeleteBlock::Latest;
+            }
+            if ($this->countInstances($id, $version) > 0) {
+                return VersionDeleteBlock::Referenced;
+            }
+            $this->execute('DELETE FROM wf_definition WHERE id = ? AND version = ?', [$id, $version]);
 
+            return null;
+        });
+    }
+
+    public function findJson(string $id, ?int $version = null): ?string
+    {
+        $row = $version === null
+            ? $this->fetchOne('SELECT definition FROM wf_definition WHERE id = ? ORDER BY version DESC LIMIT 1', [$id])
+            : $this->fetchOne('SELECT definition FROM wf_definition WHERE id = ? AND version = ?', [$id, $version]);
+
+        return $row === null ? null : self::str($row, 'definition');
+    }
+
+    public function templateUsage(string $templateId): array
+    {
         $usage = [];
-        foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $row) {
-            if (!is_array($row)) {
-                continue;
-            }
-            $data = $this->decodeObject($this->reqString($row, 'definition'));
-            $steps = $data['steps'] ?? null;
+        foreach ($this->fetchAll('SELECT id, version, definition FROM wf_definition ORDER BY id, version') as $row) {
+            $data = json_decode(self::str($row, 'definition'), true);
+            $steps = is_array($data) ? ($data['steps'] ?? null) : null;
             if (!is_array($steps)) {
                 continue;
             }
-            foreach ($steps as $stepName => $step) {
+            foreach ($steps as $name => $step) {
                 if (!is_array($step)) {
                     continue;
                 }
-                $config = $step['config'] ?? null;
-                if (is_array($config) && ($config['templateId'] ?? null) === $templateId) {
-                    $usage[] = [
-                        'definitionId' => $this->reqString($row, 'id'),
-                        'version' => $this->reqInt($row, 'version'),
-                        'step' => (string) $stepName,
-                    ];
+                $config = is_array($step['config'] ?? null) ? $step['config'] : [];
+                $ui = is_array($step['ui'] ?? null) ? $step['ui'] : [];
+                if (($config['templateId'] ?? null) === $templateId || ($ui['template'] ?? null) === $templateId) {
+                    $usage[] = new TemplateUsage(self::str($row, 'id'), self::int($row, 'version'), (string) $name);
                 }
             }
         }
@@ -425,40 +250,327 @@ final class PdoWorkflowRepository implements WorkflowRepositoryInterface
         return $usage;
     }
 
+    public function modelUsage(string $model): array
+    {
+        $usage = [];
+        foreach ($this->fetchAll('SELECT id, version, definition FROM wf_definition ORDER BY id, version') as $row) {
+            $data = json_decode(self::str($row, 'definition'), true);
+            $steps = is_array($data) ? ($data['steps'] ?? null) : null;
+            if (is_array($steps)) {
+                array_push($usage, ...ModelUsage::scan($model, self::str($row, 'id'), self::int($row, 'version'), $steps));
+            }
+        }
+
+        return $usage;
+    }
+
+    // ---------------------------------------------------------------- Durchläufe
+
+    public function saveInstance(WorkflowInstance $instance): void
+    {
+        $now = $this->now();
+        $this->execute(
+            'INSERT INTO wf_instance
+                (id, definition_id, definition_ver, current_step, status, context, wake_at, attempts,
+                 subject_type, subject_id, last_error, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+                current_step = VALUES(current_step), status = VALUES(status), context = VALUES(context),
+                wake_at = VALUES(wake_at), attempts = VALUES(attempts), last_error = VALUES(last_error),
+                updated_at = VALUES(updated_at)',
+            [
+                $instance->id,
+                $instance->definitionId,
+                $instance->definitionVersion,
+                $instance->currentStep,
+                $instance->status->value,
+                json_encode($instance->context === [] ? new \stdClass() : $instance->context, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                $instance->wakeAt?->setTimezone($this->clock->now()->getTimezone())->format(self::FORMAT),
+                $instance->attempts,
+                $instance->subjectType,
+                $instance->subjectId,
+                $instance->lastError,
+                $now,
+                $now,
+            ],
+        );
+    }
+
+    public function findInstance(string $id): ?WorkflowInstance
+    {
+        $row = $this->fetchOne('SELECT * FROM wf_instance WHERE id = ?', [$id]);
+
+        return $row === null ? null : $this->hydrate($row);
+    }
+
+    public function logHistory(string $instanceId, HistoryKind $kind, ?string $step, array $detail = []): void
+    {
+        $this->execute(
+            'INSERT INTO wf_history (instance_id, kind, step, detail, created_at) VALUES (?, ?, ?, ?, ?)',
+            [$instanceId, $kind->value, $step, json_encode($detail === [] ? new \stdClass() : $detail, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $this->now()],
+        );
+    }
+
+    public function findHistory(string $instanceId): array
+    {
+        $entries = [];
+        foreach ($this->fetchAll('SELECT kind, step, detail, created_at FROM wf_history WHERE instance_id = ? ORDER BY id', [$instanceId]) as $row) {
+            $kind = HistoryKind::tryFrom(self::str($row, 'kind'));
+            if ($kind === null) {
+                continue; // Verlaufsarten aus 2.x, die v3 nicht mehr schreibt (z. B. enter_step)
+            }
+            $detail = is_string($row['detail'] ?? null) ? json_decode($row['detail'], true) : [];
+            $entries[] = new HistoryEntry(
+                $kind,
+                is_string($row['step'] ?? null) ? $row['step'] : null,
+                self::stringKeys(is_array($detail) ? $detail : []),
+                $this->time(self::str($row, 'created_at')),
+            );
+        }
+
+        return $entries;
+    }
+
+    public function listInstances(InstanceFilter $filter): array
+    {
+        $where = [];
+        $params = [];
+        if ($filter->status !== null) {
+            $where[] = 'i.status = ?';
+            $params[] = $filter->status->value;
+        }
+        if ($filter->definitionId !== null) {
+            $where[] = 'i.definition_id = ?';
+            $params[] = $filter->definitionId;
+        }
+        if ($filter->subjectType !== null) {
+            $where[] = 'i.subject_type = ?';
+            $params[] = $filter->subjectType;
+        }
+        if ($filter->subjectId !== null) {
+            $where[] = 'i.subject_id = ?';
+            $params[] = $filter->subjectId;
+        }
+
+        $rows = $this->fetchAll(sprintf(
+            'SELECT i.*, COALESCE(d.name, i.definition_id) AS definition_name
+             FROM wf_instance i
+             LEFT JOIN wf_definition d ON d.id = i.definition_id AND d.version = i.definition_ver
+             %s ORDER BY i.updated_at DESC, i.id DESC LIMIT %d OFFSET %d',
+            $where === [] ? '' : 'WHERE ' . implode(' AND ', $where),
+            max(1, min($filter->limit, 500)),
+            max(0, $filter->offset),
+        ), $params);
+
+        return array_map(fn (array $row): InstanceSummary => new InstanceSummary(
+            id: self::str($row, 'id'),
+            definitionId: self::str($row, 'definition_id'),
+            definitionVersion: self::int($row, 'definition_ver'),
+            definitionName: self::str($row, 'definition_name'),
+            currentStep: self::str($row, 'current_step'),
+            status: $this->instanceStatus($row),
+            subjectType: is_string($row['subject_type'] ?? null) ? $row['subject_type'] : null,
+            subjectId: is_string($row['subject_id'] ?? null) ? $row['subject_id'] : null,
+            wakeAt: is_string($row['wake_at'] ?? null) ? $this->time($row['wake_at']) : null,
+            lastError: is_string($row['last_error'] ?? null) ? $row['last_error'] : null,
+            createdAt: $this->time(self::str($row, 'created_at')),
+            updatedAt: $this->time(self::str($row, 'updated_at')),
+        ), $rows);
+    }
+
+    public function countByStatus(?string $definitionId = null): array
+    {
+        $counts = [];
+        foreach (InstanceStatus::cases() as $status) {
+            $counts[$status->value] = 0;
+        }
+        $rows = $definitionId === null
+            ? $this->fetchAll('SELECT status, COUNT(*) AS n FROM wf_instance GROUP BY status')
+            : $this->fetchAll('SELECT status, COUNT(*) AS n FROM wf_instance WHERE definition_id = ? GROUP BY status', [$definitionId]);
+        foreach ($rows as $row) {
+            $status = InstanceStatus::tryFrom(self::str($row, 'status'));
+            if ($status !== null) {
+                $counts[$status->value] = self::int($row, 'n');
+            }
+        }
+
+        return $counts;
+    }
+
+    public function claimDue(\DateTimeImmutable $now, int $limit, int $leaseSeconds): array
+    {
+        $nowSql = $now->setTimezone($this->clock->now()->getTimezone())->format(self::FORMAT);
+        $stale = $now->modify("-{$leaseSeconds} seconds")->setTimezone($this->clock->now()->getTimezone())->format(self::FORMAT);
+
+        return $this->transaction(function () use ($nowSql, $stale, $limit): array {
+            // Gesperrte Zeilen anderer Läufe überspringen (ADR 4).
+            $rows = $this->fetchAll(
+                'SELECT * FROM wf_instance
+                 WHERE (status = ? AND wake_at IS NOT NULL AND wake_at <= ?)
+                    OR (status = ? AND updated_at <= ?)
+                 ORDER BY wake_at IS NULL, wake_at, updated_at
+                 LIMIT ' . max(1, $limit) . '
+                 FOR UPDATE SKIP LOCKED',
+                [InstanceStatus::WaitingTimer->value, $nowSql, InstanceStatus::Running->value, $stale],
+            );
+
+            $instances = [];
+            foreach ($rows as $row) {
+                $instance = $this->hydrate($row);
+                $this->execute('UPDATE wf_instance SET status = ?, updated_at = ? WHERE id = ?', [InstanceStatus::Running->value, $nowSql, $instance->id]);
+                $instances[] = $instance;
+            }
+
+            return $instances;
+        });
+    }
+
+    // ---------------------------------------------------------------- Hilfen
+
+    private function countInstances(string $id, int $version): int
+    {
+        $row = $this->fetchOne('SELECT COUNT(*) AS n FROM wf_instance WHERE definition_id = ? AND definition_ver = ?', [$id, $version]);
+
+        return $row === null ? 0 : self::int($row, 'n');
+    }
+
     /**
-     * @param array<mixed,mixed> $row
+     * @param array<string, mixed> $row
+     */
+    private function parse(string $id, array $row): WorkflowDefinition
+    {
+        $data = json_decode(self::str($row, 'definition'), true);
+        if (!is_array($data)) {
+            throw InvalidDefinitionException::single("Die gespeicherte Definition von '{$id}' ist kein JSON-Objekt.");
+        }
+        $data['id'] ??= $id;
+
+        return DefinitionParser::fromArray($data, self::int($row, 'version'));
+    }
+
+    /**
+     * @param array<string, mixed> $row
      */
     private function hydrate(array $row): WorkflowInstance
     {
-        $wake = $row['wake_at'] ?? null;
+        $context = json_decode(self::str($row, 'context'), true);
 
         return new WorkflowInstance(
-            id: $this->reqString($row, 'id'),
-            definitionId: $this->reqString($row, 'definition_id'),
-            definitionVersion: $this->reqInt($row, 'definition_ver'),
-            currentStep: $this->reqString($row, 'current_step'),
-            status: $this->reqString($row, 'status'),
-            context: $this->decodeObject($this->reqString($row, 'context')),
-            wakeAt: is_string($wake) ? new \DateTimeImmutable($wake) : null,
-            subjectType: $this->nullableString($row, 'subject_type'),
-            subjectId: $this->nullableString($row, 'subject_id'),
-            lastError: $this->nullableString($row, 'last_error'),
-            attempts: $this->reqInt($row, 'attempts'),
+            id: self::str($row, 'id'),
+            definitionId: self::str($row, 'definition_id'),
+            definitionVersion: self::int($row, 'definition_ver'),
+            currentStep: self::str($row, 'current_step'),
+            status: $this->instanceStatus($row),
+            context: self::stringKeys(is_array($context) ? $context : []),
+            wakeAt: is_string($row['wake_at'] ?? null) ? $this->time($row['wake_at']) : null,
+            subjectType: is_string($row['subject_type'] ?? null) ? $row['subject_type'] : null,
+            subjectId: is_string($row['subject_id'] ?? null) ? $row['subject_id'] : null,
+            lastError: is_string($row['last_error'] ?? null) ? $row['last_error'] : null,
+            attempts: self::int($row, 'attempts'),
         );
     }
 
     /**
-     * Dekodiert ein JSON-Objekt zu einem assoziativen Array mit String-Keys.
-     *
-     * @return array<string,mixed>
+     * @param array<string, mixed> $row
      */
-    private function decodeObject(string $json): array
+    private function instanceStatus(array $row): InstanceStatus
     {
-        $data = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
-        if (!is_array($data)) {
-            throw new WorkflowException('Erwartetes JSON-Objekt, anderer Typ erhalten.');
+        $raw = self::str($row, 'status');
+
+        return InstanceStatus::tryFrom($raw)
+            ?? throw new WorkflowException("Durchlauf '" . self::str($row, 'id') . "' hat den unbekannten Status '{$raw}'.");
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private static function status(array $row): DefinitionStatus
+    {
+        return DefinitionStatus::tryFrom(self::str($row, 'status')) ?? DefinitionStatus::Inactive;
+    }
+
+    private function now(): string
+    {
+        return $this->clock->now()->format(self::FORMAT);
+    }
+
+    private function time(string $value): \DateTimeImmutable
+    {
+        return new \DateTimeImmutable($value, $this->clock->now()->getTimezone());
+    }
+
+    /**
+     * @template T
+     *
+     * @param \Closure(): T $work
+     *
+     * @return T
+     */
+    private function transaction(\Closure $work): mixed
+    {
+        $this->pdo->beginTransaction();
+        try {
+            $result = $work();
+            $this->pdo->commit();
+
+            return $result;
+        } catch (\Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+
+            throw $e;
+        }
+    }
+
+    /**
+     * @param list<mixed> $params
+     */
+    private function execute(string $sql, array $params = []): void
+    {
+        $this->pdo->prepare($sql)->execute($params);
+    }
+
+    /**
+     * @param list<mixed> $params
+     *
+     * @return array<string, mixed>|null
+     */
+    private function fetchOne(string $sql, array $params = []): ?array
+    {
+        $statement = $this->pdo->prepare($sql);
+        $statement->execute($params);
+        $row = $statement->fetch(\PDO::FETCH_ASSOC);
+
+        return is_array($row) ? self::stringKeys($row) : null;
+    }
+
+    /**
+     * @param list<mixed> $params
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function fetchAll(string $sql, array $params = []): array
+    {
+        $statement = $this->pdo->prepare($sql);
+        $statement->execute($params);
+        $rows = [];
+        foreach ($statement->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+            if (is_array($row)) {
+                $rows[] = self::stringKeys($row);
+            }
         }
 
+        return $rows;
+    }
+
+    /**
+     * @param array<mixed> $data
+     *
+     * @return array<string, mixed>
+     */
+    private static function stringKeys(array $data): array
+    {
         $out = [];
         foreach ($data as $key => $value) {
             $out[(string) $key] = $value;
@@ -468,47 +580,34 @@ final class PdoWorkflowRepository implements WorkflowRepositoryInterface
     }
 
     /**
-     * @param array<mixed,mixed> $row
+     * @param array<string, mixed> $row
      */
-    private function reqString(array $row, string $key): string
+    private static function str(array $row, string $key): string
     {
         $value = $row[$key] ?? null;
-        if (!is_string($value)) {
-            throw new WorkflowException("Spalte '{$key}' fehlt oder ist kein String.");
+        if (is_string($value)) {
+            return $value;
+        }
+        if (is_int($value) || is_float($value)) {
+            return (string) $value;
         }
 
-        return $value;
+        throw new WorkflowException("Spalte '{$key}' fehlt oder ist kein Text.");
     }
 
     /**
-     * @param array<mixed,mixed> $row
+     * @param array<string, mixed> $row
      */
-    private function nullableString(array $row, string $key): ?string
-    {
-        $value = $row[$key] ?? null;
-        if ($value === null) {
-            return null;
-        }
-        if (!is_string($value)) {
-            throw new WorkflowException("Spalte '{$key}' ist kein String.");
-        }
-
-        return $value;
-    }
-
-    /**
-     * @param array<mixed,mixed> $row
-     */
-    private function reqInt(array $row, string $key): int
+    private static function int(array $row, string $key): int
     {
         $value = $row[$key] ?? null;
         if (is_int($value)) {
             return $value;
         }
-        if (is_string($value) && preg_match('/^-?\d+$/', $value) === 1) {
+        if (is_string($value) && is_numeric($value)) {
             return (int) $value;
         }
 
-        throw new WorkflowException("Spalte '{$key}' ist keine Ganzzahl.");
+        throw new WorkflowException("Spalte '{$key}' fehlt oder ist keine Zahl.");
     }
 }

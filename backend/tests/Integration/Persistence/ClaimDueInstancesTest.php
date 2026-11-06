@@ -4,110 +4,85 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Tests\Integration\Persistence;
 
-use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\Attributes\Group;
+use WorkflowEngine\Definition\DefinitionParser;
+use WorkflowEngine\Definition\DefinitionStatus;
+use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Persistence\PdoWorkflowRepository;
+use WorkflowEngine\Tests\Support\FrozenClock;
 use WorkflowEngine\Tests\Support\IntegrationTestCase;
 
-/**
- * Nebenlaeufigkeit: Das atomare Abholen faelliger Timer-Instanzen
- * (SELECT ... FOR UPDATE SKIP LOCKED + Status-Flip) darf eine Instanz
- * nicht doppelt herausgeben.
- */
-#[CoversClass(PdoWorkflowRepository::class)]
-#[Group('integration')]
+/** Hintergrundlauf: fällige Durchläufe belegen (ADR 4, Q-02, Q-03). */
 final class ClaimDueInstancesTest extends IntegrationTestCase
 {
+    private FrozenClock $clock;
+
     private PdoWorkflowRepository $repo;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->repo = new PdoWorkflowRepository($this->pdo());
+        $this->clock = new FrozenClock('2026-10-31 09:00:00');
+        $this->repo = new PdoWorkflowRepository($this->pdo(), $this->clock);
+        $this->repo->save(DefinitionParser::fromArray(['id' => 'w', 'startStep' => 's', 'steps' => ['s' => []]]), DefinitionStatus::Active);
     }
 
-    private function saveDue(string $id, \DateTimeImmutable $now): void
+    private function save(string $suffix, InstanceStatus $status, ?string $wake = null): void
     {
         $this->repo->saveInstance(new WorkflowInstance(
-            id: $id,
-            definitionId: 'd',
-            definitionVersion: 1,
-            currentStep: 'wait',
-            status: WorkflowInstance::WAITING_TIMER,
-            wakeAt: $now->modify('-1 minute'),
+            "00000000-0000-4000-8000-{$suffix}",
+            'w',
+            1,
+            's',
+            $status,
+            [],
+            $wake === null ? null : $this->clock->now()->modify($wake),
         ));
     }
 
-    public function testClaimFlipsStatusAndPreventsReclaim(): void
+    public function testClaimsDueTimersAndStaleRunsButNotFutureOnes(): void
     {
-        $now = new \DateTimeImmutable('2026-06-29 12:00:00');
-        $this->saveDue('c1', $now);
+        $this->save('000000000001', InstanceStatus::WaitingTimer, '-1 minute');
+        $this->save('000000000002', InstanceStatus::WaitingTimer, '+1 minute');
+        $this->save('000000000003', InstanceStatus::WaitingEvent);
+        $this->save('000000000004', InstanceStatus::Running);
 
-        $first = $this->repo->claimDueInstances($now);
-        self::assertSame(['c1'], array_map(static fn (WorkflowInstance $i): string => $i->id, $first));
+        self::assertSame(['00000000-0000-4000-8000-000000000001'], $this->ids($this->repo->claimDue($this->clock->now(), 10, 300)));
+        self::assertSame(InstanceStatus::Running, $this->repo->findInstance('00000000-0000-4000-8000-000000000001')?->status);
+
+        // Die belegte Instanz ist bis zum Ablauf der Lease nicht noch einmal fällig.
+        self::assertSame([], $this->repo->claimDue($this->clock->now(), 10, 300));
+
+        $this->clock->advance('+6 minutes');
         self::assertSame(
-            [WorkflowInstance::RUNNING],
-            array_map(static fn (WorkflowInstance $i): string => $i->status, $first),
+            ['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000004'],
+            $this->ids($this->repo->claimDue($this->clock->now(), 10, 300)),
         );
-
-        // Zweiter Lauf findet die Instanz nicht mehr (Status ist running).
-        self::assertSame([], $this->repo->claimDueInstances($now));
     }
 
-    public function testClaimSkipsRowsLockedByAnotherTransaction(): void
+    public function testParallelWorkersNeverGetTheSameInstance(): void
     {
-        $now = new \DateTimeImmutable('2026-06-29 12:00:00');
-        $this->saveDue('locked', $now);
+        $this->save('000000000001', InstanceStatus::WaitingTimer, '-1 minute');
+        $this->save('000000000002', InstanceStatus::WaitingTimer, '-1 minute');
 
-        // Zweite Verbindung sperrt die Zeile in einer offenen Transaktion.
         $other = $this->newConnection();
         $other->beginTransaction();
-        $lock = $other->prepare('SELECT id FROM wf_instance WHERE id = :id FOR UPDATE');
-        $lock->execute([':id' => 'locked']);
+        $other->query("SELECT id FROM wf_instance WHERE id = '00000000-0000-4000-8000-000000000001' FOR UPDATE");
 
-        // Solange gesperrt: SKIP LOCKED ueberspringt die Zeile -> nichts geclaimt.
-        $whileLocked = $this->repo->claimDueInstances($now);
-        self::assertCount(0, $whileLocked);
-
-        $other->commit(); // Sperre freigeben
-
-        $claimed = $this->repo->claimDueInstances($now);
-        self::assertSame(['locked'], array_map(static fn (WorkflowInstance $i): string => $i->id, $claimed));
+        self::assertSame(['00000000-0000-4000-8000-000000000002'], $this->ids($this->repo->claimDue($this->clock->now(), 10, 300)));
+        $other->rollBack();
     }
 
-    public function testLeaseReclaimsStaleRunningInstancesOnly(): void
+    /**
+     * @param list<WorkflowInstance> $instances
+     *
+     * @return list<string>
+     */
+    private function ids(array $instances): array
     {
-        $now = new \DateTimeImmutable('2026-06-29 12:00:00');
-        $this->saveRunning('stuck');
-        $this->saveRunning('fresh');
-        $this->touch('stuck', '2000-01-01 00:00:00');     // lange im Status running
-        $this->touch('fresh', $now->format('Y-m-d H:i:s')); // gerade erst aktualisiert
+        $ids = array_map(static fn (WorkflowInstance $i): string => $i->id, $instances);
+        sort($ids);
 
-        // Ohne Lease (0): haengende RUNNING-Instanzen werden nicht abgeholt.
-        $withoutLease = $this->repo->claimDueInstances($now, 50, 0);
-        self::assertCount(0, $withoutLease);
-
-        // Mit Lease 60s: nur die wirklich haengende Instanz wird zurueckgeholt.
-        $claimed = $this->repo->claimDueInstances($now, 50, 60);
-        self::assertSame(['stuck'], array_map(static fn (WorkflowInstance $i): string => $i->id, $claimed));
-    }
-
-    private function saveRunning(string $id): void
-    {
-        $this->repo->saveInstance(new WorkflowInstance(
-            id: $id,
-            definitionId: 'd',
-            definitionVersion: 1,
-            currentStep: 'go',
-            status: WorkflowInstance::RUNNING,
-        ));
-    }
-
-    private function touch(string $id, string $updatedAt): void
-    {
-        $this->pdo()
-            ->prepare('UPDATE wf_instance SET updated_at = :u WHERE id = :id')
-            ->execute([':u' => $updatedAt, ':id' => $id]);
+        return $ids;
     }
 }

@@ -7,42 +7,32 @@ namespace WorkflowEngine\Tests\Support;
 use WorkflowEngine\Contracts\EmailMessage;
 use WorkflowEngine\Contracts\MailerInterface;
 
-/**
- * Test-Double: sammelt versendete Mails im Speicher statt sie zu verschicken.
- *
- * @phpstan-type Mail array{to:string,from:string,cc:list<string>,bcc:list<string>,subject:string,body:string,vars:array<string,mixed>}
- */
+/** Sammelt versendete Mails; kann eine Anzahl Fehlschläge vortäuschen. */
 final class ArrayMailer implements MailerInterface
 {
-    /** @var list<Mail> */
-    private array $messages = [];
+    /** @var list<EmailMessage> */
+    public array $sent = [];
+
+    public function __construct(private int $failuresBeforeSuccess = 0)
+    {
+    }
+
+    public function failNext(int $times): void
+    {
+        $this->failuresBeforeSuccess = $times;
+    }
+
+    public function last(): EmailMessage
+    {
+        return $this->sent[count($this->sent) - 1] ?? throw new \LogicException('Keine Mail versendet.');
+    }
 
     public function send(EmailMessage $message): void
     {
-        $this->messages[] = [
-            'to' => $message->to,
-            'from' => $message->from,
-            'cc' => $message->cc,
-            'bcc' => $message->bcc,
-            'subject' => $message->subject,
-            'body' => $message->body,
-            'vars' => $message->vars,
-        ];
-    }
-
-    /**
-     * @return list<Mail>
-     */
-    public function messages(): array
-    {
-        return $this->messages;
-    }
-
-    /**
-     * @return Mail|null
-     */
-    public function last(): ?array
-    {
-        return $this->messages === [] ? null : $this->messages[array_key_last($this->messages)];
+        if ($this->failuresBeforeSuccess > 0) {
+            $this->failuresBeforeSuccess--;
+            throw new \RuntimeException('Mailversand: Zeitüberschreitung.');
+        }
+        $this->sent[] = $message;
     }
 }

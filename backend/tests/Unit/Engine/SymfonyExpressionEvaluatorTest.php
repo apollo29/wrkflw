@@ -4,122 +4,86 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Tests\Unit\Engine;
 
-use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\ExpressionLanguage\ExpressionFunction;
+use WorkflowEngine\Contracts\ExpressionFunctionProviderInterface;
 use WorkflowEngine\Engine\SymfonyExpressionEvaluator;
 use WorkflowEngine\Exception\ExpressionException;
+use WorkflowEngine\Tests\Support\FrozenClock;
 
-#[CoversClass(SymfonyExpressionEvaluator::class)]
 final class SymfonyExpressionEvaluatorTest extends TestCase
 {
-    private SymfonyExpressionEvaluator $evaluator;
-
-    protected function setUp(): void
+    public function testComparesContextValues(): void
     {
-        $this->evaluator = new SymfonyExpressionEvaluator();
+        $e = new SymfonyExpressionEvaluator();
+
+        self::assertTrue($e->evaluate("context['betrag'] > 1000", ['context' => ['betrag' => 1250]]));
+        self::assertFalse($e->evaluate("context['status'] == 'offen'", ['context' => ['status' => 'zu']]));
     }
 
-    public function testComparisons(): void
+    public function testMissingKeysEvaluateToNull(): void
     {
-        $scope = ['context' => ['amount' => 150]];
+        $e = new SymfonyExpressionEvaluator();
 
-        self::assertTrue($this->evaluator->evaluate("context['amount'] > 100", $scope));
-        self::assertFalse($this->evaluator->evaluate("context['amount'] > 1000", $scope));
-        self::assertTrue($this->evaluator->evaluate("context['amount'] == 150", $scope));
+        self::assertTrue($e->evaluate("context['fehlt'] == null", ['context' => []]));
     }
 
-    public function testBooleanLogic(): void
+    public function testNowComesFromTheClockAndDurationsAreBuiltIn(): void
     {
-        $scope = ['context' => ['vip' => true, 'amount' => 1500]];
+        $clock = new FrozenClock('2026-10-31 09:00:00');
+        $e = new SymfonyExpressionEvaluator($clock);
 
-        self::assertTrue($this->evaluator->evaluate("context['vip'] and context['amount'] > 1000", $scope));
-        self::assertFalse($this->evaluator->evaluate("context['vip'] and context['amount'] > 2000", $scope));
-        self::assertTrue($this->evaluator->evaluate("context['vip'] or context['amount'] > 2000", $scope));
+        self::assertSame($clock->now()->getTimestamp(), $e->evaluateValue('now', ['context' => []]));
+        self::assertSame(3 * 86400 + 2 * 3600 + 60, $e->evaluateValue('days(3) + hours(2) + minutes(1)', []));
+        self::assertTrue($e->evaluate("context['frist'] < now + days(30)", [
+            'context' => ['frist' => $clock->now()->modify('+10 days')->getTimestamp()],
+        ]));
     }
 
-    public function testDateComparisonWithNow(): void
+    public function testNoBuiltInPhpFunctionsAreReachable(): void
     {
-        $now = 1_000_000;
-        $scope = ['context' => ['dueDate' => 999_000], 'now' => $now];
+        $e = new SymfonyExpressionEvaluator();
 
-        self::assertTrue($this->evaluator->evaluate('context[\'dueDate\'] < now', $scope));
-        self::assertFalse($this->evaluator->evaluate('context[\'dueDate\'] > now', $scope));
+        foreach (['constant("PHP_VERSION")', 'enum("X")', 'min(1, 2)'] as $expression) {
+            try {
+                $e->evaluateValue($expression, []);
+                self::fail("Nicht gesperrt: {$expression}");
+            } catch (ExpressionException) {
+                self::addToAssertionCount(1);
+            }
+        }
     }
 
-    public function testNowDefaultsToCurrentTimeWhenAbsent(): void
+    public function testHostFunctionsMustBeReleasedExplicitly(): void
     {
-        $value = $this->evaluator->evaluateValue('now', ['context' => []]);
+        $provider = new class () implements ExpressionFunctionProviderInterface {
+            public function functions(): array
+            {
+                return ['upper' => static fn (mixed $s): string => strtoupper(is_string($s) ? $s : '')];
+            }
+        };
+        $e = new SymfonyExpressionEvaluator(providers: [$provider]);
 
-        self::assertIsInt($value);
-        self::assertGreaterThan(0, $value);
+        self::assertTrue($e->evaluate("upper(context['a']) == 'AB'", ['context' => ['a' => 'ab']]));
+        $e->check("upper('x') == 'X'");
     }
 
-    public function testWhitelistedDurationFunctions(): void
+    public function testCheckRejectsSyntaxErrorsAndUnknownNames(): void
     {
-        self::assertSame(172_800, $this->evaluator->evaluateValue('days(2)', ['context' => []]));
-        self::assertSame(7_200, $this->evaluator->evaluateValue('hours(2)', ['context' => []]));
-        self::assertSame(120, $this->evaluator->evaluateValue('minutes(2)', ['context' => []]));
+        $e = new SymfonyExpressionEvaluator();
+
+        foreach (['context[', "context['a'] ==", 'unbekannt > 1', 'system("ls")'] as $expression) {
+            try {
+                $e->check($expression);
+                self::fail("Nicht erkannt: {$expression}");
+            } catch (ExpressionException) {
+                self::addToAssertionCount(1);
+            }
+        }
     }
 
-    public function testDurationFunctionsComposeWithNow(): void
-    {
-        $scope = ['context' => ['ts' => 100], 'now' => 100 + 3 * 86_400 + 1];
-
-        self::assertTrue($this->evaluator->evaluate("context['ts'] < now - days(3)", $scope));
-    }
-
-    public function testMissingContextKeyIsGracefulNotFatal(): void
-    {
-        $scope = ['context' => ['a' => 1]];
-
-        // Kein Fatal/keine Warnung: fehlender Key wertet zu null aus.
-        self::assertFalse($this->evaluator->evaluate("context['missing'] == true", $scope));
-        self::assertNull($this->evaluator->evaluateValue("context['missing']", $scope));
-    }
-
-    public function testUnknownVariableThrowsControlled(): void
+    public function testRuntimeErrorsBecomeExpressionExceptions(): void
     {
         $this->expectException(ExpressionException::class);
-        $this->evaluator->evaluate('foo > 1', ['context' => []]);
-    }
-
-    public function testSyntaxErrorThrowsControlled(): void
-    {
-        $this->expectException(ExpressionException::class);
-        $this->evaluator->evaluate('1 +', ['context' => []]);
-    }
-
-    public function testBuiltinConstantFunctionIsDisabled(): void
-    {
-        // Sandbox: die eingebaute constant()-Funktion darf NICHT verfuegbar sein.
-        $this->expectException(ExpressionException::class);
-        $this->evaluator->evaluateValue("constant('PHP_VERSION')", ['context' => []]);
-    }
-
-    public function testArbitraryPhpFunctionIsDisabled(): void
-    {
-        $this->expectException(ExpressionException::class);
-        $this->evaluator->evaluateValue("system('echo hi')", ['context' => []]);
-    }
-
-    public function testCustomWhitelistedFunctionCanBeRegistered(): void
-    {
-        $double = new ExpressionFunction(
-            'double',
-            static fn (string $x): string => "(2 * {$x})",
-            static fn (array $values, int $x): int => 2 * $x,
-        );
-
-        $evaluator = new SymfonyExpressionEvaluator([$double]);
-
-        self::assertSame(42, $evaluator->evaluateValue('double(21)', ['context' => []]));
-    }
-
-    public function testEvaluateCastsResultToBool(): void
-    {
-        self::assertTrue($this->evaluator->evaluate('1', ['context' => []]));
-        self::assertFalse($this->evaluator->evaluate('0', ['context' => []]));
-        self::assertTrue($this->evaluator->evaluate('true', ['context' => []]));
+        (new SymfonyExpressionEvaluator())->evaluateValue('days("x")', []);
     }
 }
