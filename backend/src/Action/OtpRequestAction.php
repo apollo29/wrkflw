@@ -1,0 +1,163 @@
+<?php
+
+declare(strict_types=1);
+
+namespace WorkflowEngine\Action;
+
+use Psr\Clock\ClockInterface;
+use WorkflowEngine\Contracts\ActionInterface;
+use WorkflowEngine\Contracts\ActionResult;
+use WorkflowEngine\Contracts\ConfigurableActionInterface;
+use WorkflowEngine\Contracts\EmailMessage;
+use WorkflowEngine\Contracts\MailerInterface;
+use WorkflowEngine\Contracts\TemplateRepositoryInterface;
+use WorkflowEngine\Definition\Step;
+use WorkflowEngine\Engine\PlaceholderRenderer;
+use WorkflowEngine\Engine\SystemClock;
+use WorkflowEngine\Exception\WorkflowException;
+use WorkflowEngine\Instance\WorkflowInstance;
+use WorkflowEngine\Model\Condition;
+use WorkflowEngine\Model\ConditionOperator;
+use WorkflowEngine\Model\DataGateway;
+
+/**
+ * «Code anfordern» (ADR 12): sucht zur eingegebenen Kennung einen Datensatz und schickt an
+ * dessen E-Mail-Adresse einen Bestätigungscode.
+ *
+ * Gibt es keinen eindeutigen Datensatz mit Adresse, geht keine Mail hinaus, der Ablauf
+ * sieht aber gleich aus: wer Kennungen ausprobiert, erfährt nicht, welche es gibt. Der
+ * Code selbst bleibt nie im Kontext; gespeichert wird nur ein Hash unter einem internen
+ * Schlüssel, den weder API noch Verlauf zeigen.
+ */
+final readonly class OtpRequestAction implements ActionInterface, ConfigurableActionInterface
+{
+    /** Name des Eingabefelds am Schritt. */
+    public const string INPUT = 'otpIdentifier';
+
+    /** Interner Zustand für «Code prüfen». */
+    public const string STATE = '__otp';
+
+    /** Innerhalb dieser Zeit geht an dieselbe Kennung keine zweite Mail. */
+    public const int RESEND_SECONDS = 60;
+
+    private const int DEFAULT_MINUTES = 10;
+
+    public function __construct(
+        private DataGateway $data,
+        private MailerInterface $mailer,
+        private ?TemplateRepositoryInterface $templates = null,
+        private PlaceholderRenderer $renderer = new PlaceholderRenderer(),
+        private ClockInterface $clock = new SystemClock(),
+    ) {
+    }
+
+    public function label(): string
+    {
+        return 'Code anfordern';
+    }
+
+    public function configSchema(): array
+    {
+        return [
+            ['name' => 'entity', 'label' => 'Tabelle', 'type' => 'entity-ref'],
+            ['name' => 'field', 'label' => 'Suchfeld (wird mit der Eingabe verglichen)', 'type' => 'field-ref'],
+            ['name' => 'emailField', 'label' => 'E-Mail-Feld (erhält den Code)', 'type' => 'field-ref'],
+            ['name' => 'templateId', 'label' => 'E-Mail-Vorlage (Platzhalter {{otpCode}})', 'type' => 'template-ref'],
+            ['name' => 'validMinutes', 'label' => 'Gültigkeit in Minuten', 'type' => 'number'],
+        ];
+    }
+
+    public function execute(WorkflowInstance $instance, Step $step): ActionResult
+    {
+        $entity = self::text($step->config, 'entity');
+        $field = self::text($step->config, 'field');
+        $emailField = self::text($step->config, 'emailField');
+        if ($entity === '' || $field === '' || $emailField === '') {
+            throw new WorkflowException("Schritt '{$step->name}': Tabelle, Suchfeld und E-Mail-Feld müssen gewählt sein.");
+        }
+        $model = $this->data->model($entity);
+        $model->field($field);
+        $model->field($emailField);
+
+        $input = $instance->context[self::INPUT] ?? '';
+        $input = is_scalar($input) ? trim((string) $input) : '';
+        $inputHash = hash('sha256', $input);
+        $now = $this->clock->now();
+
+        // Dieselbe Kennung kurz nacheinander: der vorige Code gilt weiter, keine zweite Mail.
+        $previous = $instance->context[self::STATE] ?? null;
+        if (is_array($previous) && ($previous['input'] ?? null) === $inputHash && is_string($previous['sentAt'] ?? null)
+            && $now->getTimestamp() - (new \DateTimeImmutable($previous['sentAt']))->getTimestamp() < self::RESEND_SECONDS) {
+            return ActionResult::of(['otpRequested' => true]);
+        }
+
+        $minutes = self::minutes($step->config['validMinutes'] ?? null);
+        $code = sprintf('%06d', random_int(0, 999_999));
+        $salt = bin2hex(random_bytes(16));
+        $recordId = null;
+
+        $hits = $input === '' ? [] : $this->data->find($entity, [new Condition($field, ConditionOperator::Eq, $input)], 2);
+        if (count($hits) === 1) {
+            $address = $hits[0]->get($emailField);
+            $address = is_string($address) ? trim($address) : '';
+            if (filter_var($address, \FILTER_VALIDATE_EMAIL) !== false) {
+                $this->send($instance, $step, $address, $code, $minutes);
+                $recordId = $hits[0]->id;
+            }
+        }
+
+        return ActionResult::of([
+            'otpRequested' => true,
+            self::STATE => [
+                // Ohne Datensatz ein Hash, zu dem es keinen Code gibt: «Code prüfen» lehnt
+                // dann so ab wie bei einem falschen Code.
+                'hash' => $recordId !== null ? hash_hmac('sha256', $code, $salt) : bin2hex(random_bytes(32)),
+                'salt' => $salt,
+                'expiresAt' => $now->modify("+{$minutes} minutes")->format(\DATE_ATOM),
+                'sentAt' => $now->format(\DATE_ATOM),
+                'attempts' => 0,
+                'entity' => $entity,
+                'recordId' => $recordId,
+                'input' => $inputHash,
+            ],
+        ]);
+    }
+
+    private function send(WorkflowInstance $instance, Step $step, string $to, string $code, int $minutes): void
+    {
+        $subject = 'Ihr Bestätigungscode';
+        $body = '<p>Ihr Bestätigungscode lautet: <strong>{{otpCode}}</strong></p><p>Er gilt {{otpMinutes}} Minuten.</p>';
+        $templateId = self::text($step->config, 'templateId');
+        if ($templateId !== '') {
+            $template = $this->templates?->findTemplate($templateId)
+                ?? throw new WorkflowException("Schritt '{$step->name}': Vorlage '{$templateId}' nicht gefunden.");
+            $subject = $template->subject;
+            $body = $template->body;
+        }
+
+        // Der Code steht nur in diesem lokalen Kontext, nie im Durchlauf.
+        $context = ['otpCode' => $code, 'otpMinutes' => (string) $minutes] + $instance->publicContext();
+        $this->mailer->send(new EmailMessage(
+            to: $to,
+            subject: $this->renderer->render($subject, $context),
+            body: $this->renderer->render($body, $context, html: true),
+        ));
+    }
+
+    private static function minutes(mixed $raw): int
+    {
+        $minutes = is_numeric($raw) ? (int) $raw : self::DEFAULT_MINUTES;
+
+        return max(1, min(1440, $minutes));
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     */
+    private static function text(array $config, string $key): string
+    {
+        $value = $config[$key] ?? '';
+
+        return is_string($value) ? trim($value) : '';
+    }
+}

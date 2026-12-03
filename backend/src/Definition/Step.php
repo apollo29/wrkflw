@@ -21,6 +21,8 @@ final readonly class Step
      * @param array<string, mixed> $config
      * @param list<Transition>     $transitions
      * @param array<string, mixed> $ui
+     * @param list<string>|null    $actionOn nur interaktiv: Ereignisse, bei denen die Aktion
+     *                                       läuft; null = bei jedem (ADR 12)
      */
     public function __construct(
         public string $name,
@@ -31,6 +33,7 @@ final readonly class Step
         public ?int $delaySeconds = null,
         public ?string $untilExpr = null,
         public array $ui = [],
+        public ?array $actionOn = null,
     ) {
     }
 
@@ -64,6 +67,18 @@ final readonly class Step
             throw InvalidDefinitionException::single("Schritt '{$name}' hat einen ungültigen Zeitpunkt.");
         }
 
+        $actionOn = $d['actionOn'] ?? null;
+        if ($actionOn !== null) {
+            if (!is_array($actionOn) || !array_is_list($actionOn)) {
+                throw InvalidDefinitionException::single("Schritt '{$name}' hat ein ungültiges 'actionOn'.");
+            }
+            foreach ($actionOn as $event) {
+                if (!is_string($event) || $event === '') {
+                    throw InvalidDefinitionException::single("Schritt '{$name}' hat ein ungültiges 'actionOn'.");
+                }
+            }
+        }
+
         $rawTransitions = $d['transitions'] ?? [];
         if (!is_array($rawTransitions)) {
             throw InvalidDefinitionException::single("Schritt '{$name}' hat ungültige Übergänge.");
@@ -85,7 +100,14 @@ final readonly class Step
             delaySeconds: $delay,
             untilExpr: $until,
             ui: self::map($d['ui'] ?? [], 'ui', $name),
+            actionOn: $actionOn,
         );
+    }
+
+    /** Läuft die Aktion dieses interaktiven Schritts bei diesem Ereignis? */
+    public function runsActionOn(string $event): bool
+    {
+        return $this->action !== null && ($this->actionOn === null || in_array($event, $this->actionOn, true));
     }
 
     public function isInteractive(): bool
@@ -167,6 +189,9 @@ final readonly class Step
         }
         if ($this->ui !== []) {
             $out['ui'] = $this->ui;
+        }
+        if ($this->actionOn !== null) {
+            $out['actionOn'] = $this->actionOn;
         }
         $out['transitions'] = array_map(static fn (Transition $t): array => $t->toArray(), $this->transitions);
 

@@ -1,0 +1,262 @@
+<?php
+
+declare(strict_types=1);
+
+namespace WorkflowEngine\Tests\Unit\Action;
+
+use PHPUnit\Framework\TestCase;
+use WorkflowEngine\Action\OtpRequestAction;
+use WorkflowEngine\Action\OtpVerifyAction;
+use WorkflowEngine\Contracts\Template;
+use WorkflowEngine\Contracts\TemplateType;
+use WorkflowEngine\Exception\InputRejectedException;
+use WorkflowEngine\Instance\HistoryEntry;
+use WorkflowEngine\Instance\WorkflowInstance;
+use WorkflowEngine\Model\DataModel;
+use WorkflowEngine\Tests\Support\EngineHarness;
+
+/**
+ * Bestätigungscode (ADR 12): Kennung eingeben, Code per Mail an die Adresse des
+ * Datensatzes, Code eingeben. Unbekannte Kennungen verraten nichts.
+ */
+final class OtpActionsTest extends TestCase
+{
+    private EngineHarness $h;
+
+    protected function setUp(): void
+    {
+        $this->h = new EngineHarness();
+        $this->h->addModel(
+            DataModel::define('person', 'Personen')
+                ->text('name', 'Name')
+                ->text('nummer', 'Nummer')
+                ->text('email', 'E-Mail')
+                ->build(),
+        );
+        $this->h->storage->seed('person', [
+            ['id' => 'P-1', 'name' => 'Ina Test', 'nummer' => '4711', 'email' => 'ina@example.org'],
+            ['id' => 'P-2', 'name' => 'Leo Leer', 'nummer' => '0815', 'email' => ''],
+            ['id' => 'P-3', 'name' => 'Zwilling A', 'nummer' => '2222', 'email' => 'a@example.org'],
+            ['id' => 'P-4', 'name' => 'Zwilling B', 'nummer' => '2222', 'email' => 'b@example.org'],
+        ]);
+    }
+
+    /** @param array<string, mixed> $request */
+    private function start(array $request = []): string
+    {
+        $this->h->define([
+            'id' => 'otp',
+            'startStep' => 'anfordern',
+            'steps' => [
+                'anfordern' => [
+                    'type' => 'interactive',
+                    'action' => 'otp_request',
+                    'actionOn' => ['senden'],
+                    'config' => $request + ['entity' => 'person', 'field' => 'nummer', 'emailField' => 'email'],
+                    'ui' => ['fields' => [['name' => OtpRequestAction::INPUT, 'label' => 'Ihre Nummer', 'type' => 'text']]],
+                    'transitions' => [['to' => 'pruefen', 'event' => 'senden']],
+                ],
+                'pruefen' => [
+                    'type' => 'interactive',
+                    'action' => 'otp_verify',
+                    'actionOn' => ['bestaetigen'],
+                    'config' => ['fields' => ['name'], 'as' => 'person'],
+                    'ui' => ['fields' => [['name' => OtpVerifyAction::INPUT, 'label' => 'Code', 'type' => 'text']]],
+                    'transitions' => [
+                        ['to' => 'ok', 'event' => 'bestaetigen'],
+                        ['to' => 'anfordern', 'event' => 'neu'],
+                    ],
+                ],
+                'ok' => [],
+            ],
+        ]);
+
+        return $this->h->engine->start('otp')->id;
+    }
+
+    private function request(string $id, string $kennung): WorkflowInstance
+    {
+        return $this->h->engine->handleEvent($id, 'senden', [OtpRequestAction::INPUT => $kennung]);
+    }
+
+    private function mailsSent(): int
+    {
+        return count($this->h->mailer->sent);
+    }
+
+    private function sentCode(): string
+    {
+        self::assertSame(1, preg_match('/\b(\d{6})\b/', $this->h->mailer->last()->body, $m));
+
+        return $m[1];
+    }
+
+    /** @return list<string> */
+    private function rejection(string $id, string $code): array
+    {
+        try {
+            $this->h->engine->handleEvent($id, 'bestaetigen', [OtpVerifyAction::INPUT => $code]);
+        } catch (InputRejectedException $e) {
+            return array_values($e->fields);
+        }
+        self::fail('Der Code hätte abgelehnt werden müssen.');
+    }
+
+    public function testSendsASixDigitCodeToTheAddressOfTheRecord(): void
+    {
+        $id = $this->start();
+
+        $instance = $this->request($id, ' 4711 ');
+
+        self::assertSame('pruefen', $instance->currentStep);
+        self::assertCount(1, $this->h->mailer->sent);
+        self::assertSame('ina@example.org', $this->h->mailer->last()->to);
+        self::assertMatchesRegularExpression('/^\d{6}$/', $this->sentCode());
+        self::assertTrue($instance->publicContext()['otpRequested']);
+    }
+
+    public function testTheCodeNeverLeavesTheEngine(): void
+    {
+        $id = $this->start();
+        $instance = $this->request($id, '4711');
+        $code = $this->sentCode();
+
+        $public = json_encode($instance->publicContext(), \JSON_THROW_ON_ERROR);
+        self::assertStringNotContainsString($code, $public);
+        self::assertStringNotContainsString('ina@example.org', $public);
+        $history = json_encode(array_map(static fn (HistoryEntry $e): array => $e->detail, $this->h->repo->findHistory($id)), \JSON_THROW_ON_ERROR);
+        self::assertStringNotContainsString($code, $history);
+        self::assertStringNotContainsString('ina@example.org', $history);
+        self::assertStringNotContainsString($code, json_encode($instance->context, \JSON_THROW_ON_ERROR), 'Nur ein Hash darf gespeichert werden.');
+    }
+
+    public function testTheRightCodeConfirmsAndReadsTheRecord(): void
+    {
+        $id = $this->start();
+        $this->request($id, '4711');
+
+        $instance = $this->h->engine->handleEvent($id, 'bestaetigen', [OtpVerifyAction::INPUT => $this->sentCode()]);
+
+        self::assertSame('ok', $instance->currentStep);
+        self::assertSame('P-1', $instance->context['person']);
+        self::assertTrue($instance->context['personVerified']);
+        self::assertSame('Ina Test', $instance->context['person_name']);
+        self::assertNull($instance->context[OtpVerifyAction::INPUT]);
+        self::assertNull($instance->context[OtpRequestAction::STATE] ?? null, 'Der Zustand wird nach der Bestätigung verworfen.');
+    }
+
+    public function testAWrongCodeIsRejectedAtTheFieldAndTheStepStays(): void
+    {
+        $id = $this->start();
+        $this->request($id, '4711');
+        $code = $this->sentCode();
+
+        self::assertSame(['Der Code stimmt nicht.'], $this->rejection($id, $code === '000000' ? '111111' : '000000'));
+
+        $stored = $this->h->reload($id);
+        self::assertSame('pruefen', $stored->currentStep);
+        self::assertNull($stored->context[OtpVerifyAction::INPUT]);
+        self::assertSame('ok', $this->h->engine->handleEvent($id, 'bestaetigen', [OtpVerifyAction::INPUT => $code])->currentStep);
+    }
+
+    public function testAfterTooManyAttemptsEvenTheRightCodeNeedsANewOne(): void
+    {
+        $id = $this->start();
+        $this->request($id, '4711');
+        $code = $this->sentCode();
+        $wrong = $code === '000000' ? '111111' : '000000';
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->rejection($id, $wrong);
+        }
+
+        self::assertSame(['Bitte einen neuen Code anfordern.'], $this->rejection($id, $code));
+    }
+
+    public function testTheCodeExpires(): void
+    {
+        $id = $this->start(['validMinutes' => 5]);
+        $this->request($id, '4711');
+        $code = $this->sentCode();
+
+        $this->h->clock->advance('+6 minutes');
+
+        self::assertSame(['Bitte einen neuen Code anfordern.'], $this->rejection($id, $code));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function nothingToSend(): iterable
+    {
+        yield 'unbekannt' => ['9999'];
+        yield 'ohne Adresse' => ['0815'];
+        yield 'mehrdeutig' => ['2222'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('nothingToSend')]
+    public function testWithoutAClearRecipientNothingIsSentButTheFlowLooksTheSame(string $kennung): void
+    {
+        $id = $this->start();
+
+        $instance = $this->request($id, $kennung);
+
+        self::assertSame('pruefen', $instance->currentStep);
+        self::assertSame([], $this->h->mailer->sent);
+        self::assertTrue($instance->publicContext()['otpRequested']);
+        self::assertSame(['Der Code stimmt nicht.'], $this->rejection($id, '123456'));
+    }
+
+    public function testANewCodeWithinAMinuteSendsNoSecondMail(): void
+    {
+        $id = $this->start();
+        $this->request($id, '4711');
+        $first = $this->sentCode();
+
+        $this->h->engine->handleEvent($id, 'neu');
+        $this->request($id, '4711');
+        self::assertSame(1, $this->mailsSent());
+
+        $this->h->clock->advance('+61 seconds');
+        $this->h->engine->handleEvent($id, 'neu');
+        $this->request($id, '4711');
+        self::assertSame(2, $this->mailsSent());
+        $second = $this->sentCode();
+
+        if ($first !== $second) {
+            self::assertSame(['Der Code stimmt nicht.'], $this->rejection($id, $first));
+        }
+        self::assertSame('ok', $this->h->engine->handleEvent($id, 'bestaetigen', [OtpVerifyAction::INPUT => $second])->currentStep);
+    }
+
+    public function testATemplateCanCarryTheCode(): void
+    {
+        $this->h->templates->saveTemplate(new Template('otp-mail', 'Code', TemplateType::Email, 'Ihr Code für {{name}}', '<p>Code: {{otpCode}}</p>'));
+        $id = $this->start(['templateId' => 'otp-mail']);
+
+        $this->request($id, '4711');
+
+        self::assertStringStartsWith('Ihr Code', $this->h->mailer->last()->subject);
+        self::assertStringContainsString('<p>Code: ' . $this->sentCode() . '</p>', $this->h->mailer->last()->body);
+    }
+
+    public function testVerifyNeedsARequestInTheSameFlow(): void
+    {
+        $this->expectExceptionMessageMatches('/Code anfordern/');
+        $this->h->define([
+            'id' => 'nur-pruefen', 'startStep' => 'pruefen',
+            'steps' => [
+                'pruefen' => [
+                    'type' => 'interactive', 'action' => 'otp_verify',
+                    'ui' => ['fields' => [['name' => OtpVerifyAction::INPUT]]],
+                    'transitions' => [['to' => 'ok', 'event' => 'bestaetigen']],
+                ],
+                'ok' => [],
+            ],
+        ]);
+    }
+
+    public function testTheValidatorChecksTablesAndFields(): void
+    {
+        $this->expectExceptionMessageMatches('/gibtsnicht/');
+        $this->start(['emailField' => 'gibtsnicht']);
+    }
+}

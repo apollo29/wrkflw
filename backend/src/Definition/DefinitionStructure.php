@@ -20,6 +20,12 @@ final class DefinitionStructure
         'write_data' => 'write',
     ];
 
+    /** Interaktive Schritte mit eigener Karte: der Bestätigungscode (ADR 12). */
+    private const array INTERACTIVE_KINDS = [
+        'otp_request' => 'otp-request',
+        'otp_verify' => 'otp-verify',
+    ];
+
     private function __construct()
     {
     }
@@ -44,11 +50,14 @@ final class DefinitionStructure
         return ['startStep' => $definition->startStep, 'steps' => $steps];
     }
 
-    /** automatic, interactive, timer, workflow, check oder write. */
+    /** automatic, interactive, timer, workflow, check, write, otp-request oder otp-verify. */
     public static function kind(Step $step): string
     {
         if ($step->isAutomatic() && $step->action !== null && isset(self::ACTION_KINDS[$step->action])) {
             return self::ACTION_KINDS[$step->action];
+        }
+        if ($step->isInteractive() && $step->action !== null && isset(self::INTERACTIVE_KINDS[$step->action])) {
+            return self::INTERACTIVE_KINDS[$step->action];
         }
 
         return $step->type->value;

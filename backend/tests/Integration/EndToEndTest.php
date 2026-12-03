@@ -6,6 +6,8 @@ namespace WorkflowEngine\Tests\Integration;
 
 use WorkflowEngine\Action\ActionRegistry;
 use WorkflowEngine\Action\CheckDataAction;
+use WorkflowEngine\Action\OtpRequestAction;
+use WorkflowEngine\Action\OtpVerifyAction;
 use WorkflowEngine\Action\SendEmailAction;
 use WorkflowEngine\Action\SubWorkflowAction;
 use WorkflowEngine\Action\WriteDataAction;
@@ -82,6 +84,8 @@ final class EndToEndTest extends IntegrationTestCase
         $actions->register('start_workflow', new SubWorkflowAction(fn (): WorkflowEngine => $this->engine));
         $actions->register('check_data', new CheckDataAction($data, $renderer));
         $actions->register('write_data', new WriteDataAction($data, $renderer, $expressions));
+        $actions->register('otp_request', new OtpRequestAction($data, $this->mailer, $templates, $renderer, $this->clock));
+        $actions->register('otp_verify', new OtpVerifyAction($data, $this->clock));
         $this->runner = new WorkflowRunner($this->engine, $this->repo, new PdoTriggerLock($pdo), $this->clock);
 
         $validator = new DefinitionValidator($expressions, [new KnownActionRule($actions), new DataModelStepRule($models)]);

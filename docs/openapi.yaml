@@ -104,7 +104,8 @@ paths:
         '200': { description: Neuer Stand, content: { application/json: { schema: { $ref: '#/components/schemas/InstanceBrief' } } } }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
-        '422': { $ref: '#/components/responses/Error' }
+        '422': { description: 'Eingabe fehlt oder wurde abgelehnt (`validation_error`; `input_rejected` mit `details.fields`, der Schritt bleibt, ADR 12)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { description: 'Die Aktion des Schritts ist technisch gescheitert (`action_failed`); der Durchlauf bleibt unverändert', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 
   /instances/{id}/back:
     post:
@@ -647,7 +648,7 @@ components:
           properties:
             code:
               type: string
-              examples: [unauthorized, forbidden, not_found, method_not_allowed, validation_error, missing_input, invalid_definition, invalid_state, not_deletable, in_use, exists, internal_error]
+              examples: [unauthorized, forbidden, not_found, method_not_allowed, validation_error, missing_input, input_rejected, action_failed, invalid_definition, invalid_state, not_deletable, in_use, exists, internal_error]
             message: { type: string }
             details:
               type: object
