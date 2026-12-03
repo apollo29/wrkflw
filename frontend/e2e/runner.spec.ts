@@ -72,4 +72,27 @@ test.describe('Runner', () => {
       await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
     ).toBeLessThanOrEqual(0);
   });
+
+  test('Bestätigungscode: falscher Code am Feld, richtiger geht weiter (ADR 13)', async ({
+    page,
+  }) => {
+    await page.goto('/durchspielen');
+    await page.getByTestId('playground-workflow').selectOption('bestaetigung');
+    await page.getByTestId('playground-start').click();
+    await expect(page.getByRole('heading', { level: 2, name: 'Bestätigung' })).toBeVisible();
+    await page.locator('[data-field="otpIdentifier"]').fill('person@example.org');
+    await page.getByRole('button', { name: 'Code senden' }).click();
+
+    await expect(page.getByRole('heading', { level: 2, name: 'Code eingeben' })).toBeVisible();
+    const code = page.locator('[data-field="otpCode"]');
+    await expect(code).toHaveAttribute('autocomplete', 'one-time-code');
+    await code.fill('000000');
+    await page.getByRole('button', { name: 'Bestätigen' }).click();
+    await expect(page.getByText('Der Code stimmt nicht.')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Code eingeben' })).toBeVisible();
+
+    await code.fill('123456');
+    await page.getByRole('button', { name: 'Bestätigen' }).click();
+    await expect(page.getByTestId('runner-state')).toContainText('abgeschlossen');
+  });
 });

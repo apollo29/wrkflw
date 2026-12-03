@@ -21,7 +21,7 @@ use WorkflowEngine\Model\ConditionOperator;
 use WorkflowEngine\Model\DataGateway;
 
 /**
- * «Code anfordern» (ADR 12): sucht zur eingegebenen Kennung einen Datensatz und schickt an
+ * «Code anfordern» (ADR 13): sucht zur eingegebenen Kennung einen Datensatz und schickt an
  * dessen E-Mail-Adresse einen Bestätigungscode.
  *
  * Gibt es keinen eindeutigen Datensatz mit Adresse, geht keine Mail hinaus, der Ablauf

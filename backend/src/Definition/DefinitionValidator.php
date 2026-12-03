@@ -148,7 +148,7 @@ final readonly class DefinitionValidator
 
     /**
      * `actionOn` gehört zu einer Aktion an einem interaktiven Schritt und nennt nur
-     * Ereignisse, die es an diesem Schritt gibt (ADR 12).
+     * Ereignisse, die es an diesem Schritt gibt (ADR 13).
      *
      * @return list<ValidationError>
      */

@@ -7,6 +7,9 @@ export type CheckCode =
   | 'target_unknown'
   | 'interactive_without_event'
   | 'action_missing'
+  | 'otp_table_missing'
+  | 'otp_field_missing'
+  | 'otp_request_missing'
   | 'action_unknown'
   | 'file_without_handler';
 
@@ -46,7 +49,17 @@ export function localChecks(model: EditorModel, ctx: CheckContext): LocalCheck[]
       }
     });
     const kind = stepKind(step);
-    if (kind === 'interactive') {
+    if (kind === 'otp-request') {
+      if (asText(step.config['entity']) === '') {
+        out.push({ code: 'otp_table_missing', step: step.name, severity: 'error' });
+      } else if (asText(step.config['field']) === '' || asText(step.config['emailField']) === '') {
+        out.push({ code: 'otp_field_missing', step: step.name, severity: 'error' });
+      }
+    }
+    if (kind === 'otp-verify' && !model.steps.some((s) => s.action === 'otp_request')) {
+      out.push({ code: 'otp_request_missing', step: step.name, severity: 'error' });
+    }
+    if (step.type === 'interactive') {
       if (step.transitions.length > 0 && !step.transitions.some((t) => (t.event ?? '') !== '')) {
         out.push({ code: 'interactive_without_event', step: step.name, severity: 'error' });
       }
@@ -73,4 +86,8 @@ export function localChecks(model: EditorModel, ctx: CheckContext): LocalCheck[]
     }
   }
   return out;
+}
+
+function asText(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
 }

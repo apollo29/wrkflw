@@ -155,7 +155,7 @@ final class InstanceApiTest extends TestCase
         self::assertSame(422, $this->api->send('GET', '/instances?limit=abc')->getStatusCode());
     }
 
-    /** ADR 12: eine abgelehnte Eingabe ist 422 mit dem Grund je Feld; der Schritt bleibt. */
+    /** ADR 13: eine abgelehnte Eingabe ist 422 mit dem Grund je Feld; der Schritt bleibt. */
     public function testARejectedCodeIs422WithTheFieldAndTheStepStays(): void
     {
         $this->api->h->addModel(\WorkflowEngine\Model\DataModel::define('person', 'Personen')->text('nummer', 'Nummer')->text('email', 'E-Mail')->build());
@@ -178,7 +178,7 @@ final class InstanceApiTest extends TestCase
 
         self::assertSame(422, $response->getStatusCode());
         self::assertSame('input_rejected', ApiHarness::at($response, 'error.code'));
-        self::assertSame(['otpCode' => 'Der Code stimmt nicht.'], ApiHarness::at($response, 'error.details.fields'));
+        self::assertSame(['otpCode' => ['Der Code stimmt nicht.']], ApiHarness::at($response, 'error.details.fields'));
         $step = $this->api->send('GET', "/instances/{$id}/current-step");
         self::assertSame('pruefen', ApiHarness::at($step, 'step'));
         self::assertSame(['otpIdentifier' => '4711', 'otpRequested' => true, 'otpCode' => null], ApiHarness::at($step, 'context'));

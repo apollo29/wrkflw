@@ -24,7 +24,7 @@ import { dataSources, DefinitionView, seedSources, SourcesDb } from './demo-sour
  * Routen nach, die der Client braucht; Zustand in localStorage.
  */
 
-const KEY = 'wrkflw-demo-v3.11';
+const KEY = 'wrkflw-demo-v3.12';
 
 type Status = 'running' | 'waiting_event' | 'waiting_timer' | 'completed' | 'failed' | 'cancelled';
 const RUNNING: readonly Status[] = ['running', 'waiting_event', 'waiting_timer'];
@@ -311,6 +311,8 @@ function validate(definition: Record<string, unknown>): ValidationError[] {
 function structure(definition: Record<string, unknown>): unknown {
   const steps = (definition['steps'] ?? {}) as Record<string, Record<string, unknown>>;
   const kind = (s: Record<string, unknown>): string => {
+    if (s['type'] === 'interactive' && s['action'] === 'otp_request') return 'otp-request';
+    if (s['type'] === 'interactive' && s['action'] === 'otp_verify') return 'otp-verify';
     if (s['type'] === 'interactive' || s['type'] === 'timer') return s['type'];
     return (
       (
@@ -434,6 +436,12 @@ function instances(
     );
     if (result === 'not_waiting') {
       return fail(409, 'invalid_state', 'Der Durchlauf wartet auf kein Ereignis.');
+    }
+    if (typeof result === 'object') {
+      persist(db);
+      return fail(422, 'input_rejected', 'Bitte die markierten Angaben prüfen.', {
+        fields: result.rejected,
+      });
     }
     persist(db);
     return ok({ id: instance.id, status: instance.status, currentStep: instance.currentStep });

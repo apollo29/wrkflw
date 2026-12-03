@@ -16,7 +16,7 @@ use WorkflowEngine\Model\DataModel;
 use WorkflowEngine\Tests\Support\EngineHarness;
 
 /**
- * Bestätigungscode (ADR 12): Kennung eingeben, Code per Mail an die Adresse des
+ * Bestätigungscode (ADR 13): Kennung eingeben, Code per Mail an die Adresse des
  * Datensatzes, Code eingeben. Unbekannte Kennungen verraten nichts.
  */
 final class OtpActionsTest extends TestCase

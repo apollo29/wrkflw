@@ -229,4 +229,37 @@ describe('WfWorkflowRunner', () => {
       'Nicht gefunden.',
     );
   });
+
+  it('shows a rejected code at the field and keeps the step (ADR 13)', async () => {
+    const { fixture, el } = setup();
+    const otp: CurrentStep = {
+      ...STEP,
+      step: 'code',
+      ui: { title: 'Code eingeben', fields: [{ name: 'otpCode', label: 'Code' }] },
+      events: [{ event: 'bestaetigen', label: 'Bestätigen' }],
+      context: {},
+    };
+    await answerStep(fixture, otp);
+    const input = el.querySelector<HTMLInputElement>('[data-field="otpCode"]')!;
+    expect(input.getAttribute('autocomplete')).toBe('one-time-code');
+    expect(input.getAttribute('inputmode')).toBe('numeric');
+    input.value = '000000';
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    button(el, 'bestaetigen').click();
+    http.expectOne('/api/instances/i-1/events').flush(
+      {
+        error: {
+          code: 'input_rejected',
+          message: 'Bitte die markierten Angaben prüfen.',
+          details: { fields: { otpCode: ['Der Code stimmt nicht.'] } },
+        },
+      },
+      { status: 422, statusText: 'Unprocessable Entity' },
+    );
+    await fixture.whenStable();
+    expect(el.textContent).toContain('Der Code stimmt nicht.');
+    expect(el.querySelector('wf-banner')).toBeNull();
+    expect(el.querySelector<HTMLInputElement>('[data-field="otpCode"]')!.value).toBe('');
+  });
 });

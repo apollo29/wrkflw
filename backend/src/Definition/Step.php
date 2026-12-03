@@ -22,7 +22,7 @@ final readonly class Step
      * @param list<Transition>     $transitions
      * @param array<string, mixed> $ui
      * @param list<string>|null    $actionOn nur interaktiv: Ereignisse, bei denen die Aktion
-     *                                       läuft; null = bei jedem (ADR 12)
+     *                                       läuft; null = bei jedem (ADR 13)
      */
     public function __construct(
         public string $name,

@@ -8,7 +8,7 @@ namespace WorkflowEngine\Contracts;
  * Das Ergebnis einer Aktion: Werte für den Kontext, optional ein Kind-Durchlauf, auf
  * dessen Ende der Ablauf warten soll, oder eine abgelehnte Eingabe.
  *
- * Abgelehnt werden kann nur an einem interaktiven Schritt (ADR 12): die Engine übernimmt
+ * Abgelehnt werden kann nur an einem interaktiven Schritt (ADR 13): die Engine übernimmt
  * den Kontext, der Schritt bleibt stehen, und der Aufrufer erfährt je Feld den Grund.
  */
 final readonly class ActionResult

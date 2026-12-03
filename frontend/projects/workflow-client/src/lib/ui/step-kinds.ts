@@ -1,7 +1,10 @@
 import type { WfMessageKey } from '../i18n/messages.de';
 import type { WfIconName } from './icon';
 
-/** Die sechs Schritt-Arten des Editors (9.4). */
+/**
+ * Die Schritt-Arten des Editors (9.4). Der Bestätigungscode (ADR 13) besteht aus zwei
+ * interaktiven Schritten mit Aktion: «Code anfordern» und «Code prüfen».
+ */
 export const STEP_KINDS = [
   'automatic',
   'interactive',
@@ -9,8 +12,21 @@ export const STEP_KINDS = [
   'workflow',
   'data-check',
   'data-write',
+  'otp-request',
+  'otp-verify',
 ] as const;
 export type StepKind = (typeof STEP_KINDS)[number];
+
+/** Arten, die immer paarweise entstehen: kein Wechsel per Auswahl, eine gemeinsame Karte. */
+export const PAIRED_KINDS: readonly StepKind[] = ['otp-request', 'otp-verify'];
+
+/** Karten in «Schritt hinzufügen»: «Code anfordern» legt beide Code-Schritte an. */
+export const ADDABLE_KINDS: readonly StepKind[] = STEP_KINDS.filter((k) => k !== 'otp-verify');
+
+/** Arten im Auswahlfeld «Art» eines bestehenden Schritts. */
+export const SWITCHABLE_KINDS: readonly StepKind[] = STEP_KINDS.filter(
+  (k) => !PAIRED_KINDS.includes(k),
+);
 
 export interface StepKindInfo {
   readonly kind: StepKind;
@@ -41,7 +57,14 @@ export function stepKindOf(step: {
 }): StepKind {
   switch (step.type) {
     case 'interactive':
-      return 'interactive';
+      switch (step.action) {
+        case 'otp_request':
+          return 'otp-request';
+        case 'otp_verify':
+          return 'otp-verify';
+        default:
+          return 'interactive';
+      }
     case 'timer':
       return 'timer';
   }

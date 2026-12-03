@@ -20,7 +20,7 @@ final class DefinitionStructure
         'write_data' => 'write',
     ];
 
-    /** Interaktive Schritte mit eigener Karte: der Bestätigungscode (ADR 12). */
+    /** Interaktive Schritte mit eigener Karte: der Bestätigungscode (ADR 13). */
     private const array INTERACTIVE_KINDS = [
         'otp_request' => 'otp-request',
         'otp_verify' => 'otp-verify',

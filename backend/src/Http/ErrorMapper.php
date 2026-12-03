@@ -38,7 +38,9 @@ final class ErrorMapper
                 ->withHeader('Allow', implode(', ', $e->getAllowedMethods())),
             $e instanceof HttpException => JsonIo::error($response, $e->getCode() >= 400 && $e->getCode() < 500 ? $e->getCode() : 400, 'http_error', $e->getMessage()),
             $e instanceof NotFoundException => JsonIo::error($response, 404, 'not_found', $e->getMessage()),
-            $e instanceof InputRejectedException => JsonIo::error($response, 422, 'input_rejected', $e->getMessage(), ['fields' => $e->fields]),
+            $e instanceof InputRejectedException => JsonIo::error($response, 422, 'input_rejected', $e->getMessage(), [
+                'fields' => array_map(static fn (string $m): array => [$m], $e->fields),
+            ]),
             $e instanceof ActionFailedException => JsonIo::error($response, 503, 'action_failed', $e->getMessage()),
             $e instanceof MissingInputException => JsonIo::error($response, 422, 'missing_input', $e->getMessage(), ['missing' => $e->missing]),
             $e instanceof InvalidDefinitionException => JsonIo::error($response, 422, 'invalid_definition', $e->getMessage(), [

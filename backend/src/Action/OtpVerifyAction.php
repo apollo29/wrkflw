@@ -14,7 +14,7 @@ use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Model\DataGateway;
 
 /**
- * «Code prüfen» (ADR 12): vergleicht den eingegebenen Code mit dem Hash aus «Code
+ * «Code prüfen» (ADR 13): vergleicht den eingegebenen Code mit dem Hash aus «Code
  * anfordern». Ein falscher Code lehnt die Eingabe am Feld ab, der Schritt bleibt. Der
  * richtige liest wie der Datencheck die ID und gewählte Felder des Datensatzes in den
  * Kontext.

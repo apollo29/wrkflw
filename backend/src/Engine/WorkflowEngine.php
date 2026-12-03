@@ -301,7 +301,7 @@ final class WorkflowEngine implements WorkflowStarterInterface
     }
 
     /**
-     * Aktion eines interaktiven Schritts (ADR 12). Ein technischer Fehler ändert den
+     * Aktion eines interaktiven Schritts (ADR 13). Ein technischer Fehler ändert den
      * gespeicherten Durchlauf nicht: die Person wartet gerade auf eine Antwort, ein
      * Wiederholungs-Timer hälfe ihr nicht. Im Verlauf steht nur, dass es scheiterte; die
      * Meldung des Fehlers kann Daten enthalten.

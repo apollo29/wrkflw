@@ -18,7 +18,7 @@ use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Tests\Support\EngineHarness;
 
 /**
- * Aktion an einem interaktiven Schritt (ADR 12): sie läuft beim Ereignis, nach dem
+ * Aktion an einem interaktiven Schritt (ADR 13): sie läuft beim Ereignis, nach dem
  * Übernehmen der Eingaben und vor der Wahl des Übergangs. Sie kann die Eingabe ablehnen;
  * der Schritt bleibt dann stehen.
  */

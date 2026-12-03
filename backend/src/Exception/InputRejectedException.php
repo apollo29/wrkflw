@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace WorkflowEngine\Exception;
 
 /**
- * Die Aktion eines interaktiven Schritts hat die Eingabe abgelehnt (ADR 12). Der Schritt
+ * Die Aktion eines interaktiven Schritts hat die Eingabe abgelehnt (ADR 13). Der Schritt
  * bleibt stehen; `fields` nennt je Feld den Grund für die Person.
  */
 final class InputRejectedException extends WorkflowException
