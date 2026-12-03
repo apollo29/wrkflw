@@ -130,7 +130,7 @@ test.describe('Abnahme 9.15', () => {
   }) => {
     await page.goto('/admin');
     const rows = page.locator('[data-workflow]');
-    await expect(rows).toHaveCount(3);
+    await expect(rows).toHaveCount(4);
     const row = page.locator('[data-workflow="antrag-pruefung"]');
     await expect(row).toContainText('v3');
     await expect(row.locator('svg[role="img"]')).toBeVisible();
@@ -220,9 +220,11 @@ test.describe('Abnahme 9.15', () => {
         expect(ratio).toBeCloseTo(side / (12 - side), 1);
       }
       if (width === 1440) {
-        // Sechs Typ-Karten, je 2 von 12 Spalten, in einer Reihe (9.14).
-        const cards = page.locator('[data-kind]');
+        // Sechs Typ-Karten, je 2 von 12 Spalten, in einer Reihe (9.14); die Karte
+        // «Bestätigungscode» (ADR 13) beginnt die nächste.
+        const cards = page.locator('[data-kind]:not([data-kind="otp-request"])');
         await expect(cards).toHaveCount(6);
+        await expect(page.locator('[data-kind="otp-request"]')).toHaveCount(1);
         const tops = new Set<number>();
         for (const box of await cards.evaluateAll((els) =>
           els.map((e) => Math.round(e.getBoundingClientRect().top)),

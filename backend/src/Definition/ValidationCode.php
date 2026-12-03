@@ -15,5 +15,6 @@ enum ValidationCode: string
     case NoEventlessExit = 'no_eventless_exit';
     case DelayInvalid = 'delay_invalid';
     case ExpressionInvalid = 'expression_invalid';
+    case ActionOnInvalid = 'action_on_invalid';
     case RuleViolation = 'rule_violation';
 }

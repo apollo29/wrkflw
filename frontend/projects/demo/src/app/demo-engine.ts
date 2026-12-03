@@ -142,6 +142,44 @@ export function advance(i: EngineInstance, definition: Record<string, unknown>):
   i.updatedAt = now();
 }
 
+/** In der Demo geht keine Mail hinaus; der Code lautet immer so. */
+export const DEMO_OTP_CODE = '123456';
+
+/**
+ * Aktion an einem interaktiven Schritt (ADR 13), hier nur der Bestätigungscode. Gibt die
+ * Meldungen je Feld zurück, wenn die Eingabe abgelehnt ist.
+ */
+function interactiveAction(
+  i: EngineInstance,
+  step: Step,
+  event: string,
+): Record<string, string[]> | null {
+  const action = step['action'];
+  const on = step['actionOn'];
+  if (typeof action !== 'string' || (Array.isArray(on) && !on.includes(event))) {
+    return null;
+  }
+  const ctx = (i.context ??= {});
+  if (action === 'otp_request') {
+    ctx['otpRequested'] = true;
+    log(i, 'action', i.currentStep, { action, resultKeys: ['otpRequested'] });
+    return null;
+  }
+  if (action === 'otp_verify') {
+    const code = String(ctx['otpCode'] ?? '').replace(/\s+/g, '');
+    ctx['otpCode'] = null;
+    if (code !== DEMO_OTP_CODE) {
+      log(i, 'action', i.currentStep, { action, resultKeys: ['otpCode'], rejected: ['otpCode'] });
+      return { otpCode: ['Der Code stimmt nicht.'] };
+    }
+    const config = (step['config'] ?? {}) as Record<string, unknown>;
+    const as = (config['as'] as string) || 'bestaetigt';
+    Object.assign(ctx, { [as]: 'P-1', [`${as}Verified`]: true });
+    log(i, 'action', i.currentStep, { action, resultKeys: ['otpCode', as, `${as}Verified`] });
+  }
+  return null;
+}
+
 /** Ein Ereignis am interaktiven Schritt; doppelte Schlüssel wirken nicht (Q-04). */
 export function handleEvent(
   i: EngineInstance,
@@ -149,7 +187,7 @@ export function handleEvent(
   event: string,
   payload: Record<string, unknown>,
   key: string | null,
-): 'ok' | 'duplicate' | 'not_waiting' {
+): 'ok' | 'duplicate' | 'not_waiting' | { rejected: Record<string, string[]> } {
   if (key && i.applied?.includes(key)) {
     log(i, 'event_duplicate', i.currentStep, { event, eventId: key });
     return 'duplicate';
@@ -158,15 +196,19 @@ export function handleEvent(
   if (i.status !== 'waiting_event' || step?.['type'] !== 'interactive') {
     return 'not_waiting';
   }
-  if (key) {
-    (i.applied ??= []).push(key);
-  }
   const inputs = ((ui(step)['fields'] ?? []) as Record<string, unknown>[])
     .filter((f) => f['type'] !== 'display')
     .map((f) => f['name'] as string);
   const accepted = Object.fromEntries(Object.entries(payload).filter(([k]) => inputs.includes(k)));
   Object.assign((i.context ??= {}), accepted);
+  const rejected = interactiveAction(i, step, event);
   log(i, 'event', i.currentStep, { event, payloadKeys: Object.keys(accepted) });
+  if (rejected) {
+    return { rejected };
+  }
+  if (key) {
+    (i.applied ??= []).push(key);
+  }
   const next = transitions(step).find(
     (t) => t['event'] === event && evaluate(t['when'], i.context!),
   );
