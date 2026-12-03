@@ -3,7 +3,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideWorkflowAdmin } from '../../config/config';
-import { fromDefinition } from '../model/definition-mapping';
+import { fromDefinition, toDefinition } from '../model/definition-mapping';
 import { EditorStore } from '../state/editor-store';
 import { WfActionFields } from './action-fields';
 import { WfEditorSide } from './side-panel';
@@ -73,6 +73,116 @@ describe('editor components', () => {
       field: 'antrag_betrag',
       op: '>',
       value: '1000',
+    });
+  });
+
+  /**
+   * Die Sonst-Zeile ergab sich aus dem leeren Feld; nur Karten, die per «Bedingung…»
+   * geöffnet wurden, standen auf einer Ausnahmeliste der Komponente. Jede andere Karte
+   * fiel beim Leeren des Felds oder bei «Assistent» zurück (9.14).
+   */
+  describe('transition card and «Sonst» line (9.14)', () => {
+    const MIXED = {
+      id: 'm',
+      startStep: 'a',
+      steps: {
+        a: {
+          transitions: [
+            { to: 'b', when: "context['status'] == 'offen'" },
+            { to: 'c', when: "context['a'] in ['x', 'y']" },
+          ],
+        },
+        b: { transitions: [] },
+        c: { transitions: [] },
+      },
+    };
+
+    const cards = (el: HTMLElement) => [...el.querySelectorAll('[data-testid="transition-card"]')];
+    const elseLines = (el: HTMLElement) => el.querySelectorAll('[data-testid="transition-else"]');
+
+    function mode(el: HTMLElement, card: number, label: 'Assistent' | 'Erweitert'): void {
+      const button = [...cards(el)[card].querySelectorAll<HTMLButtonElement>('button[role="radio"]')]
+        .find((b) => b.textContent?.trim() === label);
+      if (!button) {
+        throw new Error(`Karte ${card} hat keinen Knopf «${label}».`);
+      }
+      button.click();
+    }
+
+    function addCondition(el: HTMLElement): void {
+      [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('Bedingung…'))!.click();
+    }
+
+    it('stays a card when its field is emptied', async () => {
+      const { fixture, el } = setup(MIXED, 'a');
+      await fixture.whenStable();
+
+      type(el.querySelector<HTMLInputElement>('[data-testid="condition-field"]')!, '');
+      await fixture.whenStable();
+
+      expect(cards(el).length).toBe(2);
+      expect(elseLines(el).length).toBe(0);
+    });
+
+    it('stays a card when «Assistent» finds no field', async () => {
+      const { fixture, el } = setup(MIXED, 'a');
+      await fixture.whenStable();
+
+      mode(el, 1, 'Assistent');
+      await fixture.whenStable();
+
+      expect(cards(el).length).toBe(2);
+    });
+
+    it('keeps an expression an empty assistant cannot show', async () => {
+      const { fixture, store, el } = setup(MIXED, 'a');
+      await fixture.whenStable();
+
+      mode(el, 1, 'Assistent');
+      await fixture.whenStable();
+      mode(el, 1, 'Erweitert');
+      await fixture.whenStable();
+
+      expect(store.model().steps[0].transitions[1].raw).toBe("context['a'] in ['x', 'y']");
+    });
+
+    it('takes a fitting expression into the assistant', async () => {
+      const { fixture, store, el } = setup(MIXED, 'a');
+      await fixture.whenStable();
+
+      type(cards(el)[1].querySelector<HTMLInputElement>('input.wf-mono')!, "context['n'] > 5");
+      await fixture.whenStable();
+      mode(el, 1, 'Assistent');
+      await fixture.whenStable();
+
+      expect(store.model().steps[0].transitions[1].condition).toEqual({
+        field: 'n',
+        op: '>',
+        value: '5',
+      });
+    });
+
+    it('keeps an opened card when the step is renamed', async () => {
+      const { fixture, store, el } = setup(FLOW, 'laden');
+      await fixture.whenStable();
+      addCondition(el);
+      await fixture.whenStable();
+
+      store.rename('laden', 'daten_laden');
+      await fixture.whenStable();
+
+      expect(cards(el).length).toBe(1);
+      expect(elseLines(el).length).toBe(0);
+    });
+
+    it('saves an empty card as unconditional', async () => {
+      const { fixture, store, el } = setup(FLOW, 'laden');
+      await fixture.whenStable();
+      addCondition(el);
+      await fixture.whenStable();
+
+      const steps = toDefinition(store.model())['steps'] as Record<string, { transitions: object[] }>;
+      expect(steps['laden'].transitions[0]).toEqual({ to: 'ja' });
     });
   });
 

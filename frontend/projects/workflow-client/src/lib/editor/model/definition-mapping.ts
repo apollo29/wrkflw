@@ -17,7 +17,14 @@ export interface EditorCondition {
 export interface EditorTransition {
   to: string;
   event: string | null;
-  mode: 'assistant' | 'raw';
+  /**
+   * `else` ist die Sonst-Zeile: ein Übergang ohne Bedingung, als eigene Zeile gezeigt.
+   *
+   * Der Zustand steht hier und wird nicht aus einem leeren Feld abgeleitet. Sonst gäbe
+   * es keine Karte mit leerem Feld: sie fiele beim Leeren des Felds und bei «Assistent»
+   * auf einen Ausdruck, den der Assistent nicht abbildet, zurück zur Sonst-Zeile (9.14).
+   */
+  mode: 'else' | 'assistant' | 'raw';
   condition: EditorCondition;
   raw: string;
   /**
@@ -165,19 +172,32 @@ export function parseCondition(when: string): EditorCondition | null {
   return { field, op, value };
 }
 
+/**
+ * Die Bedingung für den Assistenten — leer, wenn er den Ausdruck nicht unverändert
+ * zurückschreiben könnte.
+ *
+ * `parseCondition` genügt dafür nicht: der Assistent liest `ja`, `true` und Zahlen als
+ * Boolean bzw. Zahl (E-27). Ein Text-Vergleich mit `'ja'` oder `'5'` passt zwar ins
+ * Muster, käme aber als `true` bzw. `5` zurück — schon Laden und Speichern änderte ihn.
+ */
+export function assistantCondition(when: string): EditorCondition {
+  const parsed = parseCondition(when);
+  return parsed !== null && compileCondition(parsed) === when.trim() ? parsed : emptyCondition();
+}
+
 function transitionFromJson(
   entry: Record<string, unknown>,
   labels: Record<string, unknown>,
 ): EditorTransition {
   const when = asString(entry['when'], 'true') || 'true';
-  const parsed = parseCondition(when);
+  const condition = assistantCondition(when);
   const eventValue = entry['event'];
   const event = typeof eventValue === 'string' ? eventValue : null;
   return {
     to: asString(entry['to']),
     event,
-    mode: parsed ? 'assistant' : 'raw',
-    condition: parsed ?? emptyCondition(),
+    mode: when.trim() === 'true' ? 'else' : condition.field !== '' ? 'assistant' : 'raw',
+    condition,
     raw: when,
     // v3 liest die Beschriftung am Übergang; 2.x hatte sie am Schritt
     // (`ui.eventLabels`). Die alte Stelle gilt als Rückfall.
@@ -685,16 +705,14 @@ export function previewFlow(model: EditorModel): PreviewNode[] {
 /**
  * Bedingungslos?
  *
- * Drei Schreibweisen bedeuten «immer», und alle drei kommen vor:
+ * Die Vorschau fragt nach der Bedeutung, nicht nach der Form im Editor. Vier
+ * Schreibweisen bedeuten «immer», und alle vier kommen vor:
  *
- *   - Assistent ohne Feld — so legt der Editor einen «Sonst»-Uebergang an.
+ *   - `else` — die Sonst-Zeile, so laedt und so anlegt der Editor einen Uebergang
+ *     ohne Bedingung.
+ *   - Assistent ohne Feld — eine Karte, in der noch nichts steht.
  *   - `raw` ohne Text — ein leer gelassenes Ausdrucksfeld.
- *   - `raw` mit genau `true` — und DAS ist der Normalfall einer gespeicherten
- *     Definition. `transitionToJson()` schreibt fuer «immer» den Ausdruck
- *     `true`, und `parseCondition('true')` passt auf kein Muster, also kommt
- *     der Uebergang als `mode: 'raw'`, `raw: 'true'` zurueck. Ohne diesen Fall
- *     stuende in der Vorschau jedes zweiten geladenen Ablaufs die «Bedingung»
- *     `true`, wo «Sonst» hingehoert.
+ *   - `raw` mit genau `true` — eine Karte, in die jemand `true` geschrieben hat.
  */
 function laneIsElse(t: EditorTransition): boolean {
   if (t.mode === 'raw') {
