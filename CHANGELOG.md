@@ -9,6 +9,23 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 
 ## [Unreleased]
 
+- **Korrektur Editor:** Laden und unverändert Speichern änderte Text-Vergleiche. Der
+  Assistent liest `ja`, `true` und Zahlen als Boolean bzw. Zahl (E-27), und 3.1.1 nahm
+  jedes Literal auf: aus `context['a'] == 'ja'` wurde `== true`, aus `'nein'` ein
+  `false`, aus `'5'` die Zahl 5. Im Assistenten öffnet sich jetzt nur, was er unverändert
+  zurückschreiben kann (`assistantCondition()`); alles andere steht wortgleich unter
+  «Erweitert». Schon so gespeicherte Versionen repariert das nicht.
+- **Korrektur Editor:** Die Sonst-Zeile ist ein eigener Zustand (`mode: 'else'`) und wird
+  nicht mehr aus dem leeren Feld abgeleitet. Bisher blieb nur eine per «Bedingung…»
+  geöffnete Karte stehen; jede andere fiel beim Leeren des Felds und bei «Assistent» auf
+  einen Ausdruck, den der Assistent nicht abbildet, zur Sonst-Zeile zurück, und auch die
+  geöffnete verschwand beim Umbenennen des Schritts (9.14).
+- **Korrektur Editor:** Der Wechsel nach «Erweitert» schrieb einen leeren Assistenten als
+  `true` über den Ausdruck. Er nimmt die Bedingung jetzt nur mit, wenn sie eine hat, und
+  der Weg zurück übernimmt einen Ausdruck, der in den Assistenten passt.
+- `EditorTransition.mode` kennt zusätzlich `'else'`; ohne Bedingung gespeicherte
+  Übergänge laden als `'else'` statt als `'raw'` mit `true`.
+
 ## [3.3.0] – 2026-12-04
 
 Startkontext im Schritt «Workflow» (F-39).
