@@ -10,6 +10,7 @@ use WorkflowEngine\Contracts\ActionResult;
 use WorkflowEngine\Contracts\ConfigurableActionInterface;
 use WorkflowEngine\Contracts\EmailMessage;
 use WorkflowEngine\Contracts\MailerInterface;
+use WorkflowEngine\Contracts\OtpThrottleInterface;
 use WorkflowEngine\Contracts\TemplateRepositoryInterface;
 use WorkflowEngine\Definition\Step;
 use WorkflowEngine\Engine\PlaceholderRenderer;
@@ -28,6 +29,11 @@ use WorkflowEngine\Model\DataGateway;
  * sieht aber gleich aus: wer Kennungen ausprobiert, erfährt nicht, welche es gibt. Der
  * Code selbst bleibt nie im Kontext; gespeichert wird nur ein Hash unter einem internen
  * Schlüssel, den weder API noch Verlauf zeigen.
+ *
+ * Vor jeder Mail fragt die Aktion die Bremse (`OtpThrottleInterface`): je Kennung und je
+ * Adresse eine Mail pro `RESEND_SECONDS`, je Adresse höchstens `MAX_PER_HOUR` pro Stunde,
+ * über Durchläufe hinweg. Gebremst sieht es nach aussen aus wie eine unbekannte Kennung.
+ * Ohne Bremse gilt nur die Sperre im Kontext des Durchlaufs (Verhalten bis 3.2.0).
  */
 final readonly class OtpRequestAction implements ActionInterface, ConfigurableActionInterface
 {
@@ -37,8 +43,11 @@ final readonly class OtpRequestAction implements ActionInterface, ConfigurableAc
     /** Interner Zustand für «Code prüfen». */
     public const string STATE = '__otp';
 
-    /** Innerhalb dieser Zeit geht an dieselbe Kennung keine zweite Mail. */
+    /** Innerhalb dieser Zeit geht an dieselbe Kennung und an dieselbe Adresse keine zweite Mail. */
     public const int RESEND_SECONDS = 60;
+
+    /** Höchstens so viele Mails gehen in einer Stunde an dieselbe Adresse. */
+    public const int MAX_PER_HOUR = 5;
 
     private const int DEFAULT_MINUTES = 10;
 
@@ -48,6 +57,7 @@ final readonly class OtpRequestAction implements ActionInterface, ConfigurableAc
         private ?TemplateRepositoryInterface $templates = null,
         private PlaceholderRenderer $renderer = new PlaceholderRenderer(),
         private ClockInterface $clock = new SystemClock(),
+        private ?OtpThrottleInterface $throttle = null,
     ) {
     }
 
@@ -86,7 +96,8 @@ final readonly class OtpRequestAction implements ActionInterface, ConfigurableAc
 
         // Dieselbe Kennung kurz nacheinander: der vorige Code gilt weiter, keine zweite Mail.
         $previous = $instance->context[self::STATE] ?? null;
-        if (is_array($previous) && ($previous['input'] ?? null) === $inputHash && is_string($previous['sentAt'] ?? null)
+        $sameInput = is_array($previous) && ($previous['input'] ?? null) === $inputHash;
+        if ($sameInput && is_string($previous['sentAt'] ?? null)
             && $now->getTimestamp() - (new \DateTimeImmutable($previous['sentAt']))->getTimestamp() < self::RESEND_SECONDS) {
             return ActionResult::of(['otpRequested' => true]);
         }
@@ -101,8 +112,13 @@ final readonly class OtpRequestAction implements ActionInterface, ConfigurableAc
             $address = $hits[0]->get($emailField);
             $address = is_string($address) ? trim($address) : '';
             if (filter_var($address, \FILTER_VALIDATE_EMAIL) !== false) {
-                $this->send($instance, $step, $address, $code, $minutes);
-                $recordId = $hits[0]->id;
+                if ($this->mayMail($entity, $field, $input, $address, $now)) {
+                    $this->send($instance, $step, $address, $code, $minutes);
+                    $recordId = $hits[0]->id;
+                } elseif ($sameInput) {
+                    // Gebremst, aber der vorige Code dieser Kennung im selben Durchlauf gilt weiter.
+                    return ActionResult::of(['otpRequested' => true]);
+                }
             }
         }
 
@@ -121,6 +137,25 @@ final readonly class OtpRequestAction implements ActionInterface, ConfigurableAc
                 'input' => $inputHash,
             ],
         ]);
+    }
+
+    /**
+     * Fragt die Bremse, ob jetzt eine Mail gehen darf. Sie sieht nur Hashes: die Kennung
+     * zusammen mit Tabelle und Suchfeld, die Adresse klein geschrieben.
+     */
+    private function mayMail(string $entity, string $field, string $input, string $address, \DateTimeImmutable $now): bool
+    {
+        if ($this->throttle === null) {
+            return true;
+        }
+
+        return $this->throttle->acquire(
+            hash('sha256', "otp-identifier\0{$entity}\0{$field}\0" . strtolower($input)),
+            hash('sha256', "otp-recipient\0" . strtolower($address)),
+            $now,
+            self::RESEND_SECONDS,
+            self::MAX_PER_HOUR,
+        );
     }
 
     private function send(WorkflowInstance $instance, Step $step, string $to, string $code, int $minutes): void

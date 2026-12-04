@@ -28,9 +28,16 @@ final readonly class PublicationAdmin
 
     private const int VALUE_MAX = 500;
 
+    /**
+     * @param list<string> $protectedInputs Startangaben, die die Host-App als Kennung liest
+     *                                      (etwa eine Personen-ID). Sie dürfen einen festen
+     *                                      Wert haben, aber nie aus der Adresse kommen: Wer
+     *                                      die Adresse aufruft, ist unbekannt.
+     */
     public function __construct(
         private PublicationRepositoryInterface $publications,
         private DefinitionRepositoryInterface $definitions,
+        private array $protectedInputs = [],
     ) {
     }
 
@@ -83,6 +90,8 @@ final readonly class PublicationAdmin
             foreach ($url as $input) {
                 if (!in_array($input, $declared, true)) {
                     self::error($errors, 'urlInputs', "'{$input}' ist keine Startangabe dieses Workflows.");
+                } elseif (in_array($input, $this->protectedInputs, true)) {
+                    self::error($errors, 'urlInputs', "'{$input}' darf nicht aus der Adresse kommen.");
                 } elseif (array_key_exists($input, $fixed)) {
                     self::error($errors, 'urlInputs', "'{$input}' hat einen festen Wert und kann nicht zusätzlich aus der Adresse kommen.");
                 }

@@ -9,21 +9,36 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 
 ## [Unreleased]
 
+- **Sicherheit:** Die Bremse für Bestätigungscodes liess sich umgehen. Die Sperre «keine
+  zweite Mail in 60 s» stand nur im Kontext des Durchlaufs und galt nur für die zuletzt
+  eingegebene Kennung. Wer zwischen Kennungen wechselte (A, B, A …) oder neue Durchläufe
+  startete, löste jedes Mal eine Mail an A aus, und eine Obergrenze pro Stunde fehlte.
+  Jetzt fragt `otp_request` vor jeder Mail den neuen Port `OtpThrottleInterface`: je
+  Kennung und je Adresse eine Mail pro Minute, je Adresse höchstens fünf pro Stunde
+  (`OtpRequestAction::MAX_PER_HOUR`), über Anfragen und Durchläufe hinweg. Der Port sieht
+  nur Hashes. Gebremst sieht es nach aussen aus wie eine unbekannte Kennung (ADR 13,
+  Nachtrag 3.3).
+  - `PdoOtpThrottle` legt die Sendungen in der neuen Tabelle `wf_otp_throttle` ab
+    (Migration `3.3.0-001-otp-throttle.sql`, auch in `schema.sql`).
+  - Der neue letzte Konstruktor-Parameter `$throttle` von `OtpRequestAction` ist
+    optional. Ohne ihn gilt die Sperre wie in 3.2.0 nur im Durchlauf; Host-Apps mit
+    öffentlichen Links sollten ihn setzen.
 - **Neu: Veröffentlichungen.** Öffentliche Adressen, über die Unbekannte einen Workflow
   starten, etwa `https://…/w/anmeldung`.
-  - Engine: Tabelle `wf_publication` (Migration `3.3.0-001-publication.sql`), neuer Port
-    `PublicationRepositoryInterface` mit `PdoPublicationRepository`, Regeln in
-    `PublicationAdmin` (Name als Teil der Adresse, Pflichtangaben fest belegt oder aus der
-    Adresse erlaubt) und `PublicationStarter` für die Host-App. Aus der Adresse kommen nur
-    erlaubte Angaben, feste Werte gewinnen, der Kontext der Host-App (etwa `link`) über
-    beide. Durchläufe tragen das Subjekt `publication`, jeder Start erhöht einen Zähler.
+  - Engine: Tabelle `wf_publication` (Migration `3.3.0-002-publication.sql`, auch in
+    `schema.sql`), neuer Port `PublicationRepositoryInterface` mit
+    `PdoPublicationRepository`, Regeln in `PublicationAdmin` (Name als Teil der Adresse,
+    Pflichtangaben fest belegt oder aus der Adresse erlaubt) und `PublicationStarter` für
+    die Host-App. Über `$protectedInputs` nennt die Host-App Angaben, die sie als
+    Kennung liest; sie dürfen einen festen Wert haben, aber nie aus der Adresse kommen. Aus der Adresse kommen nur erlaubte Angaben, feste Werte gewinnen, der
+    Kontext der Host-App (etwa `link`) über beide. Durchläufe tragen das Subjekt
+    `publication`, jeder Start erhöht einen Zähler.
   - API, nur Admin: `GET`/`POST /publications`, `GET`/`PUT`/`DELETE /publications/{name}`.
     Die Routen gibt es nur, wenn die Host-App `ApiServices::$publications` mit dem
     Präfix der Adressen liefert; `GET /capabilities` meldet dann `publications: true`.
   - Client: Reiter «Veröffentlichungen» mit Startangaben, fertiger Adresse samt
     «Kopieren» und einem Hinweis, wenn der Workflow Daten schreibt.
   - Den Start selbst, mit Captcha und Ratenbegrenzung, bietet die Host-App an.
-
 - **Neu:** `GET /capabilities` meldet, welche optionalen Teile die Host-App eingeschaltet
   hat, bisher nur `dataSources`. Die Route kommt hinzu, bestehende Antworten bleiben gleich.
   Im Client lädt `WfCapabilities` die Angabe einmal und teilt sie.

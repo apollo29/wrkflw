@@ -1,6 +1,6 @@
 # 13. Aktion an interaktiven Schritten, Bestätigungscode
 
-Status: akzeptiert (2026-12-03, 3.2.0)
+Status: akzeptiert (2026-12-03, 3.2.0); Bremse für Mails in 3.3 nachgeschärft (siehe Nachtrag)
 
 ## Kontext
 
@@ -54,3 +54,53 @@ Feld enthalten keine Daten.
   Host-App; die Engine begrenzt Versuche je Code und Mails je Kennung.
 - Weitere Aktionen an interaktiven Schritten sind möglich (etwa eine Prüfung gegen einen
   Dienst), ohne die Engine zu ändern.
+
+## Nachtrag 3.3 (2026-12-04): Bremse über Durchläufe hinweg
+
+Eine Sicherheitsprüfung hat gezeigt, dass sich die Sperre von 60 s umgehen liess. Sie stand
+nur unter `__otp` im Kontext des Durchlaufs und galt für den Hash der zuletzt eingegebenen
+Kennung. Wer zwischen zwei Kennungen wechselte (A, B, A …) oder neue Durchläufe startete,
+löste jedes Mal eine Mail an A aus. Auch ohne Wechsel ging dauerhaft eine Mail pro Minute an
+dieselbe Adresse, weil eine Obergrenze pro Stunde fehlte. Empfänger sind nur Adressen aus
+den Daten der Host-App: Der Schaden ist Spam und der Ruf des Absenders, kein Datenabfluss.
+
+**Entscheid:** Die Sperre bleibt in der Engine, die laut «Folgen» die Mails je Kennung
+begrenzt. Sie zieht aber aus dem Durchlauf aus. Ein neuer Port `OtpThrottleInterface`
+vermerkt erlaubte Sendungen über Anfragen und Durchläufe hinweg; `PdoOtpThrottle` legt sie
+in `wf_otp_throttle` ab (Migration `3.3.0-001-otp-throttle.sql`, auch in `schema.sql`).
+
+- `otp_request` fragt den Port vor jeder Mail, unabhängig vom Zustand des Durchlaufs.
+  Grenzen: je Kennung und je Adresse eine Mail pro `RESEND_SECONDS` (60 s), je Adresse
+  höchstens `MAX_PER_HOUR` (5) in der letzten Stunde, gleitend gezählt.
+- Der Port sieht nur SHA-256-Hashes: die Kennung zusammen mit Tabelle und Suchfeld, die
+  Adresse klein geschrieben. Klartext steht nirgends, und eine Zeile lebt höchstens eine
+  Stunde. Die Hashes sind ohne geheimen Schlüssel gebildet: Wer die Tabelle liest und eine
+  Adresse vermutet, kann die Vermutung prüfen. Das nehmen wir hin, weil dieselbe Adresse
+  ohnehin in der Datenbank der Host-App steht und die Zeile nach einer Stunde verschwindet.
+- Prüfen und Vermerken sind ein Schritt (`acquire`), damit parallele Anfragen die Grenzen
+  nicht gemeinsam überschreiten. Abgelehnte Anfragen zählen nicht. Sonst hielte ein
+  Angreifer mit einer Anfrage pro Minute die Sperre für eine Adresse dauerhaft zu, und die
+  Person bekäme nie einen Code. Eine vermerkte Sendung bleibt vermerkt, auch wenn der
+  Versand scheitert: im Zweifel lieber keine zweite Mail.
+- Gebremst geht keine Mail hinaus, und nach aussen sieht es aus wie bei einer unbekannten
+  Kennung. Galt im selben Durchlauf schon ein Code für dieselbe Kennung, gilt er weiter.
+- **Zielkonflikt:** Die Obergrenze je Adresse kennt den Anfragenden nicht. Wer die Kennung
+  einer Person kennt, kann ihr Kontingent laufend aufbrauchen, mit einer Anfrage alle zwölf
+  Minuten. Solange er das tut, bekommt die Person über diesen Ablauf keinen neuen Code; die
+  Mails erreichen sie zwar, gelten aber nur in den Durchläufen des Angreifers. Das nehmen
+  wir hin: Statt beliebig vieler Mails gehen höchstens fünf pro Stunde hinaus, und eine
+  Meldung «gebremst» würde verraten, dass die Kennung existiert. Eine Grenze je
+  Anfragendem (IP, Sitzung) kann nur die Host-App ziehen, vor der Aktion wie das Limit je
+  Link in der Coach-Admin; sie dämpft auch diesen Fall.
+- Der Parameter ist optional, damit bestehende Host-Apps unverändert weiterlaufen (Q-10).
+  Ohne ihn gilt nur die Sperre im Kontext wie in 3.2.0. Host-Apps mit öffentlichen Links
+  sollten `PdoOtpThrottle` oder eine eigene Umsetzung übergeben.
+
+**Verworfen:**
+- Sperre weiter im Kontext, nur je Kennung statt für die zuletzt eingegebene: hilft nicht
+  gegen neue Durchläufe.
+- Sperre allein bei der Host-App (Rate-Limit je Link): Die Host-App kennt die Adresse
+  nicht, über viele Links oder Durchläufe ginge die Mail weiter an dieselbe Person. Eine
+  Bremse je Link bleibt daneben sinnvoll.
+- Ein Zähler je Schlüssel mit Zeilensperre (`SELECT … FOR UPDATE`): mehr Sperrlogik für
+  denselben Zweck. Eine Zeile je Sendung reicht und räumt sich selbst auf.

@@ -120,6 +120,30 @@ final class PublicationAdminTest extends TestCase
         self::assertSame('2026-12-31', $this->admin->save(self::input(['validUntil' => '2026-12-31']))->validUntil);
     }
 
+    /**
+     * Was die Host-App als Kennung einer Person liest (etwa `antragId` hier), darf
+     * nicht von Unbekannten über die Adresse kommen. Ein fester Wert bleibt erlaubt:
+     * den setzt der Admin.
+     */
+    public function testProtectedInputsNeverComeFromTheAddress(): void
+    {
+        $h = new EngineHarness();
+        $definition = ApiDefinitions::antrag();
+        $definition['inputs'] = [['name' => 'antragId', 'label' => 'Antrag', 'required' => true]];
+        $h->define($definition);
+        $admin = new PublicationAdmin($this->repo, $h->repo, ['antragId']);
+
+        try {
+            $admin->save(self::input(['fixedInputs' => [], 'urlInputs' => ['antragId']]));
+            self::fail('erwartet: Prüfung schlägt fehl');
+        } catch (PublicationValidationException $e) {
+            self::assertSame(["'antragId' darf nicht aus der Adresse kommen."], $e->errors['urlInputs'] ?? null);
+        }
+
+        $saved = $admin->save(self::input(['fixedInputs' => ['antragId' => 'A-1'], 'urlInputs' => []]));
+        self::assertSame(['antragId' => 'A-1'], $saved->fixedInputs);
+    }
+
     public function testDeleteNeedsAnExistingPublication(): void
     {
         $this->admin->save(self::input());
