@@ -27,7 +27,8 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
   nicht mehr aus dem leeren Feld abgeleitet. Bisher blieb nur eine per «Bedingung…»
   geöffnete Karte stehen; jede andere fiel beim Leeren des Felds und bei «Assistent» auf
   einen Ausdruck, den der Assistent nicht abbildet, zur Sonst-Zeile zurück, und auch die
-  geöffnete verschwand beim Umbenennen des Schritts (9.14).
+  geöffnete verschwand beim Umbenennen des Schritts (9.14). Die Knopf-Ausgänge, die die
+  Karte «Bestätigungscode» anlegt, sind entsprechend Sonst-Zeilen.
 - **Korrektur Editor:** Der Wechsel nach «Erweitert» schrieb einen leeren Assistenten als
   `true` über den Ausdruck. Er nimmt die Bedingung jetzt nur mit, wenn sie eine hat, und
   der Weg zurück übernimmt einen Ausdruck, der in den Assistenten passt.

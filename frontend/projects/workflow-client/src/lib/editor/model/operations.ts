@@ -94,7 +94,7 @@ function newStep(name: string, kind: StepKind): EditorStep {
 }
 
 function button(to: string, event: string, label: string): EditorTransition {
-  return { to, event, label, mode: 'assistant', condition: emptyCondition(), raw: 'true' };
+  return { to, event, label, mode: 'else', condition: emptyCondition(), raw: 'true' };
 }
 
 /**
