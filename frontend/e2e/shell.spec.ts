@@ -1,13 +1,14 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('Shell der Admin-Oberfläche', () => {
-  test('vier Reiter, der aktive ist markiert', async ({ page }) => {
+  test('fünf Reiter, der aktive ist markiert', async ({ page }) => {
     await page.goto('/admin');
     const nav = page.getByRole('navigation', { name: 'Bereiche' });
     await expect(nav.getByRole('link')).toHaveText([
       'Workflows',
       'Instanzen',
       'Vorlagen',
+      'Veröffentlichungen',
       'Datenquellen',
     ]);
     await expect(nav.getByRole('link', { name: 'Workflows' })).toHaveAttribute(

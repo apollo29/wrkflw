@@ -9,6 +9,56 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 
 ## [Unreleased]
 
+## [3.5.0] – 2026-12-04
+
+Veröffentlichungen (öffentliche Start-Adressen) und eine Bremse für Bestätigungscodes je
+Anfragendem. Beides entstand in der Coach-Admin (apollo29/wrkflw#36) und kommt hier ohne
+deren Historie nach `v3`.
+
+### Neu: Veröffentlichungen
+
+- Öffentliche Adressen, über die Unbekannte einen Workflow starten, etwa
+  `https://…/w/anmeldung`.
+- **Engine:** Tabelle `wf_publication` (Migration `3.3.0-002-publication.sql`, auch in
+  `schema.sql`), neuer Port `PublicationRepositoryInterface` mit
+  `PdoPublicationRepository`, Regeln in `PublicationAdmin` (Name als Teil der Adresse,
+  Pflichtangaben fest belegt oder aus der Adresse erlaubt) und `PublicationStarter` für die
+  Host-App. Über `$protectedInputs` (an beiden) nennt die Host-App Angaben, die sie als
+  Kennung liest; sie dürfen einen festen Wert haben, aber nie aus der Adresse kommen. Der
+  Start lässt sie auch bei älteren Veröffentlichungen weg. Aus der Adresse kommen nur
+  erlaubte Angaben, feste Werte gewinnen, der Kontext der Host-App (etwa `link`) über
+  beide. Durchläufe tragen das Subjekt `publication`, jeder Start erhöht einen Zähler.
+- **API, nur Admin:** `GET`/`POST /publications`, `GET`/`PUT`/`DELETE /publications/{name}`.
+  Die Routen gibt es nur, wenn die Host-App `ApiServices::$publications` mit dem Präfix der
+  Adressen liefert; `GET /capabilities` meldet dann `publications: true`.
+- **Client:** Reiter «Veröffentlichungen» mit Startangaben, fertiger Adresse samt
+  «Kopieren» und einem Hinweis, wenn der Workflow Daten schreibt.
+- Den Start selbst, mit Captcha und Ratenbegrenzung, bietet die Host-App an.
+
+### Sicherheit
+
+- **Bestätigungscodes: niemand sperrt eine Person mehr aus.** Bisher galt «je Adresse
+  höchstens fünf Mails pro Stunde» für alle zusammen. Wer die Kennung einer Person kannte,
+  konnte also fünfmal «Code senden» drücken und sie für eine Stunde aussperren. Jetzt
+  zählt die Grenze je Adresse und Anfragendem (`MAX_PER_HOUR`, 5); je Adresse gehen
+  insgesamt höchstens `MAX_PER_HOUR_OVERALL` (20) Mails pro Stunde hinaus. Nach aussen
+  sieht es weiter gleich aus (ADR 13, Nachtrag 3.5).
+  - Neuer Port `RequestOriginInterface`: Die Host-App nennt den Anfragenden, etwa die IP.
+    Neuer letzter Konstruktor-Parameter `$origin` von `OtpRequestAction`, optional.
+  - Neuer Port `RequesterAwareOtpThrottleInterface` (erweitert `OtpThrottleInterface`
+    um `acquireFrom`). `PdoOtpThrottle` setzt ihn um; Spalte `requester_key` in
+    `wf_otp_throttle` (Migration `3.4.0-001-otp-requester.sql`, auch in `schema.sql`).
+  - Abwärtskompatibel: `OtpThrottleInterface` bleibt unverändert. Eigene Bremsen von 3.3
+    und Host-Apps ohne `$origin` behalten das Verhalten von 3.3.
+
+### Migration
+
+- Neu: `3.3.0-002-publication.sql` und `3.4.0-001-otp-requester.sql`. Die Dateien tragen
+  die Nummern aus der Coach-Admin, wo sie schon laufen; der Migrator merkt sich Dateinamen
+  und holt fehlende in Reihenfolge nach, auch neben `3.4.0-001-rest-endpoint.sql`.
+- Host-App: für Veröffentlichungen `ApiServices::$publications` setzen; für die Bremse je
+  Anfragendem `RequestOriginInterface` an `OtpRequestAction` übergeben.
+
 ## [3.4.0] – 2026-12-04
 
 Neuer Schritt «API-Aufruf»: Endpunkte an REST-Verbindungen mit JSON Schema für den

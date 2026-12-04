@@ -11,13 +11,14 @@ interface Tab {
   readonly label: WfMessageKey;
   readonly exact: boolean;
   /** Erscheint nur, wenn die Host-App diesen Teil eingeschaltet hat. */
-  readonly requires?: 'dataSources';
+  readonly requires?: 'dataSources' | 'publications';
 }
 
 const TABS: readonly Tab[] = [
   { path: '.', label: 'nav.workflows', exact: true },
   { path: 'instanzen', label: 'nav.instances', exact: false },
   { path: 'vorlagen', label: 'nav.templates', exact: false },
+  { path: 'oeffentlich', label: 'nav.publications', exact: false, requires: 'publications' },
   { path: 'datenquellen', label: 'nav.dataSources', exact: false, requires: 'dataSources' },
 ];
 

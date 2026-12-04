@@ -78,12 +78,13 @@ CREATE TABLE IF NOT EXISTS wf_trigger_lock (
     KEY idx_until (locked_until)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Bremse für Mails mit Bestätigungscode (ADR 13, Nachtrag): je Sendung die Hashes von
--- Kennung und Adresse, nie Klartext. Zeilen leben höchstens eine Stunde.
+-- Bremse für Mails mit Bestätigungscode (ADR 13, Nachträge): je Sendung die Hashes von
+-- Kennung, Adresse und Anfragendem, nie Klartext. Zeilen leben höchstens eine Stunde.
 CREATE TABLE IF NOT EXISTS wf_otp_throttle (
     id             BIGINT       NOT NULL AUTO_INCREMENT,
     identifier_key CHAR(64)     NOT NULL,
     recipient_key  CHAR(64)     NOT NULL,
+    requester_key  CHAR(64)     NOT NULL DEFAULT '',
     sent_at        DATETIME     NOT NULL,
     PRIMARY KEY (id),
     KEY idx_identifier (identifier_key, sent_at),
@@ -155,6 +156,23 @@ CREATE TABLE IF NOT EXISTS wf_audit (
     detail        JSON         NULL,
     PRIMARY KEY (id),
     KEY idx_object (object_type, object_id, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Öffentliche Adressen, über die Unbekannte einen Workflow starten (Veröffentlichungen).
+CREATE TABLE IF NOT EXISTS wf_publication (
+    name           VARCHAR(64)  NOT NULL,
+    definition_id  VARCHAR(64)  NOT NULL,
+    title          VARCHAR(255) NOT NULL DEFAULT '',
+    description    TEXT         NULL,
+    active         TINYINT(1)   NOT NULL DEFAULT 0,
+    valid_until    DATE         NULL,
+    fixed_inputs   JSON         NOT NULL,
+    url_inputs     JSON         NOT NULL,
+    starts         INT          NOT NULL DEFAULT 0,
+    created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (name),
+    KEY idx_definition (definition_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Angewendete Migrationen (bin/migrate.php).

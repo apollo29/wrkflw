@@ -50,6 +50,7 @@ final readonly class CatalogController
         return JsonIo::json($response, [
             'dataSources' => $this->s->dataSources !== null,
             'apiEndpoints' => $this->s->dataSources?->endpoints !== null,
+            'publications' => $this->s->publications !== null,
         ]);
     }
 

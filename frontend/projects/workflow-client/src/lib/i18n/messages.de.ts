@@ -12,6 +12,7 @@ export const MESSAGES_DE = {
   'nav.instances': 'Instanzen',
   'nav.templates': 'Vorlagen',
   'nav.dataSources': 'Datenquellen',
+  'nav.publications': 'Veröffentlichungen',
   'nav.backToWorkflows': '← Alle Workflows',
   'page.placeholder': 'Dieser Bereich folgt in Phase {phase}.',
 
@@ -532,6 +533,56 @@ export const MESSAGES_DE = {
   'templates.delete.textUsed':
     'Die Vorlage wird noch von {n} Schritt(en) verwendet; das Löschen wird deshalb abgelehnt.',
   'templates.switch.text': 'Die Änderungen an dieser Vorlage sind noch nicht gespeichert.',
+
+  // Veröffentlichungen: öffentliche Adressen für den Start von Workflows
+  'publications.label': 'Veröffentlichungen',
+  'publications.unavailable': 'Veröffentlichungen sind nicht verfügbar.',
+  'publications.unavailable.hint':
+    'Die Host-App hat keine öffentlichen Adressen eingerichtet. Dafür braucht sie einen Präfix für die Adressen.',
+  'publications.empty': 'Noch keine Veröffentlichungen.',
+  'publications.new': '+ Veröffentlichung',
+  'publications.none': 'Wähle links eine Veröffentlichung oder lege eine neue an.',
+  'publications.starts': '{n} Start(s)',
+  'publications.status.active': 'aktiv',
+  'publications.status.off': 'aus',
+  'publications.status.expired': 'abgelaufen',
+  'publications.form': 'Veröffentlichung {name}',
+  'publications.name': 'Name',
+  'publications.name.hint': 'Teil der Adresse. Nach dem Speichern nicht mehr änderbar.',
+  'publications.name.invalid':
+    'Nur Kleinbuchstaben, Ziffern und einzelne Bindestriche, höchstens 64 Zeichen.',
+  'publications.name.taken': 'Diesen Namen gibt es schon.',
+  'publications.workflow': 'Workflow',
+  'publications.workflow.choose': '— Workflow wählen —',
+  'publications.workflow.missing': 'Bitte einen Workflow wählen.',
+  'publications.title': 'Titel',
+  'publications.title.hint': 'Überschrift der Startseite.',
+  'publications.description': 'Beschreibung',
+  'publications.active': 'Aktiv',
+  'publications.validUntil': 'Gültig bis',
+  'publications.validUntil.hint': 'Leer heisst unbefristet. Der letzte Tag zählt mit.',
+  'publications.validUntil.invalid': 'Bitte ein gültiges Datum.',
+  'publications.inputs': 'Startangaben',
+  'publications.inputs.input': 'Angabe',
+  'publications.inputs.fixed': 'Fester Wert',
+  'publications.inputs.fromUrl': 'Aus Adresse erlaubt',
+  'publications.inputs.required': 'Pflicht',
+  'publications.inputs.none': 'Der Workflow erwartet keine Startangaben.',
+  'publications.inputs.uncovered': 'Fester Wert oder aus der Adresse erlauben.',
+  'publications.url': 'Adresse',
+  'publications.url.pending': 'Die Adresse erscheint nach dem Speichern.',
+  'publications.url.copy': 'Kopieren',
+  'publications.url.copied': 'Adresse kopiert.',
+  'publications.url.example': 'Mit Angaben aus der Adresse: {url}',
+  'publications.writes':
+    'Dieser Workflow schreibt Daten ({steps}). Über die öffentliche Adresse lösen jetzt auch Unbekannte diese Schritte aus.',
+  'publications.saved': 'Gespeichert: {name}.',
+  'publications.deleted': 'Gelöscht: {name}.',
+  'publications.delete.title': 'Veröffentlichung «{name}» löschen?',
+  'publications.delete.text':
+    'Die Adresse funktioniert danach nicht mehr. Laufende Durchläufe und ihre persönlichen Links bleiben erhalten.',
+  'publications.switch.text':
+    'Die Änderungen an dieser Veröffentlichung sind noch nicht gespeichert.',
 
   // Datenquellen (9.16, F-133 bis F-145)
   'sources.area': 'Art',

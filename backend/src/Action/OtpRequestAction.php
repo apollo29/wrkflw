@@ -11,6 +11,8 @@ use WorkflowEngine\Contracts\ConfigurableActionInterface;
 use WorkflowEngine\Contracts\EmailMessage;
 use WorkflowEngine\Contracts\MailerInterface;
 use WorkflowEngine\Contracts\OtpThrottleInterface;
+use WorkflowEngine\Contracts\RequesterAwareOtpThrottleInterface;
+use WorkflowEngine\Contracts\RequestOriginInterface;
 use WorkflowEngine\Contracts\TemplateRepositoryInterface;
 use WorkflowEngine\Definition\Step;
 use WorkflowEngine\Engine\PlaceholderRenderer;
@@ -32,8 +34,12 @@ use WorkflowEngine\Model\DataGateway;
  *
  * Vor jeder Mail fragt die Aktion die Bremse (`OtpThrottleInterface`): je Kennung und je
  * Adresse eine Mail pro `RESEND_SECONDS`, je Adresse höchstens `MAX_PER_HOUR` pro Stunde,
- * über Durchläufe hinweg. Gebremst sieht es nach aussen aus wie eine unbekannte Kennung.
- * Ohne Bremse gilt nur die Sperre im Kontext des Durchlaufs (Verhalten bis 3.2.0).
+ * über Durchläufe hinweg. Kennt die Bremse den Anfragenden
+ * (`RequesterAwareOtpThrottleInterface`, ab 3.5), gilt `MAX_PER_HOUR` je Adresse und
+ * Anfragendem und je Adresse insgesamt `MAX_PER_HOUR_OVERALL`. Den Anfragenden nennt die
+ * Host-App über `RequestOriginInterface`; ohne ihn teilen sich alle Anfragen ein
+ * Kontingent. Gebremst sieht es nach aussen aus wie eine unbekannte Kennung. Ohne Bremse
+ * gilt nur die Sperre im Kontext des Durchlaufs (Verhalten bis 3.2.0).
  */
 final readonly class OtpRequestAction implements ActionInterface, ConfigurableActionInterface
 {
@@ -46,8 +52,18 @@ final readonly class OtpRequestAction implements ActionInterface, ConfigurableAc
     /** Innerhalb dieser Zeit geht an dieselbe Kennung und an dieselbe Adresse keine zweite Mail. */
     public const int RESEND_SECONDS = 60;
 
-    /** Höchstens so viele Mails gehen in einer Stunde an dieselbe Adresse. */
+    /**
+     * Höchstens so viele Mails gehen in einer Stunde an dieselbe Adresse; kennt die Bremse
+     * den Anfragenden, je Anfragendem. Wer die Kennung einer Person kennt, braucht dann nur
+     * sein eigenes Kontingent auf, nicht ihres.
+     */
     public const int MAX_PER_HOUR = 5;
+
+    /**
+     * Kennt die Bremse den Anfragenden: höchstens so viele Mails gehen in einer Stunde an
+     * dieselbe Adresse, von allen zusammen (gegen Spam über viele Anschlüsse).
+     */
+    public const int MAX_PER_HOUR_OVERALL = 20;
 
     private const int DEFAULT_MINUTES = 10;
 
@@ -58,6 +74,7 @@ final readonly class OtpRequestAction implements ActionInterface, ConfigurableAc
         private PlaceholderRenderer $renderer = new PlaceholderRenderer(),
         private ClockInterface $clock = new SystemClock(),
         private ?OtpThrottleInterface $throttle = null,
+        private ?RequestOriginInterface $origin = null,
     ) {
     }
 
@@ -141,7 +158,7 @@ final readonly class OtpRequestAction implements ActionInterface, ConfigurableAc
 
     /**
      * Fragt die Bremse, ob jetzt eine Mail gehen darf. Sie sieht nur Hashes: die Kennung
-     * zusammen mit Tabelle und Suchfeld, die Adresse klein geschrieben.
+     * zusammen mit Tabelle und Suchfeld, die Adresse klein geschrieben, den Anfragenden.
      */
     private function mayMail(string $entity, string $field, string $input, string $address, \DateTimeImmutable $now): bool
     {
@@ -149,13 +166,22 @@ final readonly class OtpRequestAction implements ActionInterface, ConfigurableAc
             return true;
         }
 
-        return $this->throttle->acquire(
-            hash('sha256', "otp-identifier\0{$entity}\0{$field}\0" . strtolower($input)),
-            hash('sha256', "otp-recipient\0" . strtolower($address)),
-            $now,
-            self::RESEND_SECONDS,
-            self::MAX_PER_HOUR,
-        );
+        $identifierKey = hash('sha256', "otp-identifier\0{$entity}\0{$field}\0" . strtolower($input));
+        $recipientKey = hash('sha256', "otp-recipient\0" . strtolower($address));
+        if ($this->throttle instanceof RequesterAwareOtpThrottleInterface) {
+            return $this->throttle->acquireFrom(
+                $identifierKey,
+                $recipientKey,
+                hash('sha256', "otp-requester\0" . ($this->origin?->requester() ?? '')),
+                $now,
+                self::RESEND_SECONDS,
+                self::MAX_PER_HOUR,
+                self::MAX_PER_HOUR_OVERALL,
+            );
+        }
+
+        // Eine Bremse wie in 3.3 kennt den Anfragenden nicht: je Adresse MAX_PER_HOUR.
+        return $this->throttle->acquire($identifierKey, $recipientKey, $now, self::RESEND_SECONDS, self::MAX_PER_HOUR);
     }
 
     private function send(WorkflowInstance $instance, Step $step, string $to, string $code, int $minutes): void

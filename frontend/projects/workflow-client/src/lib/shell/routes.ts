@@ -51,6 +51,12 @@ export const workflowAdminRoutes: Routes = [
         canDeactivate: [wfUnsavedChangesGuard],
       },
       {
+        path: 'oeffentlich',
+        loadComponent: () =>
+          import('../publications/publications-page').then((m) => m.WfPublicationsPage),
+        canDeactivate: [wfUnsavedChangesGuard],
+      },
+      {
         path: 'datenquellen',
         loadComponent: () =>
           import('../data-sources/data-sources-page').then((m) => m.WfDataSourcesPage),

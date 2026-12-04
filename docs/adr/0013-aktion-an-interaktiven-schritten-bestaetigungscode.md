@@ -91,7 +91,8 @@ in `wf_otp_throttle` ab (Migration `3.3.0-001-otp-throttle.sql`, auch in `schema
   wir hin: Statt beliebig vieler Mails gehen höchstens fünf pro Stunde hinaus, und eine
   Meldung «gebremst» würde verraten, dass die Kennung existiert. Eine Grenze je
   Anfragendem (IP, Sitzung) kann nur die Host-App ziehen, vor der Aktion wie das Limit je
-  Link in der Coach-Admin; sie dämpft auch diesen Fall.
+  Link in der Coach-Admin; sie dämpft auch diesen Fall. *Seit 3.5 gelöst, siehe
+  Nachtrag 3.5.*
 - Der Parameter ist optional, damit bestehende Host-Apps unverändert weiterlaufen (Q-10).
   Ohne ihn gilt nur die Sperre im Kontext wie in 3.2.0. Host-Apps mit öffentlichen Links
   sollten `PdoOtpThrottle` oder eine eigene Umsetzung übergeben.
@@ -104,3 +105,37 @@ in `wf_otp_throttle` ab (Migration `3.3.0-001-otp-throttle.sql`, auch in `schema
   Bremse je Link bleibt daneben sinnvoll.
 - Ein Zähler je Schlüssel mit Zeilensperre (`SELECT … FOR UPDATE`): mehr Sperrlogik für
   denselben Zweck. Eine Zeile je Sendung reicht und räumt sich selbst auf.
+
+## Nachtrag 3.5 (2026-12-04): Grenze je Anfragendem
+
+Der Zielkonflikt aus 3.3 wiegt schwerer als angenommen. Wer die Kennung einer Person kennt
+(oft nur ihre E-Mail-Adresse), drückt fünfmal «Code senden» und sperrt sie für eine Stunde
+aus. Das geht mit wenig Aufwand und ist kaum zu bemerken.
+
+**Entscheid:** Die Obergrenze je Stunde zählt je Adresse **und Anfragendem**. Wer fremde
+Kennungen eingibt, braucht nur sein eigenes Kontingent auf.
+
+- Neuer Port `RequestOriginInterface`: Die Host-App nennt den Anfragenden der laufenden
+  Anfrage, etwa die IP (bei IPv6 das /64). Die Engine gibt ihn nur als Hash weiter. Ohne
+  Port oder ohne Wert (Cron, Kommandozeile) ist er leer, und alle teilen sich ein
+  Kontingent wie in 3.3.
+- Neuer Port `RequesterAwareOtpThrottleInterface extends OtpThrottleInterface` mit
+  `acquireFrom(…, $requesterKey, …, $perRequesterHour, $perHour)`. `otp_request` nutzt ihn,
+  wenn die Bremse ihn umsetzt: je Adresse und Anfragendem höchstens `MAX_PER_HOUR` (5), je
+  Adresse insgesamt höchstens `MAX_PER_HOUR_OVERALL` (20), gegen Spam über viele
+  Anschlüsse. Die Sperre von 60 s je Kennung und je Adresse gilt weiter für alle.
+- `PdoOtpThrottle` setzt ihn um, mit der neuen Spalte `requester_key` (Migration
+  `3.4.0-001-otp-requester.sql`, auch in `schema.sql`). Sein `acquire()` aus 3.3 zählt wie
+  bisher alle zusammen.
+- Gebremst sieht es nach aussen weiter aus wie eine unbekannte Kennung.
+- Restrisiko: Wer über mehrere Anschlüsse verfügt, kann die Person weiterhin aussperren,
+  braucht dafür aber vier verschiedene (4 × 5 = 20) statt eines. Dagegen hilft nur ein
+  Limit der Host-App vor der Aktion.
+
+**Verworfen:**
+- Die Signatur von `OtpThrottleInterface::acquire` ändern: Der Port ist mit 3.3 veröffentlicht,
+  das wäre eine neue Hauptversion (Q-10). Umsetzungen von 3.3 laufen unverändert weiter und
+  bekommen wie bisher `MAX_PER_HOUR` je Adresse.
+- Grenze je Anfragendem allein bei der Host-App: Die Host-App kennt die Adresse nicht. Sie
+  könnte nur alle Code-Mails eines Anschlusses bremsen, nicht die an eine Person.
+- Eine Meldung «gebremst»: verriete, dass die Kennung existiert.

@@ -17,10 +17,12 @@ use WorkflowEngine\Http\Access;
 use WorkflowEngine\Http\ApiFactory;
 use WorkflowEngine\Http\ApiServices;
 use WorkflowEngine\Http\DataSources;
+use WorkflowEngine\Http\Publications;
 use WorkflowEngine\Model\DataCatalog;
 use WorkflowEngine\Model\DataGateway;
 use WorkflowEngine\Model\DataModelRegistry;
 use WorkflowEngine\Persistence\PersistenceRegistry;
+use WorkflowEngine\Publication\PublicationAdmin;
 use WorkflowEngine\Rest\Actor;
 use WorkflowEngine\Rest\DataSourceAdmin;
 use WorkflowEngine\Rest\RestDataModelSource;
@@ -39,6 +41,8 @@ final class ApiHarness
 
     public readonly InMemoryDataSourceStore $store;
 
+    public readonly InMemoryPublicationRepository $publications;
+
     /** @var list<MockResponse> Antworten des externen REST-Systems */
     public array $responses = [];
 
@@ -51,11 +55,12 @@ final class ApiHarness
     /** Test-Zugriff über den Header `X-Test-User` (admin, user). */
     public readonly AccessResolverInterface $access;
 
-    public function __construct(bool $withDataSources = true)
+    public function __construct(bool $withDataSources = true, bool $withPublications = true)
     {
         $this->h = new EngineHarness();
         $this->h->addModel(Models::antrag());
         $this->store = new InMemoryDataSourceStore();
+        $this->publications = new InMemoryPublicationRepository();
 
         $options = new RestOptions();
         $resolver = new FakeResolver(['api.example.org' => ['93.184.216.34'], 'intern.example.org' => ['10.0.0.2']]);
@@ -102,6 +107,9 @@ final class ApiHarness
                 }
             },
             dataSources: $withDataSources ? new DataSources($admin, $this->store, $this->store, $this->store, $this->store, $this->store) : null,
+            publications: $withPublications
+                ? new Publications(new PublicationAdmin($this->publications, $this->h->repo), $this->publications, 'https://coach.example.org/w/')
+                : null,
         );
 
         $this->services = $services;
