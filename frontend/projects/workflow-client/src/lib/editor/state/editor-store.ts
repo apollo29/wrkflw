@@ -3,6 +3,7 @@ import { firstValueFrom } from 'rxjs';
 import { WfApiError } from '../../api/api-error';
 import type {
   ActionInfo,
+  ApiEndpointInfo,
   DefinitionStatus,
   DefinitionSummary,
   JsonObject,
@@ -53,6 +54,8 @@ export interface EditorCatalogs {
   readonly uploadHandlers: readonly UploadHandler[];
   readonly templates: readonly TemplateSummary[];
   readonly definitions: readonly DefinitionSummary[];
+  /** Endpunkte für «API-Aufruf» (ADR 14); leer ohne Endpunkte oder bei älterer Engine. */
+  readonly endpoints: readonly ApiEndpointInfo[];
 }
 
 const EMPTY_CATALOGS: EditorCatalogs = {
@@ -62,6 +65,7 @@ const EMPTY_CATALOGS: EditorCatalogs = {
   uploadHandlers: [],
   templates: [],
   definitions: [],
+  endpoints: [],
 };
 
 /** Prüfung beim Server, nach der letzten Änderung (ms). */
@@ -103,7 +107,14 @@ export class EditorStore {
   readonly steps = computed(() => this.model().steps);
   readonly order = computed(() => orderedStepNames(this.model()));
   readonly sections = computed(() => flowSections(this.model()));
-  readonly variables = computed(() => contextVariables(this.model()));
+  readonly variables = computed(() =>
+    contextVariables(this.model(), (name) => this.endpoint(name)),
+  );
+
+  /** Endpunkt aus dem Katalog (ADR 14). */
+  endpoint(name: string): ApiEndpointInfo | undefined {
+    return this.catalogs().endpoints.find((e) => e.name === name);
+  }
   readonly selectedStep = computed<EditorStep | null>(
     () => this.model().steps.find((s) => s.name === this.selected()) ?? null,
   );
@@ -128,6 +139,7 @@ export class EditorStore {
     const local = localChecks(this.model(), {
       hasAction: (key) => catalog.length === 0 || catalog.some((a) => a.key === key),
       startInputs: (id) => definitions.find((d) => d.id === id)?.structure?.inputs ?? [],
+      endpoint: (name) => this.endpoint(name),
     });
     const issues: EditorIssue[] = local.map((c) => ({
       ...c,
@@ -228,32 +240,37 @@ export class EditorStore {
   private async loadCatalogs(): Promise<void> {
     // Fehlende Kataloge sind kein Fehler: die Listen bleiben leer, die Felder erklären es (E-39).
     const safe = <T>(p: Promise<T>, fallback: T): Promise<T> => p.catch(() => fallback);
-    const [actions, models, writable, handlers, templates, definitions] = await Promise.all([
-      safe(
-        firstValueFrom(this.api.catalogs.actions()).then((r) => r.actions),
-        [],
-      ),
-      safe(
-        firstValueFrom(this.api.catalogs.dataModels()).then((r) => r.models),
-        [],
-      ),
-      safe(
-        firstValueFrom(this.api.catalogs.dataModels(true)).then((r) => r.models),
-        [],
-      ),
-      safe(
-        firstValueFrom(this.api.catalogs.uploadHandlers()).then((r) => r.handlers),
-        [],
-      ),
-      safe(
-        firstValueFrom(this.api.templates.list()).then((r) => r.templates),
-        [],
-      ),
-      safe(
-        firstValueFrom(this.api.definitions.list()).then((r) => r.definitions),
-        [],
-      ),
-    ]);
+    const [actions, models, writable, handlers, templates, definitions, endpoints] =
+      await Promise.all([
+        safe(
+          firstValueFrom(this.api.catalogs.actions()).then((r) => r.actions),
+          [],
+        ),
+        safe(
+          firstValueFrom(this.api.catalogs.dataModels()).then((r) => r.models),
+          [],
+        ),
+        safe(
+          firstValueFrom(this.api.catalogs.dataModels(true)).then((r) => r.models),
+          [],
+        ),
+        safe(
+          firstValueFrom(this.api.catalogs.uploadHandlers()).then((r) => r.handlers),
+          [],
+        ),
+        safe(
+          firstValueFrom(this.api.templates.list()).then((r) => r.templates),
+          [],
+        ),
+        safe(
+          firstValueFrom(this.api.definitions.list()).then((r) => r.definitions),
+          [],
+        ),
+        safe(
+          firstValueFrom(this.api.catalogs.apiEndpoints()).then((r) => r.endpoints),
+          [],
+        ),
+      ]);
     this.catalogs.set({
       actions,
       models,
@@ -261,6 +278,7 @@ export class EditorStore {
       uploadHandlers: handlers,
       templates,
       definitions,
+      endpoints,
     });
   }
 

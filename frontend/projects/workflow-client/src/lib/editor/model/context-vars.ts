@@ -1,10 +1,11 @@
+import type { ApiEndpointInfo } from '../../api/models';
 import { EditorModel } from './definition-mapping';
 import { stepKind } from './operations';
 
 export type VariableOrigin =
   | { readonly kind: 'input' }
   | {
-      readonly kind: 'data-check' | 'data-write' | 'workflow' | 'field' | 'otp';
+      readonly kind: 'data-check' | 'data-write' | 'workflow' | 'field' | 'otp' | 'api-call';
       readonly step: string;
     };
 
@@ -21,7 +22,10 @@ function text(value: unknown, fallback: string): string {
  * Kontext-Variablen mit Herkunft (9.6). Grundlage für die Anzeige in der Seitenspalte, die
  * Vorschläge im Bedingungsfeld und die Platzhalter im HTML-Editor.
  */
-export function contextVariables(model: EditorModel): ContextVariable[] {
+export function contextVariables(
+  model: EditorModel,
+  endpoint?: (name: string) => ApiEndpointInfo | undefined,
+): ContextVariable[] {
   const out: ContextVariable[] = [];
   const seen = new Set<string>();
   const add = (name: string, origin: VariableOrigin): void => {
@@ -53,6 +57,17 @@ export function contextVariables(model: EditorModel): ContextVariable[] {
         const as = text(step.config['as'], 'written');
         add(as, { kind: 'data-write', ...at });
         add(`${as}Count`, { kind: 'data-write', ...at });
+        break;
+      }
+      case 'api-call': {
+        // Wie die Engine: <as>Status, <as>Ok und je Antwort-Feld des Endpunkts <as>_<feld>.
+        const as = text(step.config['as'], 'api');
+        add(`${as}Status`, { kind: 'api-call', ...at });
+        add(`${as}Ok`, { kind: 'api-call', ...at });
+        const name = text(step.config['endpoint'], '');
+        for (const field of (name && endpoint?.(name)?.responseFields) || []) {
+          add(`${as}_${field.name}`, { kind: 'api-call', ...at });
+        }
         break;
       }
       case 'workflow':

@@ -155,6 +155,61 @@ export const DEMO_DEFINITIONS: Record<string, unknown>[] = [
       },
     },
   },
+  {
+    // Schritt «API-Aufruf» (ADR 14): Payload nach dem Schema des Endpunkts. Leere optionale
+    // Angaben (Strasse, Telefon) fehlen im Payload.
+    id: 'kontakt-anlegen',
+    name: 'Kontakt im CRM anlegen',
+    startStep: 'erfassen',
+    inputs: [{ name: 'kundeId', label: 'Kunde', required: true, beispiel: 'K-77' }],
+    steps: {
+      erfassen: {
+        type: 'interactive',
+        ui: {
+          title: 'Neuer Kontakt',
+          fields: [
+            { name: 'vorname', label: 'Vorname', type: 'text', required: true },
+            { name: 'nachname', label: 'Nachname', type: 'text', required: true },
+            { name: 'email', label: 'E-Mail', type: 'text', required: true },
+            { name: 'strasse', label: 'Strasse', type: 'text' },
+            { name: 'ort', label: 'Ort', type: 'text', required: true },
+            { name: 'mobil', label: 'Mobil', type: 'text' },
+          ],
+        },
+        transitions: [{ to: 'anlegen', event: 'submit', label: 'Anlegen' }],
+      },
+      anlegen: {
+        type: 'automatic',
+        action: 'api_call',
+        config: {
+          endpoint: 'kontakt_anlegen',
+          as: 'crm',
+          params: { kundeId: '{{kundeId}}' },
+          payload: {
+            vorname: '{{vorname}}',
+            nachname: '{{nachname}}',
+            email: '{{email}}',
+            newsletter: { value: false },
+            adresse: { strasse: '{{strasse}}', ort: '{{ort}}' },
+            telefone: { items: [{ nummer: '{{mobil}}' }] },
+          },
+        },
+        transitions: [{ to: 'bestaetigen', when: "context['crmOk'] == true" }, { to: 'fehler' }],
+      },
+      bestaetigen: {
+        type: 'automatic',
+        action: 'send_email',
+        config: { to: '{{email}}', subject: 'Kontakt {{crm_nummer}} angelegt' },
+        transitions: [],
+      },
+      fehler: {
+        type: 'automatic',
+        action: 'send_email',
+        config: { to: 'team@example.org', subject: 'CRM-Fehler ({{crmStatus}})' },
+        transitions: [],
+      },
+    },
+  },
 ];
 
 export const DEMO_ACTIONS = [
@@ -183,6 +238,7 @@ export const DEMO_ACTIONS = [
   { key: 'write_data', label: 'Daten schreiben', fields: [] },
   { key: 'otp_request', label: 'Code anfordern', fields: [] },
   { key: 'otp_verify', label: 'Code prüfen', fields: [] },
+  { key: 'api_call', label: 'API-Aufruf', fields: [] },
   {
     key: 'notify_slack',
     label: 'Slack benachrichtigen',

@@ -28,6 +28,17 @@ export interface DemoModel {
   fields: { name: string; label: string; type: string; path: string; writable: boolean }[];
 }
 
+export interface DemoEndpoint {
+  name: string;
+  label: string;
+  connection: string;
+  method: string;
+  path: string;
+  pathParams: string[];
+  requestSchema: string | null;
+  responseFields: { name: string; path: string }[];
+}
+
 export interface DemoTrigger {
   id: string;
   name: string;
@@ -53,6 +64,7 @@ export interface DemoAudit {
 export interface SourcesDb {
   connections: DemoConnection[];
   models: DemoModel[];
+  endpoints: DemoEndpoint[];
   triggers: DemoTrigger[];
   audit: DemoAudit[];
 }
@@ -66,6 +78,42 @@ export interface DefinitionView {
 }
 
 const ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+const ENDPOINT_NAME = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/;
+const RESPONSE_FIELD = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+const RESPONSE_PATH = /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/;
+const BODY_METHODS = ['POST', 'PUT', 'PATCH'];
+
+/** Schema des Demo-Endpunkts: verschachtelte Adresse, optionale Telefonliste. */
+export const KONTAKT_SCHEMA = {
+  type: 'object',
+  required: ['vorname', 'nachname', 'email'],
+  properties: {
+    vorname: { type: 'string', title: 'Vorname' },
+    nachname: { type: 'string', title: 'Nachname' },
+    email: { type: 'string', format: 'email', title: 'E-Mail' },
+    newsletter: { type: 'boolean', description: 'Anmeldung für den Newsletter' },
+    adresse: {
+      type: 'object',
+      required: ['ort'],
+      properties: {
+        strasse: { type: 'string' },
+        plz: { type: 'string' },
+        ort: { type: 'string' },
+      },
+    },
+    telefone: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['nummer'],
+        properties: {
+          art: { type: 'string', enum: ['privat', 'mobil', 'geschaeft'] },
+          nummer: { type: 'string' },
+        },
+      },
+    },
+  },
+};
 const PATH = /^[A-Za-z_]\w*(\.\w+)*$/;
 
 export function seedSources(): SourcesDb {
@@ -80,6 +128,29 @@ export function seedSources(): SourcesDb {
         authType: 'bearer',
         authHeader: null,
         secretStored: true,
+      },
+      {
+        id: 'demo-crm',
+        name: 'Demo-CRM',
+        baseUrl: 'https://crm.example.org/api',
+        authType: 'api_key',
+        authHeader: 'X-Api-Key',
+        secretStored: true,
+      },
+    ],
+    endpoints: [
+      {
+        name: 'kontakt_anlegen',
+        label: 'Kontakt anlegen',
+        connection: 'demo-crm',
+        method: 'POST',
+        path: '/kunden/{kundeId}/kontakte',
+        pathParams: ['kundeId'],
+        requestSchema: JSON.stringify(KONTAKT_SCHEMA),
+        responseFields: [
+          { name: 'id', path: 'data.id' },
+          { name: 'nummer', path: 'data.nummer' },
+        ],
       },
     ],
     models: [
@@ -134,6 +205,14 @@ export function seedSources(): SourcesDb {
       },
     ],
     audit: [
+      {
+        at: at(13),
+        actor,
+        action: 'endpoint.created',
+        objectType: 'endpoint',
+        objectId: 'kontakt_anlegen',
+        detail: {},
+      },
       {
         at: at(12),
         actor,
@@ -432,6 +511,77 @@ function triggerFrom(
   };
 }
 
+function endpointDetail(e: DemoEndpoint): Record<string, unknown> {
+  return {
+    method: e.method,
+    path: e.path,
+    schema: e.requestSchema !== null,
+    responseFields: e.responseFields.map((f) => f.name),
+  };
+}
+
+/** Endpunkt aus dem Body, mit den Prüfungen von `RestEndpoint` (vereinfacht, ADR 14). */
+function endpointFrom(
+  b: Record<string, unknown>,
+  name: string,
+  db: SourcesDb,
+): DemoEndpoint | Observable<never> {
+  const errors: Record<string, string[]> = {};
+  if (!ENDPOINT_NAME.test(name)) errors['name'] = ['Der Name ist ungültig.'];
+  const connection = str(b['connection']);
+  if (!db.connections.some((c) => c.id === connection))
+    errors['connection'] = [`Die Verbindung '${connection}' gibt es nicht.`];
+  const method = str(b['method']).toUpperCase();
+  if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method))
+    errors['method'] = [`Die Methode '${method}' wird nicht unterstützt.`];
+  const path = str(b['path']);
+  if (!path.startsWith('/') || path.startsWith('//'))
+    errors['path'] = ['Der Pfad muss relativ sein und mit «/» beginnen.'];
+  const rawSchema = b['requestSchema'];
+  let requestSchema: string | null = null;
+  if (typeof rawSchema === 'string' && rawSchema.trim() !== '') {
+    if (!BODY_METHODS.includes(method)) {
+      errors['requestSchema'] = ['Ein Schema gibt es nur bei POST, PUT und PATCH.'];
+    } else {
+      try {
+        const parsed = JSON.parse(rawSchema) as Record<string, unknown>;
+        if (parsed === null || typeof parsed !== 'object' || parsed['type'] !== 'object')
+          errors['requestSchema'] = ['Die Wurzel des Schemas muss «type: object» sein.'];
+        else if (['oneOf', 'anyOf', 'allOf', 'not', 'if'].some((k) => rawSchema.includes(`"${k}"`)))
+          errors['requestSchema'] = [
+            'Varianten (oneOf, anyOf, allOf, not, if) werden nicht unterstützt.',
+          ];
+        else requestSchema = JSON.stringify(parsed);
+      } catch {
+        errors['requestSchema'] = ['Das Schema ist kein gültiges JSON.'];
+      }
+    }
+  }
+  const responseFields = (Array.isArray(b['responseFields']) ? b['responseFields'] : []).map(
+    (f) => ({
+      name: str((f as Record<string, unknown>)['name']),
+      path: str((f as Record<string, unknown>)['path']),
+    }),
+  );
+  const seen = new Set<string>();
+  for (const f of responseFields) {
+    if (!RESPONSE_FIELD.test(f.name) || seen.has(f.name) || !RESPONSE_PATH.test(f.path))
+      errors[`responseFields.${f.name}`] = [`Das Antwort-Feld '${f.name}' ist ungültig.`];
+    seen.add(f.name);
+  }
+  if (Object.keys(errors).length > 0) return fields(errors);
+  return {
+    name,
+    label: str(b['label']) || name,
+    connection,
+    method,
+    path,
+    pathParams: [...path.matchAll(/\{([A-Za-z_]\w*)\}/g)].map((x) => x[1]!),
+    requestSchema,
+    responseFields,
+  };
+}
+
 /** `/data-sources/…` (path ohne `data-sources`). `save` speichert die Ablage. */
 export function dataSources(
   db: SourcesDb,
@@ -479,7 +629,8 @@ export function dataSources(
     const found = db.connections.find((c) => c.id === id);
     if (!found) return fail(404, 'not_found', `Verbindung '${id}' nicht gefunden.`);
     const users = db.models.filter((x) => x.connection === id).map((x) => x.name);
-    if (sub === 'usage' && m === 'GET') return ok({ id, models: users });
+    const endpointUsers = db.endpoints.filter((e) => e.connection === id).map((e) => e.name);
+    if (sub === 'usage' && m === 'GET') return ok({ id, models: users, endpoints: endpointUsers });
     if (sub === 'test' && m === 'POST') {
       return ok({
         ok: true,
@@ -511,8 +662,9 @@ export function dataSources(
       return ok(found);
     }
     if (!sub && m === 'DELETE') {
-      if (users.length > 0)
-        return fields({ connection: [`Die Verbindung wird verwendet von: ${users.join(', ')}.`] });
+      const all = [...users, ...endpointUsers.map((e) => `Endpunkt ${e}`)];
+      if (all.length > 0)
+        return fields({ connection: [`Die Verbindung wird verwendet von: ${all.join(', ')}.`] });
       db.connections = db.connections.filter((c) => c !== found);
       log(db, 'connection.deleted', 'connection', found.id);
       save();
@@ -575,6 +727,40 @@ export function dataSources(
         });
       db.models = db.models.filter((x) => x !== found);
       log(db, 'model.deleted', 'model', found.name);
+      save();
+      return ok(null, 204);
+    }
+  }
+
+  if (area === 'endpoints') {
+    if (!id) {
+      if (m === 'GET') return ok({ endpoints: db.endpoints });
+      if (m === 'POST') {
+        const name = str(b['name']);
+        if (db.endpoints.some((e) => e.name === name))
+          return fail(409, 'exists', `Einen Endpunkt '${name}' gibt es bereits.`);
+        const endpoint = endpointFrom(b, name, db);
+        if (endpoint instanceof Observable) return endpoint;
+        db.endpoints.push(endpoint);
+        log(db, 'endpoint.created', 'endpoint', name, endpointDetail(endpoint));
+        save();
+        return ok(endpoint, 201);
+      }
+    }
+    const found = db.endpoints.find((e) => e.name === id);
+    if (!found) return fail(404, 'not_found', `Endpunkt '${id}' nicht gefunden.`);
+    if (!sub && m === 'GET') return ok(found);
+    if (!sub && m === 'PUT') {
+      const endpoint = endpointFrom(b, found.name, db);
+      if (endpoint instanceof Observable) return endpoint;
+      Object.assign(found, endpoint);
+      log(db, 'endpoint.updated', 'endpoint', found.name, endpointDetail(endpoint));
+      save();
+      return ok(found);
+    }
+    if (!sub && m === 'DELETE') {
+      db.endpoints = db.endpoints.filter((e) => e !== found);
+      log(db, 'endpoint.deleted', 'endpoint', found.name);
       save();
       return ok(null, 204);
     }

@@ -6,6 +6,7 @@ import { WfApiError } from './api-error';
 import type {
   ActionInfo,
   AuditEntry,
+  ApiEndpointInfo,
   Capabilities,
   Connection,
   ConnectionInput,
@@ -21,6 +22,7 @@ import type {
   JsonObject,
   ModelInfo,
   ModelUsage,
+  RestEndpoint,
   RestModel,
   SampleResult,
   SaveDefinitionRequest,
@@ -119,6 +121,8 @@ export class WorkflowApi {
     uploadHandlers: (): Observable<{ handlers: UploadHandler[] }> =>
       this.send('GET', '/upload-handlers'),
     capabilities: (): Observable<Capabilities> => this.send('GET', '/capabilities'),
+    apiEndpoints: (): Observable<{ endpoints: ApiEndpointInfo[] }> =>
+      this.send('GET', '/api-endpoints'),
   };
 
   readonly templates = {
@@ -147,8 +151,20 @@ export class WorkflowApi {
       this.send('DELETE', apiPath('data-sources', 'connections', id)),
     testConnection: (id: string): Observable<ConnectionTest> =>
       this.send('POST', apiPath('data-sources', 'connections', id, 'test')),
-    connectionUsage: (id: string): Observable<{ id: string; models: string[] }> =>
+    connectionUsage: (
+      id: string,
+    ): Observable<{ id: string; models: string[]; endpoints?: string[] }> =>
       this.send('GET', apiPath('data-sources', 'connections', id, 'usage')),
+    endpoints: (): Observable<{ endpoints: RestEndpoint[] }> =>
+      this.send('GET', '/data-sources/endpoints'),
+    endpoint: (name: string): Observable<RestEndpoint> =>
+      this.send('GET', apiPath('data-sources', 'endpoints', name)),
+    createEndpoint: (body: RestEndpoint): Observable<RestEndpoint> =>
+      this.send('POST', '/data-sources/endpoints', body),
+    updateEndpoint: (name: string, body: RestEndpoint): Observable<RestEndpoint> =>
+      this.send('PUT', apiPath('data-sources', 'endpoints', name), body),
+    deleteEndpoint: (name: string): Observable<void> =>
+      this.send('DELETE', apiPath('data-sources', 'endpoints', name)),
     models: (): Observable<{ models: RestModel[] }> => this.send('GET', '/data-sources/models'),
     model: (name: string): Observable<RestModel> =>
       this.send('GET', apiPath('data-sources', 'models', name)),

@@ -66,12 +66,14 @@ export const MESSAGES_DE = {
   'step.kind.workflow': 'Workflow',
   'step.kind.data-check': 'Datencheck',
   'step.kind.data-write': 'Daten schreiben',
+  'step.kind.api-call': 'API-Aufruf',
   'step.kind.automatic.description': 'Läuft im Hintergrund und führt eine Aktion aus.',
   'step.kind.interactive.description': 'Hält an und zeigt dem Benutzer eine Seite.',
   'step.kind.timer.description': 'Wartet eine festgelegte Zeit.',
   'step.kind.workflow.description': 'Stösst einen anderen Workflow an.',
   'step.kind.data-check.description': 'Liest einen Wert aus einer Tabelle.',
   'step.kind.data-write.description': 'Ändert Werte in einer Tabelle.',
+  'step.kind.api-call.description': 'Ruft einen Endpunkt einer REST-Verbindung auf.',
   'step.kind.otp-request': 'Code anfordern',
   'step.kind.otp-verify': 'Code prüfen',
   'step.kind.otp-request.description':
@@ -142,6 +144,7 @@ export const MESSAGES_DE = {
   'editor.vars.origin.data-write': 'Schreib-Schritt «{step}»',
   'editor.vars.origin.otp': 'Bestätigungscode «{step}»',
   'editor.vars.origin.workflow': 'Workflow-Schritt «{step}»',
+  'editor.vars.origin.api-call': 'API-Aufruf «{step}»',
   'editor.vars.origin.field': 'Eingabe in «{step}»',
 
   // Editor: Schritt
@@ -215,6 +218,45 @@ export const MESSAGES_DE = {
   'editor.workflow.inputs.customPlaceholder': 'Wert oder Text mit {{platzhalter}}',
   'editor.workflow.inputs.inherited': 'Wird aus {{{name}}} übernommen.',
   'editor.workflow.inputs.missing': 'Pflichtfeld: bitte zuordnen.',
+
+  // Schritt «API-Aufruf» (ADR 14)
+  'editor.api.endpoint': 'Endpunkt',
+  'editor.api.endpoint.none': 'Endpunkt wählen …',
+  'editor.api.endpoint.empty':
+    'Noch keine Endpunkte. Ein Admin legt sie unter «Datenquellen» → «Endpunkte» an.',
+  'editor.api.endpoint.info': '{method} {path} · {connection}',
+  'editor.api.endpoint.unknown': 'Den Endpunkt «{name}» gibt es nicht (mehr).',
+  'editor.api.params': 'Pfad-Parameter',
+  'editor.api.query': 'Query-Parameter',
+  'editor.api.query.hint': 'Leere Werte werden nicht angehängt.',
+  'editor.api.query.add': '+ Parameter',
+  'editor.api.query.key': 'Name',
+  'editor.api.query.remove': 'Parameter entfernen',
+  'editor.api.payload': 'Payload',
+  'editor.api.payload.none': 'Dieser Endpunkt sendet keinen Payload.',
+  'editor.api.payload.hint':
+    'Leere optionale Felder, Objekte und Listen werden nicht gesendet. Pflichtfelder sind markiert.',
+  'editor.api.required': 'Pflicht',
+  'editor.api.unset': '— nicht zugeordnet —',
+  'editor.api.custom': 'Eigener Wert …',
+  'editor.api.customPlaceholder': 'Wert oder Text mit {{platzhalter}}',
+  'editor.api.missing': 'Pflichtfeld: bitte zuordnen.',
+  'editor.api.array.fixed': 'Feste Einträge',
+  'editor.api.array.each': 'Aus Liste',
+  'editor.api.array.whole': 'Ganze Variable',
+  'editor.api.array.mode': 'Belegung der Liste {name}',
+  'editor.api.array.source': 'Liste aus dem Kontext',
+  'editor.api.array.entry': 'Eintrag {n}',
+  'editor.api.array.add': '+ Eintrag',
+  'editor.api.array.remove': 'Eintrag entfernen',
+  'editor.api.array.itemHint': 'Je Element: {{item}} oder {{item.feld}}.',
+  'editor.api.array.element': 'Je Element',
+  'editor.api.preview': 'Vorschau des Payloads',
+  'editor.api.preview.hint':
+    'Werte als Platzhalter; was zur Laufzeit leer ist, fällt weg. Bei «Aus Liste» steht ein Element.',
+  'editor.api.as': 'Ergebnis-Variable',
+  'editor.api.asHint': 'Ergebnis in {vars}.',
+  'editor.api.unknownFields': 'Zugeordnet, aber nicht im Schema (wird nicht gesendet): {paths}.',
   'editor.workflow.wait.hint':
     'Ohne Häkchen läuft dieser Ablauf sofort weiter; mit Häkchen wartet er auf das Ergebnis.',
 
@@ -338,6 +380,10 @@ export const MESSAGES_DE = {
   'validation.otp_table_missing': 'Keine Tabelle gewählt.',
   'validation.otp_field_missing': 'Suchfeld oder E-Mail-Feld fehlt.',
   'validation.otp_request_missing': 'Im Ablauf fehlt ein Schritt «Code anfordern».',
+  'validation.api_endpoint_missing': 'Kein oder ein unbekannter Endpunkt gewählt.',
+  'validation.api_param_missing': 'Ein Pfad-Parameter hat keinen Wert.',
+  'validation.api_required_unmapped': 'Ein Pflichtfeld des Payloads ist nicht zugeordnet.',
+  'validation.api_unknown_field': 'Zugeordnete Felder, die das Schema nicht kennt.',
   'validation.workflow_input_missing':
     'Ein Pflichtfeld des Startkontexts ist weder zugeordnet noch als Variable vorhanden.',
 
@@ -491,6 +537,7 @@ export const MESSAGES_DE = {
   'sources.area': 'Art',
   'sources.area.connections': 'Verbindungen',
   'sources.area.models': 'Datenmodelle',
+  'sources.area.endpoints': 'Endpunkte',
   'sources.area.triggers': 'Trigger',
   'sources.none': 'Wähle links einen Eintrag oder lege einen neuen an.',
   'sources.unavailable': 'Datenquellen sind nicht verfügbar.',
@@ -544,6 +591,30 @@ export const MESSAGES_DE = {
   'sources.connection.testHint': 'Es werden nur Statuscode und Dauer gezeigt, keine Inhalte.',
   'sources.connection.usage': 'Verwendet von {n} Datenmodell(en):',
   'sources.connection.usage.none': 'Wird von keinem Datenmodell verwendet.',
+  'sources.connection.usageEndpoints': 'Verwendet von {n} Endpunkt(en):',
+  'sources.endpoint.empty': 'Noch keine Endpunkte.',
+  'sources.endpoint.new': '+ Neuer Endpunkt',
+  'sources.endpoint.listHint':
+    'Ein Endpunkt ist ein Aufruf einer Verbindung, den der Schritt «API-Aufruf» ausführt.',
+  'sources.endpoint.label': 'Endpunkt {id}',
+  'sources.endpoint.title': 'Bezeichnung',
+  'sources.endpoint.method': 'Methode',
+  'sources.endpoint.path': 'Pfad',
+  'sources.endpoint.path.hint':
+    'Relativ zur Basis-Adresse der Verbindung; Parameter in geschweiften Klammern, z. B. {id}.',
+  'sources.endpoint.pathParams': 'Pfad-Parameter: {params}',
+  'sources.endpoint.pathInvalid': 'Der Pfad beginnt mit «/» und enthält keine Leerzeichen.',
+  'sources.endpoint.schema': 'JSON Schema des Payloads',
+  'sources.endpoint.schema.hint':
+    'Wurzel «type: object»; unterstützt sind properties, required, items, enum, format, Grenzen und interne $ref. Leer: Aufruf ohne Payload.',
+  'sources.endpoint.schemaJson': 'Das ist kein gültiges JSON.',
+  'sources.endpoint.schemaRoot': 'Die Wurzel des Schemas muss ein Objekt mit «type: object» sein.',
+  'sources.endpoint.noBody': 'GET und DELETE senden keinen Payload.',
+  'sources.endpoint.response': 'Felder der Antwort',
+  'sources.endpoint.responseAdd': '+ Feld',
+  'sources.endpoint.responseRemove': 'Feld {name} entfernen',
+  'sources.endpoint.response.hint':
+    'Name und Punkt-Pfad in der Antwort (z. B. data.id, data.items.0.name). Der Schritt legt sie als Variablen ab.',
 
   'sources.model.label': 'Datenmodell {id}',
   'sources.model.new': '+ Datenmodell',

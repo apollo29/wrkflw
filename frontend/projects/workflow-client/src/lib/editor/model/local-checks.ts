@@ -1,6 +1,7 @@
-import type { StructureInput } from '../../api/models';
+import type { ApiEndpointInfo, StructureInput } from '../../api/models';
 import { contextVariables } from './context-vars';
 import { EditorModel } from './definition-mapping';
+import { parseSchema, schemaTree, unknownMapped, unmappedRequired } from './payload-schema';
 import { stepKind } from './operations';
 
 export type CheckCode =
@@ -13,6 +14,10 @@ export type CheckCode =
   | 'otp_field_missing'
   | 'otp_request_missing'
   | 'workflow_input_missing'
+  | 'api_endpoint_missing'
+  | 'api_param_missing'
+  | 'api_required_unmapped'
+  | 'api_unknown_field'
   | 'action_unknown'
   | 'file_without_handler';
 
@@ -30,6 +35,47 @@ export interface CheckContext {
   hasAction(key: string): boolean;
   /** Startkontext eines anderen Ablaufs (für den Schritt «Workflow», F-39). */
   startInputs?(workflowId: string): readonly StructureInput[];
+  /** Endpunkt für «API-Aufruf» (ADR 14); fehlt, prüft der Editor das nicht. */
+  endpoint?(name: string): ApiEndpointInfo | undefined;
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+/** Prüfungen des Schritts «API-Aufruf», wie `ApiCallStepRule` der Engine. */
+function apiCallChecks(
+  step: string,
+  config: Record<string, unknown>,
+  ctx: CheckContext,
+): LocalCheck[] {
+  if (!ctx.endpoint) {
+    return [];
+  }
+  const name = asText(config['endpoint']);
+  const endpoint = name === '' ? undefined : ctx.endpoint(name);
+  if (!endpoint) {
+    return [{ code: 'api_endpoint_missing', step, severity: 'error' }];
+  }
+  const out: LocalCheck[] = [];
+  const params = record(config['params']);
+  if ((endpoint.pathParams ?? []).some((p) => asText(params[p]) === '')) {
+    out.push({ code: 'api_param_missing', step, severity: 'error' });
+  }
+  const schema = parseSchema(endpoint.requestSchema);
+  if (schema) {
+    const tree = schemaTree(schema);
+    const payload = record(config['payload']);
+    if (unmappedRequired(tree, payload).length > 0) {
+      out.push({ code: 'api_required_unmapped', step, severity: 'error' });
+    }
+    if (unknownMapped(tree, payload).length > 0) {
+      out.push({ code: 'api_unknown_field', step, severity: 'hint' });
+    }
+  }
+  return out;
 }
 
 /** Zugeordnete Startwerte eines Workflow-Schritts (`config.inputs`). */
@@ -94,6 +140,9 @@ export function localChecks(model: EditorModel, ctx: CheckContext): LocalCheck[]
       ) {
         out.push({ code: 'workflow_input_missing', step: step.name, severity: 'error' });
       }
+    }
+    if (kind === 'api-call') {
+      out.push(...apiCallChecks(step.name, step.config, ctx));
     }
     if (step.type === 'interactive') {
       if (step.transitions.length > 0 && !step.transitions.some((t) => (t.event ?? '') !== '')) {

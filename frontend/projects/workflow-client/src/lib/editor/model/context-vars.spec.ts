@@ -82,4 +82,36 @@ describe('contextVariables (9.6)', () => {
       'person_name',
     ]);
   });
+
+  it('offers status, ok and the response fields of an API call (ADR 14)', () => {
+    const model = fromDefinition({
+      id: 'f',
+      startStep: 'senden',
+      steps: {
+        senden: { action: 'api_call', config: { endpoint: 'kontakt', as: 'crm' }, transitions: [] },
+        ohne: { action: 'api_call', config: {}, transitions: [] },
+      },
+    });
+    const endpoint = (name: string) =>
+      name === 'kontakt'
+        ? {
+            name,
+            label: 'Kontakt',
+            connection: 'crm',
+            connectionName: 'CRM',
+            method: 'POST',
+            path: '/kontakte',
+            requestSchema: null,
+            responseFields: [{ name: 'id', path: 'data.id' }],
+          }
+        : undefined;
+
+    expect(contextVariables(model, endpoint).map((v) => v.name)).toEqual([
+      'crmStatus',
+      'crmOk',
+      'crm_id',
+      'apiStatus',
+      'apiOk',
+    ]);
+  });
 });

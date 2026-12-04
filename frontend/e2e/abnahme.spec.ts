@@ -69,6 +69,8 @@ test.describe('Abnahme 9.15', () => {
     await expect(page.getByTestId('context-vars')).toContainText('{{kunde_betrag}}');
     await expect(page.getByTestId('context-vars')).not.toContainText('{{antrag_mail}}');
     await listItem(page, 'warten').click();
+    // Erst nach dem Wechsel tippen, sonst landet die Eingabe im alten Schritt.
+    await expect(page.getByTestId('step-name')).toHaveValue('warten');
     await page.getByTestId('step-name').fill('pause');
     await page.getByTestId('step-name').press('Enter');
     await expect(page.getByTestId('flow-lane').nth(1)).toContainText('pause');
@@ -130,7 +132,7 @@ test.describe('Abnahme 9.15', () => {
   }) => {
     await page.goto('/admin');
     const rows = page.locator('[data-workflow]');
-    await expect(rows).toHaveCount(4);
+    await expect(rows).toHaveCount(5);
     const row = page.locator('[data-workflow="antrag-pruefung"]');
     await expect(row).toContainText('v3');
     await expect(row.locator('svg[role="img"]')).toBeVisible();
@@ -220,11 +222,14 @@ test.describe('Abnahme 9.15', () => {
         expect(ratio).toBeCloseTo(side / (12 - side), 1);
       }
       if (width === 1440) {
-        // Sechs Typ-Karten, je 2 von 12 Spalten, in einer Reihe (9.14); die Karte
-        // «Bestätigungscode» (ADR 13) beginnt die nächste.
-        const cards = page.locator('[data-kind]:not([data-kind="otp-request"])');
+        // Sechs Typ-Karten, je 2 von 12 Spalten, in einer Reihe (9.14); die Karten
+        // «API-Aufruf» (ADR 14) und «Bestätigungscode» (ADR 13) beginnen die nächste.
+        const cards = page.locator(
+          '[data-kind]:not([data-kind="otp-request"]):not([data-kind="api-call"])',
+        );
         await expect(cards).toHaveCount(6);
         await expect(page.locator('[data-kind="otp-request"]')).toHaveCount(1);
+        await expect(page.locator('[data-kind="api-call"]')).toHaveCount(1);
         const tops = new Set<number>();
         for (const box of await cards.evaluateAll((els) =>
           els.map((e) => Math.round(e.getBoundingClientRect().top)),
@@ -278,6 +283,8 @@ test.describe('Abnahme 9.15', () => {
     await expect(page.getByTestId('editor-version')).toHaveText('v3');
     // Doppelte Namen verhindert, Fehler am Schritt.
     await listItem(page, 'warten').click();
+    // Erst nach dem Wechsel tippen, sonst landet die Eingabe im alten Schritt.
+    await expect(page.getByTestId('step-name')).toHaveValue('warten');
     await page.getByTestId('step-name').fill('pruefen');
     await page.getByTestId('step-name').press('Enter');
     await expect(page.getByText('Diesen Namen hat schon ein anderer Schritt.')).toBeVisible();

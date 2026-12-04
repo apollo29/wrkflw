@@ -17,6 +17,7 @@ import { EditorField, EditorStep } from '../model/definition-mapping';
 import { KIND_ACTIONS, stepKind } from '../model/operations';
 import { EditorStore } from '../state/editor-store';
 import { WfActionFields } from './action-fields';
+import { WfApiCallForm } from './api-call-form';
 import {
   WfDataCheckForm,
   WfDataWriteForm,
@@ -41,6 +42,7 @@ const FIELD_TYPES = ['text', 'boolean', 'file', 'display'] as const;
     WfButton,
     WfDataCheckForm,
     WfDataWriteForm,
+    WfApiCallForm,
     WfField,
     WfOtpRequestForm,
     WfOtpVerifyForm,
@@ -349,6 +351,9 @@ const FIELD_TYPES = ['text', 'boolean', 'file', 'display'] as const;
         }
         @case ('data-write') {
           <wf-data-write-form [step]="s" />
+        }
+        @case ('api-call') {
+          <wf-api-call-form [step]="s" />
         }
         @default {
           <div class="wf-g12">
