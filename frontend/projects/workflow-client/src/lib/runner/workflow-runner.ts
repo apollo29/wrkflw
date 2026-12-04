@@ -111,16 +111,21 @@ interface FileState {
                     [checked]="values()[f.name] === true"
                     [disabled]="busy()"
                     (change)="set(f.name, $any($event.target).checked)"
+                    [attr.aria-invalid]="fieldErrors()[f.name] ? 'true' : null"
+                    [attr.data-field]="f.name"
                   />
-                  {{ f.label }}
+                  {{ f.label }}{{ f.required ? ' *' : '' }}
                 </label>
+                @if (fieldErrors()[f.name]; as err) {
+                  <span class="wf-run__check-error" role="alert">{{ err }}</span>
+                }
               }
               @case ('file') {
                 @let fs = files()[f.name];
                 <wf-field
-                  [label]="f.label"
+                  [label]="f.label + (f.required ? ' *' : '')"
                   [hint]="fileHint(f)"
-                  [error]="fs?.status === 'rejected' ? fs.message : null"
+                  [error]="fs?.status === 'rejected' ? fs.message : (fieldErrors()[f.name] ?? null)"
                 >
                   <input
                     type="file"
@@ -132,7 +137,10 @@ interface FileState {
                 </wf-field>
               }
               @default {
-                <wf-field [label]="f.label" [error]="fieldErrors()[f.name] ?? null">
+                <wf-field
+                  [label]="f.label + (f.required ? ' *' : '')"
+                  [error]="fieldErrors()[f.name] ?? null"
+                >
                   <input
                     class="wf-inp"
                     [value]="values()[f.name] ?? ''"

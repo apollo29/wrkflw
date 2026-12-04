@@ -262,4 +262,35 @@ describe('WfWorkflowRunner', () => {
     expect(el.querySelector('wf-banner')).toBeNull();
     expect(el.querySelector<HTMLInputElement>('[data-field="otpCode"]')!.value).toBe('');
   });
+
+  it('marks a required checkbox and shows the rejection next to it (ADR 15)', async () => {
+    const { fixture, el } = setup();
+    const step: CurrentStep = {
+      ...STEP,
+      step: 'zustimmen',
+      ui: {
+        title: 'Bedingungen',
+        fields: [{ name: 'ok', label: 'Einverstanden', type: 'boolean', required: true }],
+      },
+      events: [{ event: 'weiter', label: 'Weiter' }],
+      context: {},
+    };
+    await answerStep(fixture, step);
+    expect(el.textContent).toContain('Einverstanden *');
+    button(el, 'weiter').click();
+    http.expectOne('/api/instances/i-1/events').flush(
+      {
+        error: {
+          code: 'input_rejected',
+          message: 'Bitte die markierten Angaben prüfen.',
+          details: { fields: { ok: ['Bitte bestätigen.'] } },
+        },
+      },
+      { status: 422, statusText: 'Unprocessable Entity' },
+    );
+    await fixture.whenStable();
+    expect(el.querySelector('.wf-run__check-error')?.textContent).toContain('Bitte bestätigen.');
+    expect(el.querySelector('[data-field="ok"]')?.getAttribute('aria-invalid')).toBe('true');
+    expect(el.querySelector('wf-banner')).toBeNull();
+  });
 });

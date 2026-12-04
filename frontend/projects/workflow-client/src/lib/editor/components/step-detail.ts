@@ -263,6 +263,26 @@ const FIELD_TYPES = ['text', 'boolean', 'file', 'display'] as const;
                         </select>
                       </wf-field>
                     }
+                    @if (f.type !== 'display') {
+                      <label class="wf-c-12 wf-ed-label-inline" data-testid="field-required">
+                        <input
+                          type="checkbox"
+                          class="wf-chk"
+                          [checked]="f.required === true"
+                          [disabled]="store.readOnly()"
+                          (change)="patchField(i, { required: chk($event) || undefined })"
+                        />
+                        {{ 'editor.fields.required' | wfT }}
+                        @if (f.required) {
+                          <span class="wf-hint">{{
+                            (f.type === 'boolean'
+                              ? 'editor.fields.required.hint.boolean'
+                              : 'editor.fields.required.hint'
+                            ) | wfT
+                          }}</span>
+                        }
+                      </label>
+                    }
                     @if (f.type === 'display') {
                       <span class="wf-c-12 wf-hint">{{
                         'editor.fields.display.hint' | wfT: { name: f.name }

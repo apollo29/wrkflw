@@ -36,6 +36,11 @@ export interface EditorTransition {
    * schon: ein zweiter Ausgang «ich komme nicht weiter» hiesse sonst «hilfe».
    */
   label: string;
+  /**
+   * Nimmt das Ereignis von der Pflichtfeld-Prüfung aus (ADR 15), etwa «Abbrechen».
+   * Nur geschrieben, wenn `true`.
+   */
+  skipRequired?: boolean;
 }
 
 export interface EditorField {
@@ -49,6 +54,12 @@ export interface EditorField {
    * gibt, weiss allein die Host-App (in coach-admin z. B. `uefa_certificate`).
    */
   handler?: string;
+  /**
+   * Pflichtfeld (ADR 15): die Engine lehnt das Ereignis ab, solange das Feld leer ist —
+   * bei Ja/Nein, solange es nicht angehakt ist. Nur geschrieben, wenn `true`; an einem
+   * Anzeigefeld nie.
+   */
+  required?: boolean;
 }
 
 export interface EditorStep {
@@ -207,6 +218,7 @@ function transitionFromJson(
     // v3 liest die Beschriftung am Übergang; 2.x hatte sie am Schritt
     // (`ui.eventLabels`). Die alte Stelle gilt als Rückfall.
     label: asString(entry['label']) || (event !== null ? asString(labels[event]) : ''),
+    ...(entry['skipRequired'] === true && event !== null ? { skipRequired: true } : {}),
   };
 }
 
@@ -238,6 +250,9 @@ function stepFromJson(name: string, raw: Record<string, unknown>): EditorStep {
       const handler = asString(field['handler']);
       if (type === 'file' && handler !== '') {
         out.handler = handler;
+      }
+      if (field['required'] === true && type !== 'display') {
+        out.required = true;
       }
       return out;
     }),
@@ -293,6 +308,10 @@ function transitionToJson(t: EditorTransition, mitEreignis: boolean): Record<str
   if (mitEreignis && t.label.trim() !== '') {
     out['label'] = t.label.trim();
   }
+  // Ohne Ereignis lehnte die Engine `skipRequired` ab (ADR 15).
+  if (mitEreignis && t.skipRequired === true && t.event !== null && t.event !== '') {
+    out['skipRequired'] = true;
+  }
   return out;
 }
 
@@ -309,6 +328,9 @@ function fieldToJson(field: EditorField): Record<string, unknown> {
   };
   if (field.type === 'file' && (field.handler ?? '') !== '') {
     out['handler'] = field.handler;
+  }
+  if (field.required === true && field.type !== 'display') {
+    out['required'] = true;
   }
   return out;
 }

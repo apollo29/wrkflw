@@ -9,6 +9,33 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 
 ## [Unreleased]
 
+## [3.6.0] – 2026-12-04
+
+Pflichtfelder an interaktiven Schritten (ADR 15).
+
+### Neu
+
+- **Engine:** Ein Feld in `ui.fields` mit `required: true` muss beim Ereignis gefüllt sein,
+  eine Checkbox (`boolean`) angehakt (`=== true`), ein Datei-Feld im Kontext belegt. Sonst
+  bleibt der Schritt stehen, und die Engine wirft `InputRejectedException` mit Feld →
+  Meldung («Bitte bestätigen.», «Bitte eine Datei hochladen.», «Bitte ausfüllen.»). Die
+  API antwortet wie bei ADR 13 mit 422 `input_rejected`. Geprüft wird vor einer Aktion des
+  Schritts; im Verlauf steht ein Eintrag `event` mit `rejected`.
+- **Engine:** `skipRequired: true` am Übergang nimmt ein Ereignis von der Prüfung aus
+  (etwa «Abbrechen»). Ohne Ereignis ist es ein Fehler in der Definition.
+- **Client, Editor:** Schalter «Pflichtfeld» je Feld; an den Knöpfen «ohne Pflichtprüfung»,
+  sobald der Schritt ein Pflichtfeld hat.
+- **Client, Runner:** Pflichtfelder tragen ein `*`; die Meldung erscheint auch an Checkbox
+  und Datei-Feld.
+
+### Behoben
+
+- **E2E:** Abnahme 9.15-14 las die Aktionsliste, bevor der Schritt gewechselt hatte, und
+  scheiterte gelegentlich.
+
+Keine Änderung an Ports oder an der Form der HTTP-API. Host-Apps mit eigener Oberfläche
+sollten die Meldung auch an Checkbox und Datei-Feld zeigen.
+
 ## [3.5.1] – 2026-12-04
 
 ### Behoben

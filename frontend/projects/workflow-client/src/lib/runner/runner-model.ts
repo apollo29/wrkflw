@@ -8,6 +8,8 @@ export interface RunnerField {
   readonly type: RunnerFieldType;
   /** Datei-Prüfung der Host-App (nur bei `file`). */
   readonly handler: string | null;
+  /** Pflichtfeld (ADR 15); die Engine prüft, hier nur die Markierung. */
+  readonly required: boolean;
 }
 
 export interface StepUi {
@@ -47,6 +49,7 @@ export function parseStepUi(ui: JsonObject | null | undefined): StepUi {
       label: str(f['label']).trim() || name,
       type,
       handler: type === 'file' ? str(f['handler']) || null : null,
+      required: f['required'] === true && type !== 'display',
     });
   }
   return {

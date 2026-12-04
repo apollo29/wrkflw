@@ -192,6 +192,9 @@ export const MESSAGES_DE = {
   'editor.fields.handler.missing': 'Ohne Prüfung wird jede hochgeladene Datei abgelehnt.',
   'editor.fields.handler.empty': 'Die Host-App bietet keine Datei-Prüfungen an.',
   'editor.fields.new.label': 'Feld',
+  'editor.fields.required': 'Pflichtfeld',
+  'editor.fields.required.hint.boolean': 'Ohne Haken geht es nicht weiter.',
+  'editor.fields.required.hint': 'Leer geht es nicht weiter.',
 
   // Aktion, Timer, Workflow
   'editor.action': 'Aktion',
@@ -334,6 +337,9 @@ export const MESSAGES_DE = {
   'editor.transitions.on': 'bei',
   'editor.transitions.event': 'Ereignis',
   'editor.transitions.button': 'Knopf',
+  'editor.transitions.skipRequired': 'ohne Pflichtprüfung',
+  'editor.transitions.skipRequired.title':
+    'Dieser Knopf geht auch mit leeren Pflichtfeldern weiter, etwa «Abbrechen».',
   'editor.transitions.elseGoto': 'Sonst → gehe zu',
   'editor.transitions.goto': '→ gehe zu',
   'editor.transitions.target': 'Ziel',

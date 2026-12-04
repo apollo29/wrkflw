@@ -12,7 +12,7 @@ import {
   EditorTransition,
 } from '../model/definition-mapping';
 import { EditorStore } from '../state/editor-store';
-import { valueOf } from './dom';
+import { checkedOf, valueOf } from './dom';
 
 const OPS: readonly ConditionOp[] = ['==', '!=', '>', '<', '>=', '<='];
 
@@ -211,6 +211,22 @@ export function isElseTransition(t: EditorTransition): boolean {
           (input)="setLabel(i, val($event))"
         />
       </label>
+      @if (hasRequired()) {
+        <label
+          class="wf-ed-label-inline"
+          data-testid="transition-skip-required"
+          [attr.title]="'editor.transitions.skipRequired.title' | wfT"
+        >
+          <input
+            type="checkbox"
+            class="wf-chk"
+            [checked]="t.skipRequired === true"
+            [disabled]="store.readOnly()"
+            (change)="setSkipRequired(i, chk($event))"
+          />
+          {{ 'editor.transitions.skipRequired' | wfT }}
+        </label>
+      }
     </ng-template>
     <ng-template #target let-t="t" let-i="i">
       <select
@@ -239,6 +255,7 @@ export class WfTransitions {
   protected readonly listId = `wf-ctx-vars-${++WfTransitions.nextId}`;
   protected readonly ops = OPS;
   protected val = valueOf;
+  protected chk = checkedOf;
   protected isElse = isElseTransition;
 
   protected readonly interactive = computed(() => this.step().type === 'interactive');
@@ -303,6 +320,15 @@ export class WfTransitions {
       ...step,
       transitions: step.transitions.filter((_, i) => i !== index),
     }));
+  }
+
+  /** Hat der Schritt ein Pflichtfeld? Nur dann ergibt «ohne Pflichtprüfung» Sinn (ADR 15). */
+  protected readonly hasRequired = computed(() =>
+    this.step().fields.some((f) => f.required === true && f.type !== 'display'),
+  );
+
+  protected setSkipRequired(index: number, skip: boolean): void {
+    this.patch(index, (t) => ({ ...t, skipRequired: skip || undefined }));
   }
 
   /** «Bedingung…» öffnet den Assistenten (9.14). */

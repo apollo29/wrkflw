@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: wrkflw – Workflow-Engine API
-  version: 3.5.1
+  version: 3.6.0
   description: |
     HTTP-API der eingebetteten Workflow-Engine (ADR 11). Pfade ohne Präfix; die Host-App
     kann einen Basis-Pfad setzen. Zugriff über den Port `AccessResolverInterface`; die
@@ -109,7 +109,7 @@ paths:
         '200': { description: Neuer Stand, content: { application/json: { schema: { $ref: '#/components/schemas/InstanceBrief' } } } }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
-        '422': { description: 'Eingabe fehlt oder wurde abgelehnt (`validation_error`; `input_rejected` mit `details.fields`, der Schritt bleibt, ADR 13)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { description: 'Eingabe fehlt oder wurde abgelehnt (`validation_error`; `input_rejected` mit `details.fields`, der Schritt bleibt, ADR 13; auch bei fehlenden Pflichtfeldern, ADR 15)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '503': { description: 'Die Aktion des Schritts ist technisch gescheitert (`action_failed`); der Durchlauf bleibt unverändert', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 
   /instances/{id}/back:

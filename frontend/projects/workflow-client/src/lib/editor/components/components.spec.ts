@@ -201,6 +201,48 @@ describe('editor components', () => {
     expect(el.querySelector('.wf-ed-preview-btn')?.textContent?.trim()).toBe('Weiter');
   });
 
+  it('marks a field as required and offers «ohne Pflichtprüfung» at the buttons (ADR 15)', async () => {
+    const { fixture, store, el } = setup(
+      {
+        id: 'f',
+        startStep: 'ja',
+        steps: {
+          ja: {
+            type: 'interactive',
+            ui: { fields: [{ name: 'ok', label: 'Einverstanden', type: 'boolean' }] },
+            transitions: [
+              { to: 'ende', event: 'weiter', label: 'Weiter' },
+              { to: 'ende', event: 'abbrechen', label: 'Abbrechen' },
+            ],
+          },
+          ende: { action: 'send_email', transitions: [] },
+        },
+      },
+      'ja',
+    );
+    await fixture.whenStable();
+    expect(el.querySelector('[data-testid="transition-skip-required"]')).toBeNull();
+
+    el.querySelector<HTMLInputElement>('[data-testid="field-required"] input')!.click();
+    await fixture.whenStable();
+    expect(store.model().steps[0]?.fields[0]?.required).toBe(true);
+
+    const skips = el.querySelectorAll<HTMLInputElement>(
+      '[data-testid="transition-skip-required"] input',
+    );
+    expect(skips.length).toBe(2);
+    skips[1].click();
+    await fixture.whenStable();
+
+    const ja = (toDefinition(store.model())['steps'] as Record<string, Record<string, unknown>>)[
+      'ja'
+    ];
+    const fields = (ja['ui'] as Record<string, unknown>)['fields'] as Record<string, unknown>[];
+    expect(fields[0]['required']).toBe(true);
+    const transitions = ja['transitions'] as Record<string, unknown>[];
+    expect(transitions.map((t) => t['skipRequired'])).toEqual([undefined, true]);
+  });
+
   it('selects steps with the arrow keys and deletes with Delete (9.14)', async () => {
     const { fixture, store, el } = setup(FLOW, 'laden');
     await fixture.whenStable();

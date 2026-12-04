@@ -202,6 +202,22 @@ final class WorkflowEngine implements WorkflowStarterInterface
         }
 
         $instance->mergeContext($filtered->payload);
+
+        // Pflichtfelder (ADR 15): vor der Aktion, damit sie nie mit fehlenden Angaben läuft.
+        // Abgelehnt ist nicht angewendet: kein Idempotenz-Eintrag, derselbe Schlüssel darf
+        // es erneut versuchen.
+        $missing = RequiredFieldCheck::appliesTo($step, $event) ? RequiredFieldCheck::missing($step, $instance->context) : [];
+        if ($missing !== []) {
+            $this->repo->logHistory($instance->id, HistoryKind::Event, $step->name, [
+                'event' => $event,
+                'payloadKeys' => array_keys($filtered->payload),
+                'rejected' => array_keys($missing),
+            ]);
+            $this->repo->saveInstance($instance);
+
+            throw new InputRejectedException($missing);
+        }
+
         $result = $step->runsActionOn($event) ? $this->runInteractiveAction($instance, $step) : null;
 
         $this->repo->logHistory($instance->id, HistoryKind::Event, $step->name, [

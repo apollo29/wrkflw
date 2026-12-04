@@ -277,6 +277,39 @@ describe('definition-mapping', () => {
     expect((ui['fields'] as Record<string, unknown>[])[0]['handler']).toBe('uefa_certificate');
   });
 
+  it('keeps required fields and skipRequired transitions across a round trip (ADR 15)', () => {
+    const model = fromDefinition({
+      id: 'f',
+      startStep: 'ask',
+      steps: {
+        ask: {
+          type: 'interactive',
+          ui: {
+            fields: [
+              { name: 'ok', label: 'Einverstanden', type: 'boolean', required: true },
+              { name: 'notiz', label: 'Notiz', type: 'text', required: 'ja' },
+              { name: 'anzeige', label: 'Anzeige', type: 'display', required: true },
+            ],
+          },
+          transitions: [
+            { to: 'end', event: 'weiter' },
+            { to: 'end', event: 'abbrechen', skipRequired: true },
+          ],
+        },
+        end: { type: 'automatic' },
+      },
+    });
+    const fields = model.steps[0].fields;
+    expect(fields.map((f) => f.required)).toEqual([true, undefined, undefined]);
+    expect(model.steps[0].transitions.map((t) => t.skipRequired)).toEqual([undefined, true]);
+
+    const ask = (toDefinition(model)['steps'] as Record<string, Record<string, unknown>>)['ask'];
+    const written = (ask['ui'] as Record<string, unknown>)['fields'] as Record<string, unknown>[];
+    expect(written.map((f) => f['required'])).toEqual([true, undefined, undefined]);
+    const transitions = ask['transitions'] as Record<string, unknown>[];
+    expect(transitions.map((t) => t['skipRequired'])).toEqual([undefined, true]);
+  });
+
   it('drops the handler when the field is not a file field', () => {
     // Der Editor laesst den Typ umstellen; ein Handler an einem Textfeld
     // wirkte nirgends, bliebe aber als Altlast in der Definition stehen.
