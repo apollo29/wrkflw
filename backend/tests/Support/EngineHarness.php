@@ -54,6 +54,8 @@ final class EngineHarness
 
     public readonly DefinitionValidator $validator;
 
+    public readonly InMemoryOtpThrottle $otpThrottle;
+
     public function __construct(EngineOptions $options = new EngineOptions())
     {
         $this->clock = new FrozenClock();
@@ -75,7 +77,8 @@ final class EngineHarness
         $this->data = new DataGateway($registry, new PersistenceRegistry(['db' => $this->storage]));
         $this->actions->register('check_data', new CheckDataAction($this->data, $renderer));
         $this->actions->register('write_data', new WriteDataAction($this->data, $renderer, $this->expressions));
-        $this->actions->register('otp_request', new OtpRequestAction($this->data, $this->mailer, $this->templates, $renderer, $this->clock));
+        $this->otpThrottle = new InMemoryOtpThrottle();
+        $this->actions->register('otp_request', new OtpRequestAction($this->data, $this->mailer, $this->templates, $renderer, $this->clock, $this->otpThrottle));
         $this->actions->register('otp_verify', new OtpVerifyAction($this->data, $this->clock));
 
         $this->validator = new DefinitionValidator($this->expressions, [
