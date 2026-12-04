@@ -15,7 +15,9 @@ use WorkflowEngine\Exception\InvalidDefinitionException;
 use WorkflowEngine\Exception\InvalidStateException;
 use WorkflowEngine\Exception\MissingInputException;
 use WorkflowEngine\Exception\NotFoundException;
+use WorkflowEngine\Exception\PublicationClosedException;
 use WorkflowEngine\Model\DataModelException;
+use WorkflowEngine\Publication\PublicationValidationException;
 use WorkflowEngine\Rest\DataSourceValidationException;
 use WorkflowEngine\Rest\RestSpecException;
 
@@ -47,7 +49,9 @@ final class ErrorMapper
                 'errors' => $e->report()?->toArray() ?? array_map(static fn (string $m): array => ['code' => 'invalid', 'message' => $m, 'step' => null, 'transition' => null], $e->errors()),
             ]),
             $e instanceof RequestValidationException => JsonIo::error($response, 422, 'validation_error', $e->getMessage(), $e->errors === [] ? null : ['fields' => $e->errors]),
-            $e instanceof DataSourceValidationException => JsonIo::error($response, 422, 'validation_error', 'Bitte die markierten Angaben prüfen.', ['fields' => $e->errors]),
+            $e instanceof DataSourceValidationException,
+            $e instanceof PublicationValidationException => JsonIo::error($response, 422, 'validation_error', 'Bitte die markierten Angaben prüfen.', ['fields' => $e->errors]),
+            $e instanceof PublicationClosedException => JsonIo::error($response, 410, 'gone', $e->getMessage()),
             $e instanceof RestSpecException, $e instanceof DataModelException, $e instanceof ExpressionException => JsonIo::error($response, 422, 'validation_error', $e->getMessage()),
             $e instanceof InvalidStateException => JsonIo::error($response, 409, 'invalid_state', $e->getMessage()),
             $e instanceof ConflictException => JsonIo::error($response, 409, $e->errorCode, $e->getMessage()),

@@ -219,6 +219,8 @@ export interface Capabilities {
   readonly dataSources: boolean;
   /** Endpunkte für den Schritt «API-Aufruf» (ADR 14); fehlt bei Engines vor 3.4. */
   readonly apiEndpoints?: boolean;
+  /** Öffentliche Adressen für den Start von Workflows; fehlt bei älteren Engines. */
+  readonly publications?: boolean;
 }
 
 // ------------------------------------------------------------------ Endpunkte (ADR 14)
@@ -247,6 +249,28 @@ export interface RestEndpoint {
 export interface ApiEndpointInfo extends RestEndpoint {
   readonly connectionName: string;
 }
+
+// ------------------------------------------------------------------ Veröffentlichungen
+
+/** Eine öffentliche Adresse, über die Unbekannte einen Workflow starten. */
+export interface Publication {
+  /** Teil der Adresse nach dem Präfix der Host-App; nach dem Speichern fest. */
+  readonly name: string;
+  readonly definitionId: string;
+  readonly title: string;
+  readonly description: string;
+  readonly active: boolean;
+  /** Letzter gültiger Tag als `YYYY-MM-DD`, null = unbefristet. */
+  readonly validUntil: string | null;
+  readonly fixedInputs: Readonly<Record<string, string>>;
+  readonly urlInputs: readonly string[];
+  readonly starts: number;
+  readonly updatedAt: string | null;
+  /** Fertige öffentliche Adresse. */
+  readonly url: string;
+}
+
+export type PublicationInput = Omit<Publication, 'starts' | 'updatedAt' | 'url'>;
 
 // ------------------------------------------------------------------ Vorlagen
 

@@ -23,6 +23,8 @@ import type {
   ModelInfo,
   ModelUsage,
   RestEndpoint,
+  Publication,
+  PublicationInput,
   RestModel,
   SampleResult,
   SaveDefinitionRequest,
@@ -134,6 +136,16 @@ export class WorkflowApi {
     delete: (id: string): Observable<void> => this.send('DELETE', apiPath('templates', id)),
     usage: (id: string): Observable<{ templateId: string; usage: Usage[] }> =>
       this.send('GET', apiPath('templates', id, 'usage')),
+  };
+
+  readonly publications = {
+    list: (): Observable<{ publications: Publication[] }> => this.send('GET', '/publications'),
+    get: (name: string): Observable<Publication> => this.send('GET', apiPath('publications', name)),
+    create: (body: PublicationInput): Observable<Publication> =>
+      this.send('POST', '/publications', body),
+    update: (name: string, body: PublicationInput): Observable<Publication> =>
+      this.send('PUT', apiPath('publications', name), body),
+    delete: (name: string): Observable<void> => this.send('DELETE', apiPath('publications', name)),
   };
 
   readonly dataSources = {

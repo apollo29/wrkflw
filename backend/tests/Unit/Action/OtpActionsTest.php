@@ -7,6 +7,7 @@ namespace WorkflowEngine\Tests\Unit\Action;
 use PHPUnit\Framework\TestCase;
 use WorkflowEngine\Action\OtpRequestAction;
 use WorkflowEngine\Action\OtpVerifyAction;
+use WorkflowEngine\Contracts\OtpThrottleInterface;
 use WorkflowEngine\Contracts\Template;
 use WorkflowEngine\Contracts\TemplateType;
 use WorkflowEngine\Exception\InputRejectedException;
@@ -277,13 +278,13 @@ final class OtpActionsTest extends TestCase
         self::assertSame(1, $this->mailsSent());
     }
 
-    public function testAtMostFiveMailsPerHourGoToOneAddress(): void
+    public function testAtMostFiveMailsPerHourGoToOneAddressFromOneRequester(): void
     {
         for ($i = 0; $i < 7; $i++) {
             $this->request($this->start(), $i % 2 === 0 ? '4711' : '4712');
             $this->h->clock->advance('+61 seconds');
         }
-        self::assertSame(5, $this->mailsSent());
+        self::assertSame(OtpRequestAction::MAX_PER_HOUR, $this->mailsSent());
         self::assertSame(0, $this->mailsTo('mia@example.org'));
 
         $this->request($this->start(), '5555');
@@ -292,6 +293,72 @@ final class OtpActionsTest extends TestCase
         $this->h->clock->advance('+1 hour');
         $this->request($this->start(), '4711');
         self::assertSame(7, $this->mailsSent());
+    }
+
+    /**
+     * Wer die Kennung einer Person kennt, braucht ihr Kontingent nicht mehr auf: Er hat
+     * sein eigenes. Die Person bekommt von ihrem Anschluss aus weiter einen Code.
+     */
+    public function testAThirdPartyCannotUseUpThePersonsQuota(): void
+    {
+        $this->h->origin->requester = 'angreifer';
+        for ($i = 0; $i < OtpRequestAction::MAX_PER_HOUR + 2; $i++) {
+            $this->request($this->start(), '4711');
+            $this->h->clock->advance('+61 seconds');
+        }
+        self::assertSame(OtpRequestAction::MAX_PER_HOUR, $this->mailsTo('ina@example.org'));
+
+        $this->h->origin->requester = 'ina';
+        $id = $this->start();
+        $this->request($id, '4711');
+
+        self::assertSame(OtpRequestAction::MAX_PER_HOUR + 1, $this->mailsTo('ina@example.org'));
+        self::assertSame('ok', $this->h->engine->handleEvent($id, 'bestaetigen', [OtpVerifyAction::INPUT => $this->sentCode()])->currentStep);
+    }
+
+    /** Gegen Spam über viele Anschlüsse: je Adresse insgesamt höchstens 20 pro Stunde. */
+    public function testAtMostTwentyMailsPerHourGoToOneAddressOverall(): void
+    {
+        $requesters = intdiv(OtpRequestAction::MAX_PER_HOUR_OVERALL, OtpRequestAction::MAX_PER_HOUR) + 1;
+        for ($r = 0; $r < $requesters; $r++) {
+            $this->h->origin->requester = "anschluss-{$r}";
+            for ($i = 0; $i < OtpRequestAction::MAX_PER_HOUR; $i++) {
+                $this->request($this->start(), '4711');
+                $this->h->clock->advance('+61 seconds');
+            }
+        }
+
+        self::assertSame(OtpRequestAction::MAX_PER_HOUR_OVERALL, $this->mailsTo('ina@example.org'));
+    }
+
+    /** Eine Bremse wie in 3.3 (nur `OtpThrottleInterface`) läuft weiter: je Adresse `MAX_PER_HOUR`. */
+    public function testAThrottleFrom33StillGetsThePerAddressLimit(): void
+    {
+        $throttle = new class () implements OtpThrottleInterface {
+            /** @var list<int> */
+            public array $perHour = [];
+
+            public function acquire(string $identifierKey, string $recipientKey, \DateTimeImmutable $now, int $resendSeconds, int $perHour): bool
+            {
+                $this->perHour[] = $perHour;
+
+                return true;
+            }
+        };
+        $this->h->origin->requester = 'angreifer';
+        $this->h->actions->register('otp_request', new OtpRequestAction(
+            $this->h->data,
+            $this->h->mailer,
+            $this->h->templates,
+            clock: $this->h->clock,
+            throttle: $throttle,
+            origin: $this->h->origin,
+        ));
+
+        $this->request($this->start(), '4711');
+
+        self::assertSame([OtpRequestAction::MAX_PER_HOUR], $throttle->perHour);
+        self::assertSame(1, $this->mailsSent());
     }
 
     public function testWhileLockedThePreviousCodeOfTheSameFlowStillHolds(): void
@@ -318,6 +385,7 @@ final class OtpActionsTest extends TestCase
         $entry = $this->h->otpThrottle->sent[0];
         self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $entry['identifier']);
         self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $entry['recipient']);
+        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $entry['requester']);
         self::assertNotSame($entry['identifier'], $entry['recipient']);
     }
 

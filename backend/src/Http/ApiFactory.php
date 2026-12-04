@@ -96,6 +96,17 @@ final class ApiFactory
 
     public const string DATA_SOURCE_PREFIX = '/data-sources';
 
+    /** @var list<array{0: string, 1: string, 2: string}> Pfade unter `/publications`, nur Admin */
+    public const array PUBLICATION_ROUTES = [
+        ['GET', '', 'list'],
+        ['POST', '', 'create'],
+        ['GET', '/{name}', 'get'],
+        ['PUT', '/{name}', 'update'],
+        ['DELETE', '/{name}', 'delete'],
+    ];
+
+    public const string PUBLICATION_PREFIX = '/publications';
+
     /**
      * @return App<\Psr\Container\ContainerInterface|null>
      */
@@ -162,6 +173,13 @@ final class ApiFactory
                 self::map($group, self::DATA_SOURCE_ROUTES, $controller, self::DATA_SOURCE_PREFIX, $guard, $responses);
             }))->add(new RequireAdminMiddleware($responses));
         }
+
+        if ($services->publications !== null) {
+            $controller = new PublicationController($services->publications);
+            $collector->group(self::PUBLICATION_PREFIX, new RouteGroup(static function (RouteCollectorProxyInterface $group) use ($controller, $guard, $responses): void {
+                self::map($group, self::PUBLICATION_ROUTES, $controller, self::PUBLICATION_PREFIX, $guard, $responses);
+            }))->add(new RequireAdminMiddleware($responses, 'Für Veröffentlichungen ist das Admin-Recht nötig.'));
+        }
     }
 
     /**
@@ -169,7 +187,7 @@ final class ApiFactory
      *
      * @return list<string>
      */
-    public static function routeList(bool $withDataSources = true): array
+    public static function routeList(bool $withDataSources = true, bool $withPublications = true): array
     {
         $routes = [];
         foreach ([self::INSTANCE_ROUTES, self::DEFINITION_ROUTES, self::CATALOG_ROUTES, self::TEMPLATE_ROUTES] as $table) {
@@ -180,6 +198,11 @@ final class ApiFactory
         if ($withDataSources) {
             foreach (self::DATA_SOURCE_ROUTES as [$method, $path]) {
                 $routes[] = $method . ' ' . self::DATA_SOURCE_PREFIX . $path;
+            }
+        }
+        if ($withPublications) {
+            foreach (self::PUBLICATION_ROUTES as [$method, $path]) {
+                $routes[] = $method . ' ' . self::PUBLICATION_PREFIX . $path;
             }
         }
 
