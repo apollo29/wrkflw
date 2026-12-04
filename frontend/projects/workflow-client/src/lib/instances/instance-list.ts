@@ -41,6 +41,8 @@ const STRUCTURE_KIND: Record<string, string> = {
   workflow: 'workflow',
   check: 'data-check',
   write: 'data-write',
+  'otp-request': 'otp-request',
+  'otp-verify': 'otp-verify',
 };
 
 interface History {

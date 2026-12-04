@@ -70,4 +70,32 @@ describe('localChecks', () => {
       { code: 'interactive_without_event', step: 'a', severity: 'error' },
     ]);
   });
+
+  it('asks for table and fields of a code step, and for the request before a check (ADR 13)', () => {
+    const model = fromDefinition({
+      id: 'f',
+      startStep: 'pruefen',
+      steps: {
+        pruefen: {
+          type: 'interactive',
+          action: 'otp_verify',
+          transitions: [{ to: 'ende', event: 'bestaetigen' }],
+        },
+        anfordern: {
+          type: 'interactive',
+          action: 'otp_request',
+          config: { entity: 'person' },
+          transitions: [{ to: 'pruefen', event: 'senden' }],
+        },
+        ende: {},
+      },
+    });
+    expect(localChecks(model, { hasAction: () => true })).toEqual([
+      { code: 'otp_field_missing', step: 'anfordern', severity: 'error' },
+    ]);
+    const withoutRequest = { ...model, steps: model.steps.filter((s) => s.name !== 'anfordern') };
+    expect(localChecks(withoutRequest, { hasAction: () => true })).toEqual([
+      { code: 'otp_request_missing', step: 'pruefen', severity: 'error' },
+    ]);
+  });
 });

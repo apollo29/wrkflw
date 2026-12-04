@@ -6,6 +6,7 @@ namespace WorkflowEngine\Engine;
 
 use Psr\Clock\ClockInterface;
 use WorkflowEngine\Action\ActionRegistry;
+use WorkflowEngine\Contracts\ActionResult;
 use WorkflowEngine\Contracts\ExpressionEvaluatorInterface;
 use WorkflowEngine\Contracts\PermanentFailureInterface;
 use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
@@ -13,6 +14,8 @@ use WorkflowEngine\Contracts\WorkflowStarterInterface;
 use WorkflowEngine\Definition\Step;
 use WorkflowEngine\Definition\Transition;
 use WorkflowEngine\Definition\WorkflowDefinition;
+use WorkflowEngine\Exception\ActionFailedException;
+use WorkflowEngine\Exception\InputRejectedException;
 use WorkflowEngine\Exception\InvalidStateException;
 use WorkflowEngine\Exception\MissingInputException;
 use WorkflowEngine\Exception\NotFoundException;
@@ -190,9 +193,6 @@ final class WorkflowEngine implements WorkflowStarterInterface
         }
 
         $filtered = $this->payloadFilter->filter($step, $payload);
-        if ($eventId !== null) {
-            $this->idempotency->markApplied($instance, $eventId);
-        }
         if ($filtered->dropped !== [] || $filtered->wouldDrop !== []) {
             $this->repo->logHistory($instance->id, HistoryKind::EventPayloadRejected, $step->name, [
                 'event' => $event,
@@ -202,10 +202,30 @@ final class WorkflowEngine implements WorkflowStarterInterface
         }
 
         $instance->mergeContext($filtered->payload);
+        $result = $step->runsActionOn($event) ? $this->runInteractiveAction($instance, $step) : null;
+
         $this->repo->logHistory($instance->id, HistoryKind::Event, $step->name, [
             'event' => $event,
             'payloadKeys' => array_keys($filtered->payload),
         ]);
+        if ($result !== null) {
+            $instance->mergeContext($result->context);
+            $detail = ['action' => (string) $step->action, 'resultKeys' => self::publicKeys($result->context)];
+            if ($result->isRejected()) {
+                $detail['rejected'] = array_keys($result->fieldErrors);
+            }
+            $this->repo->logHistory($instance->id, HistoryKind::Action, $step->name, $detail);
+
+            // Abgelehnt ist nicht angewendet: derselbe Schlüssel darf es erneut versuchen.
+            if ($result->isRejected()) {
+                $this->repo->saveInstance($instance);
+
+                throw new InputRejectedException($result->fieldErrors);
+            }
+        }
+        if ($eventId !== null) {
+            $this->idempotency->markApplied($instance, $eventId);
+        }
 
         $next = $this->transitions->select($step, $instance, $event);
         if ($next === null) {
@@ -281,6 +301,37 @@ final class WorkflowEngine implements WorkflowStarterInterface
     }
 
     /**
+     * Aktion eines interaktiven Schritts (ADR 13). Ein technischer Fehler ändert den
+     * gespeicherten Durchlauf nicht: die Person wartet gerade auf eine Antwort, ein
+     * Wiederholungs-Timer hälfe ihr nicht. Im Verlauf steht nur, dass es scheiterte; die
+     * Meldung des Fehlers kann Daten enthalten.
+     */
+    private function runInteractiveAction(WorkflowInstance $instance, Step $step): ActionResult
+    {
+        try {
+            return $this->actions->get((string) $step->action)->execute($instance, $step);
+        } catch (\Throwable $e) {
+            $this->repo->logHistory($instance->id, HistoryKind::Error, $step->name, [
+                'message' => "Aktion '{$step->action}' fehlgeschlagen.",
+            ]);
+
+            throw new ActionFailedException($step->name, $e);
+        }
+    }
+
+    /**
+     * Namen der Ergebnis-Werte für den Verlauf, ohne interne (F-91).
+     *
+     * @param array<string, mixed> $context
+     *
+     * @return list<string>
+     */
+    private static function publicKeys(array $context): array
+    {
+        return array_keys(ContextKeys::stripInternal($context));
+    }
+
+    /**
      * Führt die Aktion aus. Gibt false zurück, wenn der Durchlauf danach anhält
      * (Wiederholung geplant, Fehlschlag oder Warten auf ein Kind).
      */
@@ -299,7 +350,7 @@ final class WorkflowEngine implements WorkflowStarterInterface
         $instance->lastError = null;
         $this->repo->logHistory($instance->id, HistoryKind::Action, $step->name, [
             'action' => $action,
-            'resultKeys' => array_keys($result->context),
+            'resultKeys' => self::publicKeys($result->context),
         ]);
 
         if ($result->awaitChildId !== null) {

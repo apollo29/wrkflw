@@ -99,6 +99,7 @@ describe('definition-mapping', () => {
           backAllowed: false,
           publicVisible: null,
           delaySeconds: null,
+          actionOn: null,
           transitions: [
             {
               to: 'done',
@@ -122,6 +123,7 @@ describe('definition-mapping', () => {
           backAllowed: false,
           publicVisible: null,
           delaySeconds: null,
+          actionOn: null,
           transitions: [],
         },
       ],

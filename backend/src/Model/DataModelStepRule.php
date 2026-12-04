@@ -24,7 +24,10 @@ final readonly class DataModelStepRule implements StepRuleInterface
 
     public function check(Step $step, WorkflowDefinition $definition): array
     {
-        if ($step->action !== 'check_data' && $step->action !== 'write_data') {
+        if ($step->action === 'otp_verify') {
+            return self::errors($step, $this->checkVerify($step, $definition));
+        }
+        if (!in_array($step->action, ['check_data', 'write_data', 'otp_request'], true)) {
             return [];
         }
 
@@ -36,13 +39,86 @@ final readonly class DataModelStepRule implements StepRuleInterface
             $messages[] = DataModelException::unknownModel($entity)->getMessage();
         } else {
             $model = $this->models->get($entity);
-            $messages = $step->action === 'check_data' ? $this->checkRead($model, $step) : $this->checkWrite($model, $step);
+            $messages = match ($step->action) {
+                'check_data' => $this->checkRead($model, $step),
+                'otp_request' => $this->checkOtpRequest($model, $step),
+                default => $this->checkWrite($model, $step),
+            };
         }
 
+        return self::errors($step, $messages);
+    }
+
+    /**
+     * @param list<string> $messages
+     *
+     * @return list<ValidationError>
+     */
+    private static function errors(Step $step, array $messages): array
+    {
         return array_map(
             static fn (string $m): ValidationError => new ValidationError(ValidationCode::RuleViolation, "Schritt '{$step->name}': {$m}", $step->name),
             $messages,
         );
+    }
+
+    /**
+     * Suchfeld und E-Mail-Feld müssen gewählt sein und im Modell existieren.
+     *
+     * @return list<string>
+     */
+    private function checkOtpRequest(DataModel $model, Step $step): array
+    {
+        $messages = [];
+        foreach (['field' => 'kein Suchfeld', 'emailField' => 'kein E-Mail-Feld'] as $key => $missing) {
+            $name = $step->config[$key] ?? null;
+            if (!is_string($name) || trim($name) === '') {
+                $messages[] = "es ist {$missing} gewählt.";
+            } elseif (!$model->hasField($name)) {
+                $messages[] = DataModelException::unknownField($model->name, $name)->getMessage();
+            }
+        }
+
+        return $messages;
+    }
+
+    /**
+     * «Code prüfen» braucht ein «Code anfordern» im selben Ablauf; die weiteren Felder
+     * gehören zu dessen Tabelle.
+     *
+     * @return list<string>
+     */
+    private function checkVerify(Step $step, WorkflowDefinition $definition): array
+    {
+        $request = null;
+        foreach ($definition->steps as $candidate) {
+            if ($candidate->action === 'otp_request') {
+                $request = $candidate;
+                break;
+            }
+        }
+        if ($request === null) {
+            return ['es fehlt ein Schritt «Code anfordern» im Ablauf.'];
+        }
+        $entity = $request->config['entity'] ?? null;
+        if (!is_string($entity) || !$this->models->has($entity)) {
+            return [];
+        }
+        $model = $this->models->get($entity);
+
+        try {
+            $extra = CheckDataAction::fieldList($step->config['fields'] ?? null);
+        } catch (DataModelException $e) {
+            return [$e->getMessage()];
+        }
+        $messages = [];
+        foreach ($extra as $name) {
+            if (!$model->hasField($name)) {
+                $messages[] = DataModelException::unknownField($model->name, $name)->getMessage();
+            }
+        }
+
+        return $messages;
     }
 
     /**

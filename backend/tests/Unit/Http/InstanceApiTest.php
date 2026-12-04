@@ -154,4 +154,33 @@ final class InstanceApiTest extends TestCase
         self::assertSame(422, $this->api->send('GET', '/instances?status=kaputt')->getStatusCode());
         self::assertSame(422, $this->api->send('GET', '/instances?limit=abc')->getStatusCode());
     }
+
+    /** ADR 13: eine abgelehnte Eingabe ist 422 mit dem Grund je Feld; der Schritt bleibt. */
+    public function testARejectedCodeIs422WithTheFieldAndTheStepStays(): void
+    {
+        $this->api->h->addModel(\WorkflowEngine\Model\DataModel::define('person', 'Personen')->text('nummer', 'Nummer')->text('email', 'E-Mail')->build());
+        $this->api->h->storage->seed('person', [['id' => 'P-1', 'nummer' => '4711', 'email' => 'p@example.org']]);
+        $this->api->h->define([
+            'id' => 'otp', 'startStep' => 'anfordern',
+            'steps' => [
+                'anfordern' => ['type' => 'interactive', 'action' => 'otp_request', 'actionOn' => ['senden'],
+                    'config' => ['entity' => 'person', 'field' => 'nummer', 'emailField' => 'email'],
+                    'ui' => ['fields' => [['name' => 'otpIdentifier']]], 'transitions' => [['to' => 'pruefen', 'event' => 'senden']]],
+                'pruefen' => ['type' => 'interactive', 'action' => 'otp_verify', 'actionOn' => ['bestaetigen'],
+                    'ui' => ['fields' => [['name' => 'otpCode']]], 'transitions' => [['to' => 'ok', 'event' => 'bestaetigen']]],
+                'ok' => [],
+            ],
+        ]);
+        $id = ApiHarness::str($this->api->send('POST', '/workflows/otp/instances', []), 'id');
+        $this->api->send('POST', "/instances/{$id}/events", ['event' => 'senden', 'payload' => ['otpIdentifier' => '4711']]);
+
+        $response = $this->api->send('POST', "/instances/{$id}/events", ['event' => 'bestaetigen', 'payload' => ['otpCode' => 'falsch']]);
+
+        self::assertSame(422, $response->getStatusCode());
+        self::assertSame('input_rejected', ApiHarness::at($response, 'error.code'));
+        self::assertSame(['otpCode' => ['Der Code stimmt nicht.']], ApiHarness::at($response, 'error.details.fields'));
+        $step = $this->api->send('GET', "/instances/{$id}/current-step");
+        self::assertSame('pruefen', ApiHarness::at($step, 'step'));
+        self::assertSame(['otpIdentifier' => '4711', 'otpRequested' => true, 'otpCode' => null], ApiHarness::at($step, 'context'));
+    }
 }

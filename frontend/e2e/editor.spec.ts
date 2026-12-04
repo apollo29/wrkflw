@@ -159,4 +159,39 @@ test.describe('Editor', () => {
     );
     expect(overflow).toBeLessThanOrEqual(0);
   });
+
+  test('Bestätigungscode: Karte legt beide Schritte an, Tabelle und Felder wählen (ADR 13)', async ({
+    page,
+  }) => {
+    await open(page);
+    await page.locator('[data-kind="otp-request"]').click();
+    await expect(step(page, 'schritt_1')).toBeVisible();
+    await expect(step(page, 'schritt_2')).toBeVisible();
+    await expect(page.getByTestId('step-name')).toHaveValue('schritt_1');
+    await expect(page.getByTestId('step-issues')).toContainText('Keine Tabelle gewählt.');
+
+    await page.getByTestId('otp-table').selectOption('antrag');
+    await page.getByTestId('otp-field').selectOption('mail');
+    await page.getByTestId('otp-email-field').selectOption('mail');
+    await page.getByTestId('otp-input-label').fill('Ihre E-Mail');
+    await expect(page.getByTestId('step-issues')).toHaveCount(0);
+
+    await step(page, 'schritt_2').click();
+    await expect(page.getByTestId('otp-verify-source')).toContainText('schritt_1');
+    await page.getByRole('radio', { name: 'JSON' }).click();
+    const json = JSON.parse(await page.getByTestId('editor-json').inputValue()) as {
+      steps: Record<string, Record<string, unknown>>;
+    };
+    expect(json.steps['schritt_1']).toMatchObject({
+      type: 'interactive',
+      action: 'otp_request',
+      actionOn: ['senden'],
+      config: { entity: 'antrag', field: 'mail', emailField: 'mail' },
+      ui: { fields: [{ name: 'otpIdentifier', label: 'Ihre E-Mail', type: 'text' }] },
+    });
+    expect(json.steps['schritt_2']).toMatchObject({
+      action: 'otp_verify',
+      actionOn: ['bestaetigen'],
+    });
+  });
 });

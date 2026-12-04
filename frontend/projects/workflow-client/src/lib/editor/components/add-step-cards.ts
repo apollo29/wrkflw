@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, inject, output } from '@angular/core';
 import { WfTranslatePipe } from '../../i18n/i18n';
 import { WfIcon } from '../../ui/icon';
-import { STEP_KINDS, stepKindInfo, StepKind } from '../../ui/step-kinds';
+import { ADDABLE_KINDS, stepKindInfo, StepKind } from '../../ui/step-kinds';
 import { EditorStore } from '../state/editor-store';
 
-/** «Schritt hinzufügen» (9.9): sechs Karten, 2/4/6 von 12 Spalten. */
+/** «Schritt hinzufügen» (9.9): sieben Karten, 2/4/6 von 12 Spalten. */
 @Component({
   selector: 'wf-add-step-cards',
   imports: [WfIcon, WfTranslatePipe],
@@ -22,7 +22,8 @@ import { EditorStore } from '../state/editor-store';
           [attr.data-kind]="kind.kind"
         >
           <span class="wf-ed-tcard__title"
-            ><wf-icon [name]="kind.icon" /> {{ kind.label | wfT }}</span
+            ><wf-icon [name]="kind.icon" />
+            {{ (kind.kind === 'otp-request' ? 'editor.add.otp' : kind.label) | wfT }}</span
           >
           <span class="wf-ed-tcard__text">{{ kind.description | wfT }}</span>
         </button>
@@ -32,7 +33,7 @@ import { EditorStore } from '../state/editor-store';
 })
 export class WfAddStepCards {
   private readonly store = inject(EditorStore);
-  protected readonly kinds = STEP_KINDS.map(stepKindInfo);
+  protected readonly kinds = ADDABLE_KINDS.map(stepKindInfo);
   readonly added = output<string>();
 
   protected add(kind: StepKind): void {

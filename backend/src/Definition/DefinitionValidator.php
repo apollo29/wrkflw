@@ -55,6 +55,7 @@ final readonly class DefinitionValidator
                 $errors,
                 ...$this->checkTargets($def, $step),
                 ...$this->checkExits($step),
+                ...$this->checkActionOn($step),
                 ...$this->checkTimer($step),
                 ...$this->checkExpressions($step),
             );
@@ -143,6 +144,40 @@ final readonly class DefinitionValidator
         }
 
         return [];
+    }
+
+    /**
+     * `actionOn` gehört zu einer Aktion an einem interaktiven Schritt und nennt nur
+     * Ereignisse, die es an diesem Schritt gibt (ADR 13).
+     *
+     * @return list<ValidationError>
+     */
+    private function checkActionOn(Step $step): array
+    {
+        if ($step->actionOn === null) {
+            return [];
+        }
+        if (!$step->isInteractive() || $step->action === null) {
+            return [new ValidationError(
+                ValidationCode::ActionOnInvalid,
+                "Schritt '{$step->name}': 'actionOn' gibt es nur an interaktiven Schritten mit Aktion.",
+                $step->name,
+            )];
+        }
+
+        $events = array_map(static fn (Transition $t): ?string => $t->event, $step->transitions);
+        $errors = [];
+        foreach ($step->actionOn as $event) {
+            if (!in_array($event, $events, true)) {
+                $errors[] = new ValidationError(
+                    ValidationCode::ActionOnInvalid,
+                    "Schritt '{$step->name}': das Ereignis '{$event}' in 'actionOn' gibt es an diesem Schritt nicht.",
+                    $step->name,
+                );
+            }
+        }
+
+        return $errors;
     }
 
     /**
