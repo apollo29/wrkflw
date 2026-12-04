@@ -9,6 +9,7 @@ use WorkflowEngine\Contracts\AdminTriggerRepositoryInterface;
 use WorkflowEngine\Contracts\AuditLogInterface;
 use WorkflowEngine\Contracts\ModelUsageQueryInterface;
 use WorkflowEngine\Contracts\RestConnectionRepositoryInterface;
+use WorkflowEngine\Contracts\RestEndpointRepositoryInterface;
 use WorkflowEngine\Contracts\RestModelRepositoryInterface;
 use WorkflowEngine\Contracts\SecretStoreInterface;
 use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
@@ -52,6 +53,7 @@ final readonly class DataSourceAdmin
         private ModelUsageQueryInterface $usage,
         private RestOptions $options = new RestOptions(),
         private ClockInterface $clock = new SystemClock(),
+        private ?RestEndpointRepositoryInterface $endpoints = null,
     ) {
         $this->client = new RestClient($http, $secrets);
     }
@@ -114,7 +116,7 @@ final readonly class DataSourceAdmin
 
     public function deleteConnection(Actor $actor, string $id): void
     {
-        $users = $this->connectionUsage($id);
+        $users = [...$this->connectionUsage($id), ...array_map(static fn (string $e): string => "Endpunkt {$e}", $this->connectionEndpoints($id))];
         if ($users !== []) {
             self::throwIf(['connection' => ['Die Verbindung wird verwendet von: ' . implode(', ', $users) . '.']]);
         }
@@ -149,6 +151,60 @@ final readonly class DataSourceAdmin
         }
 
         return $names;
+    }
+
+    /**
+     * @return list<string> Namen der Endpunkte der Verbindung (ADR 14)
+     */
+    public function connectionEndpoints(string $id): array
+    {
+        $names = [];
+        foreach ($this->endpoints?->allEndpoints() ?? [] as $endpoint) {
+            if ($endpoint->connectionId === $id) {
+                $names[] = $endpoint->name;
+            }
+        }
+
+        return $names;
+    }
+
+    // ------------------------------------------------------------ Endpunkte
+
+    /**
+     * Legt einen Endpunkt für den Schritt «API-Aufruf» an oder ändert ihn (ADR 14). Das
+     * Schema selbst prüft {@see PayloadSchema}; hier geht es um den Zusammenhang.
+     */
+    public function saveEndpoint(Actor $actor, RestEndpoint $endpoint): RestEndpoint
+    {
+        $store = $this->endpointStore();
+        if ($this->connections->findConnection($endpoint->connectionId) === null) {
+            self::throwIf(['connection' => ["Die Verbindung '{$endpoint->connectionId}' gibt es nicht."]]);
+        }
+        if ($endpoint->method !== 'GET' && !$this->options->allowWrites) {
+            self::throwIf(['method' => ['Schreiben über REST ist in dieser Anwendung gesperrt; erlaubt ist nur GET.']]);
+        }
+
+        $existing = $store->findEndpoint($endpoint->name);
+        $store->saveEndpoint($endpoint);
+        $this->log($actor, $existing === null ? 'endpoint.created' : 'endpoint.updated', 'endpoint', $endpoint->name, [
+            'method' => $endpoint->method,
+            'path' => $endpoint->path,
+            'schema' => $endpoint->schema !== null,
+            'responseFields' => array_map(static fn (array $f): string => $f['name'], $endpoint->responseFields),
+        ]);
+
+        return $endpoint;
+    }
+
+    public function deleteEndpoint(Actor $actor, string $name): void
+    {
+        $this->endpointStore()->deleteEndpoint($name);
+        $this->log($actor, 'endpoint.deleted', 'endpoint', $name);
+    }
+
+    private function endpointStore(): RestEndpointRepositoryInterface
+    {
+        return $this->endpoints ?? throw new \LogicException('Endpunkte sind in dieser Anwendung nicht eingerichtet (DataSourceAdmin ohne Endpunkt-Ablage).');
     }
 
     // ------------------------------------------------------------ Datenmodelle

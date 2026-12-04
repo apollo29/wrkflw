@@ -9,7 +9,7 @@ use Psr\Http\Message\ServerRequestInterface;
 use WorkflowEngine\Contracts\UploadHandler;
 
 /**
- * Was der Editor zur Auswahl anbietet: Aktionen, Datenmodelle, Datei-Prüfungen. Dazu, welche
+ * Was der Editor zur Auswahl anbietet: Aktionen, Datenmodelle, Datei-Prüfungen, Endpunkte. Dazu, welche
  * optionalen Teile die Host-App eingeschaltet hat.
  */
 final readonly class CatalogController
@@ -47,6 +47,24 @@ final readonly class CatalogController
      */
     public function capabilities(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
-        return JsonIo::json($response, ['dataSources' => $this->s->dataSources !== null]);
+        return JsonIo::json($response, [
+            'dataSources' => $this->s->dataSources !== null,
+            'apiEndpoints' => $this->s->dataSources?->endpoints !== null,
+        ]);
+    }
+
+    /**
+     * Endpunkte für den Schritt «API-Aufruf» (ADR 14), lesbar für alle, die Abläufe
+     * bearbeiten. Ohne Zugangsdaten und ohne Adresse der Verbindung, nur deren Name.
+     */
+    public function apiEndpoints(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $d = $this->s->dataSources;
+        $endpoints = [];
+        foreach ($d?->endpoints?->allEndpoints() ?? [] as $endpoint) {
+            $endpoints[] = $endpoint->toArray() + ['connectionName' => $d?->connections->findConnection($endpoint->connectionId)->name ?? $endpoint->connectionId];
+        }
+
+        return JsonIo::json($response, ['endpoints' => $endpoints]);
     }
 }

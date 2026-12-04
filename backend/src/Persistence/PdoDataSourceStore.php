@@ -8,6 +8,7 @@ use Psr\Clock\ClockInterface;
 use WorkflowEngine\Contracts\AdminTriggerRepositoryInterface;
 use WorkflowEngine\Contracts\AuditLogInterface;
 use WorkflowEngine\Contracts\RestConnectionRepositoryInterface;
+use WorkflowEngine\Contracts\RestEndpointRepositoryInterface;
 use WorkflowEngine\Contracts\RestModelRepositoryInterface;
 use WorkflowEngine\Engine\SystemClock;
 use WorkflowEngine\Rest\Actor;
@@ -15,15 +16,17 @@ use WorkflowEngine\Rest\AdminTrigger;
 use WorkflowEngine\Rest\AuditEntry;
 use WorkflowEngine\Rest\AuthType;
 use WorkflowEngine\Rest\RestConnection;
+use WorkflowEngine\Rest\RestEndpoint;
 use WorkflowEngine\Rest\RestModelSpec;
 
 /**
  * Ablage der Datenquellen in MariaDB: Verbindungen (Zugangsdaten nur verschlüsselt),
- * REST-Datenmodelle, Admin-Trigger und das Protokoll (F-133 bis F-145).
+ * REST-Datenmodelle, Endpunkte (ADR 14), Admin-Trigger und das Protokoll (F-133 bis F-145).
  */
 final readonly class PdoDataSourceStore implements
     RestConnectionRepositoryInterface,
     RestModelRepositoryInterface,
+    RestEndpointRepositoryInterface,
     AdminTriggerRepositoryInterface,
     AuditLogInterface
 {
@@ -93,6 +96,34 @@ final readonly class PdoDataSourceStore implements
     public function deleteModel(string $name): void
     {
         $this->exec('DELETE FROM wf_rest_model WHERE name = ?', [$name]);
+    }
+
+    // ------------------------------------------------------------ Endpunkte
+
+    public function findEndpoint(string $name): ?RestEndpoint
+    {
+        $row = $this->one('SELECT spec FROM wf_rest_endpoint WHERE name = ?', [$name]);
+
+        return $row === null ? null : self::endpoint($row);
+    }
+
+    public function allEndpoints(): array
+    {
+        return array_map(self::endpoint(...), $this->all('SELECT spec FROM wf_rest_endpoint ORDER BY name'));
+    }
+
+    public function saveEndpoint(RestEndpoint $endpoint): void
+    {
+        $this->exec(
+            'INSERT INTO wf_rest_endpoint (name, label, connection_id, spec, updated_at) VALUES (?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE label = VALUES(label), connection_id = VALUES(connection_id), spec = VALUES(spec), updated_at = VALUES(updated_at)',
+            [$endpoint->name, $endpoint->label, $endpoint->connectionId, json_encode($endpoint->toArray(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $this->now()],
+        );
+    }
+
+    public function deleteEndpoint(string $name): void
+    {
+        $this->exec('DELETE FROM wf_rest_endpoint WHERE name = ?', [$name]);
     }
 
     // ------------------------------------------------------------ Trigger
@@ -220,6 +251,16 @@ final readonly class PdoDataSourceStore implements
         $data = json_decode(self::text($row, 'spec'), true);
 
         return RestModelSpec::fromArray(is_array($data) ? $data : []);
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private static function endpoint(array $row): RestEndpoint
+    {
+        $data = json_decode(self::text($row, 'spec'), true);
+
+        return RestEndpoint::fromArray(is_array($data) ? $data : []);
     }
 
     /**

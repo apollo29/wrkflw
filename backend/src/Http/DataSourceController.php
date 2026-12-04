@@ -6,13 +6,17 @@ namespace WorkflowEngine\Http;
 
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use WorkflowEngine\Contracts\RestEndpointRepositoryInterface;
 use WorkflowEngine\Exception\NotFoundException;
 use WorkflowEngine\Model\ModelUsage;
 use WorkflowEngine\Rest\AdminTrigger;
 use WorkflowEngine\Rest\AuditEntry;
 use WorkflowEngine\Rest\AuthType;
+use WorkflowEngine\Rest\PayloadSchema;
 use WorkflowEngine\Rest\RestConnection;
+use WorkflowEngine\Rest\RestEndpoint;
 use WorkflowEngine\Rest\RestModelSpec;
+use WorkflowEngine\Rest\RestSpecException;
 
 /**
  * Reiter «Datenquellen» (9.16): Verbindungen, REST-Datenmodelle, Trigger, Protokoll.
@@ -110,7 +114,7 @@ final readonly class DataSourceController
     {
         $id = $this->connection(JsonIo::arg($args, 'id'))->id;
 
-        return JsonIo::json($response, ['id' => $id, 'models' => $this->d->admin->connectionUsage($id)]);
+        return JsonIo::json($response, ['id' => $id, 'models' => $this->d->admin->connectionUsage($id), 'endpoints' => $this->d->admin->connectionEndpoints($id)]);
     }
 
     // ------------------------------------------------------------ Datenmodelle
@@ -189,6 +193,56 @@ final readonly class DataSourceController
         $result = $this->d->admin->sample($spec, JsonIo::required($body, 'id'));
 
         return JsonIo::json($response, ['status' => $result->status, 'tree' => $result->tree, 'paths' => $result->paths]);
+    }
+
+    // ------------------------------------------------------------ Endpunkte
+
+    public function listEndpoints(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        return JsonIo::json($response, [
+            'endpoints' => array_map(static fn (RestEndpoint $e): array => $e->toArray(), $this->endpoints()->allEndpoints()),
+        ]);
+    }
+
+    /**
+     * @param array<string, string> $args
+     */
+    public function getEndpoint(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        return JsonIo::json($response, $this->endpoint(JsonIo::arg($args, 'name'))->toArray());
+    }
+
+    public function createEndpoint(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $endpoint = self::endpointInput(JsonIo::body($request));
+        if ($this->endpoints()->findEndpoint($endpoint->name) !== null) {
+            throw new ConflictException("Einen Endpunkt '{$endpoint->name}' gibt es bereits.", 'exists');
+        }
+
+        return JsonIo::json($response, $this->d->admin->saveEndpoint(JsonIo::access($request)->actor, $endpoint)->toArray(), 201);
+    }
+
+    /**
+     * @param array<string, string> $args
+     */
+    public function updateEndpoint(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $name = $this->endpoint(JsonIo::arg($args, 'name'))->name;
+        // Der Name ist nach dem Anlegen fest; er kommt aus dem Pfad.
+        $endpoint = self::endpointInput(['name' => $name] + JsonIo::body($request));
+
+        return JsonIo::json($response, $this->d->admin->saveEndpoint(JsonIo::access($request)->actor, $endpoint)->toArray());
+    }
+
+    /**
+     * @param array<string, string> $args
+     */
+    public function deleteEndpoint(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $name = $this->endpoint(JsonIo::arg($args, 'name'))->name;
+        $this->d->admin->deleteEndpoint(JsonIo::access($request)->actor, $name);
+
+        return JsonIo::empty($response);
     }
 
     // ------------------------------------------------------------ Trigger
@@ -284,6 +338,35 @@ final readonly class DataSourceController
     private function model(string $name): RestModelSpec
     {
         return $this->d->models->findModel($name) ?? throw new NotFoundException("Datenmodell '{$name}' nicht gefunden.");
+    }
+
+    private function endpoints(): RestEndpointRepositoryInterface
+    {
+        return $this->d->endpoints ?? throw new NotFoundException('Endpunkte sind in dieser Anwendung nicht eingerichtet.');
+    }
+
+    private function endpoint(string $name): RestEndpoint
+    {
+        return $this->endpoints()->findEndpoint($name) ?? throw new NotFoundException("Endpunkt '{$name}' nicht gefunden.");
+    }
+
+    /**
+     * Fehler im Schema gehören zum Feld «requestSchema», damit die Oberfläche sie dort zeigt.
+     *
+     * @param array<string, mixed> $body
+     */
+    private static function endpointInput(array $body): RestEndpoint
+    {
+        $schema = $body['requestSchema'] ?? null;
+        if (is_string($schema) && trim($schema) !== '') {
+            try {
+                PayloadSchema::fromJson($schema);
+            } catch (RestSpecException $e) {
+                throw RequestValidationException::field('requestSchema', $e->getMessage());
+            }
+        }
+
+        return RestEndpoint::fromArray($body);
     }
 
     private function trigger(string $id): AdminTrigger

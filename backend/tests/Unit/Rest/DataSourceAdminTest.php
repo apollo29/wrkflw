@@ -14,11 +14,13 @@ use WorkflowEngine\Model\FieldType;
 use WorkflowEngine\Persistence\PersistenceRegistry;
 use WorkflowEngine\Rest\Actor;
 use WorkflowEngine\Rest\AdminTrigger;
+use WorkflowEngine\Rest\AuditEntry;
 use WorkflowEngine\Rest\AuthType;
 use WorkflowEngine\Rest\DataSourceAdmin;
 use WorkflowEngine\Rest\DataSourceValidationException;
 use WorkflowEngine\Rest\RestConnection;
 use WorkflowEngine\Rest\RestDataModelSource;
+use WorkflowEngine\Rest\RestEndpoint;
 use WorkflowEngine\Rest\RestFieldSpec;
 use WorkflowEngine\Rest\RestModelSpec;
 use WorkflowEngine\Rest\RestOperation;
@@ -81,6 +83,7 @@ final class DataSourceAdminTest extends TestCase
             usage: $this->h->repo,
             options: $options,
             clock: $this->h->clock,
+            endpoints: $this->store,
         );
     }
 
@@ -201,6 +204,69 @@ final class DataSourceAdminTest extends TestCase
         self::assertSame('extern', $usage['definitions'][0]->definitionId);
         self::assertSame(['status', 'betrag'], $usage['definitions'][0]->fields);
         self::assertSame(['antrag_ext'], $this->admin()->connectionUsage('antrag-api'));
+    }
+
+    private function lastAudit(): AuditEntry
+    {
+        $entry = end($this->store->audit);
+        self::assertInstanceOf(AuditEntry::class, $entry);
+
+        return $entry;
+    }
+
+    public function testEndpointsNeedAConnectionAndAreLoggedWithoutSchemaText(): void
+    {
+        $errors = self::errors(fn () => $this->admin()->saveEndpoint($this->admin, RestFixtures::endpoint()));
+        self::assertArrayHasKey('connection', $errors);
+
+        $this->seedConnectionAndModel();
+        $saved = $this->admin()->saveEndpoint($this->admin, RestFixtures::endpoint());
+        self::assertSame('kontakt_anlegen', $saved->name);
+        self::assertNotNull($this->store->findEndpoint('kontakt_anlegen'));
+
+        $entry = $this->lastAudit();
+        self::assertSame('endpoint.created', $entry->action);
+        self::assertSame(['method' => 'POST', 'path' => '/kunden/{kundeId}/kontakte', 'schema' => true, 'responseFields' => ['id', 'erster']], $entry->detail);
+
+        $this->admin()->saveEndpoint($this->admin, RestFixtures::endpoint('PUT'));
+        self::assertSame('endpoint.updated', $this->lastAudit()->action);
+    }
+
+    public function testConnectionWithEndpointsCannotBeDeleted(): void
+    {
+        $this->admin()->saveConnection($this->admin, new RestConnection('antrag-api', 'Antrags-API', 'https://api.example.org/v1', AuthType::Bearer), 'token-123');
+        $this->admin()->saveEndpoint($this->admin, RestFixtures::endpoint());
+
+        self::assertSame(['kontakt_anlegen'], $this->admin()->connectionEndpoints('antrag-api'));
+        $errors = self::errors(fn () => $this->admin()->deleteConnection($this->admin, 'antrag-api'));
+        self::assertStringContainsString('kontakt_anlegen', $errors['connection'][0]);
+
+        $this->admin()->deleteEndpoint($this->admin, 'kontakt_anlegen');
+        self::assertNull($this->store->findEndpoint('kontakt_anlegen'));
+        self::assertSame('endpoint.deleted', $this->lastAudit()->action);
+        $this->admin()->deleteConnection($this->admin, 'antrag-api');
+        self::assertNull($this->store->findConnection('antrag-api'));
+    }
+
+    public function testEndpointsAreRejectedWithoutAnEndpointStore(): void
+    {
+        $admin = new DataSourceAdmin(
+            connections: $this->store,
+            models: $this->store,
+            triggers: $this->store,
+            audit: $this->store,
+            secrets: RestFixtures::secrets(),
+            guard: new UrlGuard(new FakeResolver([])),
+            http: new SafeHttpClient(new MockHttpClient(), new UrlGuard(new FakeResolver([]))),
+            registry: new DataModelRegistry([]),
+            gateway: new \WorkflowEngine\Model\DataGateway(new DataModelRegistry([]), new PersistenceRegistry([])),
+            definitions: $this->h->repo,
+            usage: $this->h->repo,
+        );
+
+        self::assertSame([], $admin->connectionEndpoints('antrag-api'));
+        $this->expectException(\LogicException::class);
+        $admin->saveEndpoint($this->admin, new RestEndpoint('x', 'X', 'antrag-api', 'GET', '/x'));
     }
 
     public function testTriggersAreValidatedAndCheckNowStartsNothing(): void

@@ -6,13 +6,15 @@ namespace WorkflowEngine\Tests\Support;
 
 use WorkflowEngine\Model\FieldType;
 use WorkflowEngine\Rest\AuthType;
+use WorkflowEngine\Rest\PayloadSchema;
 use WorkflowEngine\Rest\RestConnection;
+use WorkflowEngine\Rest\RestEndpoint;
 use WorkflowEngine\Rest\RestFieldSpec;
 use WorkflowEngine\Rest\RestModelSpec;
 use WorkflowEngine\Rest\RestOperation;
 use WorkflowEngine\Security\SodiumSecretStore;
 
-/** Das REST-Beispiel aus 5.6: Verbindung `antrag-api`, Datenmodell `antrag`. */
+/** Das REST-Beispiel aus 5.6: Verbindung `antrag-api`, Datenmodell `antrag`, Endpunkt `kontakt_anlegen`. */
 final class RestFixtures
 {
     public const string KEY = 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=';
@@ -75,5 +77,40 @@ final class RestFixtures
             'geprueft_am' => null,
             'iban' => 'CH00',
         ];
+    }
+
+    public const string KONTAKT_SCHEMA = <<<'JSON'
+        {
+          "type": "object",
+          "required": ["name", "email"],
+          "properties": {
+            "name": {"type": "string"},
+            "email": {"type": "string", "format": "email"},
+            "newsletter": {"type": "boolean"},
+            "adresse": {
+              "type": "object",
+              "required": ["ort"],
+              "properties": {"strasse": {"type": "string"}, "ort": {"type": "string"}}
+            },
+            "telefone": {
+              "type": "array",
+              "items": {"type": "object", "required": ["nummer"], "properties": {"art": {"type": "string"}, "nummer": {"type": "string"}}}
+            }
+          }
+        }
+        JSON;
+
+    /** `POST /kunden/{kundeId}/kontakte` mit Schema und zwei Antwort-Feldern. */
+    public static function endpoint(string $method = 'POST', bool $withSchema = true): RestEndpoint
+    {
+        return new RestEndpoint(
+            name: 'kontakt_anlegen',
+            label: 'Kontakt anlegen',
+            connectionId: 'antrag-api',
+            method: $method,
+            path: '/kunden/{kundeId}/kontakte',
+            schema: $withSchema ? PayloadSchema::fromJson(self::KONTAKT_SCHEMA) : null,
+            responseFields: [['name' => 'id', 'path' => 'data.id'], ['name' => 'erster', 'path' => 'data.telefone.0.nummer']],
+        );
     }
 }

@@ -51,6 +51,7 @@ final class ApiFactory
         ['GET', '/data-models', 'dataModels'],
         ['GET', '/upload-handlers', 'uploadHandlers'],
         ['GET', '/capabilities', 'capabilities'],
+        ['GET', '/api-endpoints', 'apiEndpoints'],
     ];
 
     /** @var list<array{0: string, 1: string, 2: string}> */
@@ -79,6 +80,11 @@ final class ApiFactory
         ['PUT', '/models/{name}', 'updateModel'],
         ['DELETE', '/models/{name}', 'deleteModel'],
         ['GET', '/models/{name}/usage', 'modelUsage'],
+        ['GET', '/endpoints', 'listEndpoints'],
+        ['POST', '/endpoints', 'createEndpoint'],
+        ['GET', '/endpoints/{name}', 'getEndpoint'],
+        ['PUT', '/endpoints/{name}', 'updateEndpoint'],
+        ['DELETE', '/endpoints/{name}', 'deleteEndpoint'],
         ['GET', '/triggers', 'listTriggers'],
         ['POST', '/triggers', 'createTrigger'],
         ['GET', '/triggers/{id}', 'getTrigger'],

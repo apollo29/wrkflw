@@ -7,6 +7,7 @@ namespace WorkflowEngine\Http;
 use WorkflowEngine\Contracts\AdminTriggerRepositoryInterface;
 use WorkflowEngine\Contracts\AuditLogInterface;
 use WorkflowEngine\Contracts\RestConnectionRepositoryInterface;
+use WorkflowEngine\Contracts\RestEndpointRepositoryInterface;
 use WorkflowEngine\Contracts\RestModelRepositoryInterface;
 use WorkflowEngine\Rest\DataSourceAdmin;
 
@@ -19,6 +20,7 @@ final readonly class DataSources
         public RestModelRepositoryInterface $models,
         public AdminTriggerRepositoryInterface $triggers,
         public AuditLogInterface $audit,
+        public ?RestEndpointRepositoryInterface $endpoints = null,
     ) {
     }
 }
