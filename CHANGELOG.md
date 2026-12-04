@@ -26,6 +26,31 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 - `EditorTransition.mode` kennt zusätzlich `'else'`; ohne Bedingung gespeicherte
   Übergänge laden als `'else'` statt als `'raw'` mit `true`.
 
+## [3.2.0] – 2026-12-03
+
+Neuer Schritt «Bestätigungscode» (ADR 13).
+
+- **Aktion an interaktiven Schritten:** Ein interaktiver Schritt darf eine `action`
+  tragen; sie läuft beim Ereignis (nur bei den in `actionOn` genannten) nach dem
+  Übernehmen der Eingaben und vor der Wahl des Übergangs.
+  - `ActionResult::reject()` lehnt die Eingabe ab: Kontext gespeichert, Schritt bleibt,
+    API 422 `input_rejected` mit `details.fields`.
+  - Ein technischer Fehler lässt den Durchlauf unverändert: 503 `action_failed`.
+- **Bestätigungscode:** `otp_request` sucht zur eingegebenen Kennung einen Datensatz und
+  schickt einen 6-stelligen Code an dessen E-Mail-Feld (Vorlage mit `{{otpCode}}` oder
+  Standardtext). `otp_verify` prüft ihn und liest wie der Datencheck ID und gewählte
+  Felder in den Kontext.
+  - Unbekannte oder mehrdeutige Kennung: keine Mail, gleiches Verhalten nach aussen.
+  - Nur ein Hash im internen Kontext; keine zweite Mail innerhalb 60 s; Ablauf und
+    Versuche je Code.
+- **Editor:** Karte «Bestätigungscode» legt «Code anfordern» und «Code prüfen» verbunden
+  an; Formulare für Tabelle, Suchfeld, E-Mail-Feld, Vorlage, Gültigkeit, weitere Felder
+  und Versuche; eigene Farbe und Symbole; Prüfungen und Kontext-Variablen.
+- **Runner:** Eine abgelehnte Eingabe erscheint am Feld statt im Fehler-Banner; das
+  Code-Feld hat `autocomplete="one-time-code"`.
+- **Verlauf:** nennt keine internen Ergebnis-Namen mehr.
+- **Demo:** Ablauf «Bestätigung per Code» (Code 123456).
+
 ## [3.1.1] – 2026-11-06
 
 Korrekturen aus der Umstellung der Coach-Admin.

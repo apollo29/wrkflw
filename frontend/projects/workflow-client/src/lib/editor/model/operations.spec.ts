@@ -1,5 +1,6 @@
 import { fromDefinition } from './definition-mapping';
-import { addStep, nameError, renameStep, setKind, stepKind } from './operations';
+import { addStep, nameError, OTP, OtpTexts, renameStep, setKind, stepKind } from './operations';
+import { toDefinition } from './definition-mapping';
 
 const base = () =>
   fromDefinition({
@@ -88,6 +89,63 @@ describe('operations', () => {
 
     it('keeps the action config when the kind does not change', () => {
       expect(setKind(base(), 'b', 'data-check').steps[1]?.config).toEqual({ entity: 'antrag' });
+    });
+  });
+
+  describe('Bestätigungscode (ADR 13)', () => {
+    const texts: OtpTexts = {
+      requestTitle: 'Bestätigung',
+      requestDescription: 'Falls es stimmt …',
+      identifierLabel: 'E-Mail',
+      sendLabel: 'Code senden',
+      verifyTitle: 'Code eingeben',
+      verifyDescription: 'Aus der Mail',
+      codeLabel: 'Code',
+      confirmLabel: 'Bestätigen',
+      renewLabel: 'Neuer Code',
+    };
+
+    it('adds «Code anfordern» and «Code prüfen» as a connected pair', () => {
+      const { model, name } = addStep(fromDefinition({ id: 'n', steps: {} }), 'otp-request', texts);
+      expect(name).toBe('schritt_1');
+      expect(model.steps.map((s) => [s.name, stepKind(s)])).toEqual([
+        ['schritt_1', 'otp-request'],
+        ['schritt_2', 'otp-verify'],
+      ]);
+      const [request, verify] = model.steps;
+      expect(request.fields).toEqual([
+        { name: OTP.identifierField, label: 'E-Mail', type: 'text' },
+      ]);
+      expect(request.actionOn).toEqual(['senden']);
+      expect(request.transitions.map((t) => [t.event, t.to, t.label])).toEqual([
+        ['senden', 'schritt_2', 'Code senden'],
+      ]);
+      expect(verify.fields).toEqual([{ name: OTP.codeField, label: 'Code', type: 'text' }]);
+      expect(verify.actionOn).toEqual(['bestaetigen']);
+      expect(verify.transitions.map((t) => [t.event, t.to])).toEqual([
+        ['bestaetigen', ''],
+        ['neu', 'schritt_1'],
+      ]);
+    });
+
+    it('keeps action, config and actionOn of interactive code steps when saving', () => {
+      let { model } = addStep(fromDefinition({ id: 'n', steps: {} }), 'otp-request', texts);
+      model = {
+        ...model,
+        steps: model.steps.map((s) =>
+          s.name === 'schritt_1'
+            ? { ...s, config: { entity: 'person', field: 'nummer', emailField: 'email' } }
+            : s,
+        ),
+      };
+      const json = toDefinition(model) as { steps: Record<string, Record<string, unknown>> };
+      expect(json.steps['schritt_1']).toMatchObject({
+        type: 'interactive',
+        action: 'otp_request',
+        actionOn: ['senden'],
+        config: { entity: 'person', field: 'nummer', emailField: 'email' },
+      });
+      expect(fromDefinition(json).steps[0].actionOn).toEqual(['senden']);
     });
   });
 });

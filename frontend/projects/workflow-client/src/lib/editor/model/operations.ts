@@ -1,5 +1,11 @@
 import { stepKindOf, StepKind } from '../../ui/step-kinds';
-import { EditorModel, EditorStep, emptyStep } from './definition-mapping';
+import {
+  EditorModel,
+  EditorStep,
+  EditorTransition,
+  emptyCondition,
+  emptyStep,
+} from './definition-mapping';
 
 /** Aktion je Art; `null` = Art ohne feste Aktion. */
 const KIND_ACTION: Record<StepKind, string | null> = {
@@ -9,10 +15,40 @@ const KIND_ACTION: Record<StepKind, string | null> = {
   workflow: 'start_workflow',
   'data-check': 'check_data',
   'data-write': 'write_data',
+  'otp-request': 'otp_request',
+  'otp-verify': 'otp_verify',
 };
 
 /** Aktionen mit eigener Karte; im Aktionsfeld «Automatisch» erscheinen sie nicht (9.14). */
-export const KIND_ACTIONS: readonly string[] = ['start_workflow', 'check_data', 'write_data'];
+export const KIND_ACTIONS: readonly string[] = [
+  'start_workflow',
+  'check_data',
+  'write_data',
+  'otp_request',
+  'otp_verify',
+];
+
+/** Feste Eingabefelder und Ereignisse des Bestätigungscodes (ADR 13, Engine-Konstanten). */
+export const OTP = {
+  identifierField: 'otpIdentifier',
+  codeField: 'otpCode',
+  sendEvent: 'senden',
+  confirmEvent: 'bestaetigen',
+  renewEvent: 'neu',
+} as const;
+
+/** Vorgabetexte der neuen Code-Schritte; sie kommen aus dem Nachrichtenkatalog. */
+export interface OtpTexts {
+  readonly requestTitle: string;
+  readonly requestDescription: string;
+  readonly identifierLabel: string;
+  readonly sendLabel: string;
+  readonly verifyTitle: string;
+  readonly verifyDescription: string;
+  readonly codeLabel: string;
+  readonly confirmLabel: string;
+  readonly renewLabel: string;
+}
 
 export function stepKind(step: Pick<EditorStep, 'type' | 'action'>): StepKind {
   return stepKindOf(step);
@@ -48,18 +84,75 @@ export function nextStepName(model: EditorModel): string {
 }
 
 function newStep(name: string, kind: StepKind): EditorStep {
-  const type = kind === 'interactive' || kind === 'timer' ? kind : 'automatic';
+  const type =
+    kind === 'interactive' || kind === 'timer' || kind === 'otp-request' || kind === 'otp-verify'
+      ? kind === 'timer'
+        ? 'timer'
+        : 'interactive'
+      : 'automatic';
   return { ...emptyStep(name, type), action: KIND_ACTION[kind] };
 }
 
-/** Neuer Schritt am Ende; der erste wird Start-Schritt (E-30, E-31). */
-export function addStep(model: EditorModel, kind: StepKind): { model: EditorModel; name: string } {
+function button(to: string, event: string, label: string): EditorTransition {
+  return { to, event, label, mode: 'assistant', condition: emptyCondition(), raw: 'true' };
+}
+
+/**
+ * «Code anfordern» und «Code prüfen» als verbundenes Paar (ADR 13): Anfordern führt zum
+ * Prüfen, Prüfen zurück zum Anfordern; den Ausgang «Bestätigen» verbindet der Autor.
+ */
+function otpPair(request: string, verify: string, texts: OtpTexts): EditorStep[] {
+  return [
+    {
+      ...newStep(request, 'otp-request'),
+      title: texts.requestTitle,
+      description: texts.requestDescription,
+      fields: [{ name: OTP.identifierField, label: texts.identifierLabel, type: 'text' }],
+      actionOn: [OTP.sendEvent],
+      transitions: [button(verify, OTP.sendEvent, texts.sendLabel)],
+    },
+    {
+      ...newStep(verify, 'otp-verify'),
+      title: texts.verifyTitle,
+      description: texts.verifyDescription,
+      fields: [{ name: OTP.codeField, label: texts.codeLabel, type: 'text' }],
+      actionOn: [OTP.confirmEvent],
+      transitions: [
+        button('', OTP.confirmEvent, texts.confirmLabel),
+        button(request, OTP.renewEvent, texts.renewLabel),
+      ],
+    },
+  ];
+}
+
+/**
+ * Neuer Schritt am Ende; der erste wird Start-Schritt (E-30, E-31). «Code anfordern»
+ * legt «Code prüfen» gleich mit an; gewählt ist dann der erste der beiden.
+ */
+export function addStep(
+  model: EditorModel,
+  kind: StepKind,
+  otpTexts?: OtpTexts,
+): { model: EditorModel; name: string } {
   const name = nextStepName(model);
+  let added: EditorStep[];
+  if (kind === 'otp-request' || kind === 'otp-verify') {
+    if (otpTexts === undefined) {
+      throw new Error('Für den Bestätigungscode fehlen die Vorgabetexte.');
+    }
+    const second = nextStepName({
+      ...model,
+      steps: [...model.steps, emptyStep(name, 'interactive')],
+    });
+    added = otpPair(name, second, otpTexts);
+  } else {
+    added = [newStep(name, kind)];
+  }
   return {
     name,
     model: {
       ...model,
-      steps: [...model.steps, newStep(name, kind)],
+      steps: [...model.steps, ...added],
       startStep:
         model.startStep === '' || !model.steps.some((s) => s.name === model.startStep)
           ? name
@@ -100,6 +193,7 @@ export function setKind(model: EditorModel, name: string, kind: StepKind): Edito
       type: fresh.type,
       action: fresh.action,
       config: {},
+      actionOn: null,
       title: step.title || fresh.title,
       delaySeconds: fresh.type === 'timer' ? (step.delaySeconds ?? fresh.delaySeconds) : null,
     };

@@ -132,11 +132,13 @@ interface FileState {
                 </wf-field>
               }
               @default {
-                <wf-field [label]="f.label">
+                <wf-field [label]="f.label" [error]="fieldErrors()[f.name] ?? null">
                   <input
                     class="wf-inp"
                     [value]="values()[f.name] ?? ''"
                     [disabled]="busy()"
+                    [attr.autocomplete]="f.name === otpCodeField ? 'one-time-code' : null"
+                    [attr.inputmode]="f.name === otpCodeField ? 'numeric' : null"
                     (input)="set(f.name, $any($event.target).value)"
                     [attr.data-field]="f.name"
                   />
@@ -219,6 +221,9 @@ export class WfWorkflowRunner {
   protected readonly values = signal<Record<string, string | boolean>>({});
   protected readonly files = signal<Record<string, FileState>>({});
   protected readonly pageHtml = signal<string | null>(null);
+  /** Meldungen je Feld aus einer abgelehnten Eingabe (ADR 13). */
+  protected readonly fieldErrors = signal<Readonly<Record<string, string>>>({});
+  protected readonly otpCodeField = 'otpCode';
   protected readonly stillRunning = signal(false);
   protected readonly statusPill = instanceStatusPill;
   protected readonly canUpload = this.config?.uploadFile != null;
@@ -318,6 +323,19 @@ export class WfWorkflowRunner {
     }
   }
 
+  /** Erste Meldung je Feld, nur für Felder, die der Schritt zeigt. */
+  private knownFieldErrors(error: WfApiError): Record<string, string> {
+    const names = new Set(this.ui().fields.map((f) => f.name));
+    const out: Record<string, string> = {};
+    for (const [name, messages] of Object.entries(error.fieldErrors())) {
+      const first = messages[0];
+      if (names.has(name) && typeof first === 'string' && first !== '') {
+        out[name] = first;
+      }
+    }
+    return out;
+  }
+
   private apply(step: CurrentStep): void {
     const previous = this.step();
     const changed = !previous || previous.step !== step.step || previous.status !== step.status;
@@ -325,6 +343,7 @@ export class WfWorkflowRunner {
     if (changed) {
       this.values.set(initialValues(parseStepUi(step.ui).fields, step.context));
       this.files.set({});
+      this.fieldErrors.set({});
       this.stepChange.emit(step);
       void this.loadTemplate(step);
       this.focusTitle();
@@ -390,6 +409,7 @@ export class WfWorkflowRunner {
     this.busy.set(true);
     this.sending.set(event);
     this.error.set(null);
+    this.fieldErrors.set({});
     try {
       await firstValueFrom(
         this.api.instances.sendEvent(
@@ -405,6 +425,21 @@ export class WfWorkflowRunner {
       const apiError = WfApiError.from(error);
       if (apiError.code !== 'network') {
         this.pending = null; // Abgelehnt: ein neuer Versuch ist ein neues Ereignis.
+      }
+      // Abgelehnte Eingabe (ADR 13): die Meldung gehört ans Feld, nicht in ein Banner.
+      const perField = this.knownFieldErrors(apiError);
+      if (apiError.code === 'input_rejected' && Object.keys(perField).length > 0) {
+        this.fieldErrors.set(perField);
+        this.values.update((v) => {
+          const next = { ...v };
+          for (const name of Object.keys(perField)) {
+            if (name === this.otpCodeField) {
+              next[name] = '';
+            }
+          }
+          return next;
+        });
+        return;
       }
       this.error.set(this.errorText(apiError));
     } finally {

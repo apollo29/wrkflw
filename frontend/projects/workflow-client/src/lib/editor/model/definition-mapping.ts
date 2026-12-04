@@ -80,6 +80,11 @@ export interface EditorStep {
    */
   publicVisible: boolean | null;
   delaySeconds: number | null;
+  /**
+   * Nur interaktiv mit Aktion (Bestätigungscode, ADR 13): Ereignisse, bei denen die
+   * Aktion läuft; `null` = bei jedem.
+   */
+  actionOn: string[] | null;
   transitions: EditorTransition[];
 }
 
@@ -121,7 +126,7 @@ function asString(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value : fallback;
 }
 
-function emptyCondition(): EditorCondition {
+export function emptyCondition(): EditorCondition {
   return { field: '', op: '==', value: '' };
 }
 
@@ -210,6 +215,7 @@ function stepFromJson(name: string, raw: Record<string, unknown>): EditorStep {
   const ui = asRecord(raw['ui']);
   const delay = raw['delaySeconds'];
   const action = raw['action'];
+  const actionOn = raw['actionOn'];
 
   return {
     name,
@@ -239,6 +245,9 @@ function stepFromJson(name: string, raw: Record<string, unknown>): EditorStep {
     backAllowed: ui['back'] === true,
     publicVisible: typeof ui['public'] === 'boolean' ? ui['public'] : null,
     delaySeconds: typeof delay === 'number' ? delay : null,
+    actionOn: Array.isArray(actionOn)
+      ? actionOn.filter((e): e is string => typeof e === 'string')
+      : null,
     transitions: asArray(raw['transitions']).map((t) =>
       transitionFromJson(asRecord(t), asRecord(ui['eventLabels'])),
     ),
@@ -307,10 +316,15 @@ function fieldToJson(field: EditorField): Record<string, unknown> {
 function stepToJson(step: EditorStep): Record<string, unknown> {
   const out: Record<string, unknown> = { type: step.type };
 
-  if (step.type === 'automatic' && step.action) {
+  // Aktionen gehören an automatische Schritte, und an interaktive mit eigener Karte
+  // (Bestätigungscode, ADR 13): dort läuft die Aktion beim Knopfdruck.
+  if ((step.type === 'automatic' || step.type === 'interactive') && step.action) {
     out['action'] = step.action;
     if (Object.keys(step.config).length > 0) {
       out['config'] = step.config;
+    }
+    if (step.type === 'interactive' && step.actionOn !== null) {
+      out['actionOn'] = step.actionOn;
     }
   }
 
@@ -744,6 +758,7 @@ export function emptyStep(name: string, type: StepType): EditorStep {
     backAllowed: false,
     publicVisible: null,
     delaySeconds: type === 'timer' ? 3600 : null,
+    actionOn: null,
     transitions: [],
   };
 }

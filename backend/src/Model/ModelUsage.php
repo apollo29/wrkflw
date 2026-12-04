@@ -29,7 +29,7 @@ final readonly class ModelUsage
     {
         $usage = [];
         foreach ($steps as $name => $step) {
-            if (!is_array($step) || !in_array($step['action'] ?? null, ['check_data', 'write_data'], true)) {
+            if (!is_array($step) || !in_array($step['action'] ?? null, ['check_data', 'write_data', 'otp_request'], true)) {
                 continue;
             }
             $config = is_array($step['config'] ?? null) ? $step['config'] : [];
@@ -37,8 +37,10 @@ final readonly class ModelUsage
                 continue;
             }
             $fields = [];
-            if (is_string($config['field'] ?? null) && $config['field'] !== '') {
-                $fields[] = $config['field'];
+            foreach (['field', 'emailField'] as $key) {
+                if (is_string($config[$key] ?? null) && $config[$key] !== '') {
+                    $fields[] = $config[$key];
+                }
             }
             foreach (is_array($config['fields'] ?? null) ? $config['fields'] : [] as $field) {
                 if (is_string($field)) {

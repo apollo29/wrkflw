@@ -30,6 +30,8 @@ const KIND: Record<string, StepKind> = {
   workflow: 'workflow',
   check: 'data-check',
   write: 'data-write',
+  'otp-request': 'otp-request',
+  'otp-verify': 'otp-verify',
 };
 
 /** Mini-Modell aus der Struktur von `GET /workflows`, damit dieselbe Berechnung gilt wie im Editor. */

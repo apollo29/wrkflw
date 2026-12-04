@@ -17,3 +17,4 @@ ADR 1–7 stammen aus 2.x und gelten weiter, soweit ein späterer ADR sie nicht 
 | 10 | [REST-Datenquellen und Geheimnisse](0010-rest-datenquellen.md) |
 | 11 | [HTTP-API v3: Zugriff und Fehler](0011-http-api-zugriff-fehler.md) |
 | 12 | [Client-Architektur v3](0012-client-architektur-v3.md) |
+| 13 | [Aktion an interaktiven Schritten, Bestätigungscode](0013-aktion-an-interaktiven-schritten-bestaetigungscode.md) |

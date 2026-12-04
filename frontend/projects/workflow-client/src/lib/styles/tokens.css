@@ -68,6 +68,9 @@
   --wfb-dw-bg: #ecfeff;
   --wfb-dw-bd: #a5f3fc;
   --wfb-dw-fg: #0e7490;
+  --wfb-otp-bg: #f7fee7;
+  --wfb-otp-bd: #d9f99d;
+  --wfb-otp-fg: #4d7c0f;
 
   /* Rückmeldungen */
   --wfb-ok-bg: #ecfdf5;
@@ -116,6 +119,9 @@
   --wfb-dw-bg: #0b2a30;
   --wfb-dw-bd: #155e75;
   --wfb-dw-fg: #67e8f9;
+  --wfb-otp-bg: #1a2e05;
+  --wfb-otp-bd: #3f6212;
+  --wfb-otp-fg: #bef264;
 
   --wfb-ok-bg: #0e2a20;
   --wfb-ok-bd: #065f46;
@@ -160,6 +166,12 @@
   --wfb-k-bg: var(--wfb-dw-bg);
   --wfb-k-bd: var(--wfb-dw-bd);
   --wfb-k-fg: var(--wfb-dw-fg);
+}
+.wf-k-otp-request,
+.wf-k-otp-verify {
+  --wfb-k-bg: var(--wfb-otp-bg);
+  --wfb-k-bd: var(--wfb-otp-bd);
+  --wfb-k-fg: var(--wfb-otp-fg);
 }
 .wf-k-ok {
   --wfb-k-bg: var(--wfb-ok-bg);

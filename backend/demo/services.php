@@ -16,6 +16,8 @@ declare(strict_types=1);
 
 use WorkflowEngine\Action\ActionRegistry;
 use WorkflowEngine\Action\CheckDataAction;
+use WorkflowEngine\Action\OtpRequestAction;
+use WorkflowEngine\Action\OtpVerifyAction;
 use WorkflowEngine\Action\SendEmailAction;
 use WorkflowEngine\Action\SubWorkflowAction;
 use WorkflowEngine\Action\WriteDataAction;
@@ -120,6 +122,8 @@ function wf_demo_services(): array
     $actions->register('start_workflow', new SubWorkflowAction(static fn (): WorkflowEngine => $engine));
     $actions->register('check_data', new CheckDataAction($gateway, $renderer));
     $actions->register('write_data', new WriteDataAction($gateway, $renderer, $expressions));
+    $actions->register('otp_request', new OtpRequestAction($gateway, new DemoFileMailer($mailLog), $templates, $renderer, $clock));
+    $actions->register('otp_verify', new OtpVerifyAction($gateway, $clock));
 
     $admin = new DataSourceAdmin($store, $store, $store, $store, $secrets, new UrlGuard(), $http, $registry, $gateway, $repo, $repo, $options, $clock);
 
