@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { WfCapabilities } from '../api/capabilities';
 import { WfTranslatePipe } from '../i18n/i18n';
 import type { WfMessageKey } from '../i18n/messages.de';
 import { WfThemeService } from '../ui/theme';
@@ -9,7 +10,16 @@ interface Tab {
   readonly path: string;
   readonly label: WfMessageKey;
   readonly exact: boolean;
+  /** Erscheint nur, wenn die Host-App diesen Teil eingeschaltet hat. */
+  readonly requires?: 'dataSources';
 }
+
+const TABS: readonly Tab[] = [
+  { path: '.', label: 'nav.workflows', exact: true },
+  { path: 'instanzen', label: 'nav.instances', exact: false },
+  { path: 'vorlagen', label: 'nav.templates', exact: false },
+  { path: 'datenquellen', label: 'nav.dataSources', exact: false, requires: 'dataSources' },
+];
 
 /** Rahmen der Admin-Oberfläche: Titel, Reiter, Inhalt, Meldungen. */
 @Component({
@@ -22,7 +32,7 @@ interface Tab {
       <header class="wf-shell__head">
         <h1>{{ 'app.title' | wfT }}</h1>
         <nav class="wf-tabs" [attr.aria-label]="'nav.label' | wfT">
-          @for (tab of tabs; track tab.path) {
+          @for (tab of tabs(); track tab.path) {
             <a
               class="wf-tab"
               [routerLink]="tab.path"
@@ -98,10 +108,8 @@ interface Tab {
 })
 export class WfAdminShell {
   protected readonly theme = inject(WfThemeService);
-  protected readonly tabs: readonly Tab[] = [
-    { path: '.', label: 'nav.workflows', exact: true },
-    { path: 'instanzen', label: 'nav.instances', exact: false },
-    { path: 'vorlagen', label: 'nav.templates', exact: false },
-    { path: 'datenquellen', label: 'nav.dataSources', exact: false },
-  ];
+  private readonly capabilities = inject(WfCapabilities);
+  protected readonly tabs = computed(() =>
+    TABS.filter((tab) => !tab.requires || this.capabilities[tab.requires]()),
+  );
 }

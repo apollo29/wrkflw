@@ -480,6 +480,9 @@ export const MESSAGES_DE = {
   'sources.area.models': 'Datenmodelle',
   'sources.area.triggers': 'Trigger',
   'sources.none': 'Wähle links einen Eintrag oder lege einen neuen an.',
+  'sources.unavailable': 'Datenquellen sind nicht verfügbar.',
+  'sources.unavailable.hint':
+    'Die Host-App hat sie nicht eingeschaltet. Dafür braucht der Server einen Schlüssel, mit dem er die Zugangsdaten verschlüsselt.',
   'sources.id': 'ID',
   'sources.id.fixed': 'Nach dem Speichern fest.',
   'sources.id.invalid':

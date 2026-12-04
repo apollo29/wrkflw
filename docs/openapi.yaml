@@ -313,6 +313,24 @@ paths:
                 properties:
                   handlers: { type: array, items: { type: object, properties: { key: { type: string }, label: { type: string }, description: { type: string } } } }
 
+  /capabilities:
+    get:
+      tags: [Kataloge]
+      summary: Welche optionalen Teile die Host-App eingeschaltet hat
+      description: >-
+        Ohne Datenquellen fehlen die Routen unter /data-sources. Die Oberfläche blendet dann
+        den Reiter «Datenquellen» aus, statt diese Routen aufzurufen.
+      responses:
+        '200':
+          description: Eingeschaltete Teile
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dataSources]
+                properties:
+                  dataSources: { type: boolean, description: 'REST-Verbindungen, REST-Datenmodelle und Trigger ohne Code' }
+
   /templates:
     get:
       tags: [Vorlagen]

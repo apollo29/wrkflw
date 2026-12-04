@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
 use WorkflowEngine\Tests\Support\ApiDefinitions;
 use WorkflowEngine\Tests\Support\ApiHarness;
 
-/** Aktionen, Datenmodelle, Datei-Prüfungen und Vorlagen. */
+/** Aktionen, Datenmodelle, Datei-Prüfungen, eingeschaltete Teile und Vorlagen. */
 final class CatalogAndTemplateApiTest extends TestCase
 {
     private ApiHarness $api;
@@ -32,6 +32,21 @@ final class CatalogAndTemplateApiTest extends TestCase
 
         $handlers = $this->api->send('GET', '/upload-handlers');
         self::assertSame([['key' => 'pdf_max_5mb', 'label' => 'PDF bis 5 MB', 'description' => 'Nur PDF-Dateien bis 5 MB.']], ApiHarness::at($handlers, 'handlers'));
+    }
+
+    /**
+     * Die Oberfläche blendet den Reiter «Datenquellen» danach ein oder aus. Ohne diese
+     * Angabe fragte sie die Routen ab, die es dann gar nicht gibt, und zeigte den 404.
+     */
+    public function testCapabilitiesTellWhetherDataSourcesAreOn(): void
+    {
+        $on = $this->api->send('GET', '/capabilities');
+        self::assertSame(200, $on->getStatusCode());
+        self::assertSame(['dataSources' => true], ApiHarness::json($on));
+
+        $without = new ApiHarness(false);
+        self::assertSame(['dataSources' => false], ApiHarness::json($without->send('GET', '/capabilities')));
+        self::assertSame(404, $without->send('GET', '/data-sources/connections')->getStatusCode(), 'ohne Datenquellen fehlen die Routen');
     }
 
     public function testTemplateLifecycle(): void

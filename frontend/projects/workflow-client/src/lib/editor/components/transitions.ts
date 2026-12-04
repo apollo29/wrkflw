@@ -1,10 +1,11 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { WfI18n, WfTranslatePipe } from '../../i18n/i18n';
 import { WfButton } from '../../ui/button';
 import { WfIcon } from '../../ui/icon';
 import { WfSegment, WfSegmentOption } from '../../ui/segment';
 import {
+  assistantCondition,
   compileCondition,
   ConditionOp,
   EditorStep,
@@ -15,11 +16,9 @@ import { valueOf } from './dom';
 
 const OPS: readonly ConditionOp[] = ['==', '!=', '>', '<', '>=', '<='];
 
-/** Ein «Sonst»-Übergang: Assistent ohne Feld oder Ausdruck leer bzw. `true`. */
+/** Die Sonst-Zeile; eine Karte bleibt eine Karte, auch mit leerem Feld (9.14). */
 export function isElseTransition(t: EditorTransition): boolean {
-  return t.mode === 'assistant'
-    ? t.condition.field.trim() === ''
-    : t.raw.trim() === '' || t.raw.trim() === 'true';
+  return t.mode === 'else';
 }
 
 /** Übergänge eines Schritts (9.8, E-26 bis E-29). */
@@ -58,7 +57,7 @@ export function isElseTransition(t: EditorTransition): boolean {
     </datalist>
 
     @for (t of step().transitions; track $index; let i = $index) {
-      @if (isElse(t) && !expanded().has(i)) {
+      @if (isElse(t)) {
         <div class="wf-ed-else" data-testid="transition-else">
           @if (interactive()) {
             <ng-container [ngTemplateOutlet]="eventFields" [ngTemplateOutletContext]="{ t, i }" />
@@ -91,7 +90,7 @@ export function isElseTransition(t: EditorTransition): boolean {
             <wf-segment
               [label]="'editor.transitions.mode' | wfT"
               [options]="modeOptions()"
-              [value]="t.mode"
+              [value]="t.mode === 'raw' ? 'raw' : 'assistant'"
               (valueChange)="setMode(i, $event)"
             />
             @if (!store.readOnly()) {
@@ -242,10 +241,6 @@ export class WfTransitions {
   protected val = valueOf;
   protected isElse = isElseTransition;
 
-  /** Leere Bedingungskarten, die per «Bedingung…» geöffnet wurden (bleiben Karten, 9.14). */
-  private readonly opened = signal<Readonly<Record<string, readonly number[]>>>({});
-  protected readonly expanded = computed(() => new Set(this.opened()[this.step().name] ?? []));
-
   protected readonly interactive = computed(() => this.step().type === 'interactive');
   protected readonly targets = computed(() => this.store.steps().map((s) => s.name));
   protected readonly modeOptions = computed<WfSegmentOption<'assistant' | 'raw'>[]>(() => [
@@ -294,7 +289,7 @@ export class WfTransitions {
         {
           to,
           event: step.type === 'interactive' ? 'submit' : null,
-          mode: 'assistant',
+          mode: 'else',
           condition: { field: '', op: '==', value: '' },
           raw: 'true',
           label: '',
@@ -304,11 +299,6 @@ export class WfTransitions {
   }
 
   protected remove(index: number): void {
-    const name = this.step().name;
-    this.opened.update((o) => ({
-      ...o,
-      [name]: (o[name] ?? []).filter((i) => i !== index).map((i) => (i > index ? i - 1 : i)),
-    }));
     this.store.updateStep(this.step().name, (step) => ({
       ...step,
       transitions: step.transitions.filter((_, i) => i !== index),
@@ -317,17 +307,25 @@ export class WfTransitions {
 
   /** «Bedingung…» öffnet den Assistenten (9.14). */
   protected openAssistant(index: number): void {
-    const name = this.step().name;
-    this.opened.update((o) => ({ ...o, [name]: [...(o[name] ?? []), index] }));
     this.patch(index, (t) => ({ ...t, mode: 'assistant', condition: { ...t.condition } }));
   }
 
+  /**
+   * Assistent und «Erweitert» führen ihre Bedingung getrennt, gespeichert wird die offene
+   * Seite. Deshalb nimmt der Wechsel sie mit — aber nur, was verlustfrei hinüberpasst:
+   * ein leerer Assistent sagt nichts über den Ausdruck und überschriebe ihn mit `true`.
+   */
   protected setMode(index: number, mode: 'assistant' | 'raw'): void {
-    this.patch(index, (t) => ({
-      ...t,
-      mode,
-      raw: mode === 'raw' && t.mode === 'assistant' ? compileCondition(t.condition) : t.raw,
-    }));
+    this.patch(index, (t) => {
+      if (mode === t.mode) {
+        return t;
+      }
+      if (mode === 'raw') {
+        const filled = t.condition.field.trim() !== '';
+        return { ...t, mode, raw: filled ? compileCondition(t.condition) : t.raw };
+      }
+      return { ...t, mode, condition: assistantCondition(t.raw) };
+    });
   }
 
   protected setCondition(index: number, change: Partial<EditorTransition['condition']>): void {
