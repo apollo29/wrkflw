@@ -55,7 +55,8 @@ describe('WfDataSourcesPage', () => {
   let harness: RouterTestingHarness;
   let el: HTMLElement;
 
-  async function setup(url: string): Promise<void> {
+  /** `dataSources`: was die Engine unter `/capabilities` meldet. */
+  async function setup(url: string, dataSources = true): Promise<void> {
     confirm = vi.fn().mockResolvedValue(true);
     TestBed.configureTestingModule({
       providers: [
@@ -70,6 +71,7 @@ describe('WfDataSourcesPage', () => {
     harness = await RouterTestingHarness.create(url);
     el = harness.routeNativeElement as HTMLElement;
     await settle();
+    await reply('/api/capabilities', { dataSources });
   }
 
   async function settle(): Promise<void> {
@@ -123,6 +125,16 @@ describe('WfDataSourcesPage', () => {
     q<HTMLButtonElement>(id)!.click();
     await settle();
   }
+
+  describe('without data sources', () => {
+    it('explains what is missing instead of calling routes that do not exist', async () => {
+      await setup('/ds', false);
+
+      expect(q('sources-unavailable')?.textContent).toContain('Datenquellen sind nicht verfügbar');
+      expect(http.match((r) => r.url.startsWith('/api/data-sources')).length).toBe(0);
+      expect(el.querySelector('wf-connection-editor')).toBeNull();
+    });
+  });
 
   describe('connections', () => {
     it('creates a connection with a secret that never shows up again', async () => {

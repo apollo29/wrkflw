@@ -14,6 +14,7 @@ export * from './lib/api/models';
 export * from './lib/api/api-error';
 export * from './lib/api/workflow-api';
 export * from './lib/api/resources';
+export * from './lib/api/capabilities';
 
 // Bausteine
 export * from './lib/ui/icon';

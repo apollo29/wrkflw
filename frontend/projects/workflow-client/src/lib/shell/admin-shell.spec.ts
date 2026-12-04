@@ -1,5 +1,5 @@
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -22,11 +22,33 @@ describe('WfAdminShell', () => {
     });
   });
 
+  function shellOf(harness: RouterTestingHarness): HTMLElement {
+    return (
+      harness.routeNativeElement?.closest<HTMLElement>('wf-admin-shell') ??
+      (harness.fixture.nativeElement as HTMLElement)
+    );
+  }
+
+  const tabLabels = (el: HTMLElement): (string | undefined)[] =>
+    [...el.querySelectorAll<HTMLAnchorElement>('nav a')].map((t) => t.textContent?.trim());
+
+  /** Beantwortet `GET /capabilities`, wie es die Engine täte. */
+  async function capabilities(
+    harness: RouterTestingHarness,
+    body: unknown,
+    status = 200,
+  ): Promise<void> {
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/capabilities')
+      .flush(body as object, { status, statusText: 'x' });
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+  }
+
   it('shows four tabs and marks the current one', async () => {
     const harness = await RouterTestingHarness.create('/admin/vorlagen');
-    const el =
-      harness.routeNativeElement?.closest('wf-admin-shell') ??
-      (harness.fixture.nativeElement as HTMLElement);
+    await capabilities(harness, { dataSources: true });
+    const el = shellOf(harness);
     const tabs = [...el.querySelectorAll<HTMLAnchorElement>('nav a')];
 
     expect(tabs.map((t) => t.textContent?.trim())).toEqual([
@@ -44,6 +66,24 @@ describe('WfAdminShell', () => {
     expect(tabs[2]?.getAttribute('aria-current')).toBe('page');
     expect(tabs[0]?.getAttribute('aria-current')).toBeNull();
     expect(el.querySelector('wf-template-manager')).not.toBeNull();
+  });
+
+  /** Erst erscheinen und dann verschwinden wäre schlimmer als etwas später kommen. */
+  // Beide auf «Vorlagen»: die Übersicht hält mit ihrer offenen Liste whenStable() an.
+  it('shows the data sources tab only once the engine reports them', async () => {
+    const harness = await RouterTestingHarness.create('/admin/vorlagen');
+    const without = ['Workflows', 'Instanzen', 'Vorlagen'];
+    expect(tabLabels(shellOf(harness))).toEqual(without);
+
+    await capabilities(harness, { dataSources: false });
+    expect(tabLabels(shellOf(harness))).toEqual(without);
+  });
+
+  it('hides the data sources tab when the capabilities cannot be read', async () => {
+    const harness = await RouterTestingHarness.create('/admin/vorlagen');
+    await capabilities(harness, { error: { code: 'forbidden', message: 'x' } }, 403);
+
+    expect(tabLabels(shellOf(harness))).toEqual(['Workflows', 'Instanzen', 'Vorlagen']);
   });
 
   it('sets the theme on the root and follows changes', async () => {

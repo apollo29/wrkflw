@@ -8,7 +8,10 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use WorkflowEngine\Contracts\UploadHandler;
 
-/** Was der Editor zur Auswahl anbietet: Aktionen, Datenmodelle, Datei-Prüfungen. */
+/**
+ * Was der Editor zur Auswahl anbietet: Aktionen, Datenmodelle, Datei-Prüfungen. Dazu, welche
+ * optionalen Teile die Host-App eingeschaltet hat.
+ */
 final readonly class CatalogController
 {
     public function __construct(private ApiServices $s)
@@ -36,5 +39,14 @@ final readonly class CatalogController
                 $this->s->uploadHandlers?->handlers() ?? [],
             ),
         ]);
+    }
+
+    /**
+     * Ohne Datenquellen-Teil fehlen die Routen unter `/data-sources` (ApiServices). Die
+     * Oberfläche fragt hier nach, statt sie aufzurufen und einen 404 zu zeigen.
+     */
+    public function capabilities(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        return JsonIo::json($response, ['dataSources' => $this->s->dataSources !== null]);
     }
 }

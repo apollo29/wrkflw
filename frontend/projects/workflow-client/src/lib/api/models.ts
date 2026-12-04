@@ -213,6 +213,12 @@ export interface UploadHandler {
   readonly description: string;
 }
 
+/** Welche optionalen Teile die Host-App eingeschaltet hat (`GET /capabilities`). */
+export interface Capabilities {
+  /** REST-Verbindungen, REST-Datenmodelle und Trigger ohne Code (9.16). */
+  readonly dataSources: boolean;
+}
+
 // ------------------------------------------------------------------ Vorlagen
 
 export interface TemplateSummary {

@@ -9,6 +9,14 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 
 ## [Unreleased]
 
+- **Neu:** `GET /capabilities` meldet, welche optionalen Teile die Host-App eingeschaltet
+  hat, bisher nur `dataSources`. Die Route kommt hinzu, bestehende Antworten bleiben gleich.
+  Im Client lädt `WfCapabilities` die Angabe einmal und teilt sie.
+- **Korrektur Oberfläche:** Ohne eingeschaltete Datenquellen fehlen die Routen unter
+  `/data-sources`, der Reiter «Datenquellen» erschien aber trotzdem und zeigte beim Öffnen
+  «404 Not Found». Jetzt erscheint er nur, wenn `dataSources` gilt. Wer die Seite direkt
+  aufruft, liest eine Erklärung, und es gehen keine Anfragen an die fehlenden Routen.
+
 - **Korrektur Editor:** Laden und unverändert Speichern änderte Text-Vergleiche. Der
   Assistent liest `ja`, `true` und Zahlen als Boolean bzw. Zahl (E-27), und 3.1.1 nahm
   jedes Literal auf: aus `context['a'] == 'ja'` wurde `== true`, aus `'nein'` ein
