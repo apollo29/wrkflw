@@ -9,6 +9,27 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 
 ## [Unreleased]
 
+## [3.3.0] – 2026-12-04
+
+Startkontext im Schritt «Workflow», Bremse für Bestätigungscodes über Durchläufe hinweg,
+Reiter «Datenquellen» nur bei Bedarf und Korrekturen im Editor.
+
+### Startkontext im Schritt «Workflow» (F-39)
+
+- **Engine:** `start_workflow` kennt `config.inputs` (Feld → `{{variable}}` oder Text mit
+  Platzhaltern). Genau eine Variable übernimmt den Wert mit seinem Typ; leer heisst
+  «nicht gesetzt»; Zuordnungen gehen gleichnamigen Werten des Eltern-Ablaufs vor. Das Kind
+  erhält weiter den ganzen öffentlichen Kontext.
+- **API:** Die Struktur in `GET /workflows` nennt den Startkontext (`inputs`: Name,
+  Beschriftung, Pflicht).
+- **Editor:** Der Schritt «Workflow» zeigt den Startkontext des gewählten Ablaufs; je Feld
+  eine verfügbare Variable oder ein eigener Wert. Ein Pflichtfeld ohne Zuordnung und ohne
+  gleichnamige Variable ist ein Fehler (`workflow_input_missing`). Beim Wechsel des Ziels
+  fallen Zuordnungen zu unbekannten Feldern weg.
+- **Demo:** «Archivierung» verlangt ein Aktenzeichen; «Antrag prüfen» ordnet es zu.
+
+### Weitere Änderungen
+
 - **Sicherheit:** Die Bremse für Bestätigungscodes liess sich umgehen. Die Sperre «keine
   zweite Mail in 60 s» stand nur im Kontext des Durchlaufs und galt nur für die zuletzt
   eingegebene Kennung. Wer zwischen Kennungen wechselte (A, B, A …) oder neue Durchläufe
@@ -48,22 +69,6 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
   der Weg zurück übernimmt einen Ausdruck, der in den Assistenten passt.
 - `EditorTransition.mode` kennt zusätzlich `'else'`; ohne Bedingung gespeicherte
   Übergänge laden als `'else'` statt als `'raw'` mit `true`.
-
-## [3.3.0] – 2026-12-04
-
-Startkontext im Schritt «Workflow» (F-39).
-
-- **Engine:** `start_workflow` kennt `config.inputs` (Feld → `{{variable}}` oder Text mit
-  Platzhaltern). Genau eine Variable übernimmt den Wert mit seinem Typ; leer heisst
-  «nicht gesetzt»; Zuordnungen gehen gleichnamigen Werten des Eltern-Ablaufs vor. Das Kind
-  erhält weiter den ganzen öffentlichen Kontext.
-- **API:** Die Struktur in `GET /workflows` nennt den Startkontext (`inputs`: Name,
-  Beschriftung, Pflicht).
-- **Editor:** Der Schritt «Workflow» zeigt den Startkontext des gewählten Ablaufs; je Feld
-  eine verfügbare Variable oder ein eigener Wert. Ein Pflichtfeld ohne Zuordnung und ohne
-  gleichnamige Variable ist ein Fehler (`workflow_input_missing`). Beim Wechsel des Ziels
-  fallen Zuordnungen zu unbekannten Feldern weg.
-- **Demo:** «Archivierung» verlangt ein Aktenzeichen; «Antrag prüfen» ordnet es zu.
 
 ## [3.2.0] – 2026-12-03
 
