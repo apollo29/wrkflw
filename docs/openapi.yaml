@@ -21,6 +21,11 @@ tags:
   - name: Vorlagen
   - name: Datenquellen
     description: Nur mit Admin-Recht (sonst 403). Fehlt in der Host-App der Datenquellen-Teil, gibt es diese Pfade nicht.
+  - name: Veröffentlichungen
+    description: >-
+      Öffentliche Adressen, über die Unbekannte einen Workflow starten. Nur mit Admin-Recht
+      (sonst 403). Den Start selbst, mit Captcha und Ratenbegrenzung, bietet die Host-App an.
+      Liefert sie keinen Präfix für die Adressen, gibt es diese Pfade nicht.
 
 paths:
   /workflows/{def}/instances:
@@ -327,9 +332,10 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [dataSources]
+                required: [dataSources, publications]
                 properties:
                   dataSources: { type: boolean, description: 'REST-Verbindungen, REST-Datenmodelle und Trigger ohne Code' }
+                  publications: { type: boolean, description: 'Öffentliche Adressen für den Start von Workflows' }
 
   /templates:
     get:
@@ -642,6 +648,47 @@ paths:
                         objectId: { type: string }
                         detail: { type: object }
 
+  /publications:
+    get:
+      tags: [Veröffentlichungen]
+      summary: Veröffentlichungen
+      responses:
+        '200': { description: Veröffentlichungen, content: { application/json: { schema: { type: object, properties: { publications: { type: array, items: { $ref: '#/components/schemas/Publication' } } } } } } }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Veröffentlichungen]
+      summary: Veröffentlichung anlegen
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PublicationInput' } } } }
+      responses:
+        '201': { description: Angelegt, content: { application/json: { schema: { $ref: '#/components/schemas/Publication' } } } }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /publications/{name}:
+    get:
+      tags: [Veröffentlichungen]
+      summary: Veröffentlichung
+      parameters: [{ $ref: '#/components/parameters/PublicationName' }]
+      responses:
+        '200': { description: Veröffentlichung, content: { application/json: { schema: { $ref: '#/components/schemas/Publication' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [Veröffentlichungen]
+      summary: Veröffentlichung ändern (der Name bleibt fest)
+      parameters: [{ $ref: '#/components/parameters/PublicationName' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PublicationInput' } } } }
+      responses:
+        '200': { description: Geändert, content: { application/json: { schema: { $ref: '#/components/schemas/Publication' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [Veröffentlichungen]
+      summary: Veröffentlichung löschen; laufende Durchläufe bleiben
+      parameters: [{ $ref: '#/components/parameters/PublicationName' }]
+      responses:
+        '204': { description: Gelöscht }
+        '404': { $ref: '#/components/responses/Error' }
+
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer }
@@ -651,6 +698,7 @@ components:
     Version: { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
     ResourceId: { name: id, in: path, required: true, schema: { type: string } }
     ModelName: { name: name, in: path, required: true, schema: { type: string } }
+    PublicationName: { name: name, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' } }
   responses:
     Error:
       description: Fehler
@@ -791,6 +839,32 @@ components:
         definitionId: { type: string }
         version: { type: integer }
         step: { type: string }
+    Publication:
+      type: object
+      properties:
+        name: { type: string, description: Teil der Adresse nach dem Präfix der Host-App }
+        definitionId: { type: string }
+        title: { type: string }
+        description: { type: string }
+        active: { type: boolean }
+        validUntil: { type: [string, 'null'], format: date, description: Letzter gültiger Tag }
+        fixedInputs: { type: object, additionalProperties: { type: string }, description: Startangabe → fester Wert }
+        urlInputs: { type: array, items: { type: string }, description: Startangaben, die aus der Adresse kommen dürfen }
+        starts: { type: integer, description: Starts über diese Adresse }
+        updatedAt: { type: [string, 'null'], format: date-time }
+        url: { type: string, format: uri, description: Fertige öffentliche Adresse }
+    PublicationInput:
+      type: object
+      required: [name, definitionId]
+      properties:
+        name: { type: string, description: 'Nur beim Anlegen; danach fest. Kleinbuchstaben, Ziffern, einzelne Bindestriche, höchstens 64 Zeichen' }
+        definitionId: { type: string }
+        title: { type: string }
+        description: { type: string }
+        active: { type: boolean }
+        validUntil: { type: [string, 'null'], format: date }
+        fixedInputs: { type: object, additionalProperties: { type: string } }
+        urlInputs: { type: array, items: { type: string } }
     Connection:
       type: object
       properties:

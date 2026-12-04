@@ -25,6 +25,9 @@ export class WfCapabilities {
   /** REST-Datenquellen sind eingeschaltet (9.16). */
   readonly dataSources = computed(() => this.answer()?.dataSources === true);
 
+  /** Öffentliche Adressen sind eingeschaltet: Die Host-App kennt ihren Präfix. */
+  readonly publications = computed(() => this.answer()?.publications === true);
+
   constructor() {
     inject(WorkflowApi)
       .catalogs.capabilities()

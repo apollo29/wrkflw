@@ -50,5 +50,22 @@ describe('WfCapabilities', () => {
 
     expect(capabilities.settled()).toBe(true);
     expect(capabilities.dataSources()).toBe(false);
+    expect(capabilities.publications()).toBe(false);
+  });
+
+  it('reports publications only when the engine has an address prefix', async () => {
+    expect(capabilities.publications()).toBe(false);
+
+    await answer({ dataSources: false, publications: true });
+
+    expect(capabilities.publications()).toBe(true);
+    expect(capabilities.dataSources()).toBe(false);
+  });
+
+  /** Ältere Engines kennen die Angabe nicht. */
+  it('treats a missing publications flag as off', async () => {
+    await answer({ dataSources: true });
+
+    expect(capabilities.publications()).toBe(false);
   });
 });

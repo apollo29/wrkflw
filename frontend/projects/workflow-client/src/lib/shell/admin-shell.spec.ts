@@ -45,9 +45,9 @@ describe('WfAdminShell', () => {
     harness.detectChanges();
   }
 
-  it('shows four tabs and marks the current one', async () => {
+  it('shows all five tabs and marks the current one', async () => {
     const harness = await RouterTestingHarness.create('/admin/vorlagen');
-    await capabilities(harness, { dataSources: true });
+    await capabilities(harness, { dataSources: true, publications: true });
     const el = shellOf(harness);
     const tabs = [...el.querySelectorAll<HTMLAnchorElement>('nav a')];
 
@@ -55,12 +55,14 @@ describe('WfAdminShell', () => {
       'Workflows',
       'Instanzen',
       'Vorlagen',
+      'Veröffentlichungen',
       'Datenquellen',
     ]);
     expect(tabs.map((t) => t.getAttribute('href'))).toEqual([
       '/admin',
       '/admin/instanzen',
       '/admin/vorlagen',
+      '/admin/oeffentlich',
       '/admin/datenquellen',
     ]);
     expect(tabs[2]?.getAttribute('aria-current')).toBe('page');
@@ -77,6 +79,36 @@ describe('WfAdminShell', () => {
 
     await capabilities(harness, { dataSources: false });
     expect(tabLabels(shellOf(harness))).toEqual(without);
+  });
+
+  it('shows the publications tab only when the engine reports them', async () => {
+    const harness = await RouterTestingHarness.create('/admin/vorlagen');
+    await capabilities(harness, { dataSources: false, publications: true });
+
+    expect(tabLabels(shellOf(harness))).toEqual([
+      'Workflows',
+      'Instanzen',
+      'Vorlagen',
+      'Veröffentlichungen',
+    ]);
+  });
+
+  it('hides the publications tab when the engine has no address prefix', async () => {
+    const harness = await RouterTestingHarness.create('/admin/vorlagen');
+    await capabilities(harness, { dataSources: true, publications: false });
+
+    expect(tabLabels(shellOf(harness))).toEqual([
+      'Workflows',
+      'Instanzen',
+      'Vorlagen',
+      'Datenquellen',
+    ]);
+  });
+
+  it('opens the publications page lazily', async () => {
+    const harness = await RouterTestingHarness.create('/admin/oeffentlich');
+    await capabilities(harness, { dataSources: false, publications: false });
+    expect(shellOf(harness).querySelector('wf-publications')).not.toBeNull();
   });
 
   it('hides the data sources tab when the capabilities cannot be read', async () => {

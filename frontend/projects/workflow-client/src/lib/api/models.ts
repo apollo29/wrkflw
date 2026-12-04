@@ -208,7 +208,31 @@ export interface UploadHandler {
 export interface Capabilities {
   /** REST-Verbindungen, REST-Datenmodelle und Trigger ohne Code (9.16). */
   readonly dataSources: boolean;
+  /** Öffentliche Adressen für den Start von Workflows; fehlt bei älteren Engines. */
+  readonly publications?: boolean;
 }
+
+// ------------------------------------------------------------------ Veröffentlichungen
+
+/** Eine öffentliche Adresse, über die Unbekannte einen Workflow starten. */
+export interface Publication {
+  /** Teil der Adresse nach dem Präfix der Host-App; nach dem Speichern fest. */
+  readonly name: string;
+  readonly definitionId: string;
+  readonly title: string;
+  readonly description: string;
+  readonly active: boolean;
+  /** Letzter gültiger Tag als `YYYY-MM-DD`, null = unbefristet. */
+  readonly validUntil: string | null;
+  readonly fixedInputs: Readonly<Record<string, string>>;
+  readonly urlInputs: readonly string[];
+  readonly starts: number;
+  readonly updatedAt: string | null;
+  /** Fertige öffentliche Adresse. */
+  readonly url: string;
+}
+
+export type PublicationInput = Omit<Publication, 'starts' | 'updatedAt' | 'url'>;
 
 // ------------------------------------------------------------------ Vorlagen
 

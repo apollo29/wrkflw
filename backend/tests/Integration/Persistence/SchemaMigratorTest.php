@@ -53,9 +53,10 @@ final class SchemaMigratorTest extends IntegrationTestCase
 
         self::assertSame(['schema.sql'], $applied);
         self::assertContains('wf_trigger_lock', $this->tables());
+        self::assertContains('wf_publication', $this->tables());
         self::assertSame([], $this->migrator()->migrate(), 'zweiter Lauf ohne Wirkung');
         self::assertSame(
-            ['001_wf_template_type.sql', '002_wf_definition_status.sql', '3.0.0-001-v3.sql', '3.0.0-002-rest.sql'],
+            ['001_wf_template_type.sql', '002_wf_definition_status.sql', '3.0.0-001-v3.sql', '3.0.0-002-rest.sql', '3.3.0-001-publication.sql'],
             $this->migrator()->appliedMigrations(),
         );
     }
@@ -67,7 +68,8 @@ final class SchemaMigratorTest extends IntegrationTestCase
 
         $applied = $this->migrator()->migrate();
 
-        self::assertSame(['001_wf_template_type.sql', '002_wf_definition_status.sql', '3.0.0-001-v3.sql', '3.0.0-002-rest.sql'], $applied);
+        self::assertSame(['001_wf_template_type.sql', '002_wf_definition_status.sql', '3.0.0-001-v3.sql', '3.0.0-002-rest.sql', '3.3.0-001-publication.sql'], $applied);
+        self::assertContains('wf_publication', $this->tables());
         self::assertSame([], $this->migrator()->migrate());
 
         $clock = new FrozenClock('2026-10-31 09:00:00');

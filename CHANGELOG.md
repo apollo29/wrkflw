@@ -9,6 +9,21 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 
 ## [Unreleased]
 
+- **Neu: Veröffentlichungen.** Öffentliche Adressen, über die Unbekannte einen Workflow
+  starten, etwa `https://…/w/anmeldung`.
+  - Engine: Tabelle `wf_publication` (Migration `3.3.0-001-publication.sql`), neuer Port
+    `PublicationRepositoryInterface` mit `PdoPublicationRepository`, Regeln in
+    `PublicationAdmin` (Name als Teil der Adresse, Pflichtangaben fest belegt oder aus der
+    Adresse erlaubt) und `PublicationStarter` für die Host-App. Aus der Adresse kommen nur
+    erlaubte Angaben, feste Werte gewinnen, der Kontext der Host-App (etwa `link`) über
+    beide. Durchläufe tragen das Subjekt `publication`, jeder Start erhöht einen Zähler.
+  - API, nur Admin: `GET`/`POST /publications`, `GET`/`PUT`/`DELETE /publications/{name}`.
+    Die Routen gibt es nur, wenn die Host-App `ApiServices::$publications` mit dem
+    Präfix der Adressen liefert; `GET /capabilities` meldet dann `publications: true`.
+  - Client: Reiter «Veröffentlichungen» mit Startangaben, fertiger Adresse samt
+    «Kopieren» und einem Hinweis, wenn der Workflow Daten schreibt.
+  - Den Start selbst, mit Captcha und Ratenbegrenzung, bietet die Host-App an.
+
 - **Neu:** `GET /capabilities` meldet, welche optionalen Teile die Host-App eingeschaltet
   hat, bisher nur `dataSources`. Die Route kommt hinzu, bestehende Antworten bleiben gleich.
   Im Client lädt `WfCapabilities` die Angabe einmal und teilt sie.
