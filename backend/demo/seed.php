@@ -70,7 +70,7 @@ if (!str_contains($database, 'demo') && getenv('WF_DEMO_SEED_FORCE') !== '1') {
 // 1. Schema und Demo-Tabelle
 (new SchemaMigrator($pdo, dirname(__DIR__) . '/schema.sql', dirname(__DIR__) . '/migrations'))->migrate();
 $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
-foreach (['wf_history', 'wf_instance', 'wf_definition', 'wf_template', 'wf_trigger_lock', 'wf_rest_connection', 'wf_rest_model', 'wf_trigger', 'wf_audit'] as $table) {
+foreach (['wf_history', 'wf_instance', 'wf_definition', 'wf_template', 'wf_trigger_lock', 'wf_rest_connection', 'wf_rest_model', 'wf_trigger', 'wf_audit', 'wf_rest_endpoint', 'wf_publication'] as $table) {
     $pdo->exec("TRUNCATE TABLE {$table}");
 }
 $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
