@@ -766,6 +766,10 @@
   flex-direction: column;
   gap: 4px;
 }
+.wf-run__check-error {
+  font-size: var(--wfb-text-sm);
+  color: var(--wfb-err-fg);
+}
 .wf-run__file {
   height: auto;
   padding: 6px 8px;

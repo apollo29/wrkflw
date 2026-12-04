@@ -1,6 +1,7 @@
 import {
   EditorModel,
   compileCondition,
+  emptyStep,
   fromDefinition,
   orderedStepNames,
   parseCondition,
@@ -158,6 +159,7 @@ describe('definition-mapping', () => {
           pageTemplateId: '',
           backAllowed: false,
           publicVisible: null,
+          sensitiveKeys: [],
           delaySeconds: null,
           actionOn: null,
           transitions: [
@@ -182,6 +184,7 @@ describe('definition-mapping', () => {
           pageTemplateId: '',
           backAllowed: false,
           publicVisible: null,
+          sensitiveKeys: [],
           delaySeconds: null,
           actionOn: null,
           transitions: [],
@@ -275,6 +278,39 @@ describe('definition-mapping', () => {
       'ui'
     ] as Record<string, unknown>;
     expect((ui['fields'] as Record<string, unknown>[])[0]['handler']).toBe('uefa_certificate');
+  });
+
+  it('keeps required fields and skipRequired transitions across a round trip (ADR 15)', () => {
+    const model = fromDefinition({
+      id: 'f',
+      startStep: 'ask',
+      steps: {
+        ask: {
+          type: 'interactive',
+          ui: {
+            fields: [
+              { name: 'ok', label: 'Einverstanden', type: 'boolean', required: true },
+              { name: 'notiz', label: 'Notiz', type: 'text', required: 'ja' },
+              { name: 'anzeige', label: 'Anzeige', type: 'display', required: true },
+            ],
+          },
+          transitions: [
+            { to: 'end', event: 'weiter' },
+            { to: 'end', event: 'abbrechen', skipRequired: true },
+          ],
+        },
+        end: { type: 'automatic' },
+      },
+    });
+    const fields = model.steps[0].fields;
+    expect(fields.map((f) => f.required)).toEqual([true, undefined, undefined]);
+    expect(model.steps[0].transitions.map((t) => t.skipRequired)).toEqual([undefined, true]);
+
+    const ask = (toDefinition(model)['steps'] as Record<string, Record<string, unknown>>)['ask'];
+    const written = (ask['ui'] as Record<string, unknown>)['fields'] as Record<string, unknown>[];
+    expect(written.map((f) => f['required'])).toEqual([true, undefined, undefined]);
+    const transitions = ask['transitions'] as Record<string, unknown>[];
+    expect(transitions.map((t) => t['skipRequired'])).toEqual([undefined, true]);
   });
 
   it('drops the handler when the field is not a file field', () => {
@@ -499,6 +535,132 @@ describe('definition-mapping', () => {
       });
 
       expect(uiVon(model, 'a')).toBeUndefined();
+    });
+  });
+
+  /**
+   * `ui.showSensitive` gibt je Schritt einzelne Kontext-Schlüssel für die
+   * öffentliche Seite frei. Welche Felder heikel sind, entscheidet die
+   * Host-App; der Editor trägt die Freigabe nur, wie er `ui.public` trägt.
+   *
+   * GEMELDET war der Fall, den der letzte Test hier festhält: ein von Hand
+   * eingetragenes `showSensitive` verschwand beim nächsten Speichern im
+   * Editor, weil `toDefinition` das `ui` eines Eingabe-Schritts neu aufbaut.
+   */
+  describe('ui.showSensitive', () => {
+    function uiVon(model: EditorModel, step: string): Record<string, unknown> | undefined {
+      const steps = toDefinition(model)['steps'] as Record<string, Record<string, unknown>>;
+      return steps[step]['ui'] as Record<string, unknown> | undefined;
+    }
+
+    it('round-trips the released keys', () => {
+      const model = fromDefinition({
+        id: 'f',
+        startStep: 'a',
+        steps: {
+          a: {
+            type: 'interactive',
+            ui: { title: 'Deine Daten', showSensitive: ['p_iban', 'p_ahv_nummer'] },
+            transitions: [],
+          },
+        },
+      });
+
+      expect(model.steps[0].sensitiveKeys).toEqual(['p_iban', 'p_ahv_nummer']);
+      expect(uiVon(model, 'a')?.['showSensitive']).toEqual(['p_iban', 'p_ahv_nummer']);
+    });
+
+    it('leaves ui.showSensitive out when nothing is released', () => {
+      const model = fromDefinition({
+        id: 'f',
+        startStep: 'a',
+        steps: { a: { type: 'interactive', ui: { title: 'A' }, transitions: [] } },
+      });
+
+      expect(model.steps[0].sensitiveKeys).toEqual([]);
+      expect('showSensitive' in (uiVon(model, 'a') ?? {})).toBe(false);
+    });
+
+    /**
+     * Eine Freigabe ist eine Entscheidung, kein Tippfehler: was nicht wie ein
+     * Schlüssel aussieht, darf nicht als Freigabe durchgehen. Sonst stünde in
+     * der Definition `showSensitive: [""]`, und niemand sähe, was es freigibt.
+     */
+    it('drops entries that are not keys', () => {
+      const model = fromDefinition({
+        id: 'f',
+        startStep: 'a',
+        steps: {
+          a: {
+            type: 'interactive',
+            ui: { showSensitive: ['p_iban', '', '  ', 7, null, ' p_ort '] },
+            transitions: [],
+          },
+        },
+      });
+
+      expect(model.steps[0].sensitiveKeys).toEqual(['p_iban', 'p_ort']);
+    });
+
+    /** Ein String statt einer Liste ist keine Freigabe. */
+    it('ignores a string instead of a list', () => {
+      const model = fromDefinition({
+        id: 'f',
+        startStep: 'a',
+        steps: { a: { type: 'interactive', ui: { showSensitive: 'p_iban' }, transitions: [] } },
+      });
+
+      expect(model.steps[0].sensitiveKeys).toEqual([]);
+    });
+
+    /**
+     * DER GEMELDETE FALL. Vor dieser Zuordnung baute `toDefinition` das `ui`
+     * eines Eingabe-Schritts aus Titel, Beschreibung, Feldern und Vorlage neu
+     * auf — ein von Hand eingetragenes `showSensitive` war nach dem nächsten
+     * Speichern im Editor still weg, und die Seite zeigte wieder nichts.
+     */
+    it('survives a save that changes something else', () => {
+      const model = fromDefinition({
+        id: 'f',
+        startStep: 'a',
+        steps: {
+          a: {
+            type: 'interactive',
+            ui: { title: 'Alt', showSensitive: ['p_ahv_nummer'] },
+            transitions: [],
+          },
+        },
+      });
+      model.steps[0].title = 'Neu';
+
+      expect(uiVon(model, 'a')?.['title']).toBe('Neu');
+      expect(uiVon(model, 'a')?.['showSensitive']).toEqual(['p_ahv_nummer']);
+    });
+
+    /**
+     * Auch ein sichtbarer Hintergrundschritt zeigt seine Seitenvorlage — und
+     * in der kann ein Platzhalter auf ein heikles Feld zeigen. Sein `ui` baut
+     * `toDefinition` in einem eigenen Zweig auf; ohne diesen Test wäre die
+     * Freigabe dort weitergefallen.
+     */
+    it('keeps the release on a visible background step', () => {
+      const model = fromDefinition({
+        id: 'f',
+        startStep: 'a',
+        steps: {
+          a: {
+            type: 'automatic',
+            ui: { public: true, title: 'Wird geprüft', showSensitive: ['p_iban'] },
+            transitions: [],
+          },
+        },
+      });
+
+      expect(uiVon(model, 'a')?.['showSensitive']).toEqual(['p_iban']);
+    });
+
+    it('starts a new step without a release', () => {
+      expect(emptyStep('neu', 'interactive').sensitiveKeys).toEqual([]);
     });
   });
 

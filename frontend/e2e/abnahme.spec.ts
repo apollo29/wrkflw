@@ -292,6 +292,8 @@ test.describe('Abnahme 9.15', () => {
     // Lesbare Aktionsnamen, Aktionen mit eigener Karte nicht doppelt.
     await page.getByTestId('step-name').fill('warten');
     await listItem(page, 'abgelehnt').click();
+    // Erst nach dem Wechsel lesen: sonst stammt die Liste noch vom alten Schritt.
+    await expect(page.getByTestId('step-name')).toHaveValue('abgelehnt');
     const options = await page.getByTestId('step-action').locator('option').allTextContents();
     expect(options.join('|')).toContain('E-Mail senden');
     expect(options.join('|')).not.toContain('send_email');

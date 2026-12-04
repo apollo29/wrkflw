@@ -170,6 +170,9 @@ export const MESSAGES_DE = {
   'editor.step.title': 'Überschrift',
   'editor.step.titlePublic': 'Überschrift (auf der öffentlichen Seite)',
   'editor.step.description': 'Beschreibung',
+  'editor.step.sensitive': 'Heikle Felder freigeben (optional)',
+  'editor.step.sensitive.hint':
+    'Kontext-Schlüssel, mit Komma getrennt — etwa «p_iban, p_ahv_nummer». Ohne Freigabe bleiben heikle Werte auf der öffentlichen Seite leer, auch wenn die Seitenvorlage einen Platzhalter darauf hat. Gilt nur für diesen Schritt.',
   'editor.step.back': 'Ein Schritt zurück erlaubt',
   'editor.step.back.hint':
     'Führt zum zuletzt besuchten interaktiven Schritt. Bereits Geschehenes, etwa eine versendete Mail, wird nicht rückgängig gemacht.',
@@ -192,6 +195,9 @@ export const MESSAGES_DE = {
   'editor.fields.handler.missing': 'Ohne Prüfung wird jede hochgeladene Datei abgelehnt.',
   'editor.fields.handler.empty': 'Die Host-App bietet keine Datei-Prüfungen an.',
   'editor.fields.new.label': 'Feld',
+  'editor.fields.required': 'Pflichtfeld',
+  'editor.fields.required.hint.boolean': 'Ohne Haken geht es nicht weiter.',
+  'editor.fields.required.hint': 'Leer geht es nicht weiter.',
 
   // Aktion, Timer, Workflow
   'editor.action': 'Aktion',
@@ -334,6 +340,9 @@ export const MESSAGES_DE = {
   'editor.transitions.on': 'bei',
   'editor.transitions.event': 'Ereignis',
   'editor.transitions.button': 'Knopf',
+  'editor.transitions.skipRequired': 'ohne Pflichtprüfung',
+  'editor.transitions.skipRequired.title':
+    'Dieser Knopf geht auch mit leeren Pflichtfeldern weiter, etwa «Abbrechen».',
   'editor.transitions.elseGoto': 'Sonst → gehe zu',
   'editor.transitions.goto': '→ gehe zu',
   'editor.transitions.target': 'Ziel',

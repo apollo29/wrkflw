@@ -36,6 +36,11 @@ export interface EditorTransition {
    * schon: ein zweiter Ausgang «ich komme nicht weiter» hiesse sonst «hilfe».
    */
   label: string;
+  /**
+   * Nimmt das Ereignis von der Pflichtfeld-Prüfung aus (ADR 15), etwa «Abbrechen».
+   * Nur geschrieben, wenn `true`.
+   */
+  skipRequired?: boolean;
 }
 
 export interface EditorField {
@@ -49,6 +54,12 @@ export interface EditorField {
    * gibt, weiss allein die Host-App (in coach-admin z. B. `uefa_certificate`).
    */
   handler?: string;
+  /**
+   * Pflichtfeld (ADR 15): die Engine lehnt das Ereignis ab, solange das Feld leer ist —
+   * bei Ja/Nein, solange es nicht angehakt ist. Nur geschrieben, wenn `true`; an einem
+   * Anzeigefeld nie.
+   */
+  required?: boolean;
 }
 
 export interface EditorStep {
@@ -79,6 +90,19 @@ export interface EditorStep {
    * nichts ändert.
    */
   publicVisible: boolean | null;
+  /**
+   * `ui.showSensitive`: Kontext-Schlüssel, die DIESER Schritt auf der
+   * öffentlichen Seite zeigen darf.
+   *
+   * Welche Felder heikel sind, entscheidet die Host-App — sie liest die
+   * Freigabe, und ohne sie lässt sie die Werte aus dem öffentlichen Kontext
+   * heraus. Der Editor trägt die Liste nur, wie er `ui.public` trägt.
+   *
+   * Leer heisst «keine Freigabe» und wird NICHT in die Definition geschrieben:
+   * sonst wäre jede bestehende Definition beim nächsten Speichern um ein
+   * leeres Feld reicher, das nichts ändert.
+   */
+  sensitiveKeys: string[];
   delaySeconds: number | null;
   /**
    * Nur interaktiv mit Aktion (Bestätigungscode, ADR 13): Ereignisse, bei denen die
@@ -124,6 +148,14 @@ function asArray(value: unknown): unknown[] {
 
 function asString(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value : fallback;
+}
+
+/** Die nicht-leeren Zeichenketten einer Liste, getrimmt. */
+function asKeyList(value: unknown): string[] {
+  return asArray(value)
+    .filter((e): e is string => typeof e === 'string')
+    .map((e) => e.trim())
+    .filter((e) => e !== '');
 }
 
 export function emptyCondition(): EditorCondition {
@@ -207,6 +239,7 @@ function transitionFromJson(
     // v3 liest die Beschriftung am Übergang; 2.x hatte sie am Schritt
     // (`ui.eventLabels`). Die alte Stelle gilt als Rückfall.
     label: asString(entry['label']) || (event !== null ? asString(labels[event]) : ''),
+    ...(entry['skipRequired'] === true && event !== null ? { skipRequired: true } : {}),
   };
 }
 
@@ -239,10 +272,14 @@ function stepFromJson(name: string, raw: Record<string, unknown>): EditorStep {
       if (type === 'file' && handler !== '') {
         out.handler = handler;
       }
+      if (field['required'] === true && type !== 'display') {
+        out.required = true;
+      }
       return out;
     }),
     pageTemplateId: asString(ui['template']) || asString(ui['templateId']),
     backAllowed: ui['back'] === true,
+    sensitiveKeys: asKeyList(ui['showSensitive']),
     publicVisible: typeof ui['public'] === 'boolean' ? ui['public'] : null,
     delaySeconds: typeof delay === 'number' ? delay : null,
     actionOn: Array.isArray(actionOn)
@@ -293,6 +330,10 @@ function transitionToJson(t: EditorTransition, mitEreignis: boolean): Record<str
   if (mitEreignis && t.label.trim() !== '') {
     out['label'] = t.label.trim();
   }
+  // Ohne Ereignis lehnte die Engine `skipRequired` ab (ADR 15).
+  if (mitEreignis && t.skipRequired === true && t.event !== null && t.event !== '') {
+    out['skipRequired'] = true;
+  }
   return out;
 }
 
@@ -309,6 +350,9 @@ function fieldToJson(field: EditorField): Record<string, unknown> {
   };
   if (field.type === 'file' && (field.handler ?? '') !== '') {
     out['handler'] = field.handler;
+  }
+  if (field.required === true && field.type !== 'display') {
+    out['required'] = true;
   }
   return out;
 }
@@ -346,6 +390,9 @@ function stepToJson(step: EditorStep): Record<string, unknown> {
     if (step.publicVisible !== null) {
       ui['public'] = step.publicVisible;
     }
+    if (step.sensitiveKeys.length > 0) {
+      ui['showSensitive'] = [...step.sensitiveKeys];
+    }
     out['ui'] = ui;
   } else if (step.publicVisible !== null) {
     // Ein automatischer oder Timer-Schritt hat sonst gar kein `ui`. Wer ihn
@@ -365,6 +412,11 @@ function stepToJson(step: EditorStep): Record<string, unknown> {
     }
     if (step.pageTemplateId !== '') {
       ui['template'] = step.pageTemplateId;
+    }
+    // Auch hier: ein sichtbarer Hintergrundschritt zeigt seine Seitenvorlage,
+    // und in der kann ein Platzhalter auf ein heikles Feld zeigen.
+    if (step.sensitiveKeys.length > 0) {
+      ui['showSensitive'] = [...step.sensitiveKeys];
     }
     out['ui'] = ui;
   }
@@ -757,6 +809,7 @@ export function emptyStep(name: string, type: StepType): EditorStep {
     pageTemplateId: '',
     backAllowed: false,
     publicVisible: null,
+    sensitiveKeys: [],
     delaySeconds: type === 'timer' ? 3600 : null,
     actionOn: null,
     transitions: [],

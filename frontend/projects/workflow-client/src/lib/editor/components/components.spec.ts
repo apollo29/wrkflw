@@ -192,6 +192,72 @@ describe('editor components', () => {
     });
   });
 
+  /**
+   * Die Freigabe heikler Felder (`ui.showSensitive`) ist bisher nur von Hand in
+   * der Definition einzutragen gewesen — und verschwand beim nächsten Speichern
+   * im Editor wieder, weil `toDefinition` das `ui` neu aufbaut. Hier steht sie
+   * als Feld.
+   */
+  describe('release of sensitive fields', () => {
+    function feld(el: HTMLElement): HTMLInputElement {
+      const input = el.querySelector<HTMLInputElement>('[data-testid="step-sensitive"]');
+      if (input === null) {
+        throw new Error('Das Feld für die Freigabe fehlt am Eingabe-Schritt.');
+      }
+      return input;
+    }
+
+    it('writes the typed keys into the definition', async () => {
+      const { fixture, store, el } = setup(FLOW, 'ja');
+      await fixture.whenStable();
+
+      type(feld(el), 'p_iban, p_ahv_nummer');
+      await fixture.whenStable();
+
+      const steps = toDefinition(store.model())['steps'] as Record<
+        string,
+        { ui?: Record<string, unknown> }
+      >;
+      expect(steps['ja'].ui?.['showSensitive']).toEqual(['p_iban', 'p_ahv_nummer']);
+    });
+
+    /**
+     * Beim Tippen darf die Anzeige nicht gegen die Hand des Schreibenden
+     * arbeiten: nach dem Komma steht noch kein zweiter Schlüssel, und das Feld
+     * darf es trotzdem nicht wegnehmen.
+     */
+    it('keeps a half-typed list in the box', async () => {
+      const { fixture, el } = setup(FLOW, 'ja');
+      await fixture.whenStable();
+
+      type(feld(el), 'p_iban, ');
+      await fixture.whenStable();
+
+      expect(feld(el).value).toBe('p_iban, ');
+    });
+
+    it('shows the keys of the selected step, not of the one before', async () => {
+      const { fixture, store, el } = setup(FLOW, 'ja');
+      await fixture.whenStable();
+
+      type(feld(el), 'p_iban, ');
+      await fixture.whenStable();
+      store.selected.set('ende');
+      await fixture.whenStable();
+      store.selected.set('ja');
+      await fixture.whenStable();
+
+      expect(feld(el).value).toBe('p_iban');
+    });
+
+    it('is not offered at a background step that stays hidden', async () => {
+      const { fixture, el } = setup(FLOW, 'ende');
+      await fixture.whenStable();
+
+      expect(el.querySelector('[data-testid="step-sensitive"]')).toBeNull();
+    });
+  });
+
   it('shows button fields and the button preview at interactive steps (E-29)', async () => {
     const { fixture, el } = setup(FLOW, 'ja');
     await fixture.whenStable();
@@ -199,6 +265,48 @@ describe('editor components', () => {
       'submit',
     );
     expect(el.querySelector('.wf-ed-preview-btn')?.textContent?.trim()).toBe('Weiter');
+  });
+
+  it('marks a field as required and offers «ohne Pflichtprüfung» at the buttons (ADR 15)', async () => {
+    const { fixture, store, el } = setup(
+      {
+        id: 'f',
+        startStep: 'ja',
+        steps: {
+          ja: {
+            type: 'interactive',
+            ui: { fields: [{ name: 'ok', label: 'Einverstanden', type: 'boolean' }] },
+            transitions: [
+              { to: 'ende', event: 'weiter', label: 'Weiter' },
+              { to: 'ende', event: 'abbrechen', label: 'Abbrechen' },
+            ],
+          },
+          ende: { action: 'send_email', transitions: [] },
+        },
+      },
+      'ja',
+    );
+    await fixture.whenStable();
+    expect(el.querySelector('[data-testid="transition-skip-required"]')).toBeNull();
+
+    el.querySelector<HTMLInputElement>('[data-testid="field-required"] input')!.click();
+    await fixture.whenStable();
+    expect(store.model().steps[0]?.fields[0]?.required).toBe(true);
+
+    const skips = el.querySelectorAll<HTMLInputElement>(
+      '[data-testid="transition-skip-required"] input',
+    );
+    expect(skips.length).toBe(2);
+    skips[1].click();
+    await fixture.whenStable();
+
+    const ja = (toDefinition(store.model())['steps'] as Record<string, Record<string, unknown>>)[
+      'ja'
+    ];
+    const fields = (ja['ui'] as Record<string, unknown>)['fields'] as Record<string, unknown>[];
+    expect(fields[0]['required']).toBe(true);
+    const transitions = ja['transitions'] as Record<string, unknown>[];
+    expect(transitions.map((t) => t['skipRequired'])).toEqual([undefined, true]);
   });
 
   it('selects steps with the arrow keys and deletes with Delete (9.14)', async () => {

@@ -19,3 +19,4 @@ ADR 1–7 stammen aus 2.x und gelten weiter, soweit ein späterer ADR sie nicht 
 | 12 | [Client-Architektur v3](0012-client-architektur-v3.md) |
 | 13 | [Aktion an interaktiven Schritten, Bestätigungscode](0013-aktion-an-interaktiven-schritten-bestaetigungscode.md) |
 | 14 | [Schritt «API-Aufruf» mit JSON-Schema-Payload](0014-api-aufruf-json-schema.md) |
+| 15 | [Pflichtfelder an interaktiven Schritten](0015-pflichtfelder.md) |

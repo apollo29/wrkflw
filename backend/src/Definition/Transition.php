@@ -9,6 +9,9 @@ use WorkflowEngine\Exception\InvalidDefinitionException;
 /**
  * Ein Übergang zum nächsten Schritt, optional an eine Bedingung (`when`) und bei
  * interaktiven Schritten an ein Ereignis (`event`) gebunden.
+ *
+ * `skipRequired` nimmt das Ereignis von der Pflichtfeld-Prüfung aus (ADR 15), etwa für
+ * einen Knopf «Abbrechen», der auch mit leeren Pflichtfeldern gehen soll.
  */
 final readonly class Transition
 {
@@ -17,6 +20,7 @@ final readonly class Transition
         public string $when = 'true',
         public ?string $event = null,
         public ?string $label = null,
+        public bool $skipRequired = false,
     ) {
     }
 
@@ -42,7 +46,15 @@ final readonly class Transition
 
         $label = $d['label'] ?? null;
 
-        return new self($to, $when, $event, is_string($label) && $label !== '' ? $label : null);
+        $skip = $d['skipRequired'] ?? false;
+        if (!is_bool($skip)) {
+            throw InvalidDefinitionException::single("Schritt '{$stepName}': Übergang nach '{$to}' hat ein ungültiges 'skipRequired' (erwartet: true oder false).");
+        }
+        if ($skip && $event === null) {
+            throw InvalidDefinitionException::single("Schritt '{$stepName}': 'skipRequired' gibt es nur an einem Übergang mit Ereignis (Übergang nach '{$to}').");
+        }
+
+        return new self($to, $when, $event, is_string($label) && $label !== '' ? $label : null, $skip);
     }
 
     public function isConditional(): bool
@@ -51,7 +63,7 @@ final readonly class Transition
     }
 
     /**
-     * @return array<string, string>
+     * @return array<string, string|true>
      */
     public function toArray(): array
     {
@@ -64,6 +76,9 @@ final readonly class Transition
         }
         if ($this->label !== null) {
             $out['label'] = $this->label;
+        }
+        if ($this->skipRequired) {
+            $out['skipRequired'] = true;
         }
 
         return $out;

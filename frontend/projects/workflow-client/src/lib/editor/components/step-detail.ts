@@ -173,6 +173,19 @@ const FIELD_TYPES = ['text', 'boolean', 'file', 'display'] as const;
               (input)="patch({ description: val($event) })"
             ></textarea>
           </wf-field>
+          <wf-field
+            class="wf-c-12"
+            [label]="'editor.step.sensitive' | wfT"
+            [hint]="'editor.step.sensitive.hint' | wfT"
+          >
+            <input
+              class="wf-inp wf-mono"
+              [value]="sensitiveDraft()"
+              [readonly]="store.readOnly()"
+              data-testid="step-sensitive"
+              (input)="setSensitive($event)"
+            />
+          </wf-field>
         </div>
       }
 
@@ -262,6 +275,26 @@ const FIELD_TYPES = ['text', 'boolean', 'file', 'display'] as const;
                           }
                         </select>
                       </wf-field>
+                    }
+                    @if (f.type !== 'display') {
+                      <label class="wf-c-12 wf-ed-label-inline" data-testid="field-required">
+                        <input
+                          type="checkbox"
+                          class="wf-chk"
+                          [checked]="f.required === true"
+                          [disabled]="store.readOnly()"
+                          (change)="patchField(i, { required: chk($event) || undefined })"
+                        />
+                        {{ 'editor.fields.required' | wfT }}
+                        @if (f.required) {
+                          <span class="wf-hint">{{
+                            (f.type === 'boolean'
+                              ? 'editor.fields.required.hint.boolean'
+                              : 'editor.fields.required.hint'
+                            ) | wfT
+                          }}</span>
+                        }
+                      </label>
                     }
                     @if (f.type === 'display') {
                       <span class="wf-c-12 wf-hint">{{
@@ -402,6 +435,11 @@ export class WfStepDetail {
 
   protected readonly nameDraft = signal('');
   protected readonly nameError = signal<string | null>(null);
+  /** Rohfassung der Freigabe-Liste während des Tippens (siehe setSensitive). */
+  private readonly sensitiveRaw = signal<string | null>(null);
+  protected readonly sensitiveDraft = computed(
+    () => this.sensitiveRaw() ?? (this.step()?.sensitiveKeys ?? []).join(', '),
+  );
 
   protected readonly kind = computed<StepKind>(() => {
     const s = this.step();
@@ -445,6 +483,15 @@ export class WfStepDetail {
     effect(() => {
       this.nameDraft.set(this.step()?.name ?? '');
       this.nameError.set(null);
+    });
+    // Beim Wechsel des Schritts zeigt das Freigabe-Feld wieder das Modell.
+    //
+    // Gelesen wird hier NUR die Auswahl, nicht der Schritt selbst: beim Tippen
+    // entsteht bei jedem Zeichen ein neues Schritt-Objekt, und der Entwurf
+    // ginge mitten im Wort verloren — genau das, was er verhindern soll.
+    effect(() => {
+      this.store.selected();
+      this.sensitiveRaw.set(null);
     });
   }
 
@@ -499,6 +546,25 @@ export class WfStepDetail {
   protected setVisibility(event: Event): void {
     const v = valueOf(event) as Visibility;
     this.patch({ publicVisible: v === 'show' ? true : v === 'hide' ? false : null });
+  }
+
+  /**
+   * Freigegebene heikle Kontext-Schlüssel, als Liste zum Tippen.
+   *
+   * Beim Tippen darf die Anzeige nicht gegen die Hand des Schreibenden
+   * arbeiten: wer `p_iban, ` tippt, will das Komma und das Leerzeichen
+   * behalten, bis der nächste Schlüssel dasteht. Ins Modell geht derweil nur,
+   * was schon ein Schlüssel ist — gezeigt wird die Rohfassung.
+   */
+  protected setSensitive(event: Event): void {
+    const roh = valueOf(event);
+    this.sensitiveRaw.set(roh);
+    this.patch({
+      sensitiveKeys: roh
+        .split(',')
+        .map((k) => k.trim())
+        .filter((k) => k !== ''),
+    });
   }
 
   protected setAction(event: Event): void {

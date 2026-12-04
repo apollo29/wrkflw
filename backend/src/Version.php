@@ -12,7 +12,7 @@ namespace WorkflowEngine;
  */
 final class Version
 {
-    public const string ENGINE = '3.5.1';
+    public const string ENGINE = '3.6.0';
 
     public const int API = 3;
 

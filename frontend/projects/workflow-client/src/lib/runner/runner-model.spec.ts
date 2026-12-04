@@ -30,11 +30,12 @@ describe('runner-model', () => {
         description: 7,
         templateId: 'alt',
         fields: [
-          { name: 'a', label: 'A', type: 'boolean' },
-          { name: 'b' },
+          { name: 'a', label: 'A', type: 'boolean', required: true },
+          { name: 'b', required: 'ja' },
           { label: 'ohne Name' },
           'kaputt',
           { name: 'f', type: 'file', handler: 'pdf' },
+          { name: 'd', type: 'display', required: true },
         ],
       }),
     ).toEqual({
@@ -42,9 +43,10 @@ describe('runner-model', () => {
       description: '',
       template: 'alt',
       fields: [
-        { name: 'a', label: 'A', type: 'boolean', handler: null },
-        { name: 'b', label: 'b', type: 'text', handler: null },
-        { name: 'f', label: 'f', type: 'file', handler: 'pdf' },
+        { name: 'a', label: 'A', type: 'boolean', handler: null, required: true },
+        { name: 'b', label: 'b', type: 'text', handler: null, required: false },
+        { name: 'f', label: 'f', type: 'file', handler: 'pdf', required: false },
+        { name: 'd', label: 'd', type: 'display', handler: null, required: false },
       ],
     });
     expect(parseStepUi({ template: 'neu', templateId: 'alt' }).template).toBe('neu');
