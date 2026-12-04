@@ -128,6 +128,17 @@ describe('operations', () => {
       ]);
     });
 
+    /** Die Knopf-Ausgänge haben keine Bedingung: Sonst-Zeilen, keine leeren Karten (9.14). */
+    it('connects the code steps with «Sonst» lines', () => {
+      const { model } = addStep(fromDefinition({ id: 'n', steps: {} }), 'otp-request', texts);
+
+      expect(model.steps.flatMap((s) => s.transitions).map((t) => t.mode)).toEqual([
+        'else',
+        'else',
+        'else',
+      ]);
+    });
+
     it('keeps action, config and actionOn of interactive code steps when saving', () => {
       let { model } = addStep(fromDefinition({ id: 'n', steps: {} }), 'otp-request', texts);
       model = {
