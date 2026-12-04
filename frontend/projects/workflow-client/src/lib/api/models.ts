@@ -217,6 +217,35 @@ export interface UploadHandler {
 export interface Capabilities {
   /** REST-Verbindungen, REST-Datenmodelle und Trigger ohne Code (9.16). */
   readonly dataSources: boolean;
+  /** Endpunkte für den Schritt «API-Aufruf» (ADR 14); fehlt bei Engines vor 3.4. */
+  readonly apiEndpoints?: boolean;
+}
+
+// ------------------------------------------------------------------ Endpunkte (ADR 14)
+
+export interface ResponseFieldSpec {
+  readonly name: string;
+  /** Punkt-Pfad in der Antwort, Ziffern für Listen: `data.items.0.id`. */
+  readonly path: string;
+}
+
+/** Endpunkt einer Verbindung für den Schritt «API-Aufruf». */
+export interface RestEndpoint {
+  readonly name: string;
+  readonly label: string;
+  readonly connection: string;
+  readonly method: string;
+  /** Relativ zur Basis-Adresse, Parameter in geschweiften Klammern: `/kunden/{kundeId}`. */
+  readonly path: string;
+  readonly pathParams?: readonly string[];
+  /** JSON Schema des Payloads als Text; nur bei POST, PUT, PATCH. */
+  readonly requestSchema: string | null;
+  readonly responseFields: readonly ResponseFieldSpec[];
+}
+
+/** Katalog des Editors: Endpunkt mit dem Namen seiner Verbindung, ohne Adresse. */
+export interface ApiEndpointInfo extends RestEndpoint {
+  readonly connectionName: string;
 }
 
 // ------------------------------------------------------------------ Vorlagen

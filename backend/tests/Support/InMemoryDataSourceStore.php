@@ -7,16 +7,19 @@ namespace WorkflowEngine\Tests\Support;
 use WorkflowEngine\Contracts\AdminTriggerRepositoryInterface;
 use WorkflowEngine\Contracts\AuditLogInterface;
 use WorkflowEngine\Contracts\RestConnectionRepositoryInterface;
+use WorkflowEngine\Contracts\RestEndpointRepositoryInterface;
 use WorkflowEngine\Contracts\RestModelRepositoryInterface;
 use WorkflowEngine\Rest\AdminTrigger;
 use WorkflowEngine\Rest\AuditEntry;
 use WorkflowEngine\Rest\RestConnection;
+use WorkflowEngine\Rest\RestEndpoint;
 use WorkflowEngine\Rest\RestModelSpec;
 
-/** Verbindungen, REST-Modelle, Trigger und Protokoll im Arbeitsspeicher. */
+/** Verbindungen, REST-Modelle, Endpunkte, Trigger und Protokoll im Arbeitsspeicher. */
 final class InMemoryDataSourceStore implements
     RestConnectionRepositoryInterface,
     RestModelRepositoryInterface,
+    RestEndpointRepositoryInterface,
     AdminTriggerRepositoryInterface,
     AuditLogInterface
 {
@@ -25,6 +28,9 @@ final class InMemoryDataSourceStore implements
 
     /** @var array<string, RestModelSpec> */
     private array $models = [];
+
+    /** @var array<string, RestEndpoint> */
+    private array $endpoints = [];
 
     /** @var array<string, AdminTrigger> */
     private array $triggers = [];
@@ -70,6 +76,26 @@ final class InMemoryDataSourceStore implements
     public function deleteModel(string $name): void
     {
         unset($this->models[$name]);
+    }
+
+    public function findEndpoint(string $name): ?RestEndpoint
+    {
+        return $this->endpoints[$name] ?? null;
+    }
+
+    public function allEndpoints(): array
+    {
+        return array_values($this->endpoints);
+    }
+
+    public function saveEndpoint(RestEndpoint $endpoint): void
+    {
+        $this->endpoints[$endpoint->name] = $endpoint;
+    }
+
+    public function deleteEndpoint(string $name): void
+    {
+        unset($this->endpoints[$name]);
     }
 
     public function findTrigger(string $id): ?AdminTrigger

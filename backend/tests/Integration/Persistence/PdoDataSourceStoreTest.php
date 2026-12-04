@@ -56,6 +56,18 @@ final class PdoDataSourceStoreTest extends IntegrationTestCase
         self::assertNull($this->store->findModel('antrag'));
     }
 
+    public function testEndpointsRoundTripWithSchemaText(): void
+    {
+        $endpoint = RestFixtures::endpoint();
+        $this->store->saveEndpoint($endpoint);
+
+        self::assertEquals($endpoint->toArray(), $this->store->findEndpoint('kontakt_anlegen')?->toArray());
+        self::assertCount(1, $this->store->allEndpoints());
+
+        $this->store->deleteEndpoint('kontakt_anlegen');
+        self::assertNull($this->store->findEndpoint('kontakt_anlegen'));
+    }
+
     public function testTriggersRoundTripAndRememberPolling(): void
     {
         $trigger = new AdminTrigger('offene', 'Offene Anträge', 'antrag', [new Condition('status', ConditionOperator::Eq, 'offen'), new Condition('betrag', ConditionOperator::Gt, 1000)], 'antrag-pruefung', ['antrag_id' => 'id'], 15, 7, true);

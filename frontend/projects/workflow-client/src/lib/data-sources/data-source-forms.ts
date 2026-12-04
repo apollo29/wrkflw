@@ -3,6 +3,7 @@ import type {
   Connection,
   ConnectionInput,
   FieldType,
+  RestEndpoint,
   RestModel,
   Trigger,
   TriggerCondition,
@@ -410,5 +411,115 @@ export function validateTrigger(
   if (!(d.lockDays >= 1)) {
     errors['lockDays'] = 'sources.trigger.lock';
   }
+  return errors;
+}
+
+// ------------------------------------------------------------ Endpunkte (ADR 14)
+
+/** Wie `RestEndpoint` der Engine. */
+export const ENDPOINT_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/;
+export const RESPONSE_FIELD_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+export const RESPONSE_PATH_PATTERN = /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/;
+export const ENDPOINT_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
+export const BODY_METHODS: readonly string[] = ['POST', 'PUT', 'PATCH'];
+
+export interface EndpointDraft {
+  name: string;
+  label: string;
+  connection: string;
+  method: string;
+  path: string;
+  /** Schema als Text, wie eingegeben. */
+  schema: string;
+  responseFields: { name: string; path: string }[];
+}
+
+export function endpointDraft(e: RestEndpoint | null): EndpointDraft {
+  return {
+    name: e?.name ?? '',
+    label: e?.label ?? '',
+    connection: e?.connection ?? '',
+    method: e?.method ?? 'POST',
+    path: e?.path ?? '',
+    schema: e?.requestSchema ? prettyJson(e.requestSchema) : '',
+    responseFields: (e?.responseFields ?? []).map((f) => ({ name: f.name, path: f.path })),
+  };
+}
+
+function prettyJson(text: string): string {
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return text;
+  }
+}
+
+export function toRestEndpoint(d: EndpointDraft): RestEndpoint {
+  const hasBody = BODY_METHODS.includes(d.method);
+  return {
+    name: d.name.trim(),
+    label: d.label.trim(),
+    connection: d.connection,
+    method: d.method,
+    path: d.path.trim(),
+    requestSchema: hasBody && d.schema.trim() !== '' ? d.schema.trim() : null,
+    responseFields: d.responseFields
+      .filter((f) => f.name.trim() !== '' || f.path.trim() !== '')
+      .map((f) => ({ name: f.name.trim(), path: f.path.trim() })),
+  };
+}
+
+/** Prüfungen im Browser; die Engine prüft das Schema genauer (ADR 14). */
+export function validateEndpoint(d: EndpointDraft): FormErrors {
+  const errors: FormErrors = {};
+  const name = d.name.trim();
+  if (name === '') {
+    errors['name'] = 'sources.name.missing';
+  } else if (!ENDPOINT_NAME_PATTERN.test(name)) {
+    errors['name'] = 'sources.model.name';
+  }
+  if (d.label.trim() === '') {
+    errors['label'] = 'sources.name.missing';
+  }
+  if (d.connection === '') {
+    errors['connection'] = 'sources.model.connection';
+  }
+  const path = d.path.trim();
+  if (!path.startsWith('/') || /^\/\//.test(path) || /\s/.test(path)) {
+    errors['path'] = 'sources.endpoint.pathInvalid';
+  }
+  if (BODY_METHODS.includes(d.method) && d.schema.trim() !== '') {
+    let schema: unknown;
+    try {
+      schema = JSON.parse(d.schema);
+    } catch {
+      errors['requestSchema'] = 'sources.endpoint.schemaJson';
+    }
+    if (
+      !errors['requestSchema'] &&
+      (schema === null ||
+        typeof schema !== 'object' ||
+        Array.isArray(schema) ||
+        (schema as Record<string, unknown>)['type'] !== 'object')
+    ) {
+      errors['requestSchema'] = 'sources.endpoint.schemaRoot';
+    }
+  }
+  const seen = new Set<string>();
+  d.responseFields.forEach((f, i) => {
+    const fname = f.name.trim();
+    const fpath = f.path.trim();
+    if (fname === '' && fpath === '') {
+      return;
+    }
+    if (!RESPONSE_FIELD_PATTERN.test(fname)) {
+      errors[`responseFields.${i}`] = 'sources.model.fieldName';
+    } else if (seen.has(fname)) {
+      errors[`responseFields.${i}`] = 'sources.model.fieldDuplicate';
+    } else if (!RESPONSE_PATH_PATTERN.test(fpath)) {
+      errors[`responseFields.${i}`] = 'sources.model.path';
+    }
+    seen.add(fname);
+  });
   return errors;
 }

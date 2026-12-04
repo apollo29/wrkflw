@@ -42,11 +42,34 @@ final readonly class RestClient
 
         $result = $this->http->request($operation->method, $operation->url($connection->baseUrl, $id, $spec->subset + $query), $request);
 
+        return self::checked($result, "REST-API '{$connection->id}' antwortete auf {$operation->method} ({$spec->name}) mit {$result->status}");
+    }
+
+    /**
+     * Ruft einen Endpunkt auf (Schritt «API-Aufruf», ADR 14). Der Payload geht als JSON;
+     * ohne Payload wird kein Inhalt gesendet. 2xx und 404 kommen zurück, sonst wie
+     * {@see send()}.
+     *
+     * @throws RestTransportException technische Fehler (408, 425, 429, 5xx, Netz)
+     * @throws RestRequestException   dauerhafte Fehler (andere 4xx)
+     */
+    public function call(RestConnection $connection, RestEndpoint $endpoint, string $url, ?\stdClass $payload): HttpResult
+    {
+        $request = ['headers' => ['Accept' => 'application/json'] + $this->authHeaders($connection)];
+        if ($payload !== null) {
+            $request['json'] = $payload;
+        }
+        $result = $this->http->request($endpoint->method, $url, $request);
+
+        return self::checked($result, "REST-API '{$connection->id}' antwortete auf {$endpoint->method} ({$endpoint->name}) mit {$result->status}");
+    }
+
+    private static function checked(HttpResult $result, string $what): HttpResult
+    {
         $status = $result->status;
         if ($status === 404 || ($status >= 200 && $status < 300)) {
             return $result;
         }
-        $what = "REST-API '{$connection->id}' antwortete auf {$operation->method} ({$spec->name}) mit {$status}";
         if (in_array($status, [408, 425, 429], true) || $status >= 500) {
             throw new RestTransportException($what . '.');
         }

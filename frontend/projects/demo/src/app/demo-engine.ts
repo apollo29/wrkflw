@@ -30,6 +30,45 @@ type Transition = Record<string, unknown>;
 
 const now = (): string => new Date().toISOString();
 
+/** Endpunkte für «API-Aufruf»; die Demo-API setzt sie bei jeder Anfrage. */
+interface DemoEndpointInfo {
+  name: string;
+  responseFields: { name: string }[];
+}
+let endpoints: readonly DemoEndpointInfo[] = [];
+export function useEndpoints(list: readonly DemoEndpointInfo[]): void {
+  endpoints = list;
+}
+
+const PLACEHOLDER = /\{\{\s*([\w.]+)\s*\}\}/g;
+
+/** Wie der PayloadBuilder, stark vereinfacht: leere Werte, Objekte und Listen fallen weg. */
+function payloadOf(map: unknown, ctx: Record<string, unknown>): unknown {
+  if (typeof map === 'string') {
+    const text = map.replace(PLACEHOLDER, (_, n: string) => String(ctx[n] ?? '')).trim();
+    return text === '' ? undefined : text;
+  }
+  if (map === null || typeof map !== 'object' || Array.isArray(map)) {
+    return map ?? undefined;
+  }
+  const obj = map as Record<string, unknown>;
+  if (Object.keys(obj).length === 1 && 'value' in obj) {
+    return obj['value'] === '' ? undefined : (obj['value'] ?? undefined);
+  }
+  if (Array.isArray(obj['items'])) {
+    const list = obj['items'].map((e) => payloadOf(e, ctx)).filter((v) => v !== undefined);
+    return list.length > 0 ? list : undefined;
+  }
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(obj)) {
+    const v = payloadOf(value, ctx);
+    if (v !== undefined) {
+      out[key] = v;
+    }
+  }
+  return Object.keys(out).length === 0 ? undefined : out;
+}
+
 function steps(definition: Record<string, unknown>): Record<string, Step> {
   return (definition['steps'] ?? {}) as Record<string, Step>;
 }
@@ -135,6 +174,21 @@ export function advance(i: EngineInstance, definition: Record<string, unknown>):
       );
       ctx['startedWorkflow'] = { definitionId: config['workflowId'], inputs: mapped };
       keys.push('startedWorkflow');
+    } else if (action === 'api_call') {
+      // Kein echter Aufruf: die Demo «legt an» und liefert erfundene Antwort-Felder.
+      const as = (config['as'] as string) || 'api';
+      const endpoint = endpoints.find((e) => e.name === config['endpoint']);
+      const payload = (payloadOf(config['payload'] ?? {}, ctx) ?? {}) as Record<string, unknown>;
+      const ok = endpoint !== undefined;
+      ctx[`${as}Status`] = ok ? 201 : 404;
+      ctx[`${as}Ok`] = ok;
+      keys.push(`${as}Status`, `${as}Ok`);
+      for (const f of endpoint?.responseFields ?? []) {
+        ctx[`${as}_${f.name}`] = `${f.name.toUpperCase()}-${1000 + i.history.length}`;
+        keys.push(`${as}_${f.name}`);
+      }
+      // Nur die Namen der gesendeten Felder, keine Werte (wie die Engine).
+      ctx[`${as}Sent`] = Object.keys(payload);
     }
     log(i, 'action', i.currentStep, { action, resultKeys: keys });
     const next = transitions(step).find((t) => !t['event'] && evaluate(t['when'], ctx));

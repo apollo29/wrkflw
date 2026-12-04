@@ -9,6 +9,7 @@ use Psr\Http\Message\ResponseInterface;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use WorkflowEngine\Tests\Support\ApiDefinitions;
 use WorkflowEngine\Tests\Support\ApiHarness;
+use WorkflowEngine\Tests\Support\RestFixtures;
 
 /** Reiter «Datenquellen» über die API (9.16, F-133 bis F-145). */
 final class DataSourceApiTest extends TestCase
@@ -141,6 +142,58 @@ final class DataSourceApiTest extends TestCase
         self::assertSame(204, $this->api->send('DELETE', '/data-sources/models/gesuch')->getStatusCode());
         self::assertSame(204, $this->api->send('DELETE', '/data-sources/connections/antrag-api')->getStatusCode());
         self::assertSame(404, $this->api->send('GET', '/data-sources/models/gesuch')->getStatusCode());
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function endpointSpec(string $schema = RestFixtures::KONTAKT_SCHEMA): array
+    {
+        return [
+            'name' => 'kontakt_anlegen',
+            'label' => 'Kontakt anlegen',
+            'connection' => 'antrag-api',
+            'method' => 'POST',
+            'path' => '/kunden/{kundeId}/kontakte',
+            'requestSchema' => $schema,
+            'responseFields' => [['name' => 'id', 'path' => 'data.id']],
+        ];
+    }
+
+    public function testEndpointsLifecycleAndEditorCatalog(): void
+    {
+        $this->createConnection();
+        $created = $this->api->send('POST', '/data-sources/endpoints', self::endpointSpec());
+        self::assertSame(201, $created->getStatusCode(), (string) $created->getBody());
+        self::assertSame(['kundeId'], ApiHarness::at($created, 'pathParams'));
+        self::assertJsonStringEqualsJsonString(RestFixtures::KONTAKT_SCHEMA, ApiHarness::str($created, 'requestSchema'));
+        self::assertSame(409, $this->api->send('POST', '/data-sources/endpoints', self::endpointSpec())->getStatusCode());
+
+        $invalid = $this->api->send('POST', '/data-sources/endpoints', ['name' => 'kaputt'] + self::endpointSpec('{"type":"object","properties":{"a":{"oneOf":[]}}}'));
+        self::assertSame(422, $invalid->getStatusCode());
+        self::assertStringContainsString('oneOf', ApiHarness::str($invalid, 'error.details.fields.requestSchema.0'));
+
+        self::assertSame(['kontakt_anlegen'], ApiHarness::column($this->api->send('GET', '/data-sources/endpoints'), 'endpoints', 'name'));
+        self::assertSame(['kontakt_anlegen'], ApiHarness::at($this->api->send('GET', '/data-sources/connections/antrag-api/usage'), 'endpoints'));
+
+        // Der Editor sieht die Endpunkte ohne Admin-Recht, die Verwaltung nicht.
+        $catalog = $this->api->send('GET', '/api-endpoints', user: 'user');
+        self::assertSame(200, $catalog->getStatusCode());
+        self::assertSame(['kontakt_anlegen'], ApiHarness::column($catalog, 'endpoints', 'name'));
+        self::assertSame('Antrags-API', ApiHarness::str($catalog, 'endpoints.0.connectionName'));
+        self::assertSame(403, $this->api->send('GET', '/data-sources/endpoints', user: 'user')->getStatusCode());
+
+        $spec = self::endpointSpec();
+        $spec['name'] = 'wird-ignoriert';
+        $spec['method'] = 'PUT';
+        $updated = $this->api->send('PUT', '/data-sources/endpoints/kontakt_anlegen', $spec);
+        self::assertSame('kontakt_anlegen', ApiHarness::at($updated, 'name'));
+        self::assertSame('PUT', ApiHarness::at($updated, 'method'));
+
+        self::assertSame(422, $this->api->send('DELETE', '/data-sources/connections/antrag-api')->getStatusCode(), 'Verbindung hat Endpunkte');
+        self::assertSame(204, $this->api->send('DELETE', '/data-sources/endpoints/kontakt_anlegen')->getStatusCode());
+        self::assertSame(404, $this->api->send('GET', '/data-sources/endpoints/kontakt_anlegen')->getStatusCode());
+        self::assertSame(204, $this->api->send('DELETE', '/data-sources/connections/antrag-api')->getStatusCode());
     }
 
     public function testTriggersCheckNowAndUsage(): void

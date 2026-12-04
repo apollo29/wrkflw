@@ -83,6 +83,7 @@ final class ApiHarness
             $this->h->repo,
             $options,
             $this->h->clock,
+            endpoints: $this->store,
         );
 
         $services = new ApiServices(
@@ -100,7 +101,7 @@ final class ApiHarness
                     return [new UploadHandler('pdf_max_5mb', 'PDF bis 5 MB', 'Nur PDF-Dateien bis 5 MB.')];
                 }
             },
-            dataSources: $withDataSources ? new DataSources($admin, $this->store, $this->store, $this->store, $this->store) : null,
+            dataSources: $withDataSources ? new DataSources($admin, $this->store, $this->store, $this->store, $this->store, $this->store) : null,
         );
 
         $this->services = $services;

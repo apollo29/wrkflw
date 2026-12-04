@@ -31,6 +31,9 @@ test.describe('Editor', () => {
     await expect(page.getByTestId('editor-dirty')).toBeVisible();
 
     await step(page, 'warten').click();
+
+    // Erst nach dem Wechsel tippen, sonst landet die Eingabe im alten Schritt.
+    await expect(page.getByTestId('step-name')).toHaveValue('warten');
     const name = page.getByTestId('step-name');
     await name.fill('abwarten');
     await name.press('Enter');

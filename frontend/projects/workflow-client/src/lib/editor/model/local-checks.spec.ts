@@ -132,4 +132,53 @@ describe('localChecks', () => {
     // Ohne Katalog (ältere Engine) keine Meldung.
     expect(localChecks(model({}), { hasAction: () => true })).toEqual([]);
   });
+
+  it('checks endpoint, path parameters and required payload fields of an API call (ADR 14)', () => {
+    const endpoint = {
+      name: 'kontakt',
+      label: 'Kontakt',
+      connection: 'crm',
+      connectionName: 'CRM',
+      method: 'POST',
+      path: '/kunden/{kundeId}/kontakte',
+      pathParams: ['kundeId'],
+      requestSchema: JSON.stringify({
+        type: 'object',
+        required: ['name'],
+        properties: { name: { type: 'string' }, notiz: { type: 'string' } },
+      }),
+      responseFields: [],
+    };
+    const ctx = {
+      hasAction: () => true,
+      endpoint: (name: string) => (name === 'kontakt' ? endpoint : undefined),
+    };
+    const model = (config: Record<string, unknown>) =>
+      fromDefinition({
+        id: 'f',
+        startStep: 'senden',
+        steps: { senden: { action: 'api_call', config, transitions: [{ to: 'ende' }] }, ende: {} },
+      });
+
+    expect(localChecks(model({}), ctx)).toEqual([
+      { code: 'api_endpoint_missing', step: 'senden', severity: 'error' },
+    ]);
+    expect(localChecks(model({ endpoint: 'kontakt', payload: { fremd: 'x' } }), ctx)).toEqual([
+      { code: 'api_param_missing', step: 'senden', severity: 'error' },
+      { code: 'api_required_unmapped', step: 'senden', severity: 'error' },
+      { code: 'api_unknown_field', step: 'senden', severity: 'hint' },
+    ]);
+    expect(
+      localChecks(
+        model({
+          endpoint: 'kontakt',
+          params: { kundeId: '{{kunde}}' },
+          payload: { name: '{{n}}' },
+        }),
+        ctx,
+      ),
+    ).toEqual([]);
+    // Ohne Katalog (ältere Engine) keine Meldung.
+    expect(localChecks(model({}), { hasAction: () => true })).toEqual([]);
+  });
 });

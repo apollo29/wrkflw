@@ -244,13 +244,34 @@ function withoutSecret<T extends { secret?: string }>(input: T): Omit<T, 'secret
         <div class="wf-ds__foot">
           <span class="wf-ds__usage" data-testid="ds-usage">
             @if (isNew()) {
-            } @else if (usage().length > 0) {
-              <strong>{{ 'sources.connection.usage' | wfT: { n: usage().length } }}</strong>
-              @for (m of usage(); track m; let last = $last) {
-                <a class="wf-mono" href="" (click)="$event.preventDefault(); goTo('modelle', m)">{{
-                  m
-                }}</a
-                >{{ last ? '' : ', ' }}
+            } @else if (locked()) {
+              @if (usage().length > 0) {
+                <span class="wf-ds__usage-group">
+                  <strong>{{ 'sources.connection.usage' | wfT: { n: usage().length } }}</strong>
+                  @for (m of usage(); track m; let last = $last) {
+                    <a
+                      class="wf-mono"
+                      href=""
+                      (click)="$event.preventDefault(); goTo('modelle', m)"
+                      >{{ m }}</a
+                    >{{ last ? '' : ', ' }}
+                  }
+                </span>
+              }
+              @if (endpointUsage().length > 0) {
+                <span class="wf-ds__usage-group">
+                  <strong>{{
+                    'sources.connection.usageEndpoints' | wfT: { n: endpointUsage().length }
+                  }}</strong>
+                  @for (e of endpointUsage(); track e; let last = $last) {
+                    <a
+                      class="wf-mono"
+                      href=""
+                      (click)="$event.preventDefault(); goTo('endpunkte', e)"
+                      >{{ e }}</a
+                    >{{ last ? '' : ', ' }}
+                  }
+                </span>
               }
             } @else {
               <span class="wf-hint">{{ 'sources.connection.usage.none' | wfT }}</span>
@@ -258,7 +279,7 @@ function withoutSecret<T extends { secret?: string }>(input: T): Omit<T, 'secret
           </span>
           <span class="wf-ed-spacer"></span>
           @if (!isNew()) {
-            @if (usage().length > 0) {
+            @if (locked()) {
               <span class="wf-hint">{{ 'sources.deleteLocked' | wfT }}</span>
             }
             <button
@@ -302,7 +323,10 @@ export class WfConnectionEditor extends WfSourceEditorBase<ConnectionDraft> {
   protected readonly testing = signal(false);
   protected readonly testResult = signal<ConnectionTest | null>(null);
   protected readonly usage = signal<readonly string[]>([]);
-  protected readonly locked = computed(() => this.usage().length > 0);
+  protected readonly endpointUsage = signal<readonly string[]>([]);
+  protected readonly locked = computed(
+    () => this.usage().length > 0 || this.endpointUsage().length > 0,
+  );
 
   constructor() {
     super();
@@ -337,8 +361,11 @@ export class WfConnectionEditor extends WfSourceEditorBase<ConnectionDraft> {
     this.testResult.set(null);
     this.markSaved(connectionDraft(c));
     this.usage.set([]);
+    this.endpointUsage.set([]);
     try {
-      this.usage.set((await firstValueFrom(this.api.dataSources.connectionUsage(id))).models);
+      const usage = await firstValueFrom(this.api.dataSources.connectionUsage(id));
+      this.usage.set(usage.models);
+      this.endpointUsage.set(usage.endpoints ?? []);
     } catch {
       // Ohne Verwendung bleibt Löschen offen; die Engine prüft ohnehin.
     }

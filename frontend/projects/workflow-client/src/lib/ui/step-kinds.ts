@@ -12,6 +12,7 @@ export const STEP_KINDS = [
   'workflow',
   'data-check',
   'data-write',
+  'api-call',
   'otp-request',
   'otp-verify',
 ] as const;
@@ -48,7 +49,7 @@ export function stepKindInfo(kind: StepKind): StepKindInfo {
 }
 
 /**
- * Art eines gespeicherten Schritts: Workflow, Datencheck und Daten schreiben sind
+ * Art eines gespeicherten Schritts: Workflow, Datencheck, Daten schreiben und API-Aufruf sind
  * automatische Schritte mit einer bestimmten Aktion.
  */
 export function stepKindOf(step: {
@@ -75,6 +76,8 @@ export function stepKindOf(step: {
       return 'data-check';
     case 'write_data':
       return 'data-write';
+    case 'api_call':
+      return 'api-call';
     default:
       return 'automatic';
   }

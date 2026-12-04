@@ -10,6 +10,7 @@ export type WfPillKind =
   | 'workflow'
   | 'data-check'
   | 'data-write'
+  | 'api-call'
   | 'otp-request'
   | 'otp-verify'
   | 'ok'

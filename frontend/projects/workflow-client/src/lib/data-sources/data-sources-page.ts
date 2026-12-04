@@ -7,12 +7,13 @@ import { WfTranslatePipe } from '../i18n/i18n';
 import { wfBeforeUnload, WfUnsavedChanges } from '../shell/unsaved-changes';
 import { WfBanner } from '../ui/banner';
 import { WfConnectionEditor } from './connection-editor';
+import { WfEndpointEditor } from './endpoint-editor';
 import { WfModelEditor } from './model-editor';
 import { WfTriggerEditor } from './trigger-editor';
 import { SOURCE_AREAS, SourceArea } from './source-parts';
 
 /**
- * Reiter «Datenquellen» (9.16): Verbindungen, Datenmodelle und Trigger. Bereich und Auswahl
+ * Reiter «Datenquellen» (9.16): Verbindungen, Datenmodelle, Endpunkte und Trigger. Bereich und Auswahl
  * stehen in der Adresse (`?bereich=modelle&id=antrag`), damit sie sich verlinken lassen.
  *
  * Hat die Host-App die Datenquellen nicht eingeschaltet, fehlen ihre Routen. Die Shell
@@ -20,13 +21,23 @@ import { SOURCE_AREAS, SourceArea } from './source-parts';
  */
 @Component({
   selector: 'wf-data-sources',
-  imports: [WfConnectionEditor, WfModelEditor, WfTriggerEditor, WfBanner, WfTranslatePipe],
+  imports: [
+    WfConnectionEditor,
+    WfModelEditor,
+    WfEndpointEditor,
+    WfTriggerEditor,
+    WfBanner,
+    WfTranslatePipe,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (capabilities.dataSources()) {
       @switch (area()) {
         @case ('modelle') {
           <wf-model-editor [selectedId]="id()" />
+        }
+        @case ('endpunkte') {
+          <wf-endpoint-editor [selectedId]="id()" />
         }
         @case ('trigger') {
           <wf-trigger-editor [selectedId]="id()" />
@@ -60,9 +71,10 @@ export class WfDataSourcesPage implements WfUnsavedChanges {
 
   private readonly connection = viewChild(WfConnectionEditor);
   private readonly model = viewChild(WfModelEditor);
+  private readonly endpoint = viewChild(WfEndpointEditor);
   private readonly trigger = viewChild(WfTriggerEditor);
   private readonly editor = computed(
-    () => this.connection() ?? this.model() ?? this.trigger() ?? null,
+    () => this.connection() ?? this.model() ?? this.endpoint() ?? this.trigger() ?? null,
   );
 
   constructor() {

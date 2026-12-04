@@ -9,6 +9,63 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 
 ## [Unreleased]
 
+## [3.4.0] – 2026-12-04
+
+Neuer Schritt «API-Aufruf»: Endpunkte an REST-Verbindungen mit JSON Schema für den
+Payload, Zuordnung der Felder im Editor, leere optionale Teile werden nicht gesendet
+(ADR 14).
+
+### Engine
+
+- **Endpunkte** (`RestEndpoint`, Tabelle `wf_rest_endpoint`, Migration
+  `3.4.0-001-rest-endpoint.sql`): Name, Verbindung, Methode, relativer Pfad mit
+  `{parametern}`, JSON Schema des Payloads (nur POST/PUT/PATCH) und Felder der Antwort
+  (Name → Punkt-Pfad). Neuer Port `RestEndpointRepositoryInterface` (PDO und In-Memory);
+  Verwaltung über `DataSourceAdmin` mit Protokoll. Eine Verbindung mit Endpunkten lässt
+  sich nicht löschen; ohne Schreiberlaubnis sind nur GET-Endpunkte möglich.
+- **Schema-Prüfung** mit `opis/json-schema` (Draft 2020-12). Erlaubt sind `type`,
+  `properties`, `required`, `items`, `enum`, `format`, Grenzen und interne `$ref`; Varianten
+  (`oneOf`, `anyOf`, `allOf`, `not`, `if`, …) werden mit klarer Meldung abgewiesen.
+- **`PayloadBuilder`**: baut den Payload aus Schema und Zuordnung. `{{variable}}` übernimmt
+  den Wert mit Typ, sonst wird Text gefüllt und in den Schema-Typ umgewandelt. Arrays mit
+  festen Einträgen (`items`) oder je Element einer Liste (`each` + `item`). Leere optionale
+  Felder, Objekte, Arrays und Array-Einträge fallen weg; `false` und `0` bleiben; `default`
+  wird nicht eingesetzt. Danach Prüfung gegen das Schema; Fehler nennen nur Pfad und Regel,
+  keine Werte (`PayloadInvalidException`, kein erneuter Versuch).
+- **Aktion `api_call`** (`ApiCallAction`): Endpunkt, Pfad- und Query-Parameter, Payload,
+  Ergebnis unter `as` (Standard `api`): `<as>Status`, `<as>Ok` und `<as>_<feld>` aus den
+  Antwort-Feldern. 404 ist ein Ergebnis (`Ok` = false); andere 4xx scheitern dauerhaft,
+  408/425/429/5xx und Netzfehler werden wiederholt. Prüfregel `ApiCallStepRule`
+  (Endpunkt, Pfad-Parameter, Pflichtfelder).
+- **API:** `GET /api-endpoints` (Katalog für den Editor), `GET|POST /data-sources/endpoints`,
+  `GET|PUT|DELETE /data-sources/endpoints/{name}`; `capabilities.apiEndpoints`; die
+  Verwendung einer Verbindung nennt ihre Endpunkte. OpenAPI 3.4.0.
+
+### Client
+
+- **Datenquellen → Endpunkte:** neuer Bereich mit Editor (Methode, Pfad mit erkannten
+  Parametern, Schema als Text mit Prüfung im Browser und Serverfehlern am Feld,
+  Antwort-Felder, Protokoll). Die Verbindung zeigt verwendende Endpunkte und sperrt das
+  Löschen.
+- **Schritt «API-Aufruf»:** neue Karte und Art. Das Formular zeigt das Schema als Baum
+  (Typ, Format, Auswahlwerte, Beschreibung, «Pflicht»); je Feld eine Variable, ein eigener
+  Wert oder nichts. Objekte verschachtelt; Arrays als feste Einträge, aus einer Liste
+  (`item`/`item.<feld>`) oder als ganze Variable. Vorschau des Payloads mit denselben
+  Weglass-Regeln; die Ergebnis-Variablen stehen Folgeschritten zur Verfügung.
+- **Prüfungen im Editor:** `api_endpoint_missing`, `api_param_missing`,
+  `api_required_unmapped` (Fehler), `api_unknown_field` (Hinweis).
+- **Demo:** Verbindung «Demo-CRM» mit Endpunkt «Kontakt anlegen» (verschachtelte Adresse,
+  optionale Telefonliste) und Ablauf «Kontakt im CRM anlegen»; Speicher-Schlüssel
+  `wrkflw-demo-v3.14`.
+- **E2E:** Endpunkt anlegen und Schritt «API-Aufruf» belegen (`e2e/api-call.spec.ts`).
+  Editor-Tests warten vor dem Umbenennen auf den Wechsel des Schritts.
+
+### Migration
+
+- `backend/migrations/3.4.0-001-rest-endpoint.sql` ausführen (siehe `docs/migration-v3.md`).
+- Host-App: `ApiCallAction` und `ApiCallStepRule` registrieren, den Endpunkt-Speicher an
+  `DataSourceAdmin` (`endpoints:`) und `DataSources` übergeben.
+
 ## [3.3.0] – 2026-12-04
 
 Startkontext im Schritt «Workflow», Bremse für Bestätigungscodes über Durchläufe hinweg,

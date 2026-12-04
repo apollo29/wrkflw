@@ -1,5 +1,8 @@
 import {
   connectionDraft,
+  endpointDraft,
+  toRestEndpoint,
+  validateEndpoint,
   fieldFromSample,
   modelDraft,
   sampleNodes,
@@ -248,6 +251,64 @@ describe('data source forms', () => {
         'inputs.antrag_id': 'sources.trigger.inputRequired',
         intervalMinutes: 'sources.trigger.interval',
         lockDays: 'sources.trigger.lock',
+      });
+    });
+  });
+
+  describe('endpoints (ADR 14)', () => {
+    it('maps an endpoint with pretty schema text and back', () => {
+      const d = endpointDraft({
+        name: 'kontakt',
+        label: 'Kontakt',
+        connection: 'crm',
+        method: 'POST',
+        path: '/kontakte',
+        requestSchema: '{"type":"object"}',
+        responseFields: [{ name: 'id', path: 'data.id' }],
+      });
+      expect(d.schema).toBe('{\n  "type": "object"\n}');
+      d.responseFields.push({ name: '', path: '' });
+      expect(toRestEndpoint(d)).toEqual({
+        name: 'kontakt',
+        label: 'Kontakt',
+        connection: 'crm',
+        method: 'POST',
+        path: '/kontakte',
+        requestSchema: '{\n  "type": "object"\n}',
+        responseFields: [{ name: 'id', path: 'data.id' }],
+      });
+      // GET sendet kein Schema mit.
+      expect(toRestEndpoint({ ...d, method: 'GET' }).requestSchema).toBeNull();
+    });
+
+    it('checks name, path, schema and response fields', () => {
+      const base = endpointDraft(null);
+      expect(validateEndpoint(base)).toEqual({
+        name: 'sources.name.missing',
+        label: 'sources.name.missing',
+        connection: 'sources.model.connection',
+        path: 'sources.endpoint.pathInvalid',
+      });
+      const ok = { ...base, name: 'k', label: 'K', connection: 'crm', path: '/k/{id}' };
+      expect(validateEndpoint(ok)).toEqual({});
+      expect(validateEndpoint({ ...ok, schema: '{kaputt' })).toEqual({
+        requestSchema: 'sources.endpoint.schemaJson',
+      });
+      expect(validateEndpoint({ ...ok, schema: '{"type":"array"}' })).toEqual({
+        requestSchema: 'sources.endpoint.schemaRoot',
+      });
+      expect(
+        validateEndpoint({
+          ...ok,
+          responseFields: [
+            { name: 'id', path: 'data.id' },
+            { name: 'id', path: 'x' },
+            { name: 'ok', path: 'a b' },
+          ],
+        }),
+      ).toEqual({
+        'responseFields.1': 'sources.model.fieldDuplicate',
+        'responseFields.2': 'sources.model.path',
       });
     });
   });

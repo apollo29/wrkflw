@@ -1019,6 +1019,8 @@
 }
 .wf-ds__list wf-segment {
   margin-bottom: 6px;
+  /* Vier Bereiche passen in der schmalen Spalte nicht in eine Zeile. */
+  flex-wrap: wrap;
 }
 .wf-ds__item {
   display: flex;
@@ -1222,4 +1224,59 @@
 .wf-ds__audit ul {
   margin: 6px 0 0;
   padding-left: 18px;
+}
+
+/* Schritt «API-Aufruf»: Payload nach Schema (ADR 14) */
+.wf-ed-payload {
+  margin: 0;
+  padding: var(--wfb-space-3);
+  border: 1px solid var(--wfb-border);
+  border-radius: var(--wfb-radius-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--wfb-space-2);
+  min-width: 0;
+}
+
+.wf-ed-payload wf-segment {
+  flex-wrap: wrap;
+}
+
+.wf-ed-payload > legend {
+  padding: 0 var(--wfb-space-1);
+}
+
+.wf-ed-payload__entry {
+  padding: var(--wfb-space-2);
+  background: var(--wfb-bg-soft);
+  border-radius: var(--wfb-radius-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--wfb-space-2);
+}
+
+.wf-ed-preview pre {
+  margin: var(--wfb-space-2) 0 0;
+  padding: var(--wfb-space-3);
+  background: var(--wfb-bg-soft);
+  border: 1px solid var(--wfb-border);
+  border-radius: var(--wfb-radius-sm);
+  font-family: var(--wfb-font-mono);
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.wf-ed-preview summary {
+  cursor: pointer;
+}
+
+/* Endpunkt: JSON Schema als Text (ADR 14) */
+.wf-ds__schema.wf-inp {
+  height: auto;
+  min-height: 12rem;
+  padding-block: var(--wfb-space-2);
+  font-family: var(--wfb-font-mono);
+  font-size: 13px;
+  line-height: 1.5;
+  resize: vertical;
 }

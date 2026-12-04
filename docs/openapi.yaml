@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: wrkflw – Workflow-Engine API
-  version: 3.3.0
+  version: 3.4.0
   description: |
     HTTP-API der eingebetteten Workflow-Engine (ADR 11). Pfade ohne Präfix; die Host-App
     kann einen Basis-Pfad setzen. Zugriff über den Port `AccessResolverInterface`; die
@@ -330,6 +330,29 @@ paths:
                 required: [dataSources]
                 properties:
                   dataSources: { type: boolean, description: 'REST-Verbindungen, REST-Datenmodelle und Trigger ohne Code' }
+                  apiEndpoints: { type: boolean, description: 'Endpunkte für den Schritt «API-Aufruf» (ADR 14)' }
+
+  /api-endpoints:
+    get:
+      tags: [Kataloge]
+      summary: Endpunkte für den Schritt «API-Aufruf» (ADR 14)
+      description: >-
+        Lesbar für alle, die Abläufe bearbeiten. Ohne Zugangsdaten und ohne Adresse der
+        Verbindung. Ohne Endpunkt-Ablage eine leere Liste.
+      responses:
+        '200':
+          description: Endpunkte
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  endpoints:
+                    type: array
+                    items:
+                      allOf:
+                        - { $ref: '#/components/schemas/RestEndpoint' }
+                        - { type: object, properties: { connectionName: { type: string } } }
 
   /templates:
     get:
@@ -475,7 +498,7 @@ paths:
       summary: Datenmodelle, die die Verbindung nutzen
       parameters: [{ $ref: '#/components/parameters/ResourceId' }]
       responses:
-        '200': { description: Verwendung, content: { application/json: { schema: { type: object, properties: { id: { type: string }, models: { type: array, items: { type: string } } } } } } }
+        '200': { description: Verwendung, content: { application/json: { schema: { type: object, properties: { id: { type: string }, models: { type: array, items: { type: string } }, endpoints: { type: array, items: { type: string } } } } } } }
         '404': { $ref: '#/components/responses/Error' }
 
   /data-sources/models:
@@ -565,6 +588,50 @@ paths:
                   triggers: { type: array, items: { type: string } }
         '404': { $ref: '#/components/responses/Error' }
 
+  /data-sources/endpoints:
+    get:
+      tags: [Datenquellen]
+      summary: Endpunkte auflisten (ADR 14)
+      responses:
+        '200':
+          description: Endpunkte
+          content:
+            application/json:
+              schema: { type: object, properties: { endpoints: { type: array, items: { $ref: '#/components/schemas/RestEndpoint' } } } }
+    post:
+      tags: [Datenquellen]
+      summary: Endpunkt anlegen
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RestEndpoint' } } } }
+      responses:
+        '201': { description: Angelegt, content: { application/json: { schema: { $ref: '#/components/schemas/RestEndpoint' } } } }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /data-sources/endpoints/{name}:
+    get:
+      tags: [Datenquellen]
+      summary: Endpunkt lesen
+      parameters: [{ $ref: '#/components/parameters/EndpointName' }]
+      responses:
+        '200': { description: Endpunkt, content: { application/json: { schema: { $ref: '#/components/schemas/RestEndpoint' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [Datenquellen]
+      summary: Endpunkt ändern (Name bleibt)
+      parameters: [{ $ref: '#/components/parameters/EndpointName' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RestEndpoint' } } } }
+      responses:
+        '200': { description: Geändert, content: { application/json: { schema: { $ref: '#/components/schemas/RestEndpoint' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [Datenquellen]
+      summary: Endpunkt löschen
+      parameters: [{ $ref: '#/components/parameters/EndpointName' }]
+      responses:
+        '204': { description: Gelöscht }
+        '404': { $ref: '#/components/responses/Error' }
+
   /data-sources/triggers:
     get:
       tags: [Datenquellen]
@@ -651,6 +718,7 @@ components:
     Version: { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
     ResourceId: { name: id, in: path, required: true, schema: { type: string } }
     ModelName: { name: name, in: path, required: true, schema: { type: string } }
+    EndpointName: { name: name, in: path, required: true, schema: { type: string } }
   responses:
     Error:
       description: Fehler
@@ -836,6 +904,20 @@ components:
               type: { type: string, enum: [text, number, bool, date, datetime] }
               path: { type: string }
               writable: { type: boolean }
+    RestEndpoint:
+      type: object
+      description: Endpunkt einer Verbindung für den Schritt «API-Aufruf» (ADR 14)
+      properties:
+        name: { type: string, description: Nur beim Anlegen; danach fest }
+        label: { type: string }
+        connection: { type: string }
+        method: { type: string, enum: [GET, POST, PUT, PATCH, DELETE] }
+        path: { type: string, examples: ['/kunden/{kundeId}/kontakte'] }
+        pathParams: { type: array, items: { type: string }, readOnly: true }
+        requestSchema: { type: [string, 'null'], description: 'JSON Schema des Payloads als Text; nur bei POST, PUT, PATCH' }
+        responseFields:
+          type: array
+          items: { type: object, properties: { name: { type: string }, path: { type: string, examples: [data.id] } } }
     RestOperation:
       type: object
       properties:

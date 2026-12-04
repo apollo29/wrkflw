@@ -18,7 +18,7 @@ import { EditorStore } from '../state/editor-store';
 import { checkedOf, valueOf } from './dom';
 
 @Directive()
-abstract class DataForm {
+export abstract class DataForm {
   readonly step = input.required<EditorStep>();
   protected readonly store = inject(EditorStore);
   protected val = valueOf;

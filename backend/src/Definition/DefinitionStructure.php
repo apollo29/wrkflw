@@ -19,6 +19,7 @@ final class DefinitionStructure
         'start_workflow' => 'workflow',
         'check_data' => 'check',
         'write_data' => 'write',
+        'api_call' => 'api',
     ];
 
     /** Interaktive Schritte mit eigener Karte: der Bestätigungscode (ADR 13). */
@@ -57,7 +58,7 @@ final class DefinitionStructure
         return ['startStep' => $definition->startStep, 'steps' => $steps, 'inputs' => $inputs];
     }
 
-    /** automatic, interactive, timer, workflow, check, write, otp-request oder otp-verify. */
+    /** automatic, interactive, timer, workflow, check, write, api, otp-request oder otp-verify. */
     public static function kind(Step $step): string
     {
         if ($step->isAutomatic() && $step->action !== null && isset(self::ACTION_KINDS[$step->action])) {

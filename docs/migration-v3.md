@@ -97,7 +97,9 @@ php bin/rotate-secret-key.php
 ```
 
 Danach `WF_SECRET_KEYS_OLD` wieder leeren. `bin/migrate.php` legt die Tabellen
-`wf_rest_connection`, `wf_rest_model`, `wf_trigger` und `wf_audit` an.
+`wf_rest_connection`, `wf_rest_model`, `wf_trigger` und `wf_audit` an; ab 3.4 dazu
+`wf_rest_endpoint` für die Endpunkte des Schritts «API-Aufruf» (ADR 14, Migration
+`3.4.0-001-rest-endpoint.sql`).
 
 ## 5. HTTP-API
 

@@ -53,6 +53,7 @@ describe('EditorStore', () => {
     http.expectOne('/api/upload-handlers').flush({ handlers: [] });
     http.expectOne((r) => r.url === '/api/templates').flush({ templates: [] });
     http.expectOne('/api/workflows').flush({ definitions: [] });
+    http.expectOne('/api/api-endpoints').flush({ endpoints: [] });
   }
 
   async function load(): Promise<void> {

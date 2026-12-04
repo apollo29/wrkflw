@@ -16,7 +16,7 @@ import {
   DEMO_UPLOAD_HANDLERS,
   DemoInstanceSeed,
 } from './demo-data';
-import { advance, currentStep, goBack, handleEvent } from './demo-engine';
+import { advance, currentStep, goBack, handleEvent, useEndpoints } from './demo-engine';
 import { dataSources, DefinitionView, seedSources, SourcesDb } from './demo-sources';
 
 /*
@@ -24,7 +24,7 @@ import { dataSources, DefinitionView, seedSources, SourcesDb } from './demo-sour
  * Routen nach, die der Client braucht; Zustand in localStorage.
  */
 
-const KEY = 'wrkflw-demo-v3.13';
+const KEY = 'wrkflw-demo-v3.14';
 
 type Status = 'running' | 'waiting_event' | 'waiting_timer' | 'completed' | 'failed' | 'cancelled';
 const RUNNING: readonly Status[] = ['running', 'waiting_event', 'waiting_timer'];
@@ -210,6 +210,7 @@ function load(): Db {
       const db = JSON.parse(raw) as Db;
       db.templates ??= DEMO_TEMPLATES.map((x) => ({ ...x }));
       db.sources ??= seedSources();
+      db.sources.endpoints ??= [];
       return db;
     }
   } catch {
@@ -732,6 +733,7 @@ export const demoBackend: HttpInterceptorFn = (req, next) => {
   }
   const path = url.pathname.slice(4).split('/').filter(Boolean).map(decodeURIComponent);
   const db = load();
+  useEndpoints(db.sources.endpoints);
 
   switch (`${req.method} ${path[0]}`) {
     case 'GET actions':
@@ -746,7 +748,14 @@ export const demoBackend: HttpInterceptorFn = (req, next) => {
     case 'GET upload-handlers':
       return ok({ handlers: DEMO_UPLOAD_HANDLERS });
     case 'GET capabilities':
-      return ok({ dataSources: true });
+      return ok({ dataSources: true, apiEndpoints: true });
+    case 'GET api-endpoints':
+      return ok({
+        endpoints: db.sources.endpoints.map((e) => ({
+          ...e,
+          connectionName: db.sources.connections.find((c) => c.id === e.connection)?.name ?? '',
+        })),
+      });
   }
   if (path[0] === 'templates') {
     return templates(db, url, req, path);

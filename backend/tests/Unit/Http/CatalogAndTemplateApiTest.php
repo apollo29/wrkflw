@@ -42,10 +42,11 @@ final class CatalogAndTemplateApiTest extends TestCase
     {
         $on = $this->api->send('GET', '/capabilities');
         self::assertSame(200, $on->getStatusCode());
-        self::assertSame(['dataSources' => true], ApiHarness::json($on));
+        self::assertSame(['dataSources' => true, 'apiEndpoints' => true], ApiHarness::json($on));
 
         $without = new ApiHarness(false);
-        self::assertSame(['dataSources' => false], ApiHarness::json($without->send('GET', '/capabilities')));
+        self::assertSame(['dataSources' => false, 'apiEndpoints' => false], ApiHarness::json($without->send('GET', '/capabilities')));
+        self::assertSame(['endpoints' => []], ApiHarness::json($without->send('GET', '/api-endpoints')));
         self::assertSame(404, $without->send('GET', '/data-sources/connections')->getStatusCode(), 'ohne Datenquellen fehlen die Routen');
     }
 

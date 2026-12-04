@@ -23,8 +23,13 @@ import { WfDialogService } from '../ui/dialog';
 import { WfSegment, WfSegmentOption } from '../ui/segment';
 import type { FormErrors } from './data-source-forms';
 
-export type SourceArea = 'verbindungen' | 'modelle' | 'trigger';
-export const SOURCE_AREAS: readonly SourceArea[] = ['verbindungen', 'modelle', 'trigger'];
+export type SourceArea = 'verbindungen' | 'modelle' | 'endpunkte' | 'trigger';
+export const SOURCE_AREAS: readonly SourceArea[] = [
+  'verbindungen',
+  'modelle',
+  'endpunkte',
+  'trigger',
+];
 
 export interface SourceListItem {
   readonly id: string;
@@ -107,6 +112,7 @@ export class WfDsList {
   protected readonly areas = computed<WfSegmentOption<SourceArea>[]>(() => [
     { value: 'verbindungen', label: this.i18n.t('sources.area.connections') },
     { value: 'modelle', label: this.i18n.t('sources.area.models') },
+    { value: 'endpunkte', label: this.i18n.t('sources.area.endpoints') },
     { value: 'trigger', label: this.i18n.t('sources.area.triggers') },
   ]);
 }
@@ -168,7 +174,7 @@ export function auditText(i18n: WfI18n, e: AuditEntry, now = Date.now()): string
 export class WfDsAudit {
   private readonly api = inject(WorkflowApi);
   private readonly i18n = inject(WfI18n);
-  readonly type = input.required<'connection' | 'model' | 'trigger'>();
+  readonly type = input.required<'connection' | 'model' | 'endpoint' | 'trigger'>();
   readonly objectId = input.required<string>();
   /** Erhöhen lädt neu (nach Speichern, Ersetzen …). */
   readonly reload = input(0);

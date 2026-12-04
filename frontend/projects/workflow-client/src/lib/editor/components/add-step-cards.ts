@@ -4,7 +4,7 @@ import { WfIcon } from '../../ui/icon';
 import { ADDABLE_KINDS, stepKindInfo, StepKind } from '../../ui/step-kinds';
 import { EditorStore } from '../state/editor-store';
 
-/** «Schritt hinzufügen» (9.9): sieben Karten, 2/4/6 von 12 Spalten. */
+/** «Schritt hinzufügen» (9.9): acht Karten, 2/4/6 von 12 Spalten. */
 @Component({
   selector: 'wf-add-step-cards',
   imports: [WfIcon, WfTranslatePipe],

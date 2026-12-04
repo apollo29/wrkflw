@@ -15,6 +15,7 @@ const KIND_ACTION: Record<StepKind, string | null> = {
   workflow: 'start_workflow',
   'data-check': 'check_data',
   'data-write': 'write_data',
+  'api-call': 'api_call',
   'otp-request': 'otp_request',
   'otp-verify': 'otp_verify',
 };
@@ -24,6 +25,7 @@ export const KIND_ACTIONS: readonly string[] = [
   'start_workflow',
   'check_data',
   'write_data',
+  'api_call',
   'otp_request',
   'otp_verify',
 ];
