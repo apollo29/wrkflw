@@ -30,7 +30,10 @@ import { provideWorkflowAdmin, workflowAdminRoutes } from '@apollo29/workflow-cl
 export const appConfig: ApplicationConfig = {
   providers: [
     provideHttpClient(withFetch()),
-    provideRouter([{ path: 'workflows-admin', children: workflowAdminRoutes }], withComponentInputBinding()),
+    provideRouter(
+      [{ path: 'workflows-admin', children: workflowAdminRoutes }],
+      withComponentInputBinding(),
+    ),
     provideWorkflowAdmin({
       apiBaseUrl: '/api/wrkflw',
       authToken: () => session.token(), // oder apiKey: '…'

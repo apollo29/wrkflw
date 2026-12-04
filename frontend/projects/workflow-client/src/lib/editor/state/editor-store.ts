@@ -293,7 +293,18 @@ export class EditorStore {
   }
 
   add(kind: StepKind): void {
-    const result = addStep(this.model(), kind);
+    const t = (key: WfMessageKey): string => this.i18n.t(key);
+    const result = addStep(this.model(), kind, {
+      requestTitle: t('otp.default.requestTitle'),
+      requestDescription: t('otp.default.requestDescription'),
+      identifierLabel: t('otp.default.identifierLabel'),
+      sendLabel: t('otp.default.sendLabel'),
+      verifyTitle: t('otp.default.verifyTitle'),
+      verifyDescription: t('otp.default.verifyDescription'),
+      codeLabel: t('otp.default.codeLabel'),
+      confirmLabel: t('otp.default.confirmLabel'),
+      renewLabel: t('otp.default.renewLabel'),
+    });
     this.update(() => result.model);
     this.selected.set(result.name);
   }

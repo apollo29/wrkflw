@@ -72,6 +72,11 @@ export const MESSAGES_DE = {
   'step.kind.workflow.description': 'Stösst einen anderen Workflow an.',
   'step.kind.data-check.description': 'Liest einen Wert aus einer Tabelle.',
   'step.kind.data-write.description': 'Ändert Werte in einer Tabelle.',
+  'step.kind.otp-request': 'Code anfordern',
+  'step.kind.otp-verify': 'Code prüfen',
+  'step.kind.otp-request.description':
+    'Bestätigung per E-Mail-Code: legt «Code anfordern» und «Code prüfen» an.',
+  'step.kind.otp-verify.description': 'Prüft den Code, der per E-Mail kam.',
 
   // Editor: Kopfleiste
   'editor.id': 'Workflow-ID',
@@ -135,6 +140,7 @@ export const MESSAGES_DE = {
   'editor.vars.origin.input': 'Startkontext',
   'editor.vars.origin.data-check': 'Datencheck «{step}»',
   'editor.vars.origin.data-write': 'Schreib-Schritt «{step}»',
+  'editor.vars.origin.otp': 'Bestätigungscode «{step}»',
   'editor.vars.origin.workflow': 'Workflow-Schritt «{step}»',
   'editor.vars.origin.field': 'Eingabe in «{step}»',
 
@@ -232,6 +238,36 @@ export const MESSAGES_DE = {
   'editor.data.write.asHint':
     'Ergibt {{{as}}} und {{{as}}Count}. «Nichts geschrieben» ist ein Ergebnis, kein Fehler.',
 
+  // Bestätigungscode (ADR 13)
+  'editor.otp.table.hint': 'In dieser Tabelle wird die Eingabe gesucht.',
+  'editor.otp.field': 'Suchfeld',
+  'editor.otp.field.hint': 'Wird mit der Eingabe verglichen, z. B. E-Mail oder Mitgliedernummer.',
+  'editor.otp.emailField': 'E-Mail-Feld',
+  'editor.otp.emailField.hint': 'An diese Adresse geht der Code.',
+  'editor.otp.inputLabel': 'Beschriftung des Eingabefelds',
+  'editor.otp.template': 'E-Mail-Vorlage',
+  'editor.otp.template.none': '— Standardtext —',
+  'editor.otp.template.hint':
+    'In der Vorlage steht der Code als {{otpCode}}, die Gültigkeit als {{otpMinutes}}.',
+  'editor.otp.minutes': 'Gültigkeit (Minuten)',
+  'editor.otp.neutral':
+    'Gibt es keinen passenden Datensatz, geht keine Mail hinaus; die Person sieht trotzdem die Code-Eingabe. So lässt sich nicht ausprobieren, welche Angaben es gibt.',
+  'editor.otp.verify.request': 'Prüft den Code aus «{name}».',
+  'editor.otp.verify.noRequest': 'Im Ablauf fehlt ein Schritt «Code anfordern».',
+  'editor.otp.verify.asHint':
+    'Ergibt {{{as}}} (ID des Datensatzes) und {{{as}}Verified}. Die weiteren Felder erscheinen als {vars}.',
+  'editor.otp.attempts': 'Versuche je Code',
+  'otp.default.requestTitle': 'Bestätigung',
+  'otp.default.requestDescription':
+    'Falls die Angabe stimmt, schicken wir einen Code an die hinterlegte E-Mail-Adresse.',
+  'otp.default.identifierLabel': 'E-Mail-Adresse',
+  'otp.default.sendLabel': 'Code senden',
+  'otp.default.verifyTitle': 'Code eingeben',
+  'otp.default.verifyDescription': 'Bitte den Code aus der E-Mail eingeben.',
+  'otp.default.codeLabel': 'Code',
+  'otp.default.confirmLabel': 'Bestätigen',
+  'otp.default.renewLabel': 'Neuen Code anfordern',
+
   // Übergänge
   'editor.transitions.titleInteractive': 'Übergänge — was passiert nach dem Absenden?',
   'editor.transitions.title': 'Übergänge — was passiert danach?',
@@ -271,6 +307,7 @@ export const MESSAGES_DE = {
 
   // Schritt hinzufügen
   'editor.add.title': 'Schritt hinzufügen',
+  'editor.add.otp': 'Bestätigungscode',
 
   // JSON-Ansicht
   'editor.json.label': 'Definition',
@@ -287,6 +324,9 @@ export const MESSAGES_DE = {
   'validation.action_missing': 'Keine Aktion gewählt.',
   'validation.action_unknown': 'Diese Aktion ist nicht verfügbar.',
   'validation.file_without_handler': 'Ein Datei-Feld hat keine Prüfung.',
+  'validation.otp_table_missing': 'Keine Tabelle gewählt.',
+  'validation.otp_field_missing': 'Suchfeld oder E-Mail-Feld fehlt.',
+  'validation.otp_request_missing': 'Im Ablauf fehlt ein Schritt «Code anfordern».',
 
   // HTML-Editor (9.11)
   'html.toolbar': 'Formatierung',

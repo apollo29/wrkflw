@@ -10,6 +10,7 @@ import type { ModelInfo } from '../../api/models';
 import { WfTranslatePipe } from '../../i18n/i18n';
 import { WfField } from '../../ui/field';
 import { EditorStep } from '../model/definition-mapping';
+import { OTP } from '../model/operations';
 import { EditorStore } from '../state/editor-store';
 import { checkedOf, valueOf } from './dom';
 
@@ -393,5 +394,265 @@ export class WfDataWriteForm extends DataForm {
       }
     }
     this.setConfig('values', Object.keys(out).length > 0 ? out : undefined);
+  }
+}
+
+/**
+ * Bestätigungscode, «Code anfordern» (ADR 13): Tabelle, Suchfeld, E-Mail-Feld, die
+ * Beschriftung des Eingabefelds und die Mail.
+ */
+@Component({
+  selector: 'wf-otp-request-form',
+  imports: [WfField, WfTranslatePipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'wf-g12' },
+  template: `
+    <wf-field
+      class="wf-c-6 wf-c-sm-12"
+      [label]="'editor.data.table' | wfT"
+      [hint]="
+        store.catalogs().models.length === 0
+          ? ('editor.data.table.empty' | wfT)
+          : ('editor.otp.table.hint' | wfT)
+      "
+    >
+      <select
+        class="wf-inp"
+        [disabled]="store.readOnly()"
+        (change)="setEntity($event)"
+        data-testid="otp-table"
+      >
+        <option value="">{{ 'editor.data.table.none' | wfT }}</option>
+        @for (m of store.catalogs().models; track m.name) {
+          <option [value]="m.name" [selected]="m.name === text('entity')">
+            {{ m.label }} ({{ m.name }})
+          </option>
+        }
+      </select>
+    </wf-field>
+    <wf-field class="wf-c-6 wf-c-sm-12" [label]="'editor.otp.inputLabel' | wfT">
+      <input
+        class="wf-inp"
+        [value]="inputLabel()"
+        [readonly]="store.readOnly()"
+        (input)="setInputLabel(val($event))"
+        data-testid="otp-input-label"
+      />
+    </wf-field>
+    <wf-field
+      class="wf-c-6 wf-c-sm-12"
+      [label]="'editor.otp.field' | wfT"
+      [hint]="'editor.otp.field.hint' | wfT"
+    >
+      <select
+        class="wf-inp"
+        [disabled]="store.readOnly() || !model()"
+        (change)="setConfig('field', val($event))"
+        data-testid="otp-field"
+      >
+        <option value="">{{ 'editor.data.field.none' | wfT }}</option>
+        @for (f of model()?.fields ?? []; track f.name) {
+          <option [value]="f.name" [selected]="f.name === text('field')">
+            {{ f.label }} ({{ f.name }})
+          </option>
+        }
+      </select>
+    </wf-field>
+    <wf-field
+      class="wf-c-6 wf-c-sm-12"
+      [label]="'editor.otp.emailField' | wfT"
+      [hint]="'editor.otp.emailField.hint' | wfT"
+    >
+      <select
+        class="wf-inp"
+        [disabled]="store.readOnly() || !model()"
+        (change)="setConfig('emailField', val($event))"
+        data-testid="otp-email-field"
+      >
+        <option value="">{{ 'editor.data.field.none' | wfT }}</option>
+        @for (f of model()?.fields ?? []; track f.name) {
+          <option [value]="f.name" [selected]="f.name === text('emailField')">
+            {{ f.label }} ({{ f.name }})
+          </option>
+        }
+      </select>
+    </wf-field>
+    <wf-field
+      class="wf-c-8 wf-c-sm-12"
+      [label]="'editor.otp.template' | wfT"
+      [hint]="'editor.otp.template.hint' | wfT"
+    >
+      <select
+        class="wf-inp"
+        [disabled]="store.readOnly()"
+        (change)="setConfig('templateId', val($event))"
+      >
+        <option value="">{{ 'editor.otp.template.none' | wfT }}</option>
+        @for (t of mailTemplates(); track t.id) {
+          <option [value]="t.id" [selected]="t.id === text('templateId')">
+            {{ t.name }} ({{ t.id }})
+          </option>
+        }
+      </select>
+    </wf-field>
+    <wf-field class="wf-c-4 wf-c-sm-12" [label]="'editor.otp.minutes' | wfT">
+      <input
+        type="number"
+        min="1"
+        max="1440"
+        class="wf-inp"
+        [value]="minutes()"
+        [readonly]="store.readOnly()"
+        (input)="setMinutes(val($event))"
+      />
+    </wf-field>
+    <p class="wf-c-12 wf-hint">{{ 'editor.otp.neutral' | wfT }}</p>
+  `,
+})
+export class WfOtpRequestForm extends DataForm {
+  protected readonly model = computed<ModelInfo | null>(
+    () => this.store.catalogs().models.find((m) => m.name === this.text('entity')) ?? null,
+  );
+  protected readonly mailTemplates = computed(() =>
+    this.store.catalogs().templates.filter((t) => t.type === 'email'),
+  );
+  protected readonly inputLabel = computed(
+    () => this.step().fields.find((f) => f.name === OTP.identifierField)?.label ?? '',
+  );
+  protected readonly minutes = computed(() => {
+    const value = this.step().config['validMinutes'];
+    return typeof value === 'number' ? value : 10;
+  });
+
+  protected setEntity(event: Event): void {
+    const entity = valueOf(event);
+    this.store.updateStep(this.step().name, (step) => {
+      const { field: _field, emailField: _email, ...rest } = step.config;
+      return { ...step, config: entity === '' ? rest : { ...rest, entity } };
+    });
+  }
+
+  protected setMinutes(raw: string): void {
+    const value = Math.round(Number(raw));
+    this.setConfig(
+      'validMinutes',
+      Number.isFinite(value) && value > 0 && value !== 10 ? Math.min(value, 1440) : undefined,
+    );
+  }
+
+  /** Das Eingabefeld ist fest (`otpIdentifier`); nur seine Beschriftung ist frei. */
+  protected setInputLabel(label: string): void {
+    this.store.updateStep(this.step().name, (step) => {
+      const others = step.fields.filter((f) => f.name !== OTP.identifierField);
+      return { ...step, fields: [{ name: OTP.identifierField, label, type: 'text' }, ...others] };
+    });
+  }
+}
+
+/**
+ * Bestätigungscode, «Code prüfen» (ADR 13): welche Felder des gefundenen Datensatzes in
+ * den Kontext kommen, unter welchem Namen, und wie viele Versuche ein Code hat.
+ */
+@Component({
+  selector: 'wf-otp-verify-form',
+  imports: [WfField, WfTranslatePipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'wf-g12' },
+  template: `
+    <p class="wf-c-12 wf-hint" data-testid="otp-verify-source">
+      @if (request(); as r) {
+        {{ 'editor.otp.verify.request' | wfT: { name: r.name } }}
+      } @else {
+        {{ 'editor.otp.verify.noRequest' | wfT }}
+      }
+    </p>
+    <wf-field
+      class="wf-c-6 wf-c-sm-12"
+      [label]="'editor.data.as' | wfT"
+      [hint]="'editor.otp.verify.asHint' | wfT: { as: asName(), vars: extraVars() || '–' }"
+    >
+      <input
+        class="wf-inp wf-mono"
+        [value]="text('as')"
+        placeholder="bestaetigt"
+        [readonly]="store.readOnly()"
+        (input)="setConfig('as', val($event))"
+      />
+    </wf-field>
+    <wf-field class="wf-c-6 wf-c-sm-12" [label]="'editor.otp.attempts' | wfT">
+      <input
+        type="number"
+        min="1"
+        class="wf-inp"
+        [value]="attempts()"
+        [readonly]="store.readOnly()"
+        (input)="setAttempts(val($event))"
+      />
+    </wf-field>
+    <fieldset class="wf-c-12 wf-ed-stack" style="border: 0; padding: 0; margin: 0">
+      <legend class="wf-field-label">{{ 'editor.data.fields' | wfT }}</legend>
+      @if (model(); as m) {
+        <div class="wf-ed-checks">
+          @for (f of m.fields; track f.name) {
+            <label class="wf-ed-label-inline">
+              <input
+                type="checkbox"
+                class="wf-chk"
+                [checked]="extra().includes(f.name)"
+                [disabled]="store.readOnly()"
+                (change)="toggleExtra(m, f.name, chk($event))"
+              />
+              {{ f.label }}
+            </label>
+          }
+        </div>
+      } @else {
+        <span class="wf-hint">{{ 'editor.data.fields.first' | wfT }}</span>
+      }
+    </fieldset>
+  `,
+})
+export class WfOtpVerifyForm extends DataForm {
+  protected readonly request = computed(
+    () => this.store.model().steps.find((s) => s.action === 'otp_request') ?? null,
+  );
+  protected readonly model = computed<ModelInfo | null>(() => {
+    const entity = this.request()?.config['entity'];
+    return this.store.catalogs().models.find((m) => m.name === entity) ?? null;
+  });
+  protected readonly asName = computed(() => this.text('as') || 'bestaetigt');
+  protected readonly attempts = computed(() => {
+    const value = this.step().config['maxAttempts'];
+    return typeof value === 'number' ? value : 5;
+  });
+  protected readonly extra = computed(() => {
+    const fields = this.step().config['fields'];
+    return Array.isArray(fields) ? fields.filter((f): f is string => typeof f === 'string') : [];
+  });
+  protected readonly extraVars = computed(() =>
+    this.extra()
+      .map((f) => this.token(`${this.asName()}_${f}`))
+      .join(', '),
+  );
+
+  protected setAttempts(raw: string): void {
+    const value = Math.round(Number(raw));
+    this.setConfig(
+      'maxAttempts',
+      Number.isFinite(value) && value > 0 && value !== 5 ? value : undefined,
+    );
+  }
+
+  protected toggleExtra(model: ModelInfo, name: string, on: boolean): void {
+    const chosen = new Set(this.extra());
+    if (on) {
+      chosen.add(name);
+    } else {
+      chosen.delete(name);
+    }
+    this.setConfig(
+      'fields',
+      model.fields.map((f) => f.name).filter((f) => chosen.has(f)),
+    );
   }
 }

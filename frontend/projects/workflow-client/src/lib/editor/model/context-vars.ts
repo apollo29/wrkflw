@@ -3,7 +3,10 @@ import { stepKind } from './operations';
 
 export type VariableOrigin =
   | { readonly kind: 'input' }
-  | { readonly kind: 'data-check' | 'data-write' | 'workflow' | 'field'; readonly step: string };
+  | {
+      readonly kind: 'data-check' | 'data-write' | 'workflow' | 'field' | 'otp';
+      readonly step: string;
+    };
 
 export interface ContextVariable {
   readonly name: string;
@@ -56,6 +59,21 @@ export function contextVariables(model: EditorModel): ContextVariable[] {
         add('startedWorkflow', { kind: 'workflow', ...at });
         add('subWorkflow', { kind: 'workflow', ...at });
         break;
+      case 'otp-request':
+        add('otpRequested', { kind: 'otp', ...at });
+        break;
+      case 'otp-verify': {
+        const as = text(step.config['as'], 'bestaetigt');
+        add(as, { kind: 'otp', ...at });
+        add(`${as}Verified`, { kind: 'otp', ...at });
+        const fields = Array.isArray(step.config['fields']) ? step.config['fields'] : [];
+        for (const field of fields) {
+          if (typeof field === 'string' && field !== '') {
+            add(`${as}_${field}`, { kind: 'otp', ...at });
+          }
+        }
+        break;
+      }
       case 'interactive':
         for (const field of step.fields) {
           if (field.type !== 'display') {

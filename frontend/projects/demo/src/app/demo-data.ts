@@ -112,6 +112,48 @@ export const DEMO_DEFINITIONS: Record<string, unknown>[] = [
       },
     },
   },
+  {
+    // Bestätigungscode (ADR 13). In der Demo geht keine Mail hinaus; der Code ist 123456.
+    id: 'bestaetigung',
+    name: 'Bestätigung per Code',
+    startStep: 'code_anfordern',
+    steps: {
+      code_anfordern: {
+        type: 'interactive',
+        action: 'otp_request',
+        actionOn: ['senden'],
+        config: { entity: 'antrag', field: 'mail', emailField: 'mail' },
+        ui: {
+          title: 'Bestätigung',
+          description:
+            'Falls die Angabe stimmt, schicken wir einen Code an die hinterlegte E-Mail-Adresse.',
+          fields: [{ name: 'otpIdentifier', label: 'E-Mail-Adresse', type: 'text' }],
+        },
+        transitions: [{ to: 'code_pruefen', event: 'senden', label: 'Code senden' }],
+      },
+      code_pruefen: {
+        type: 'interactive',
+        action: 'otp_verify',
+        actionOn: ['bestaetigen'],
+        config: { as: 'antrag', fields: ['status'] },
+        ui: {
+          title: 'Code eingeben',
+          description: 'Bitte den Code aus der E-Mail eingeben (in der Demo: 123456).',
+          fields: [{ name: 'otpCode', label: 'Code', type: 'text' }],
+        },
+        transitions: [
+          { to: 'bestaetigt', event: 'bestaetigen', label: 'Bestätigen' },
+          { to: 'code_anfordern', event: 'neu', label: 'Neuen Code anfordern' },
+        ],
+      },
+      bestaetigt: {
+        type: 'automatic',
+        action: 'send_email',
+        config: { to: 'team@example.org', subject: 'Antrag {{antrag}} bestätigt' },
+        transitions: [],
+      },
+    },
+  },
 ];
 
 export const DEMO_ACTIONS = [
@@ -138,6 +180,8 @@ export const DEMO_ACTIONS = [
   },
   { key: 'check_data', label: 'Daten prüfen', fields: [] },
   { key: 'write_data', label: 'Daten schreiben', fields: [] },
+  { key: 'otp_request', label: 'Code anfordern', fields: [] },
+  { key: 'otp_verify', label: 'Code prüfen', fields: [] },
   {
     key: 'notify_slack',
     label: 'Slack benachrichtigen',

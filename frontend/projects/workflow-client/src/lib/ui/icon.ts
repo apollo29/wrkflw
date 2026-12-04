@@ -12,6 +12,10 @@ export const WF_ICONS = {
     '<ellipse cx="8" cy="3.8" rx="5" ry="1.9"/><path d="M3 3.8v8.4c0 1 2.2 1.9 5 1.9s5-.9 5-1.9V3.8M3 8c0 1 2.2 1.9 5 1.9s5-.9 5-1.9"/>',
   'data-write':
     '<ellipse cx="9.5" cy="3.8" rx="4.5" ry="1.8"/><path d="M5 3.8v8.4c0 1 2 1.8 4.5 1.8s4.5-.8 4.5-1.8V3.8M1 9h5.5M4.5 7l2 2-2 2"/>',
+  'otp-request':
+    '<rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><path d="m2 4.5 6 4.5 6-4.5"/>',
+  'otp-verify':
+    '<path d="M8 1.5 13 3.5v4c0 3.2-2.2 5.6-5 7-2.8-1.4-5-3.8-5-7v-4z"/><path d="m5.6 8 1.7 1.7L10.6 6.3"/>',
   search: '<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/>',
   chevron: '<path d="M4 6l4 4 4-4"/>',
   arrow: '<path d="M1.5 8h12M10 4.5 13.5 8 10 11.5"/>',

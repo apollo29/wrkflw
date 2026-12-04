@@ -56,4 +56,30 @@ describe('contextVariables (9.6)', () => {
     });
     expect(contextVariables(model).map((v) => v.name)).toEqual(['x']);
   });
+
+  it('names the results of the code steps (ADR 13)', () => {
+    const model = fromDefinition({
+      id: 'f',
+      startStep: 'a',
+      steps: {
+        a: {
+          type: 'interactive',
+          action: 'otp_request',
+          transitions: [{ to: 'b', event: 'senden' }],
+        },
+        b: {
+          type: 'interactive',
+          action: 'otp_verify',
+          config: { as: 'person', fields: ['name'] },
+          transitions: [{ to: 'a', event: 'neu' }],
+        },
+      },
+    });
+    expect(contextVariables(model).map((v) => v.name)).toEqual([
+      'otpRequested',
+      'person',
+      'personVerified',
+      'person_name',
+    ]);
+  });
 });

@@ -12,12 +12,12 @@ import { WfButton } from '../../ui/button';
 import { WfField } from '../../ui/field';
 import { WfIcon } from '../../ui/icon';
 import { WfPill } from '../../ui/pill';
-import { STEP_KINDS, stepKindInfo, StepKind } from '../../ui/step-kinds';
+import { PAIRED_KINDS, SWITCHABLE_KINDS, stepKindInfo, StepKind } from '../../ui/step-kinds';
 import { EditorField, EditorStep } from '../model/definition-mapping';
 import { KIND_ACTIONS, stepKind } from '../model/operations';
 import { EditorStore } from '../state/editor-store';
 import { WfActionFields } from './action-fields';
-import { WfDataCheckForm, WfDataWriteForm } from './data-forms';
+import { WfDataCheckForm, WfDataWriteForm, WfOtpRequestForm, WfOtpVerifyForm } from './data-forms';
 import { checkedOf, valueOf } from './dom';
 import { WfTransitions } from './transitions';
 
@@ -35,6 +35,8 @@ const FIELD_TYPES = ['text', 'boolean', 'file', 'display'] as const;
     WfDataCheckForm,
     WfDataWriteForm,
     WfField,
+    WfOtpRequestForm,
+    WfOtpVerifyForm,
     WfIcon,
     WfPill,
     WfTransitions,
@@ -93,10 +95,13 @@ const FIELD_TYPES = ['text', 'boolean', 'file', 'display'] as const;
         <wf-field class="wf-c-6 wf-c-sm-12" [label]="'editor.step.kind' | wfT">
           <select
             class="wf-inp"
-            [disabled]="store.readOnly()"
+            [disabled]="store.readOnly() || paired()"
             (change)="setKind($event)"
             data-testid="step-kind"
           >
+            @if (paired()) {
+              <option [value]="kind()" selected>{{ kindLabel(kind()) }}</option>
+            }
             @for (k of kinds; track k) {
               <option [value]="k" [selected]="k === kind()">{{ kindLabel(k) }}</option>
             }
@@ -117,7 +122,7 @@ const FIELD_TYPES = ['text', 'boolean', 'file', 'display'] as const;
         </wf-field>
       </div>
 
-      @if (kind() === 'interactive' || visibility() === 'show') {
+      @if (s.type === 'interactive' || visibility() === 'show') {
         <div class="wf-g12">
           <wf-field
             class="wf-c-6 wf-c-sm-12"
@@ -140,7 +145,7 @@ const FIELD_TYPES = ['text', 'boolean', 'file', 'display'] as const;
           <wf-field
             class="wf-c-6 wf-c-sm-12"
             [label]="
-              (kind() === 'interactive' ? 'editor.step.title' : 'editor.step.titlePublic') | wfT
+              (s.type === 'interactive' ? 'editor.step.title' : 'editor.step.titlePublic') | wfT
             "
           >
             <input
@@ -324,6 +329,12 @@ const FIELD_TYPES = ['text', 'boolean', 'file', 'display'] as const;
         @case ('data-check') {
           <wf-data-check-form [step]="s" />
         }
+        @case ('otp-request') {
+          <wf-otp-request-form [step]="s" />
+        }
+        @case ('otp-verify') {
+          <wf-otp-verify-form [step]="s" />
+        }
         @case ('data-write') {
           <wf-data-write-form [step]="s" />
         }
@@ -367,7 +378,7 @@ export class WfStepDetail {
   protected readonly store = inject(EditorStore);
   private readonly i18n = inject(WfI18n);
   protected readonly step = this.store.selectedStep;
-  protected readonly kinds = STEP_KINDS;
+  protected readonly kinds = SWITCHABLE_KINDS;
   protected readonly fieldTypes = FIELD_TYPES;
   protected val = valueOf;
   protected chk = checkedOf;
@@ -380,6 +391,8 @@ export class WfStepDetail {
     return s ? stepKind(s) : 'automatic';
   });
   protected readonly kindInfo = computed(() => stepKindInfo(this.kind()));
+  /** Code-Schritte entstehen als Paar und wechseln die Art nicht (ADR 13). */
+  protected readonly paired = computed(() => PAIRED_KINDS.includes(this.kind()));
   protected readonly isStart = computed(() => this.step()?.name === this.store.model().startStep);
   protected readonly visibility = computed<Visibility>(() => {
     const v = this.step()?.publicVisible;
