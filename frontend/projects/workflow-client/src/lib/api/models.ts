@@ -98,6 +98,13 @@ export interface StructureTransition {
   readonly event: string | null;
 }
 
+/** Ein Feld des Startkontexts (`inputs` der Definition, F-39). */
+export interface StructureInput {
+  readonly name: string;
+  readonly label: string;
+  readonly required: boolean;
+}
+
 export interface DefinitionStructure {
   readonly startStep: string;
   readonly steps: readonly {
@@ -105,6 +112,8 @@ export interface DefinitionStructure {
     readonly kind: string;
     readonly transitions: readonly StructureTransition[];
   }[];
+  /** Startkontext; fehlt bei Engines vor 3.3. */
+  readonly inputs?: readonly StructureInput[];
 }
 
 export interface DefinitionSummary {

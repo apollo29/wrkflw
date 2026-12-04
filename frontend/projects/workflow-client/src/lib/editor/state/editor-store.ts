@@ -124,8 +124,10 @@ export class EditorStore {
 
   readonly issues = computed<EditorIssue[]>(() => {
     const catalog = this.catalogs().actions;
+    const definitions = this.catalogs().definitions;
     const local = localChecks(this.model(), {
       hasAction: (key) => catalog.length === 0 || catalog.some((a) => a.key === key),
+      startInputs: (id) => definitions.find((d) => d.id === id)?.structure?.inputs ?? [],
     });
     const issues: EditorIssue[] = local.map((c) => ({
       ...c,

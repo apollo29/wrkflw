@@ -17,7 +17,14 @@ import { EditorField, EditorStep } from '../model/definition-mapping';
 import { KIND_ACTIONS, stepKind } from '../model/operations';
 import { EditorStore } from '../state/editor-store';
 import { WfActionFields } from './action-fields';
-import { WfDataCheckForm, WfDataWriteForm, WfOtpRequestForm, WfOtpVerifyForm } from './data-forms';
+import {
+  WfDataCheckForm,
+  WfDataWriteForm,
+  WfOtpRequestForm,
+  WfOtpVerifyForm,
+  WfWorkflowInputsForm,
+} from './data-forms';
+import { workflowInputs } from '../model/local-checks';
 import { checkedOf, valueOf } from './dom';
 import { WfTransitions } from './transitions';
 
@@ -37,6 +44,7 @@ const FIELD_TYPES = ['text', 'boolean', 'file', 'display'] as const;
     WfField,
     WfOtpRequestForm,
     WfOtpVerifyForm,
+    WfWorkflowInputsForm,
     WfIcon,
     WfPill,
     WfTransitions,
@@ -301,7 +309,8 @@ const FIELD_TYPES = ['text', 'boolean', 'file', 'display'] as const;
               <select
                 class="wf-inp"
                 [disabled]="store.readOnly()"
-                (change)="setConfig('workflowId', val($event))"
+                (change)="setTarget(val($event))"
+                data-testid="workflow-target"
               >
                 <option value="">{{ 'editor.workflow.none' | wfT }}</option>
                 @for (d of otherWorkflows(); track d.id) {
@@ -325,6 +334,9 @@ const FIELD_TYPES = ['text', 'boolean', 'file', 'display'] as const;
               <span class="wf-hint">{{ 'editor.workflow.wait.hint' | wfT }}</span>
             </div>
           </div>
+          @if (s.config['workflowId']) {
+            <wf-workflow-inputs-form [step]="s" />
+          }
         }
         @case ('data-check') {
           <wf-data-check-form [step]="s" />
@@ -487,6 +499,35 @@ export class WfStepDetail {
   protected setAction(event: Event): void {
     const action = valueOf(event);
     this.patch({ action: action === '' ? null : action, config: {} });
+  }
+
+  /**
+   * Anderer Ziel-Ablauf: Zuordnungen zu Feldern, die er nicht kennt, fallen weg (F-39).
+   * Fehlt der Startkontext im Katalog (ältere Engine), bleiben sie stehen.
+   */
+  protected setTarget(workflowId: string): void {
+    const step = this.step();
+    if (!step) {
+      return;
+    }
+    const config: Record<string, unknown> = { ...step.config };
+    if (workflowId === '') {
+      delete config['workflowId'];
+    } else {
+      config['workflowId'] = workflowId;
+    }
+    const structure = this.store.catalogs().definitions.find((d) => d.id === workflowId)?.structure;
+    const known = new Set((structure?.inputs ?? []).map((i) => i.name));
+    const mapped = workflowInputs(step.config);
+    const kept = Object.fromEntries(
+      Object.entries(mapped).filter(([name]) => structure?.inputs === undefined || known.has(name)),
+    );
+    if (workflowId === '' || Object.keys(kept).length === 0) {
+      delete config['inputs'];
+    } else {
+      config['inputs'] = kept;
+    }
+    this.patch({ config });
   }
 
   protected setConfig(name: string, value: string | boolean): void {

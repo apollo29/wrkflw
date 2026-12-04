@@ -69,7 +69,7 @@ final class EngineHarness
         $this->engine = new WorkflowEngine($this->repo, $this->actions, $this->expressions, $this->clock, $options);
 
         $this->actions->register('send_email', new SendEmailAction($this->mailer, $this->templates, $renderer));
-        $this->actions->register('start_workflow', new SubWorkflowAction(fn (): WorkflowEngine => $this->engine));
+        $this->actions->register('start_workflow', new SubWorkflowAction(fn (): WorkflowEngine => $this->engine, $renderer));
 
         $this->models = new ArrayDataModelSource();
         $this->storage = new InMemoryPersistence();

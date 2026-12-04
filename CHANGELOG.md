@@ -9,6 +9,27 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 
 ## [Unreleased]
 
+## [3.3.0] – 2026-12-04
+
+Startkontext im Schritt «Workflow», Bremse für Bestätigungscodes über Durchläufe hinweg,
+Reiter «Datenquellen» nur bei Bedarf und Korrekturen im Editor.
+
+### Startkontext im Schritt «Workflow» (F-39)
+
+- **Engine:** `start_workflow` kennt `config.inputs` (Feld → `{{variable}}` oder Text mit
+  Platzhaltern). Genau eine Variable übernimmt den Wert mit seinem Typ; leer heisst
+  «nicht gesetzt»; Zuordnungen gehen gleichnamigen Werten des Eltern-Ablaufs vor. Das Kind
+  erhält weiter den ganzen öffentlichen Kontext.
+- **API:** Die Struktur in `GET /workflows` nennt den Startkontext (`inputs`: Name,
+  Beschriftung, Pflicht).
+- **Editor:** Der Schritt «Workflow» zeigt den Startkontext des gewählten Ablaufs; je Feld
+  eine verfügbare Variable oder ein eigener Wert. Ein Pflichtfeld ohne Zuordnung und ohne
+  gleichnamige Variable ist ein Fehler (`workflow_input_missing`). Beim Wechsel des Ziels
+  fallen Zuordnungen zu unbekannten Feldern weg.
+- **Demo:** «Archivierung» verlangt ein Aktenzeichen; «Antrag prüfen» ordnet es zu.
+
+### Weitere Änderungen
+
 - **Sicherheit:** Die Bremse für Bestätigungscodes liess sich umgehen. Die Sperre «keine
   zweite Mail in 60 s» stand nur im Kontext des Durchlaufs und galt nur für die zuletzt
   eingegebene Kennung. Wer zwischen Kennungen wechselte (A, B, A …) oder neue Durchläufe
@@ -30,6 +51,7 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
   `/data-sources`, der Reiter «Datenquellen» erschien aber trotzdem und zeigte beim Öffnen
   «404 Not Found». Jetzt erscheint er nur, wenn `dataSources` gilt. Wer die Seite direkt
   aufruft, liest eine Erklärung, und es gehen keine Anfragen an die fehlenden Routen.
+
 - **Korrektur Editor:** Laden und unverändert Speichern änderte Text-Vergleiche. Der
   Assistent liest `ja`, `true` und Zahlen als Boolean bzw. Zahl (E-27), und 3.1.1 nahm
   jedes Literal auf: aus `context['a'] == 'ja'` wurde `== true`, aus `'nein'` ein

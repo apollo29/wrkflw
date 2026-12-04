@@ -101,8 +101,9 @@ describe('editor components', () => {
     const elseLines = (el: HTMLElement) => el.querySelectorAll('[data-testid="transition-else"]');
 
     function mode(el: HTMLElement, card: number, label: 'Assistent' | 'Erweitert'): void {
-      const button = [...cards(el)[card].querySelectorAll<HTMLButtonElement>('button[role="radio"]')]
-        .find((b) => b.textContent?.trim() === label);
+      const button = [
+        ...cards(el)[card].querySelectorAll<HTMLButtonElement>('button[role="radio"]'),
+      ].find((b) => b.textContent?.trim() === label);
       if (!button) {
         throw new Error(`Karte ${card} hat keinen Knopf «${label}».`);
       }
@@ -110,7 +111,9 @@ describe('editor components', () => {
     }
 
     function addCondition(el: HTMLElement): void {
-      [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('Bedingung…'))!.click();
+      [...el.querySelectorAll('button')]
+        .find((b) => b.textContent?.includes('Bedingung…'))!
+        .click();
     }
 
     it('stays a card when its field is emptied', async () => {
@@ -181,7 +184,10 @@ describe('editor components', () => {
       addCondition(el);
       await fixture.whenStable();
 
-      const steps = toDefinition(store.model())['steps'] as Record<string, { transitions: object[] }>;
+      const steps = toDefinition(store.model())['steps'] as Record<
+        string,
+        { transitions: object[] }
+      >;
       expect(steps['laden'].transitions[0]).toEqual({ to: 'ja' });
     });
   });

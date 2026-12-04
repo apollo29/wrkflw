@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: wrkflw – Workflow-Engine API
-  version: 3.2.0
+  version: 3.3.0
   description: |
     HTTP-API der eingebetteten Workflow-Engine (ADR 11). Pfade ohne Präfix; die Host-App
     kann einen Basis-Pfad setzen. Zugriff über den Port `AccessResolverInterface`; die
@@ -741,6 +741,7 @@ components:
           properties:
             startStep: { type: string }
             steps: { type: array, items: { type: object, properties: { name: { type: string }, kind: { type: string }, transitions: { type: array, items: { type: object, properties: { to: { type: string }, conditional: { type: boolean }, event: { type: [string, 'null'] } } } } } } }
+            inputs: { type: array, description: 'Startkontext (F-39)', items: { type: object, properties: { name: { type: string }, label: { type: string }, required: { type: boolean } } } }
     DefinitionVersion:
       type: object
       properties:
