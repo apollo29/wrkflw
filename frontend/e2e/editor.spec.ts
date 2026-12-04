@@ -194,4 +194,27 @@ test.describe('Editor', () => {
       actionOn: ['bestaetigen'],
     });
   });
+
+  test('Workflow-Schritt: Startkontext des Ziels zuordnen (F-39)', async ({ page }) => {
+    await open(page);
+    await step(page, 'abschluss').click();
+    const inputs = page.getByTestId('workflow-inputs');
+    await expect(inputs).toContainText('Aktenzeichen · Pflicht');
+    const select = inputs.locator('[data-input="aktenzeichen"]');
+    await expect(select).toHaveValue('antrag_id');
+
+    await select.selectOption('');
+    await expect(inputs).toContainText('Pflichtfeld: bitte zuordnen.');
+    await expect(page.getByTestId('editor-save')).toBeDisabled();
+
+    await select.selectOption('__custom__');
+    await inputs.locator('[data-input-custom="aktenzeichen"]').fill('AZ-{{antrag_id}}');
+    await expect(inputs).not.toContainText('Pflichtfeld: bitte zuordnen.');
+
+    await page.getByRole('radio', { name: 'JSON' }).click();
+    const json = JSON.parse(await page.getByTestId('editor-json').inputValue()) as {
+      steps: Record<string, { config: Record<string, unknown> }>;
+    };
+    expect(json.steps['abschluss']!.config['inputs']).toEqual({ aktenzeichen: 'AZ-{{antrag_id}}' });
+  });
 });

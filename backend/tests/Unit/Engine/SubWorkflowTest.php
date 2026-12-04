@@ -138,4 +138,74 @@ final class SubWorkflowTest extends TestCase
         $this->expectException(\WorkflowEngine\Exception\InvalidStateException::class);
         $this->h->engine->handleEvent($parent->id, 'submit');
     }
+
+    /**
+     * Startkontext zuordnen (F-39): das Kind verlangt `person_id`, der Eltern-Ablauf hat
+     * den Wert unter einem anderen Namen. Eine Variable behält ihren Typ, Text wird
+     * gesetzt, leer heisst «nicht gesetzt», und die Zuordnung gewinnt gegen einen
+     * gleichnamigen Eltern-Wert.
+     */
+    public function testInputsMapParentValuesOntoTheChildStartContext(): void
+    {
+        $this->h->define([
+            'id' => 'mit-start', 'startStep' => 'warten',
+            'inputs' => [['name' => 'person_id', 'label' => 'Person', 'required' => true]],
+            'steps' => ['warten' => ['type' => 'interactive', 'transitions' => [['to' => 'ende', 'event' => 'ok']]], 'ende' => []],
+        ]);
+        $this->h->define([
+            'id' => 'eltern-map', 'startStep' => 'starten',
+            'steps' => [
+                'starten' => [
+                    'action' => 'start_workflow',
+                    'config' => [
+                        'workflowId' => 'mit-start',
+                        'inputs' => [
+                            'person_id' => '{{trainer}}',
+                            'betrag' => '{{summe}}',
+                            'gruss' => 'Hallo {{name}}',
+                            'name' => 'Überschrieben',
+                            'leer' => '',
+                        ],
+                    ],
+                    'transitions' => [['to' => 'weiter']],
+                ],
+                'weiter' => [],
+            ],
+        ]);
+
+        $this->h->engine->start('eltern-map', ['trainer' => 'T-7', 'summe' => 1250, 'name' => 'Ina']);
+        $children = array_values(array_filter(
+            $this->h->repo->allInstances(),
+            static fn (\WorkflowEngine\Instance\WorkflowInstance $i): bool => $i->definitionId === 'mit-start',
+        ));
+        self::assertCount(1, $children, 'Das Kind startet dank der Zuordnung.');
+        $child = $children[0];
+
+        self::assertSame('T-7', $child->context['person_id']);
+        self::assertSame(1250, $child->context['betrag']);
+        self::assertSame('Hallo Ina', $child->context['gruss']);
+        self::assertSame('Überschrieben', $child->context['name']);
+        self::assertArrayNotHasKey('leer', $child->context);
+        self::assertSame('T-7', $child->context['trainer'], 'Der übrige Eltern-Kontext kommt weiter mit.');
+    }
+
+    public function testTheStructureNamesTheStartContextForTheEditor(): void
+    {
+        $def = $this->h->define([
+            'id' => 'mit-start-struktur', 'startStep' => 'ende',
+            'inputs' => [
+                ['name' => 'person_id', 'label' => 'Person', 'required' => true],
+                ['name' => 'notiz'],
+            ],
+            'steps' => ['ende' => []],
+        ]);
+
+        self::assertSame(
+            [
+                ['name' => 'person_id', 'label' => 'Person', 'required' => true],
+                ['name' => 'notiz', 'label' => 'notiz', 'required' => false],
+            ],
+            \WorkflowEngine\Definition\DefinitionStructure::of($def)['inputs'],
+        );
+    }
 }

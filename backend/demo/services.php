@@ -40,6 +40,7 @@ use WorkflowEngine\Model\DataModelRegistry;
 use WorkflowEngine\Model\DataModelStepRule;
 use WorkflowEngine\Model\StaticDataModelSource;
 use WorkflowEngine\Persistence\PdoDataSourceStore;
+use WorkflowEngine\Persistence\PdoOtpThrottle;
 use WorkflowEngine\Persistence\PdoTablePersistence;
 use WorkflowEngine\Persistence\PdoTemplateRepository;
 use WorkflowEngine\Persistence\PdoWorkflowRepository;
@@ -119,10 +120,10 @@ function wf_demo_services(): array
     $actions = new ActionRegistry();
     $engine = new WorkflowEngine($repo, $actions, $expressions, $clock);
     $actions->register('send_email', new SendEmailAction(new DemoFileMailer($mailLog), $templates, $renderer));
-    $actions->register('start_workflow', new SubWorkflowAction(static fn (): WorkflowEngine => $engine));
+    $actions->register('start_workflow', new SubWorkflowAction(static fn (): WorkflowEngine => $engine, $renderer));
     $actions->register('check_data', new CheckDataAction($gateway, $renderer));
     $actions->register('write_data', new WriteDataAction($gateway, $renderer, $expressions));
-    $actions->register('otp_request', new OtpRequestAction($gateway, new DemoFileMailer($mailLog), $templates, $renderer, $clock));
+    $actions->register('otp_request', new OtpRequestAction($gateway, new DemoFileMailer($mailLog), $templates, $renderer, $clock, new PdoOtpThrottle($pdo)));
     $actions->register('otp_verify', new OtpVerifyAction($gateway, $clock));
 
     $admin = new DataSourceAdmin($store, $store, $store, $store, $secrets, new UrlGuard(), $http, $registry, $gateway, $repo, $repo, $options, $clock);

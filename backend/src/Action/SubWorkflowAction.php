@@ -9,13 +9,16 @@ use WorkflowEngine\Contracts\ActionResult;
 use WorkflowEngine\Contracts\ConfigurableActionInterface;
 use WorkflowEngine\Contracts\WorkflowStarterInterface;
 use WorkflowEngine\Definition\Step;
+use WorkflowEngine\Engine\PlaceholderRenderer;
 use WorkflowEngine\Exception\WorkflowException;
 use WorkflowEngine\Instance\ContextKeys;
 use WorkflowEngine\Instance\WorkflowInstance;
 
 /**
  * Startet einen anderen Ablauf (F-39) und läuft entweder sofort weiter oder wartet auf
- * dessen Ende. Das Kind erhält den öffentlichen Kontext des Eltern-Ablaufs.
+ * dessen Ende. Das Kind erhält den öffentlichen Kontext des Eltern-Ablaufs; `inputs`
+ * ordnet seinem Startkontext zusätzlich Werte zu (Feld => `{{variable}}` oder Text), die
+ * gleichnamige Eltern-Werte überschreiben.
  *
  * Ergebnis im Kontext: `startedWorkflow` (ID und Definition des Kindes) und beim
  * Warten nach dem Ende `subWorkflow` (Status und öffentlicher Kontext des Kindes).
@@ -28,8 +31,10 @@ final readonly class SubWorkflowAction implements ActionInterface, ConfigurableA
      * @param \Closure(): WorkflowStarterInterface $starter verzögert, weil die Engine selbst
      *                                                     der Starter ist und erst danach entsteht
      */
-    public function __construct(private \Closure $starter)
-    {
+    public function __construct(
+        private \Closure $starter,
+        private PlaceholderRenderer $renderer = new PlaceholderRenderer(),
+    ) {
     }
 
     public function label(): string
@@ -42,6 +47,7 @@ final readonly class SubWorkflowAction implements ActionInterface, ConfigurableA
         return [
             ['name' => 'workflowId', 'label' => 'Workflow', 'type' => 'workflow-ref'],
             ['name' => 'waitForCompletion', 'label' => 'Auf Abschluss warten', 'type' => 'boolean'],
+            ['name' => 'inputs', 'label' => 'Startkontext', 'type' => 'input-map'],
         ];
     }
 
@@ -60,7 +66,7 @@ final readonly class SubWorkflowAction implements ActionInterface, ConfigurableA
 
         $wait = filter_var($step->config['waitForCompletion'] ?? false, FILTER_VALIDATE_BOOL);
 
-        $childContext = $instance->publicContext();
+        $childContext = $this->mapInputs($step, $instance->publicContext());
         $childContext[ContextKeys::SUB_DEPTH] = $depth + 1;
         if ($wait) {
             $childContext[ContextKeys::PARENT_LINK] = ['instanceId' => $instance->id];
@@ -83,5 +89,40 @@ final readonly class SubWorkflowAction implements ActionInterface, ConfigurableA
         }
 
         return ActionResult::awaitChild($child->id, $reference);
+    }
+
+    /**
+     * Öffentlicher Eltern-Kontext plus die zugeordneten Startwerte. Genau ein Platzhalter
+     * übernimmt den Wert mit seinem Typ, alles andere wird als Text gesetzt; leer heisst
+     * «nicht gesetzt».
+     *
+     * @param array<string, mixed> $context
+     *
+     * @return array<string, mixed>
+     */
+    private function mapInputs(Step $step, array $context): array
+    {
+        $inputs = $step->config['inputs'] ?? [];
+        if (!is_array($inputs)) {
+            return $context;
+        }
+
+        $mapped = [];
+        foreach ($inputs as $name => $value) {
+            $name = (string) $name;
+            if ($name === '' || ContextKeys::isInternal($name) || !is_scalar($value)) {
+                continue;
+            }
+            $text = trim((string) $value);
+            if ($text === '') {
+                continue;
+            }
+            $single = PlaceholderRenderer::singlePlaceholder($text);
+            $mapped[$name] = $single !== null
+                ? $this->renderer->lookup($single, $context)
+                : $this->renderer->render($text, $context);
+        }
+
+        return array_replace($context, $mapped);
     }
 }

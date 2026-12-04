@@ -188,6 +188,18 @@ describe('EditorStore', () => {
     expect(store.model().name).toBe('Aus JSON');
   });
 
+  /** 1.18 las hier den alten JSON-Stand neu ein: Änderungen weg oder «Ungültiges JSON» (9.14). */
+  it('keeps unsaved changes when the active «Visuell» is clicked', async () => {
+    await load();
+    store.jsonText.set('{ alt');
+    store.update((m) => ({ ...m, name: 'Ungespeichert' }));
+
+    store.setView('visual');
+
+    expect(store.model().name).toBe('Ungespeichert');
+    expect(store.message()).toBeNull();
+  });
+
   it('saves the JSON text in JSON view (E-37)', async () => {
     await load();
     store.setView('json');

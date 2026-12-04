@@ -98,6 +98,13 @@ export interface StructureTransition {
   readonly event: string | null;
 }
 
+/** Ein Feld des Startkontexts (`inputs` der Definition, F-39). */
+export interface StructureInput {
+  readonly name: string;
+  readonly label: string;
+  readonly required: boolean;
+}
+
 export interface DefinitionStructure {
   readonly startStep: string;
   readonly steps: readonly {
@@ -105,6 +112,8 @@ export interface DefinitionStructure {
     readonly kind: string;
     readonly transitions: readonly StructureTransition[];
   }[];
+  /** Startkontext; fehlt bei Engines vor 3.3. */
+  readonly inputs?: readonly StructureInput[];
 }
 
 export interface DefinitionSummary {
@@ -202,6 +211,12 @@ export interface UploadHandler {
   readonly key: string;
   readonly label: string;
   readonly description: string;
+}
+
+/** Welche optionalen Teile die Host-App eingeschaltet hat (`GET /capabilities`). */
+export interface Capabilities {
+  /** REST-Verbindungen, REST-Datenmodelle und Trigger ohne Code (9.16). */
+  readonly dataSources: boolean;
 }
 
 // ------------------------------------------------------------------ Vorlagen

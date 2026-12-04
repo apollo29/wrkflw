@@ -80,6 +80,66 @@ describe('definition-mapping', () => {
     });
   });
 
+  /**
+   * Laden und unverändert Speichern darf keine Bedingung ändern. Der Assistent liest
+   * `ja`, `true` und Zahlen als Boolean bzw. Zahl (E-27) — ein Text-Vergleich mit
+   * `'ja'` oder `'5'` wurde so still zu einem anderen Ausdruck.
+   */
+  describe('conditions across load and save', () => {
+    function loaded(when: string): EditorModel {
+      return fromDefinition({
+        id: 'x',
+        startStep: 'a',
+        steps: { a: { transitions: [{ to: 'b', when }] }, b: { transitions: [] } },
+      });
+    }
+
+    function saved(when: string): unknown {
+      const steps = toDefinition(loaded(when))['steps'] as Record<
+        string,
+        { transitions: { when?: string }[] }
+      >;
+      return steps['a'].transitions[0].when;
+    }
+
+    for (const when of [
+      "context['a'] == 'ja'",
+      "context['a'] != 'nein'",
+      "context['a'] == 'true'",
+      "context['a'] == '5'",
+      "context['a'] > '-1.5'",
+      "context['a']==1",
+    ]) {
+      it(`keeps ${when}`, () => {
+        expect(saved(when)).toBe(when);
+        expect(loaded(when).steps[0].transitions[0].mode).toBe('raw');
+      });
+    }
+
+    it('still opens what the assistant writes back unchanged', () => {
+      for (const when of [
+        "context['status'] == 'offen'",
+        "context['n'] > 5",
+        "context['ok'] == true",
+        "context['name'] == 'O\\'Brien'",
+      ]) {
+        expect(loaded(when).steps[0].transitions[0].mode, when).toBe('assistant');
+        expect(saved(when), when).toBe(when);
+      }
+    });
+
+    it('loads a transition without condition as the «Sonst» line', () => {
+      for (const t of [{ to: 'b' }, { to: 'b', when: 'true' }]) {
+        const model = fromDefinition({
+          id: 'x',
+          startStep: 'a',
+          steps: { a: { transitions: [t] }, b: { transitions: [] } },
+        });
+        expect(model.steps[0].transitions[0].mode).toBe('else');
+      }
+    });
+  });
+
   it('round-trips a model through toDefinition/fromDefinition', () => {
     const model: EditorModel = {
       id: 'flow',

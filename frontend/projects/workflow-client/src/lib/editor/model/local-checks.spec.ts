@@ -98,4 +98,38 @@ describe('localChecks', () => {
       { code: 'otp_request_missing', step: 'pruefen', severity: 'error' },
     ]);
   });
+
+  it('needs every required start input of a linked workflow (F-39)', () => {
+    const inputs = [
+      { name: 'person_id', label: 'Person', required: true },
+      { name: 'notiz', label: 'Notiz', required: false },
+    ];
+    const ctx = {
+      hasAction: () => true,
+      startInputs: (id: string) => (id === 'kind' ? inputs : []),
+    };
+    const model = (config: Record<string, unknown>, startInputs: Record<string, unknown>[] = []) =>
+      fromDefinition({
+        id: 'f',
+        startStep: 'start',
+        inputs: startInputs,
+        steps: {
+          start: {
+            action: 'start_workflow',
+            config: { workflowId: 'kind', ...config },
+            transitions: [{ to: 'ende' }],
+          },
+          ende: {},
+        },
+      });
+
+    expect(localChecks(model({}), ctx)).toEqual([
+      { code: 'workflow_input_missing', step: 'start', severity: 'error' },
+    ]);
+    expect(localChecks(model({ inputs: { person_id: '{{trainer}}' } }), ctx)).toEqual([]);
+    // Eine gleichnamige Variable wird ohnehin übernommen.
+    expect(localChecks(model({}, [{ name: 'person_id', required: true }]), ctx)).toEqual([]);
+    // Ohne Katalog (ältere Engine) keine Meldung.
+    expect(localChecks(model({}), { hasAction: () => true })).toEqual([]);
+  });
 });

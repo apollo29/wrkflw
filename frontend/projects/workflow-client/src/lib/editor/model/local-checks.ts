@@ -1,3 +1,5 @@
+import type { StructureInput } from '../../api/models';
+import { contextVariables } from './context-vars';
 import { EditorModel } from './definition-mapping';
 import { stepKind } from './operations';
 
@@ -10,6 +12,7 @@ export type CheckCode =
   | 'otp_table_missing'
   | 'otp_field_missing'
   | 'otp_request_missing'
+  | 'workflow_input_missing'
   | 'action_unknown'
   | 'file_without_handler';
 
@@ -25,6 +28,22 @@ export interface LocalCheck {
 export interface CheckContext {
   /** Kennt der Katalog diese Aktion? */
   hasAction(key: string): boolean;
+  /** Startkontext eines anderen Ablaufs (für den Schritt «Workflow», F-39). */
+  startInputs?(workflowId: string): readonly StructureInput[];
+}
+
+/** Zugeordnete Startwerte eines Workflow-Schritts (`config.inputs`). */
+export function workflowInputs(config: Record<string, unknown>): Record<string, string> {
+  const raw = config['inputs'];
+  const out: Record<string, string> = {};
+  if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
+    for (const [name, value] of Object.entries(raw as Record<string, unknown>)) {
+      if (typeof value === 'string' && value.trim() !== '') {
+        out[name] = value;
+      }
+    }
+  }
+  return out;
 }
 
 /**
@@ -34,6 +53,9 @@ export interface CheckContext {
 export function localChecks(model: EditorModel, ctx: CheckContext): LocalCheck[] {
   const out: LocalCheck[] = [];
   const names = new Set(model.steps.map((s) => s.name));
+  let variables: Set<string> | null = null;
+  const variableNames = (): Set<string> =>
+    (variables ??= new Set(contextVariables(model).map((v) => v.name)));
 
   if (model.id.trim() === '') {
     out.push({ code: 'id_missing', step: null, severity: 'error' });
@@ -58,6 +80,20 @@ export function localChecks(model: EditorModel, ctx: CheckContext): LocalCheck[]
     }
     if (kind === 'otp-verify' && !model.steps.some((s) => s.action === 'otp_request')) {
       out.push({ code: 'otp_request_missing', step: step.name, severity: 'error' });
+    }
+    if (kind === 'workflow' && ctx.startInputs) {
+      const target = asText(step.config['workflowId']);
+      const mapped = workflowInputs(step.config);
+      const known = variableNames();
+      // Pflichtfeld ohne Zuordnung und ohne gleichnamige Variable: das Kind startete nicht.
+      if (
+        target !== '' &&
+        ctx
+          .startInputs(target)
+          .some((i) => i.required && mapped[i.name] === undefined && !known.has(i.name))
+      ) {
+        out.push({ code: 'workflow_input_missing', step: step.name, severity: 'error' });
+      }
     }
     if (step.type === 'interactive') {
       if (step.transitions.length > 0 && !step.transitions.some((t) => (t.event ?? '') !== '')) {

@@ -38,6 +38,9 @@ final class OtpActionsTest extends TestCase
             ['id' => 'P-2', 'name' => 'Leo Leer', 'nummer' => '0815', 'email' => ''],
             ['id' => 'P-3', 'name' => 'Zwilling A', 'nummer' => '2222', 'email' => 'a@example.org'],
             ['id' => 'P-4', 'name' => 'Zwilling B', 'nummer' => '2222', 'email' => 'b@example.org'],
+            ['id' => 'P-5', 'name' => 'Mia Mehr', 'nummer' => '5555', 'email' => 'mia@example.org'],
+            // Zweiter Datensatz mit derselben Adresse wie P-1, anders geschrieben.
+            ['id' => 'P-6', 'name' => 'Ina Zweitkonto', 'nummer' => '4712', 'email' => 'INA@example.org'],
         ]);
     }
 
@@ -82,6 +85,11 @@ final class OtpActionsTest extends TestCase
     private function mailsSent(): int
     {
         return count($this->h->mailer->sent);
+    }
+
+    private function mailsTo(string $address): int
+    {
+        return count(array_filter($this->h->mailer->sent, static fn ($m): bool => $m->to === $address));
     }
 
     private function sentCode(): string
@@ -225,6 +233,92 @@ final class OtpActionsTest extends TestCase
             self::assertSame(['Der Code stimmt nicht.'], $this->rejection($id, $first));
         }
         self::assertSame('ok', $this->h->engine->handleEvent($id, 'bestaetigen', [OtpVerifyAction::INPUT => $second])->currentStep);
+    }
+
+    public function testSwitchingIdentifiersSendsNoSecondMailWithinTheLock(): void
+    {
+        $id = $this->start();
+        $this->request($id, '4711');
+
+        foreach (['5555', '4711', '5555', '4711'] as $kennung) {
+            $this->h->engine->handleEvent($id, 'neu');
+            $instance = $this->request($id, $kennung);
+            self::assertSame('pruefen', $instance->currentStep);
+            self::assertTrue($instance->publicContext()['otpRequested']);
+        }
+
+        self::assertSame(1, $this->mailsTo('ina@example.org'));
+        self::assertSame(1, $this->mailsTo('mia@example.org'));
+    }
+
+    public function testANewFlowSendsNoSecondMailWithinTheLock(): void
+    {
+        $this->request($this->start(), '4711');
+        $code = $this->sentCode();
+
+        $second = $this->start();
+        $instance = $this->request($second, '4711');
+
+        self::assertSame(1, $this->mailsSent());
+        self::assertSame('pruefen', $instance->currentStep);
+        self::assertTrue($instance->publicContext()['otpRequested']);
+        self::assertSame(['Der Code stimmt nicht.'], $this->rejection($second, $code), 'Gesperrt sieht aus wie eine unbekannte Kennung.');
+
+        $this->h->clock->advance('+61 seconds');
+        $this->request($this->start(), '4711');
+        self::assertSame(2, $this->mailsSent());
+    }
+
+    public function testIdentifiersOfTheSameAddressShareTheLock(): void
+    {
+        $this->request($this->start(), '4711');
+        $this->request($this->start(), '4712');
+
+        self::assertSame(1, $this->mailsSent());
+    }
+
+    public function testAtMostFiveMailsPerHourGoToOneAddress(): void
+    {
+        for ($i = 0; $i < 7; $i++) {
+            $this->request($this->start(), $i % 2 === 0 ? '4711' : '4712');
+            $this->h->clock->advance('+61 seconds');
+        }
+        self::assertSame(5, $this->mailsSent());
+        self::assertSame(0, $this->mailsTo('mia@example.org'));
+
+        $this->request($this->start(), '5555');
+        self::assertSame(1, $this->mailsTo('mia@example.org'), 'Die Obergrenze gilt je Adresse.');
+
+        $this->h->clock->advance('+1 hour');
+        $this->request($this->start(), '4711');
+        self::assertSame(7, $this->mailsSent());
+    }
+
+    public function testWhileLockedThePreviousCodeOfTheSameFlowStillHolds(): void
+    {
+        $first = $this->start();
+        $this->request($first, '4711');
+        $code = $this->sentCode();
+
+        // Ein zweiter Durchlauf (etwa ein zweiter Tab) holt eine Minute später einen Code.
+        $this->h->clock->advance('+61 seconds');
+        $this->request($this->start(), '4711');
+        $this->h->engine->handleEvent($first, 'neu');
+        $this->request($first, '4711');
+
+        self::assertSame(2, $this->mailsSent());
+        self::assertSame('ok', $this->h->engine->handleEvent($first, 'bestaetigen', [OtpVerifyAction::INPUT => $code])->currentStep);
+    }
+
+    public function testTheThrottleSeesOnlyHashes(): void
+    {
+        $this->request($this->start(), '4711');
+
+        self::assertCount(1, $this->h->otpThrottle->sent);
+        $entry = $this->h->otpThrottle->sent[0];
+        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $entry['identifier']);
+        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $entry['recipient']);
+        self::assertNotSame($entry['identifier'], $entry['recipient']);
     }
 
     public function testATemplateCanCarryTheCode(): void

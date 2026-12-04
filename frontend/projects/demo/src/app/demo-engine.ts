@@ -126,7 +126,14 @@ export function advance(i: EngineInstance, definition: Record<string, unknown>):
       Object.assign(ctx, { [as]: true, [`${as}Count`]: 1 });
       keys.push(as);
     } else if (action === 'start_workflow') {
-      ctx['startedWorkflow'] = { definitionId: config['workflowId'] };
+      // Zugeordneter Startkontext (F-39): {{variable}} aus dem eigenen Kontext.
+      const mapped = Object.fromEntries(
+        Object.entries((config['inputs'] ?? {}) as Record<string, string>).map(([k, v]) => [
+          k,
+          String(v).replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, n: string) => String(ctx[n] ?? '')),
+        ]),
+      );
+      ctx['startedWorkflow'] = { definitionId: config['workflowId'], inputs: mapped };
       keys.push('startedWorkflow');
     }
     log(i, 'action', i.currentStep, { action, resultKeys: keys });
