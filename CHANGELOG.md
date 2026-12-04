@@ -9,6 +9,21 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 
 ## [Unreleased]
 
+## [3.5.1] – 2026-12-04
+
+### Behoben
+
+- **Demo-Backend** (`backend/demo/services.php`): Der Schritt «API-Aufruf» (`api_call`,
+  `ApiCallStepRule`), der Endpunkt-Speicher (`DataSourceAdmin`, `DataSources`) und die
+  Verwaltung der Veröffentlichungen waren nicht verdrahtet. Mit der Konfiguration «echt»
+  fehlten deshalb der Bereich «Endpunkte», der Reiter «Veröffentlichungen» und die Aktion
+  im Editor. Basis-Adresse der Veröffentlichungen über `WF_DEMO_PUBLIC_URL`.
+- **Seed** leert auch `wf_rest_endpoint` und `wf_publication`.
+- **E2E (echtes Backend):** neuer Test für Fähigkeiten, Aktion `api_call`, Endpunkt anlegen
+  und Reiter «Veröffentlichungen».
+
+Keine Änderung an Engine, Ports oder HTTP-API; die Host-App muss nichts tun.
+
 ## [3.5.0] – 2026-12-04
 
 Veröffentlichungen (öffentliche Start-Adressen) und eine Bremse für Bestätigungscodes je

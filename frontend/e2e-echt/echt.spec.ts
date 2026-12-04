@@ -142,4 +142,39 @@ test.describe('Echtes Backend (Beispieldaten 9.13)', () => {
       'Bitte die markierten Angaben prüfen.',
     );
   });
+  test('API-Aufruf und Veröffentlichungen sind im Demo-Backend verdrahtet', async ({ page }) => {
+    const caps = (await (await page.request.get('/api/capabilities')).json()) as Record<
+      string,
+      boolean
+    >;
+    expect(caps).toMatchObject({ dataSources: true, apiEndpoints: true, publications: true });
+    const { actions } = (await (await page.request.get('/api/actions')).json()) as {
+      actions: { key: string }[];
+    };
+    expect(actions.map((a) => a.key)).toContain('api_call');
+
+    await page.goto('/admin/datenquellen?bereich=endpunkte');
+    await page.getByTestId('ds-new').click();
+    await page.getByTestId('endpoint-name').fill('antrag_melden');
+    await page.getByTestId('endpoint-label').fill('Antrag melden');
+    await page.getByTestId('endpoint-connection').selectOption('antrag-api');
+    await page.getByTestId('endpoint-method').selectOption('POST');
+    await page.getByTestId('endpoint-path').fill('/antraege/{antragId}/meldungen');
+    await page
+      .getByTestId('endpoint-schema')
+      .fill('{"type":"object","required":["text"],"properties":{"text":{"type":"string"}}}');
+    await page.getByTestId('ds-save').click();
+    await expect(page.getByTestId('ds-message')).toContainText('Gespeichert: antrag_melden.');
+    const { endpoints } = (await (await page.request.get('/api/api-endpoints')).json()) as {
+      endpoints: { name: string }[];
+    };
+    expect(endpoints.map((e) => e.name)).toContain('antrag_melden');
+
+    await page.goto('/admin');
+    await expect(
+      page.getByRole('navigation', { name: 'Bereiche' }).getByRole('link', {
+        name: 'Veröffentlichungen',
+      }),
+    ).toBeVisible();
+  });
 });

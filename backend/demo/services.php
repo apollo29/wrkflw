@@ -15,6 +15,7 @@ declare(strict_types=1);
  */
 
 use WorkflowEngine\Action\ActionRegistry;
+use WorkflowEngine\Action\ApiCallAction;
 use WorkflowEngine\Action\CheckDataAction;
 use WorkflowEngine\Action\OtpRequestAction;
 use WorkflowEngine\Action\OtpVerifyAction;
@@ -33,6 +34,7 @@ use WorkflowEngine\Engine\SystemClock;
 use WorkflowEngine\Engine\WorkflowEngine;
 use WorkflowEngine\Http\ApiServices;
 use WorkflowEngine\Http\DataSources;
+use WorkflowEngine\Http\Publications;
 use WorkflowEngine\Model\DataCatalog;
 use WorkflowEngine\Model\DataGateway;
 use WorkflowEngine\Model\DataModel;
@@ -41,11 +43,15 @@ use WorkflowEngine\Model\DataModelStepRule;
 use WorkflowEngine\Model\StaticDataModelSource;
 use WorkflowEngine\Persistence\PdoDataSourceStore;
 use WorkflowEngine\Persistence\PdoOtpThrottle;
+use WorkflowEngine\Persistence\PdoPublicationRepository;
 use WorkflowEngine\Persistence\PdoTablePersistence;
 use WorkflowEngine\Persistence\PdoTemplateRepository;
 use WorkflowEngine\Persistence\PdoWorkflowRepository;
 use WorkflowEngine\Persistence\PersistenceRegistry;
+use WorkflowEngine\Publication\PublicationAdmin;
+use WorkflowEngine\Rest\ApiCallStepRule;
 use WorkflowEngine\Rest\DataSourceAdmin;
+use WorkflowEngine\Rest\RestClient;
 use WorkflowEngine\Rest\RestDataModelSource;
 use WorkflowEngine\Rest\RestOptions;
 use WorkflowEngine\Rest\RestPersistence;
@@ -125,8 +131,11 @@ function wf_demo_services(): array
     $actions->register('write_data', new WriteDataAction($gateway, $renderer, $expressions));
     $actions->register('otp_request', new OtpRequestAction($gateway, new DemoFileMailer($mailLog), $templates, $renderer, $clock, new PdoOtpThrottle($pdo)));
     $actions->register('otp_verify', new OtpVerifyAction($gateway, $clock));
+    // API-Aufruf (ADR 14): Endpunkte aus «Datenquellen → Endpunkte».
+    $actions->register('api_call', new ApiCallAction($store, $store, new RestClient($http, $secrets), $renderer, $options));
 
-    $admin = new DataSourceAdmin($store, $store, $store, $store, $secrets, new UrlGuard(), $http, $registry, $gateway, $repo, $repo, $options, $clock);
+    $admin = new DataSourceAdmin($store, $store, $store, $store, $secrets, new UrlGuard(), $http, $registry, $gateway, $repo, $repo, $options, $clock, endpoints: $store);
+    $publications = new PdoPublicationRepository($pdo, $clock);
 
     $services = new ApiServices(
         engine: $engine,
@@ -134,7 +143,7 @@ function wf_demo_services(): array
         definitions: $repo,
         instances: $repo,
         templates: $templates,
-        validator: new DefinitionValidator($expressions, [new KnownActionRule($actions), new DataModelStepRule($registry)]),
+        validator: new DefinitionValidator($expressions, [new KnownActionRule($actions), new DataModelStepRule($registry), new ApiCallStepRule($store)]),
         actions: $actions,
         catalog: new DataCatalog($registry),
         uploadHandlers: new class () implements UploadHandlerCatalogInterface {
@@ -143,7 +152,9 @@ function wf_demo_services(): array
                 return [new UploadHandler('pdf_max_5mb', 'PDF bis 5 MB', 'Nur PDF-Dateien bis 5 MB.')];
             }
         },
-        dataSources: new DataSources($admin, $store, $store, $store, $store),
+        dataSources: new DataSources($admin, $store, $store, $store, $store, $store),
+        // Veröffentlichungen: nur die Verwaltung; den öffentlichen Start baut die Host-App.
+        publications: new Publications(new PublicationAdmin($publications, $repo), $publications, $env('WF_DEMO_PUBLIC_URL', 'http://localhost:4200/w/')),
     );
 
     return ['pdo' => $pdo, 'services' => $services, 'repo' => $repo, 'templates' => $templates, 'store' => $store, 'secrets' => $secrets, 'mailLog' => $mailLog];
