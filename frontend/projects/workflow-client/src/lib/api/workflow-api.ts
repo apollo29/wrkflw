@@ -6,6 +6,7 @@ import { WfApiError } from './api-error';
 import type {
   ActionInfo,
   AuditEntry,
+  Capabilities,
   Connection,
   ConnectionInput,
   ConnectionTest,
@@ -117,6 +118,7 @@ export class WorkflowApi {
       this.send('GET', '/data-models', undefined, writable ? { writable: 1 } : {}),
     uploadHandlers: (): Observable<{ handlers: UploadHandler[] }> =>
       this.send('GET', '/upload-handlers'),
+    capabilities: (): Observable<Capabilities> => this.send('GET', '/capabilities'),
   };
 
   readonly templates = {
