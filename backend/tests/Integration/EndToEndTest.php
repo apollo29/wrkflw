@@ -27,6 +27,7 @@ use WorkflowEngine\Model\DataModel;
 use WorkflowEngine\Model\DataModelRegistry;
 use WorkflowEngine\Model\DataModelStepRule;
 use WorkflowEngine\Model\StaticDataModelSource;
+use WorkflowEngine\Persistence\PdoOtpThrottle;
 use WorkflowEngine\Persistence\PdoTablePersistence;
 use WorkflowEngine\Persistence\PdoTemplateRepository;
 use WorkflowEngine\Persistence\PdoTriggerLock;
@@ -84,7 +85,7 @@ final class EndToEndTest extends IntegrationTestCase
         $actions->register('start_workflow', new SubWorkflowAction(fn (): WorkflowEngine => $this->engine));
         $actions->register('check_data', new CheckDataAction($data, $renderer));
         $actions->register('write_data', new WriteDataAction($data, $renderer, $expressions));
-        $actions->register('otp_request', new OtpRequestAction($data, $this->mailer, $templates, $renderer, $this->clock));
+        $actions->register('otp_request', new OtpRequestAction($data, $this->mailer, $templates, $renderer, $this->clock, new PdoOtpThrottle($pdo)));
         $actions->register('otp_verify', new OtpVerifyAction($data, $this->clock));
         $this->runner = new WorkflowRunner($this->engine, $this->repo, new PdoTriggerLock($pdo), $this->clock);
 
