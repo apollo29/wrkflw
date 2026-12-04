@@ -25,10 +25,16 @@ final readonly class PublicationStarter
     /** Längere Werte aus der Adresse gelten als nicht gesetzt. */
     private const int VALUE_MAX = 200;
 
+    /**
+     * @param list<string> $protectedInputs dieselbe Liste wie für `PublicationAdmin`. Hier
+     *                                      greift sie auch für Veröffentlichungen, die vor
+     *                                      dem Schutz einer Angabe gespeichert wurden.
+     */
     public function __construct(
         private PublicationRepositoryInterface $publications,
         private WorkflowEngine $engine,
         private ClockInterface $clock = new SystemClock(),
+        private array $protectedInputs = [],
     ) {
     }
 
@@ -63,7 +69,7 @@ final readonly class PublicationStarter
         $publication = $this->page($name);
 
         $fromAddress = [];
-        foreach ($publication->urlInputs as $input) {
+        foreach (array_diff($publication->urlInputs, $this->protectedInputs) as $input) {
             $value = $query[$input] ?? null;
             if (!is_string($value)) {
                 continue;

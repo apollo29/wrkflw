@@ -29,8 +29,9 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
     `schema.sql`), neuer Port `PublicationRepositoryInterface` mit
     `PdoPublicationRepository`, Regeln in `PublicationAdmin` (Name als Teil der Adresse,
     Pflichtangaben fest belegt oder aus der Adresse erlaubt) und `PublicationStarter` für
-    die Host-App. Über `$protectedInputs` nennt die Host-App Angaben, die sie als
-    Kennung liest; sie dürfen einen festen Wert haben, aber nie aus der Adresse kommen. Aus der Adresse kommen nur erlaubte Angaben, feste Werte gewinnen, der
+    die Host-App. Über `$protectedInputs` (an beiden) nennt die Host-App Angaben, die sie
+    als Kennung liest; sie dürfen einen festen Wert haben, aber nie aus der Adresse
+    kommen. Der Start lässt sie auch bei älteren Veröffentlichungen weg. Aus der Adresse kommen nur erlaubte Angaben, feste Werte gewinnen, der
     Kontext der Host-App (etwa `link`) über beide. Durchläufe tragen das Subjekt
     `publication`, jeder Start erhöht einen Zähler.
   - API, nur Admin: `GET`/`POST /publications`, `GET`/`PUT`/`DELETE /publications/{name}`.

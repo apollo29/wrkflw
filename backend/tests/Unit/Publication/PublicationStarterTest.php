@@ -70,6 +70,21 @@ final class PublicationStarterTest extends TestCase
         self::assertSame(1, $this->repo->findPublication('anmeldung')?->starts);
     }
 
+    /**
+     * Geschützte Angaben fallen auch beim Start weg, nicht nur beim Speichern: etwa für
+     * eine Veröffentlichung von früher, bevor die Host-App die Angabe geschützt hat.
+     */
+    public function testProtectedInputsAreDroppedFromTheAddressAtStart(): void
+    {
+        $this->repo->savePublication(new Publication('anmeldung', 'antrag', '', '', true, null, [], ['antragId', 'team']));
+        $starter = new PublicationStarter($this->repo, $this->h->engine, $this->h->clock, ['team']);
+
+        $instance = $starter->start('anmeldung', ['antragId' => 'A-1', 'team' => 'Db']);
+
+        self::assertSame('A-1', $instance->context['antragId']);
+        self::assertArrayNotHasKey('team', $instance->context);
+    }
+
     public function testExtraContextCannotBeReplacedFromTheAddress(): void
     {
         $this->repo->savePublication(new Publication('anmeldung', 'antrag', '', '', true, null, [], ['antragId', 'team']));
