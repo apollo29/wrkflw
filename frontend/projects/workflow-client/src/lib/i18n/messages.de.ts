@@ -204,6 +204,17 @@ export const MESSAGES_DE = {
   'editor.workflow.target': 'Workflow',
   'editor.workflow.none': '— Workflow wählen —',
   'editor.workflow.wait': 'Auf Abschluss warten',
+  'editor.workflow.inputs': 'Startkontext',
+  'editor.workflow.inputs.none':
+    'Dieser Ablauf verlangt keinen Startkontext. Er erhält den ganzen öffentlichen Kontext.',
+  'editor.workflow.inputs.hint':
+    'Der Ablauf erhält den ganzen öffentlichen Kontext; hier zugeordnete Werte gehen vor.',
+  'editor.workflow.inputs.required': 'Pflicht',
+  'editor.workflow.inputs.unset': '— nicht zugeordnet —',
+  'editor.workflow.inputs.custom': 'Eigener Wert …',
+  'editor.workflow.inputs.customPlaceholder': 'Wert oder Text mit {{platzhalter}}',
+  'editor.workflow.inputs.inherited': 'Wird aus {{{name}}} übernommen.',
+  'editor.workflow.inputs.missing': 'Pflichtfeld: bitte zuordnen.',
   'editor.workflow.wait.hint':
     'Ohne Häkchen läuft dieser Ablauf sofort weiter; mit Häkchen wartet er auf das Ergebnis.',
 
@@ -327,6 +338,8 @@ export const MESSAGES_DE = {
   'validation.otp_table_missing': 'Keine Tabelle gewählt.',
   'validation.otp_field_missing': 'Suchfeld oder E-Mail-Feld fehlt.',
   'validation.otp_request_missing': 'Im Ablauf fehlt ein Schritt «Code anfordern».',
+  'validation.workflow_input_missing':
+    'Ein Pflichtfeld des Startkontexts ist weder zugeordnet noch als Variable vorhanden.',
 
   // HTML-Editor (9.11)
   'html.toolbar': 'Formatierung',

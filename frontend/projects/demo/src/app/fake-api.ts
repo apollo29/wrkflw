@@ -24,7 +24,7 @@ import { dataSources, DefinitionView, seedSources, SourcesDb } from './demo-sour
  * Routen nach, die der Client braucht; Zustand in localStorage.
  */
 
-const KEY = 'wrkflw-demo-v3.12';
+const KEY = 'wrkflw-demo-v3.13';
 
 type Status = 'running' | 'waiting_event' | 'waiting_timer' | 'completed' | 'failed' | 'cancelled';
 const RUNNING: readonly Status[] = ['running', 'waiting_event', 'waiting_timer'];
@@ -333,6 +333,12 @@ function structure(definition: Record<string, unknown>): unknown {
         conditional: typeof t['when'] === 'string' && t['when'] !== 'true',
         event: t['event'] ?? null,
       })),
+    })),
+    // Startkontext für den Schritt «Workflow» (F-39).
+    inputs: ((definition['inputs'] ?? []) as Record<string, unknown>[]).map((i) => ({
+      name: i['name'],
+      label: i['label'] ?? i['name'],
+      required: i['required'] === true,
     })),
   };
 }

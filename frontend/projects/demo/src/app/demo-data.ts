@@ -79,7 +79,7 @@ export const DEMO_DEFINITIONS: Record<string, unknown>[] = [
       abschluss: {
         type: 'automatic',
         action: 'start_workflow',
-        config: { workflowId: 'archivierung' },
+        config: { workflowId: 'archivierung', inputs: { aktenzeichen: '{{antrag_id}}' } },
         transitions: [],
       },
     },
@@ -103,11 +103,12 @@ export const DEMO_DEFINITIONS: Record<string, unknown>[] = [
     id: 'archivierung',
     name: 'Archivierung',
     startStep: 'ablegen',
+    inputs: [{ name: 'aktenzeichen', label: 'Aktenzeichen', required: true, beispiel: 'A-1024' }],
     steps: {
       ablegen: {
         type: 'automatic',
         action: 'send_email',
-        config: { to: 'archiv@example.org', subject: 'Archiv' },
+        config: { to: 'archiv@example.org', subject: 'Archiv {{aktenzeichen}}' },
         transitions: [],
       },
     },

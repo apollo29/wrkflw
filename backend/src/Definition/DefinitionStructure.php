@@ -9,7 +9,8 @@ namespace WorkflowEngine\Definition;
  * Schritte mit ihrer Art, wie der Editor sie zeigt, und die Ziele ihrer Übergänge.
  *
  * @phpstan-type StructureStep array{name: string, kind: string, transitions: list<array{to: string, conditional: bool, event: ?string}>}
- * @phpstan-type Structure array{startStep: string, steps: list<StructureStep>}
+ * @phpstan-type StructureInput array{name: string, label: string, required: bool}
+ * @phpstan-type Structure array{startStep: string, steps: list<StructureStep>, inputs: list<StructureInput>}
  */
 final class DefinitionStructure
 {
@@ -47,7 +48,13 @@ final class DefinitionStructure
             ];
         }
 
-        return ['startStep' => $definition->startStep, 'steps' => $steps];
+        // Der Startkontext, damit der Editor ihn am Schritt «Workflow» zuordnen kann (F-39).
+        $inputs = array_map(
+            static fn (WorkflowInput $i): array => ['name' => $i->name, 'label' => $i->label, 'required' => $i->required],
+            $definition->inputs,
+        );
+
+        return ['startStep' => $definition->startStep, 'steps' => $steps, 'inputs' => $inputs];
     }
 
     /** automatic, interactive, timer, workflow, check, write, otp-request oder otp-verify. */

@@ -81,7 +81,7 @@ final class EndToEndTest extends IntegrationTestCase
         $this->mailer = new ArrayMailer();
         $this->engine = new WorkflowEngine($this->repo, $actions, $expressions, $this->clock);
         $actions->register('send_email', new SendEmailAction($this->mailer, $templates, $renderer));
-        $actions->register('start_workflow', new SubWorkflowAction(fn (): WorkflowEngine => $this->engine));
+        $actions->register('start_workflow', new SubWorkflowAction(fn (): WorkflowEngine => $this->engine, $renderer));
         $actions->register('check_data', new CheckDataAction($data, $renderer));
         $actions->register('write_data', new WriteDataAction($data, $renderer, $expressions));
         $actions->register('otp_request', new OtpRequestAction($data, $this->mailer, $templates, $renderer, $this->clock));

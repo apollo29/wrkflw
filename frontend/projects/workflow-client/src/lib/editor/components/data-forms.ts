@@ -5,9 +5,12 @@ import {
   Directive,
   inject,
   input,
+  signal,
 } from '@angular/core';
-import type { ModelInfo } from '../../api/models';
-import { WfTranslatePipe } from '../../i18n/i18n';
+import type { ModelInfo, StructureInput } from '../../api/models';
+import { WfI18n, WfTranslatePipe } from '../../i18n/i18n';
+import { contextVariables } from '../model/context-vars';
+import { workflowInputs } from '../model/local-checks';
 import { WfField } from '../../ui/field';
 import { EditorStep } from '../model/definition-mapping';
 import { OTP } from '../model/operations';
@@ -654,5 +657,135 @@ export class WfOtpVerifyForm extends DataForm {
       'fields',
       model.fields.map((f) => f.name).filter((f) => chosen.has(f)),
     );
+  }
+}
+
+/** Auswahl «eigener Wert» in der Liste der Variablen. */
+const CUSTOM = '__custom__';
+
+/**
+ * Startkontext des gewählten Ablaufs (F-39): je Feld eine verfügbare Kontext-Variable oder
+ * ein eigener Wert (Text mit Platzhaltern). Gespeichert in `config.inputs`.
+ */
+@Component({
+  selector: 'wf-workflow-inputs-form',
+  imports: [WfField, WfTranslatePipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'wf-ed-stack', 'data-testid': 'workflow-inputs' },
+  template: `
+    <h4 class="wf-field-label">{{ 'editor.workflow.inputs' | wfT }}</h4>
+    @if (inputs().length === 0) {
+      <p class="wf-hint">{{ 'editor.workflow.inputs.none' | wfT }}</p>
+    } @else {
+      <p class="wf-hint">{{ 'editor.workflow.inputs.hint' | wfT }}</p>
+      <div class="wf-g12">
+        @for (input of inputs(); track input.name) {
+          @let choice = choiceOf(input.name);
+          <wf-field
+            class="wf-c-6 wf-c-sm-12"
+            [label]="
+              input.label +
+              (input.required ? ' · ' + ('editor.workflow.inputs.required' | wfT) : '')
+            "
+            [hint]="hintOf(input.name)"
+            [error]="
+              missing(input.name, input.required) ? ('editor.workflow.inputs.missing' | wfT) : null
+            "
+          >
+            <select
+              class="wf-inp"
+              [disabled]="store.readOnly()"
+              (change)="choose(input.name, val($event))"
+              [attr.data-input]="input.name"
+            >
+              <option value="" [selected]="choice === ''">
+                {{ 'editor.workflow.inputs.unset' | wfT }}
+              </option>
+              @for (v of variables(); track v) {
+                <option [value]="v" [selected]="choice === v">{{ token(v) }}</option>
+              }
+              <option [value]="custom" [selected]="choice === custom">
+                {{ 'editor.workflow.inputs.custom' | wfT }}
+              </option>
+            </select>
+            @if (choice === custom) {
+              <input
+                class="wf-inp wf-mono"
+                [value]="mapped()[input.name] ?? ''"
+                [readonly]="store.readOnly()"
+                [placeholder]="'editor.workflow.inputs.customPlaceholder' | wfT"
+                (input)="setValue(input.name, val($event))"
+                [attr.data-input-custom]="input.name"
+              />
+            }
+          </wf-field>
+        }
+      </div>
+    }
+  `,
+})
+export class WfWorkflowInputsForm extends DataForm {
+  private readonly i18n = inject(WfI18n);
+  protected readonly custom = CUSTOM;
+  /** Felder, bei denen gerade «eigener Wert» gewählt ist, auch solange er leer ist. */
+  private readonly customOpen = signal<ReadonlySet<string>>(new Set());
+
+  protected readonly inputs = computed<readonly StructureInput[]>(() => {
+    const id = this.text('workflowId');
+    return this.store.catalogs().definitions.find((d) => d.id === id)?.structure?.inputs ?? [];
+  });
+  /** Verfügbare Variablen, ohne die, die dieser Schritt selbst erst setzt. */
+  protected readonly variables = computed(() =>
+    contextVariables(this.store.model())
+      .filter((v) => v.origin.kind === 'input' || v.origin.step !== this.step().name)
+      .map((v) => v.name),
+  );
+  protected readonly mapped = computed(() => workflowInputs(this.step().config));
+
+  protected choiceOf(name: string): string {
+    const value = this.mapped()[name];
+    if (value === undefined) {
+      return this.customOpen().has(name) ? CUSTOM : '';
+    }
+    const single = /^\{\{\s*([\w.]+)\s*\}\}$/.exec(value.trim());
+    return single && this.variables().includes(single[1]!) ? single[1]! : CUSTOM;
+  }
+
+  protected missing(name: string, required: boolean): boolean {
+    return required && this.mapped()[name] === undefined && !this.variables().includes(name);
+  }
+
+  protected hintOf(name: string): string | null {
+    if (this.mapped()[name] === undefined && this.variables().includes(name)) {
+      return this.i18n.t('editor.workflow.inputs.inherited', { name });
+    }
+    return null;
+  }
+
+  protected choose(name: string, choice: string): void {
+    this.customOpen.update((open) => {
+      const next = new Set(open);
+      if (choice === CUSTOM) {
+        next.add(name);
+      } else {
+        next.delete(name);
+      }
+      return next;
+    });
+    if (choice === CUSTOM) {
+      // Der bisherige Wert bleibt als Ausgangspunkt stehen.
+      return;
+    }
+    this.setValue(name, choice === '' ? '' : this.token(choice));
+  }
+
+  protected setValue(name: string, value: string): void {
+    const next: Record<string, string> = { ...this.mapped() };
+    if (value.trim() === '') {
+      delete next[name];
+    } else {
+      next[name] = value;
+    }
+    this.setConfig('inputs', Object.keys(next).length > 0 ? next : undefined);
   }
 }

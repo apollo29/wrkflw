@@ -119,7 +119,7 @@ function wf_demo_services(): array
     $actions = new ActionRegistry();
     $engine = new WorkflowEngine($repo, $actions, $expressions, $clock);
     $actions->register('send_email', new SendEmailAction(new DemoFileMailer($mailLog), $templates, $renderer));
-    $actions->register('start_workflow', new SubWorkflowAction(static fn (): WorkflowEngine => $engine));
+    $actions->register('start_workflow', new SubWorkflowAction(static fn (): WorkflowEngine => $engine, $renderer));
     $actions->register('check_data', new CheckDataAction($gateway, $renderer));
     $actions->register('write_data', new WriteDataAction($gateway, $renderer, $expressions));
     $actions->register('otp_request', new OtpRequestAction($gateway, new DemoFileMailer($mailLog), $templates, $renderer, $clock));
