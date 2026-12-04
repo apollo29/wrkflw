@@ -56,6 +56,9 @@ final class EngineHarness
 
     public readonly InMemoryOtpThrottle $otpThrottle;
 
+    /** Absender der laufenden Anfrage für `otp_request`; im Test frei setzbar. */
+    public readonly FixedRequestOrigin $origin;
+
     public function __construct(EngineOptions $options = new EngineOptions())
     {
         $this->clock = new FrozenClock();
@@ -78,7 +81,8 @@ final class EngineHarness
         $this->actions->register('check_data', new CheckDataAction($this->data, $renderer));
         $this->actions->register('write_data', new WriteDataAction($this->data, $renderer, $this->expressions));
         $this->otpThrottle = new InMemoryOtpThrottle();
-        $this->actions->register('otp_request', new OtpRequestAction($this->data, $this->mailer, $this->templates, $renderer, $this->clock, $this->otpThrottle));
+        $this->origin = new FixedRequestOrigin();
+        $this->actions->register('otp_request', new OtpRequestAction($this->data, $this->mailer, $this->templates, $renderer, $this->clock, $this->otpThrottle, $this->origin));
         $this->actions->register('otp_verify', new OtpVerifyAction($this->data, $this->clock));
 
         $this->validator = new DefinitionValidator($this->expressions, [

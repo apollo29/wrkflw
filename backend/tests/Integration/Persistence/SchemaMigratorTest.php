@@ -57,7 +57,7 @@ final class SchemaMigratorTest extends IntegrationTestCase
         self::assertContains('wf_publication', $this->tables());
         self::assertSame([], $this->migrator()->migrate(), 'zweiter Lauf ohne Wirkung');
         self::assertSame(
-            ['001_wf_template_type.sql', '002_wf_definition_status.sql', '3.0.0-001-v3.sql', '3.0.0-002-rest.sql', '3.3.0-001-otp-throttle.sql', '3.3.0-002-publication.sql'],
+            ['001_wf_template_type.sql', '002_wf_definition_status.sql', '3.0.0-001-v3.sql', '3.0.0-002-rest.sql', '3.3.0-001-otp-throttle.sql', '3.3.0-002-publication.sql', '3.4.0-001-otp-requester.sql'],
             $this->migrator()->appliedMigrations(),
         );
     }
@@ -69,10 +69,13 @@ final class SchemaMigratorTest extends IntegrationTestCase
 
         $applied = $this->migrator()->migrate();
 
-        self::assertSame(['001_wf_template_type.sql', '002_wf_definition_status.sql', '3.0.0-001-v3.sql', '3.0.0-002-rest.sql', '3.3.0-001-otp-throttle.sql', '3.3.0-002-publication.sql'], $applied);
+        self::assertSame(['001_wf_template_type.sql', '002_wf_definition_status.sql', '3.0.0-001-v3.sql', '3.0.0-002-rest.sql', '3.3.0-001-otp-throttle.sql', '3.3.0-002-publication.sql', '3.4.0-001-otp-requester.sql'], $applied);
         self::assertSame([], $this->migrator()->migrate());
         self::assertContains('wf_otp_throttle', $this->tables());
         self::assertContains('wf_publication', $this->tables());
+        $requester = $this->pdo()->query("SHOW COLUMNS FROM wf_otp_throttle LIKE 'requester_key'");
+        self::assertNotFalse($requester);
+        self::assertCount(1, $requester->fetchAll(), 'Grenze je Anfragendem (3.4.0-001)');
 
         $clock = new FrozenClock('2026-10-31 09:00:00');
         $repo = new PdoWorkflowRepository($this->pdo(), $clock);

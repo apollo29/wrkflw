@@ -9,6 +9,22 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 
 ## [Unreleased]
 
+### Sicherheit
+
+- **Bestätigungscodes: niemand sperrt eine Person mehr aus.** Bisher galt «je Adresse
+  höchstens fünf Mails pro Stunde» für alle zusammen. Wer die Kennung einer Person kannte,
+  konnte also fünfmal «Code senden» drücken und sie für eine Stunde aussperren. Jetzt
+  zählt die Grenze je Adresse und Anfragendem (`MAX_PER_HOUR`, 5); je Adresse gehen
+  insgesamt höchstens `MAX_PER_HOUR_OVERALL` (20) Mails pro Stunde hinaus. Nach aussen
+  sieht es weiter gleich aus (ADR 13, Nachtrag 3.4).
+  - Neuer Port `RequestOriginInterface`: Die Host-App nennt den Anfragenden, etwa die IP.
+    Neuer letzter Konstruktor-Parameter `$origin` von `OtpRequestAction`, optional.
+  - Neuer Port `RequesterAwareOtpThrottleInterface` (erweitert `OtpThrottleInterface`
+    um `acquireFrom`). `PdoOtpThrottle` setzt ihn um; Spalte `requester_key` in
+    `wf_otp_throttle` (Migration `3.4.0-001-otp-requester.sql`, auch in `schema.sql`).
+  - Abwärtskompatibel: `OtpThrottleInterface` bleibt unverändert. Eigene Bremsen von 3.3
+    und Host-Apps ohne `$origin` behalten das Verhalten von 3.3.
+
 ## [3.3.0] – 2026-12-04
 
 Startkontext im Schritt «Workflow», Bremse für Bestätigungscodes über Durchläufe hinweg,
