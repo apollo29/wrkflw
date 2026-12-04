@@ -90,6 +90,19 @@ export interface EditorStep {
    * nichts ändert.
    */
   publicVisible: boolean | null;
+  /**
+   * `ui.showSensitive`: Kontext-Schlüssel, die DIESER Schritt auf der
+   * öffentlichen Seite zeigen darf.
+   *
+   * Welche Felder heikel sind, entscheidet die Host-App — sie liest die
+   * Freigabe, und ohne sie lässt sie die Werte aus dem öffentlichen Kontext
+   * heraus. Der Editor trägt die Liste nur, wie er `ui.public` trägt.
+   *
+   * Leer heisst «keine Freigabe» und wird NICHT in die Definition geschrieben:
+   * sonst wäre jede bestehende Definition beim nächsten Speichern um ein
+   * leeres Feld reicher, das nichts ändert.
+   */
+  sensitiveKeys: string[];
   delaySeconds: number | null;
   /**
    * Nur interaktiv mit Aktion (Bestätigungscode, ADR 13): Ereignisse, bei denen die
@@ -135,6 +148,14 @@ function asArray(value: unknown): unknown[] {
 
 function asString(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value : fallback;
+}
+
+/** Die nicht-leeren Zeichenketten einer Liste, getrimmt. */
+function asKeyList(value: unknown): string[] {
+  return asArray(value)
+    .filter((e): e is string => typeof e === 'string')
+    .map((e) => e.trim())
+    .filter((e) => e !== '');
 }
 
 export function emptyCondition(): EditorCondition {
@@ -258,6 +279,7 @@ function stepFromJson(name: string, raw: Record<string, unknown>): EditorStep {
     }),
     pageTemplateId: asString(ui['template']) || asString(ui['templateId']),
     backAllowed: ui['back'] === true,
+    sensitiveKeys: asKeyList(ui['showSensitive']),
     publicVisible: typeof ui['public'] === 'boolean' ? ui['public'] : null,
     delaySeconds: typeof delay === 'number' ? delay : null,
     actionOn: Array.isArray(actionOn)
@@ -368,6 +390,9 @@ function stepToJson(step: EditorStep): Record<string, unknown> {
     if (step.publicVisible !== null) {
       ui['public'] = step.publicVisible;
     }
+    if (step.sensitiveKeys.length > 0) {
+      ui['showSensitive'] = [...step.sensitiveKeys];
+    }
     out['ui'] = ui;
   } else if (step.publicVisible !== null) {
     // Ein automatischer oder Timer-Schritt hat sonst gar kein `ui`. Wer ihn
@@ -387,6 +412,11 @@ function stepToJson(step: EditorStep): Record<string, unknown> {
     }
     if (step.pageTemplateId !== '') {
       ui['template'] = step.pageTemplateId;
+    }
+    // Auch hier: ein sichtbarer Hintergrundschritt zeigt seine Seitenvorlage,
+    // und in der kann ein Platzhalter auf ein heikles Feld zeigen.
+    if (step.sensitiveKeys.length > 0) {
+      ui['showSensitive'] = [...step.sensitiveKeys];
     }
     out['ui'] = ui;
   }
@@ -779,6 +809,7 @@ export function emptyStep(name: string, type: StepType): EditorStep {
     pageTemplateId: '',
     backAllowed: false,
     publicVisible: null,
+    sensitiveKeys: [],
     delaySeconds: type === 'timer' ? 3600 : null,
     actionOn: null,
     transitions: [],

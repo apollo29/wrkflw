@@ -27,9 +27,16 @@ Pflichtfelder an interaktiven Schritten (ADR 15).
   sobald der Schritt ein Pflichtfeld hat.
 - **Client, Runner:** Pflichtfelder tragen ein `*`; die Meldung erscheint auch an Checkbox
   und Datei-Feld.
+- **Editor: Freigabe heikler Felder je Schritt** (aus der Coach-Admin übernommen). Ein
+  Eingabe-Schritt (und ein sichtbarer Hintergrundschritt) trägt im Feld «Heikle Felder
+  freigeben» die Kontext-Schlüssel, die er auf der öffentlichen Seite zeigen darf
+  (`ui.showSensitive`). Welche Felder heikel sind, entscheidet die Host-App. Leer bleibt der
+  Schlüssel aus der Definition heraus.
 
 ### Behoben
 
+- **Editor: `ui.showSensitive` ging beim Speichern verloren.** `toDefinition` baut das `ui`
+  eines Eingabe-Schritts neu auf und kannte den Schlüssel nicht.
 - **E2E:** Abnahme 9.15-14 las die Aktionsliste, bevor der Schritt gewechselt hatte, und
   scheiterte gelegentlich.
 

@@ -170,6 +170,9 @@ export const MESSAGES_DE = {
   'editor.step.title': 'Überschrift',
   'editor.step.titlePublic': 'Überschrift (auf der öffentlichen Seite)',
   'editor.step.description': 'Beschreibung',
+  'editor.step.sensitive': 'Heikle Felder freigeben (optional)',
+  'editor.step.sensitive.hint':
+    'Kontext-Schlüssel, mit Komma getrennt — etwa «p_iban, p_ahv_nummer». Ohne Freigabe bleiben heikle Werte auf der öffentlichen Seite leer, auch wenn die Seitenvorlage einen Platzhalter darauf hat. Gilt nur für diesen Schritt.',
   'editor.step.back': 'Ein Schritt zurück erlaubt',
   'editor.step.back.hint':
     'Führt zum zuletzt besuchten interaktiven Schritt. Bereits Geschehenes, etwa eine versendete Mail, wird nicht rückgängig gemacht.',
