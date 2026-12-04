@@ -84,6 +84,14 @@ in `wf_otp_throttle` ab (Migration `3.3.0-001-otp-throttle.sql`, auch in `schema
   Versand scheitert: im Zweifel lieber keine zweite Mail.
 - Gebremst geht keine Mail hinaus, und nach aussen sieht es aus wie bei einer unbekannten
   Kennung. Galt im selben Durchlauf schon ein Code für dieselbe Kennung, gilt er weiter.
+- **Zielkonflikt:** Die Obergrenze je Adresse kennt den Anfragenden nicht. Wer die Kennung
+  einer Person kennt, kann ihr Kontingent laufend aufbrauchen, mit einer Anfrage alle zwölf
+  Minuten. Solange er das tut, bekommt die Person über diesen Ablauf keinen neuen Code; die
+  Mails erreichen sie zwar, gelten aber nur in den Durchläufen des Angreifers. Das nehmen
+  wir hin: Statt beliebig vieler Mails gehen höchstens fünf pro Stunde hinaus, und eine
+  Meldung «gebremst» würde verraten, dass die Kennung existiert. Eine Grenze je
+  Anfragendem (IP, Sitzung) kann nur die Host-App ziehen, vor der Aktion wie das Limit je
+  Link in der Coach-Admin; sie dämpft auch diesen Fall.
 - Der Parameter ist optional, damit bestehende Host-Apps unverändert weiterlaufen (Q-10).
   Ohne ihn gilt nur die Sperre im Kontext wie in 3.2.0. Host-Apps mit öffentlichen Links
   sollten `PdoOtpThrottle` oder eine eigene Umsetzung übergeben.
