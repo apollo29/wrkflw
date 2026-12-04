@@ -2,7 +2,10 @@ import { ChangeDetectionStrategy, Component, computed, inject, viewChild } from 
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { map } from 'rxjs';
+import { WfCapabilities } from '../api/capabilities';
+import { WfTranslatePipe } from '../i18n/i18n';
 import { wfBeforeUnload, WfUnsavedChanges } from '../shell/unsaved-changes';
+import { WfBanner } from '../ui/banner';
 import { WfConnectionEditor } from './connection-editor';
 import { WfModelEditor } from './model-editor';
 import { WfTriggerEditor } from './trigger-editor';
@@ -11,26 +14,39 @@ import { SOURCE_AREAS, SourceArea } from './source-parts';
 /**
  * Reiter «Datenquellen» (9.16): Verbindungen, Datenmodelle und Trigger. Bereich und Auswahl
  * stehen in der Adresse (`?bereich=modelle&id=antrag`), damit sie sich verlinken lassen.
+ *
+ * Hat die Host-App die Datenquellen nicht eingeschaltet, fehlen ihre Routen. Die Shell
+ * blendet den Reiter dann aus; wer die Adresse trotzdem aufruft, liest hier, was fehlt.
  */
 @Component({
   selector: 'wf-data-sources',
-  imports: [WfConnectionEditor, WfModelEditor, WfTriggerEditor],
+  imports: [WfConnectionEditor, WfModelEditor, WfTriggerEditor, WfBanner, WfTranslatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @switch (area()) {
-      @case ('modelle') {
-        <wf-model-editor [selectedId]="id()" />
+    @if (capabilities.dataSources()) {
+      @switch (area()) {
+        @case ('modelle') {
+          <wf-model-editor [selectedId]="id()" />
+        }
+        @case ('trigger') {
+          <wf-trigger-editor [selectedId]="id()" />
+        }
+        @default {
+          <wf-connection-editor [selectedId]="id()" />
+        }
       }
-      @case ('trigger') {
-        <wf-trigger-editor [selectedId]="id()" />
-      }
-      @default {
-        <wf-connection-editor [selectedId]="id()" />
-      }
+    } @else if (capabilities.settled()) {
+      <wf-banner
+        tone="info"
+        [heading]="'sources.unavailable' | wfT"
+        data-testid="sources-unavailable"
+        >{{ 'sources.unavailable.hint' | wfT }}</wf-banner
+      >
     }
   `,
 })
 export class WfDataSourcesPage implements WfUnsavedChanges {
+  protected readonly capabilities = inject(WfCapabilities);
   private readonly route = inject(ActivatedRoute);
   private readonly params = toSignal(
     this.route.queryParamMap.pipe(map((p) => ({ area: p.get('bereich'), id: p.get('id') }))),

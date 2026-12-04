@@ -50,6 +50,7 @@ final class ApiFactory
         ['GET', '/actions', 'actions'],
         ['GET', '/data-models', 'dataModels'],
         ['GET', '/upload-handlers', 'uploadHandlers'],
+        ['GET', '/capabilities', 'capabilities'],
     ];
 
     /** @var list<array{0: string, 1: string, 2: string}> */

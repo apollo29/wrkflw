@@ -739,6 +739,8 @@ export const demoBackend: HttpInterceptorFn = (req, next) => {
       });
     case 'GET upload-handlers':
       return ok({ handlers: DEMO_UPLOAD_HANDLERS });
+    case 'GET capabilities':
+      return ok({ dataSources: true });
   }
   if (path[0] === 'templates') {
     return templates(db, url, req, path);
