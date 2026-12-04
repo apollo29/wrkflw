@@ -121,6 +121,41 @@ describe('WorkflowApi', () => {
     expect(apiError.fieldErrors()).toEqual({ baseUrl: ['Nur HTTPS.'] });
   });
 
+  it('manages publications by name', () => {
+    const { api, http } = setup();
+    const input = {
+      name: 'anmeldung',
+      definitionId: 'anmeldung',
+      title: 'Anmeldung',
+      description: '',
+      active: true,
+      validUntil: null,
+      fixedInputs: {},
+      urlInputs: ['team'],
+    };
+
+    api.publications.list().subscribe();
+    http.expectOne({ method: 'GET', url: '/api/publications' }).flush({ publications: [] });
+
+    api.publications.get('anmeldung').subscribe();
+    http.expectOne({ method: 'GET', url: '/api/publications/anmeldung' }).flush({});
+
+    api.publications.create(input).subscribe();
+    const post = http.expectOne({ method: 'POST', url: '/api/publications' });
+    expect(post.request.body).toEqual(input);
+    post.flush({}, { status: 201, statusText: 'Created' });
+
+    api.publications.update('anmeldung', input).subscribe();
+    const put = http.expectOne({ method: 'PUT', url: '/api/publications/anmeldung' });
+    expect(put.request.body).toEqual(input);
+    put.flush({});
+
+    api.publications.delete('a b').subscribe();
+    http
+      .expectOne({ method: 'DELETE', url: '/api/publications/a%20b' })
+      .flush(null, { status: 204, statusText: 'No Content' });
+  });
+
   it('maps server and network failures', async () => {
     const { api, http } = setup();
     const server = firstValueFrom(api.definitions.get('x')).catch((e: unknown) => e as WfApiError);

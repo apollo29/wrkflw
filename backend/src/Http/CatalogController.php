@@ -47,6 +47,9 @@ final readonly class CatalogController
      */
     public function capabilities(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
-        return JsonIo::json($response, ['dataSources' => $this->s->dataSources !== null]);
+        return JsonIo::json($response, [
+            'dataSources' => $this->s->dataSources !== null,
+            'publications' => $this->s->publications !== null,
+        ]);
     }
 }

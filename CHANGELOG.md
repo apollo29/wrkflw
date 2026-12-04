@@ -44,6 +44,23 @@ Reiter «Datenquellen» nur bei Bedarf und Korrekturen im Editor.
   - Der neue letzte Konstruktor-Parameter `$throttle` von `OtpRequestAction` ist
     optional. Ohne ihn gilt die Sperre wie in 3.2.0 nur im Durchlauf; Host-Apps mit
     öffentlichen Links sollten ihn setzen.
+- **Neu: Veröffentlichungen.** Öffentliche Adressen, über die Unbekannte einen Workflow
+  starten, etwa `https://…/w/anmeldung`.
+  - Engine: Tabelle `wf_publication` (Migration `3.3.0-002-publication.sql`, auch in
+    `schema.sql`), neuer Port `PublicationRepositoryInterface` mit
+    `PdoPublicationRepository`, Regeln in `PublicationAdmin` (Name als Teil der Adresse,
+    Pflichtangaben fest belegt oder aus der Adresse erlaubt) und `PublicationStarter` für
+    die Host-App. Über `$protectedInputs` (an beiden) nennt die Host-App Angaben, die sie
+    als Kennung liest; sie dürfen einen festen Wert haben, aber nie aus der Adresse
+    kommen. Der Start lässt sie auch bei älteren Veröffentlichungen weg. Aus der Adresse kommen nur erlaubte Angaben, feste Werte gewinnen, der
+    Kontext der Host-App (etwa `link`) über beide. Durchläufe tragen das Subjekt
+    `publication`, jeder Start erhöht einen Zähler.
+  - API, nur Admin: `GET`/`POST /publications`, `GET`/`PUT`/`DELETE /publications/{name}`.
+    Die Routen gibt es nur, wenn die Host-App `ApiServices::$publications` mit dem
+    Präfix der Adressen liefert; `GET /capabilities` meldet dann `publications: true`.
+  - Client: Reiter «Veröffentlichungen» mit Startangaben, fertiger Adresse samt
+    «Kopieren» und einem Hinweis, wenn der Workflow Daten schreibt.
+  - Den Start selbst, mit Captcha und Ratenbegrenzung, bietet die Host-App an.
 - **Neu:** `GET /capabilities` meldet, welche optionalen Teile die Host-App eingeschaltet
   hat, bisher nur `dataSources`. Die Route kommt hinzu, bestehende Antworten bleiben gleich.
   Im Client lädt `WfCapabilities` die Angabe einmal und teilt sie.

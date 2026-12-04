@@ -65,3 +65,7 @@ export * from './lib/editor/html/email-extensions';
 // Datenquellen
 export * from './lib/data-sources/data-source-forms';
 export * from './lib/data-sources/data-sources-page';
+
+// Veröffentlichungen
+export * from './lib/publications/publication-forms';
+export * from './lib/publications/publications-page';

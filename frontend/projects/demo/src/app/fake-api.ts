@@ -74,7 +74,25 @@ interface Db {
   instances: StoredInstance[];
   templates: StoredTemplate[];
   sources: SourcesDb;
+  publications: StoredPublication[];
 }
+
+/** Veröffentlichung ohne die Adresse; die entsteht beim Ausliefern. */
+interface StoredPublication {
+  name: string;
+  definitionId: string;
+  title: string;
+  description: string;
+  active: boolean;
+  validUntil: string | null;
+  fixedInputs: Record<string, string>;
+  urlInputs: string[];
+  starts: number;
+  updatedAt: string;
+}
+
+/** Präfix der öffentlichen Adressen in der Demo. */
+const DEMO_PUBLIC_PREFIX = 'https://demo.example.org/w/';
 
 interface ValidationError {
   code: string;
@@ -200,6 +218,7 @@ function seed(): Db {
     instances,
     templates: DEMO_TEMPLATES.map((x) => ({ ...x })),
     sources: seedSources(),
+    publications: [],
   };
 }
 
@@ -210,6 +229,7 @@ function load(): Db {
       const db = JSON.parse(raw) as Db;
       db.templates ??= DEMO_TEMPLATES.map((x) => ({ ...x }));
       db.sources ??= seedSources();
+      db.publications ??= [];
       return db;
     }
   } catch {
@@ -672,6 +692,78 @@ function templateUsage(
   return usage;
 }
 
+/** Öffentliche Adressen im Speicher; die Regeln prüft hier nur das Nötigste. */
+function publications(db: Db, req: HttpRequest<unknown>, path: string[]) {
+  const view = (p: StoredPublication) => ({ ...p, url: DEMO_PUBLIC_PREFIX + p.name });
+  const fromBody = (name: string, starts: number): StoredPublication | null => {
+    const b = (req.body ?? {}) as Partial<StoredPublication>;
+    if (!b.definitionId || !db.definitions[b.definitionId]) {
+      return null;
+    }
+    return {
+      name,
+      definitionId: b.definitionId,
+      title: b.title ?? '',
+      description: b.description ?? '',
+      active: b.active === true,
+      validUntil: b.validUntil ?? null,
+      fixedInputs: { ...(b.fixedInputs ?? {}) },
+      urlInputs: [...(b.urlInputs ?? [])],
+      starts,
+      updatedAt: new Date().toISOString(),
+    };
+  };
+  const unknownWorkflow = () =>
+    fail(422, 'validation_error', 'Bitte die markierten Angaben prüfen.', {
+      fields: { definitionId: ['Diesen Workflow gibt es nicht.'] },
+    });
+
+  const name = path[1];
+  if (!name) {
+    if (req.method === 'GET') {
+      return ok({ publications: db.publications.map(view) });
+    }
+    if (req.method !== 'POST') return fail(405, 'method_not_allowed', 'Nicht erlaubt.');
+    const wanted = String((req.body as { name?: unknown } | null)?.name ?? '').trim();
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(wanted) || wanted.length > 64) {
+      return fail(422, 'validation_error', 'Bitte die markierten Angaben prüfen.', {
+        fields: { name: ['Nur Kleinbuchstaben, Ziffern und einzelne Bindestriche.'] },
+      });
+    }
+    if (db.publications.some((p) => p.name === wanted)) {
+      return fail(409, 'exists', `Eine Veröffentlichung '${wanted}' gibt es bereits.`);
+    }
+    const created = fromBody(wanted, 0);
+    if (!created) return unknownWorkflow();
+    db.publications.push(created);
+    persist(db);
+    return ok(view(created), 201);
+  }
+
+  const index = db.publications.findIndex((p) => p.name === name);
+  const current = db.publications[index];
+  if (!current) {
+    return fail(404, 'not_found', `Veröffentlichung '${name}' nicht gefunden.`);
+  }
+  switch (req.method) {
+    case 'GET':
+      return ok(view(current));
+    case 'PUT': {
+      const updated = fromBody(name, current.starts);
+      if (!updated) return unknownWorkflow();
+      db.publications[index] = updated;
+      persist(db);
+      return ok(view(updated));
+    }
+    case 'DELETE':
+      db.publications.splice(index, 1);
+      persist(db);
+      return ok(null, 204);
+    default:
+      return fail(405, 'method_not_allowed', 'Nicht erlaubt.');
+  }
+}
+
 function templates(db: Db, url: URL, req: HttpRequest<unknown>, path: string[]) {
   const id = path[1];
   if (!id) {
@@ -746,7 +838,10 @@ export const demoBackend: HttpInterceptorFn = (req, next) => {
     case 'GET upload-handlers':
       return ok({ handlers: DEMO_UPLOAD_HANDLERS });
     case 'GET capabilities':
-      return ok({ dataSources: true });
+      return ok({ dataSources: true, publications: true });
+  }
+  if (path[0] === 'publications') {
+    return publications(db, req, path);
   }
   if (path[0] === 'templates') {
     return templates(db, url, req, path);

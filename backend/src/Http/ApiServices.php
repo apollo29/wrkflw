@@ -16,7 +16,8 @@ use WorkflowEngine\Model\DataCatalog;
 
 /**
  * Was die API braucht, gebündelt. Die Host-App baut es einmal zusammen; ohne
- * Datenquellen-Teil fehlen die Routen `/data-sources/*`.
+ * Datenquellen-Teil fehlen die Routen `/data-sources/*`, ohne Veröffentlichungen die
+ * Routen `/publications/*`.
  */
 final readonly class ApiServices
 {
@@ -31,6 +32,7 @@ final readonly class ApiServices
         public DataCatalog $catalog,
         public ?UploadHandlerCatalogInterface $uploadHandlers = null,
         public ?DataSources $dataSources = null,
+        public ?Publications $publications = null,
     ) {
     }
 }
