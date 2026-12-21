@@ -56,7 +56,9 @@ final readonly class SafeHttpClient
                 // sich zwischen Symfony 7.4 und 8.x.
                 $headers = [];
                 foreach ($response->getHeaders(false) as $name => $values) {
-                    $headers[(string) $name] = array_values($values);
+                    foreach ($values as $value) {
+                        $headers[(string) $name][] = $value;
+                    }
                 }
 
                 if ($status >= 300 && $status < 400 && isset($headers['location'][0])) {
