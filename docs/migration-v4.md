@@ -202,6 +202,15 @@ Daten. Vor dem Heben einer 2.x- oder 3.x-Datenbank eine Sicherung anlegen: Maria
 nehmen Schemaänderungen nicht zurück, und einen Rückweg auf 3.x gibt es nicht. Bricht ein Lauf
 ab, hilft ein zweiter; er macht dort weiter.
 
+- **Nur ein Lauf gleichzeitig.** Starten zwei Deployments die Migrationen zugleich, bricht
+  meist einer mit «Table already exists» ab. Das Schema ist danach vollständig; im Zweifel
+  noch einmal ausführen. In Laravel hilft `php artisan migrate --isolated`.
+- **Kollation aus 2.x bleibt.** `wf_definition`, `wf_instance`, `wf_history` und `wf_template`
+  behalten beim Heben die Kollation, mit der 2.x sie angelegt hat (die Vorgabe des Servers,
+  etwa `utf8mb4_general_ci`), wie schon beim Umstieg auf 3.x. Neue Tabellen haben
+  `utf8mb4_unicode_ci`. Die Engine verknüpft nur Tabellen gleicher Herkunft; wer in eigenen
+  Abfragen mischt, gibt die Kollation an.
+
 ### In die Migrationen des Hosts einreihen (Laravel)
 
 Das Paket aus #46 bringt diese Dateien mit. Bis dahin legt der Host je Name aus

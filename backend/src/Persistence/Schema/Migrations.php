@@ -21,7 +21,7 @@ use WorkflowEngine\Persistence\DatabaseConnection;
  *
  * Jede Migration ist wiederholbar: Sie prüft über den Schema-Builder, ob Tabelle, Spalte
  * oder Index schon da ist (auf MariaDB und MySQL gleich, ohne `IF NOT EXISTS`). DDL ist in
- * MariaDB und MySQL nicht transaktional; eine abgebrochene Migration wird deshalb nicht
+ * MariaDB und MySQL nicht transaktional (auf SQLite schon, siehe SchemaMigrator); eine abgebrochene Migration wird deshalb nicht
  * vermerkt und beim nächsten Lauf wiederholt.
  */
 final class Migrations

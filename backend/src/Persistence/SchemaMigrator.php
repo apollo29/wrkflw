@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace WorkflowEngine\Persistence;
 
 use Illuminate\Database\Connection;
+use Illuminate\Database\SQLiteConnection;
 use WorkflowEngine\Exception\WorkflowException;
 use WorkflowEngine\Persistence\Schema\Migrations;
 use WorkflowEngine\Persistence\Schema\TableNames;
@@ -20,7 +21,8 @@ use WorkflowEngine\Persistence\Schema\Tables;
  * - 3.x- oder 4.x-Datenbank: nur fehlende Migrationen. Die Buchführung aus 3.x (Namen mit
  *   `.sql`) gilt weiter.
  *
- * Jede Migration läuft genau einmal und ist wiederholbar formuliert.
+ * Jede Migration läuft genau einmal und ist wiederholbar formuliert; nach einem Abbruch macht
+ * der nächste Lauf fertig.
  *
  * Ein eigenständiger Host ruft {@see self::migrate()} auf (oder `bin/migrate.php`). Ein Host
  * mit eigenen Migrationen (Laravel) legt je Namen aus {@see Migrations::names()} eine Migration
@@ -67,10 +69,12 @@ final readonly class SchemaMigrator
         $tables = new Tables($schema, $this->names);
 
         if (!$this->isInstalled()) {
-            $tables->createMissing();
-            foreach (Migrations::names() as $name) {
-                $this->mark($name);
-            }
+            $this->atomic(function () use ($tables): void {
+                $tables->createMissing();
+                foreach (Migrations::names() as $name) {
+                    $this->mark($name);
+                }
+            });
 
             return [self::FRESH];
         }
@@ -80,8 +84,10 @@ final readonly class SchemaMigrator
         $done = [];
         foreach ($migrations as $name => $migration) {
             if (in_array($name, $pending, true)) {
-                $migration($schema, $tables);
-                $this->mark($name);
+                $this->atomic(function () use ($migration, $schema, $tables, $name): void {
+                    $migration($schema, $tables);
+                    $this->mark($name);
+                });
                 $done[] = $name;
             }
             if ($name === $upTo) {
@@ -123,6 +129,23 @@ final readonly class SchemaMigrator
         sort($names, SORT_STRING);
 
         return $names;
+    }
+
+    /**
+     * Auf SQLite ganz oder gar nicht: DDL ist dort transaktional, und eine Spalte zu ändern
+     * baut die Tabelle über eine Kopie neu auf; ein Abbruch dabei liesse die Daten in der Kopie
+     * liegen. MariaDB und MySQL beenden mit jeder DDL-Anweisung die Transaktion; dort ist jede
+     * Migration so geschrieben, dass der nächste Lauf sie fertig macht.
+     *
+     * @param \Closure(): void $work
+     */
+    private function atomic(\Closure $work): void
+    {
+        if ($this->connection instanceof SQLiteConnection) {
+            $this->connection->transaction($work);
+        } else {
+            $work();
+        }
     }
 
     private function isInstalled(): bool

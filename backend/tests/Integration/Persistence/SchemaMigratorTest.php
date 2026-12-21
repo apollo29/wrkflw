@@ -175,18 +175,99 @@ final class SchemaMigratorTest extends IntegrationTestCase
         $this->assertRunsContinue();
     }
 
-    /** DDL ist nicht transaktional: ein abgebrochener erster Lauf lässt einen Teil der Tabellen zurück. */
-    public function testAnInterruptedInstallationIsCompleted(): void
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function startingPoints(): iterable
     {
-        $fresh = $this->columns();
-        foreach (array_keys(Tables::ALL) as $count) {
-            $this->dropAll();
-            foreach (array_slice(Tables::ALL, 0, $count) as $table) {
-                (new Tables($this->schema()))->createIfMissing($table);
+        yield 'leere Datenbank' => ['leer'];
+        yield '2.x' => ['2.x'];
+        yield '3.0' => ['3.0'];
+    }
+
+    /**
+     * DDL ist auf MariaDB und MySQL nicht transaktional: Bricht ein Lauf vor irgendeiner
+     * schreibenden Anweisung ab, macht der nächste fertig. Schema und Daten sind danach
+     * dieselben wie ohne Abbruch.
+     */
+    #[DataProvider('startingPoints')]
+    public function testARunInterruptedBeforeAnyStatementIsCompletedByTheNext(string $from): void
+    {
+        $this->prepare($from);
+        $this->migrator()->migrate();
+        $expected = $this->structure();
+
+        for ($n = 1; ; ++$n) {
+            $this->prepare($from);
+            $before = $from === 'leer' ? [] : $this->rows();
+            if (!$this->migrateInterruptedBefore($n)) {
+                break;
             }
-            self::assertSame([SchemaMigrator::FRESH], $this->migrator()->migrate(), "nach {$count} Tabellen");
+            $this->migrator()->migrate();
+
+            self::assertSame([], $this->migrator()->pending(), "Abbruch vor Anweisung {$n}");
+            self::assertSame($expected, $this->structure(), "Abbruch vor Anweisung {$n}");
+            if ($before !== []) {
+                $this->assertRowsKept($before);
+                self::assertSame('2026-01-15 10:00:00', $this->connection()->table('wf_definition')->value('updated_at'), "Abbruch vor Anweisung {$n}");
+            }
         }
-        self::assertSame($fresh, $this->columns());
+        self::assertGreaterThan(10, $n, 'Abbruchpunkte geprüft');
+    }
+
+    private function prepare(string $from): void
+    {
+        $this->dropAll();
+        if ($from === '2.x') {
+            $this->load2x(false);
+        }
+        if ($from === '3.0') {
+            $this->load3x();
+            foreach (['wf_otp_throttle', 'wf_publication', 'wf_rest_endpoint'] as $table) {
+                $this->schema()->drop($table);
+            }
+            $this->connection()->table('wf_schema_version')->where('name', '>=', '3.3')->delete();
+            $this->connection()->table('wf_definition')->update(['updated_at' => '2026-01-15 10:00:00']);
+        }
+    }
+
+    /** @return bool ob der Lauf abgebrochen wurde (sonst hatte er weniger als `$n` Anweisungen) */
+    private function migrateInterruptedBefore(int $n): bool
+    {
+        $connection = $this->newConnection();
+        $count = 0;
+        $connection->beforeExecuting(static function (string $query) use (&$count, $n): void {
+            if (preg_match('/^\s*(create|alter|insert|update|drop)\b/i', $query) === 1 && ++$count === $n) {
+                throw new \DomainException('Abbruch');
+            }
+        });
+        try {
+            (new SchemaMigrator($connection))->migrate();
+
+            return false;
+        } catch (\DomainException) {
+            return true;
+        } finally {
+            $connection->disconnect();
+        }
+    }
+
+    /**
+     * Spalten, Indizes und Fremdschlüssel aller Tabellen, und welche Tabellen es gibt.
+     *
+     * @return array<string, mixed>
+     */
+    private function structure(): array
+    {
+        $out = ['columns' => $this->columns()];
+        foreach (Tables::ALL as $table) {
+            $indexes = $this->schema()->getIndexes($table);
+            usort($indexes, static fn (array $a, array $b): int => $a['name'] <=> $b['name']);
+            $out[$table] = [$indexes, $this->schema()->getForeignKeys($table)];
+        }
+        $out['tables'] = $this->schema()->getTableListing($this->schema()->getCurrentSchemaName(), false);
+
+        return $out;
     }
 
     /** Abbruch in 3.0.0-001, nachdem die Spalte da ist, aber bevor sie gefüllt wurde. */

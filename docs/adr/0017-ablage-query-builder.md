@@ -172,5 +172,12 @@ Fassaden oder statischen Zustand finden. Das gehört in das Laravel-Paket (#46).
   Tests übersetzen die Fixtures). `wf_definition.updated_at` wird dafür zuerst leer angelegt,
   gefüllt und dann `NOT NULL`: SQLite nimmt bei `ADD COLUMN` keine Vorgabe
   `CURRENT_TIMESTAMP`. Ein Abbruch dazwischen wird beim nächsten Lauf fertig.
+- Auf SQLite läuft jede Migration samt Vermerk in einer Transaktion: Eine Spalte zu ändern
+  baut dort die Tabelle über eine Kopie neu auf, ein Abbruch dabei liesse die Daten in der
+  Kopie liegen.
+- Auf MariaDB und MySQL ist DDL nicht transaktional, und der Schema-Builder legt Indizes und
+  Fremdschlüssel in eigenen Anweisungen an. `Tables::createIfMissing()` ergänzt sie deshalb
+  auch bei einer vorhandenen Tabelle. Ein Test bricht vor jeder schreibenden Anweisung ab und
+  vergleicht danach Spalten, Indizes, Fremdschlüssel und Daten.
 - `wf_definition`, an der der Migrator eine Installation erkennt, entsteht zuletzt. Vorher
   galt eine abgebrochene Erstinstallation als 2.x-Datenbank, und Tabellen fehlten.

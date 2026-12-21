@@ -77,7 +77,8 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 
 - **Schema (#44):** Eine abgebrochene Erstinstallation galt beim nächsten Lauf als
   2.x-Datenbank und blieb unvollständig; der nächste Lauf legt jetzt die restlichen Tabellen
-  an. Ein Abbruch beim Heben von 2.x lässt `updated_at` nicht mehr auf dem Zeitpunkt des Laufs.
+  an, samt Indizes und Fremdschlüssel. Auf SQLite läuft jede Migration in einer
+  Transaktion. Ein Abbruch beim Heben von 2.x lässt `updated_at` nicht mehr auf dem Zeitpunkt des Laufs.
 - **`bin/migrate.php`, `bin/rotate-secret-key.php` (#44):** laufen auch aus
   `vendor/apollo29/workflow-engine/` (der Autoloader des Hosts wurde nicht gefunden).
 - **Hintergrundlauf (#43):** Parallele Läufer auf InnoDB konnten sich beim Belegen mit
