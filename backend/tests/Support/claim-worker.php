@@ -17,10 +17,12 @@ use WorkflowEngine\Tests\Support\FrozenClock;
 
 require dirname(__DIR__, 2) . '/vendor/autoload.php';
 
-[, $strategy, $time, $start] = $argv + [null, '', '', '0'];
+$args = $_SERVER['argv'] ?? [];
+$arg = static fn (int $i, string $default): string => is_array($args) && is_string($args[$i] ?? null) ? $args[$i] : $default;
+[$strategy, $time, $start] = [$arg(1, ''), $arg(2, ''), $arg(3, '0')];
 $env = static fn (string $name, string $default): string => is_string($v = getenv($name)) && $v !== '' ? $v : $default;
 
-$clock = new FrozenClock((string) $time);
+$clock = new FrozenClock($time);
 $repo = new DatabaseWorkflowRepository(
     DatabaseConnection::fromDsn($env('WF_DB_DSN', ''), $env('WF_DB_USER', 'root'), $env('WF_DB_PASS', '')),
     $clock,
