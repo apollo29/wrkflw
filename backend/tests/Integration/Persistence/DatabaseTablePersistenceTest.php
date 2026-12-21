@@ -111,6 +111,25 @@ final class DatabaseTablePersistenceTest extends IntegrationTestCase
         self::assertCount(1, $this->gateway->find('antrag', [], limit: 1));
     }
 
+    /**
+     * Ohne Wert gilt die Semantik von SQL wie in 3.x: Ein Vergleich mit NULL trifft nichts,
+     * «ungleich» nur Zeilen ohne Wert (`IS NULL OR <> NULL`).
+     */
+    public function testConditionsWithoutValueKeepTheSemanticsOf3x(): void
+    {
+        $ids = fn (Condition $condition): array => array_map(
+            static fn (Record $r): string => $r->id,
+            $this->gateway->find('antrag', [$condition]),
+        );
+
+        self::assertSame([], $ids(new Condition('geprueft_am', ConditionOperator::Eq)));
+        self::assertSame(['1'], $ids(new Condition('geprueft_am', ConditionOperator::Ne)));
+        foreach ([ConditionOperator::Lt, ConditionOperator::Le, ConditionOperator::Gt, ConditionOperator::Ge] as $operator) {
+            self::assertSame([], $ids(new Condition('geprueft_am', $operator)), $operator->value);
+            self::assertSame([], $ids(new Condition('betrag', $operator)), $operator->value);
+        }
+    }
+
     public function testUpdateWritesOnlyChangedFieldsAndConvertsTypes(): void
     {
         $record = $this->gateway->load('antrag', '1');

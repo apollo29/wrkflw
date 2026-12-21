@@ -412,7 +412,7 @@ readonly class DatabaseWorkflowRepository implements
         return $this->transaction(function () use ($nowSql, $stale, $limit): array {
             // Gesperrte Zeilen anderer Läufe überspringen (ADR 4); bei Deadlock neu (s. o.).
             $instances = [];
-            foreach ($this->dueCandidates($nowSql, $stale, $limit, self::SKIP_LOCKED) as $row) {
+            foreach ($this->dueCandidates($nowSql, $stale, $limit, skipLocked: true) as $row) {
                 $instance = $this->hydrate($row);
                 $this->instances()->where('id', $instance->id)->update(['status' => InstanceStatus::Running->value, 'updated_at' => $nowSql]);
                 $instances[] = $instance;
@@ -433,7 +433,7 @@ readonly class DatabaseWorkflowRepository implements
     private function claimByCompareAndSet(string $nowSql, string $stale, int $limit): array
     {
         $instances = [];
-        foreach ($this->dueCandidates($nowSql, $stale, $limit, null) as $row) {
+        foreach ($this->dueCandidates($nowSql, $stale, $limit, skipLocked: false) as $row) {
             $claimed = $this->instances()
                 ->where('id', Rows::str($row, 'id'))
                 ->where('status', Rows::str($row, 'status'))
@@ -453,7 +453,7 @@ readonly class DatabaseWorkflowRepository implements
      *
      * @return list<array<string, mixed>>
      */
-    private function dueCandidates(string $nowSql, string $stale, int $limit, ?string $lock): array
+    private function dueCandidates(string $nowSql, string $stale, int $limit, bool $skipLocked): array
     {
         $withWake = Rows::all($this->instances()
             ->where(static function (Builder $q) use ($nowSql, $stale): void {
@@ -463,7 +463,7 @@ readonly class DatabaseWorkflowRepository implements
             ->orderBy('wake_at')
             ->orderBy('updated_at')
             ->limit($limit)
-            ->when($lock !== null, static fn (Builder $q) => $q->lock($lock ?? false))
+            ->when($skipLocked, static fn (Builder $q) => $q->lock(self::SKIP_LOCKED))
             ->get());
         if (count($withWake) >= $limit) {
             return $withWake;
@@ -475,7 +475,7 @@ readonly class DatabaseWorkflowRepository implements
             ->whereNull('wake_at')
             ->orderBy('updated_at')
             ->limit($limit - count($withWake))
-            ->when($lock !== null, static fn (Builder $q) => $q->lock($lock ?? false))
+            ->when($skipLocked, static fn (Builder $q) => $q->lock(self::SKIP_LOCKED))
             ->get());
 
         return [...$withWake, ...$withoutWake];

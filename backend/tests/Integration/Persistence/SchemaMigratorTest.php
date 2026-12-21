@@ -11,6 +11,7 @@ use WorkflowEngine\Engine\WorkflowEngine;
 use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Persistence\DatabaseTemplateRepository;
 use WorkflowEngine\Persistence\DatabaseWorkflowRepository;
+use WorkflowEngine\Persistence\Rows;
 use WorkflowEngine\Persistence\Schema\Migrations;
 use WorkflowEngine\Persistence\Schema\Tables;
 use WorkflowEngine\Persistence\SchemaMigrator;
@@ -47,7 +48,8 @@ final class SchemaMigratorTest extends IntegrationTestCase
     }
 
     /**
-     * Spalten je Tabelle der Engine (Namen, sortiert).
+     * Spalten je Tabelle der Engine: Name, Typ (mit `unsigned`), NULL, Vorgabe,
+     * Autoinkrement; nach Namen sortiert.
      *
      * @return array<string, list<string>>
      */
@@ -55,7 +57,16 @@ final class SchemaMigratorTest extends IntegrationTestCase
     {
         $out = [];
         foreach (Tables::ALL as $table) {
-            $columns = $this->schema()->getColumnListing($table);
+            $columns = array_map(
+                static fn (array $c): string => implode(' ', [
+                    Rows::str($c, 'name'),
+                    Rows::str($c, 'type'),
+                    $c['nullable'] === true ? 'null' : 'not null',
+                    var_export($c['default'], true),
+                    $c['auto_increment'] === true ? 'auto_increment' : '',
+                ]),
+                $this->schema()->getColumns($table),
+            );
             sort($columns);
             $out[$table] = $columns;
         }

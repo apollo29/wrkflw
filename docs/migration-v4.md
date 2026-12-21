@@ -124,6 +124,11 @@ php vendor/apollo29/workflow-engine/backend/bin/migrate.php   # WF_DB_DSN oder D
 - **Leere Datenbank:** Alle Tabellen werden angelegt.
 - Aus PHP: `(new SchemaMigrator($connection))->migrate()`. Ein `\PDO` geht auch noch; die
   Pfade zu `schema.sql` und `migrations/` aus 3.x werden ignoriert.
+- Die Rückgabe von `migrate()` hat sich geändert: Bei einer leeren Datenbank ist sie
+  `['schema']` (`SchemaMigrator::FRESH`, in 3.x `['schema.sql']`), sonst die Namen der
+  gelaufenen Migrationen **ohne** `.sql` (etwa `3.3.0-002-publication`). Das gilt auch für
+  `appliedMigrations()`. Wer die Rückgabe auswertet, passt den Vergleich an; die Einträge
+  in `wf_schema_version` aus 3.x bleiben, wie sie sind.
 - `backend/schema.sql` und `backend/migrations/*.sql` gibt es nicht mehr. Wer sie selbst
   eingespielt hat (etwa über `docker-entrypoint-initdb.d`), ruft stattdessen
   `bin/migrate.php` auf.

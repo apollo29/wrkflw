@@ -156,7 +156,7 @@ final readonly class Tables
 
     private function history(Blueprint $t): void
     {
-        $t->id();
+        $t->bigInteger('id', autoIncrement: true); // signed wie 3.x (nicht `id()`: unsigned)
         $t->char('instance_id', 36);
         $t->string('kind', 32);
         $t->string('step', 128)->nullable();
@@ -191,7 +191,7 @@ final readonly class Tables
     /** Bremse für Bestätigungscodes (ADR 13): nur Hashes, Zeilen leben höchstens eine Stunde. */
     private function otpThrottle(Blueprint $t): void
     {
-        $t->id();
+        $t->bigInteger('id', autoIncrement: true); // signed wie 3.x (nicht `id()`: unsigned)
         $t->char('identifier_key', 64);
         $t->char('recipient_key', 64);
         $t->char('requester_key', 64)->default('');
@@ -245,7 +245,7 @@ final readonly class Tables
     /** Protokoll der Änderungen an Datenquellen, ohne Zugangsdaten (F-145). */
     private function audit(Blueprint $t): void
     {
-        $t->id();
+        $t->bigInteger('id', autoIncrement: true); // signed wie 3.x (nicht `id()`: unsigned)
         $t->dateTime('at');
         $t->string('actor_id', 64);
         $t->string('actor_name', 255);

@@ -31,7 +31,8 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   (^12 oder ^13, ohne `laravel/framework`). Die Ablage schreibt kein SQL mehr von Hand; die
   Klassen heissen `Database*` und nehmen eine `Illuminate\Database\Connection` (in Laravel
   die der App). `SchemaMigrator` nimmt eine `Connection` (oder ein `\PDO`); die
-  Schema-Pfade aus 3.x entfallen.
+  Schema-Pfade aus 3.x entfallen. `migrate()` liefert `['schema']` statt `['schema.sql']`
+  und Migrationsnamen ohne `.sql`.
 - **Entfallen (#43):** `backend/schema.sql` und `backend/migrations/*.sql`. Schema und
   Migrationen stehen im Schema-Builder (`Persistence\Schema\{Tables,Migrations}`);
   `bin/migrate.php` legt an bzw. hebt 2.x- und 3.x-Datenbanken (3.x: nichts zu tun).

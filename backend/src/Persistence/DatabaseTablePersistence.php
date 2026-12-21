@@ -91,7 +91,7 @@ readonly class DatabaseTablePersistence implements PersistenceInterface
             $row[$this->column($field->storageName())] = $this->toStorage($field, $value);
         }
         foreach ($model->subset as $column => $value) {
-            $row[$this->column($column)] = $this->scalar($value);
+            $row[$this->column($column)] = $this->plainValue($value);
         }
 
         if ($id !== null) {
@@ -113,7 +113,7 @@ readonly class DatabaseTablePersistence implements PersistenceInterface
     {
         $query = $this->table($model);
         foreach ($model->subset as $column => $value) {
-            $query->where($this->column($column), $this->scalar($value));
+            $query->where($this->column($column), $this->plainValue($value));
         }
 
         return $query;
@@ -128,13 +128,30 @@ readonly class DatabaseTablePersistence implements PersistenceInterface
     private function condition(Builder $query, Field $field, Condition $condition): void
     {
         $column = $this->column($field->storageName());
+        if (!$condition->operator->needsValue()) {
+            match ($condition->operator) {
+                ConditionOperator::Empty => $query->where(static fn (Builder $q) => $q->whereNull($column)->orWhere($column, '')),
+                default => $query->where(static fn (Builder $q) => $q->whereNotNull($column)->where($column, '<>', '')),
+            };
 
-        match ($condition->operator) {
-            ConditionOperator::Empty => $query->where(static fn (Builder $q) => $q->whereNull($column)->orWhere($column, '')),
-            ConditionOperator::NotEmpty => $query->where(static fn (Builder $q) => $q->whereNotNull($column)->where($column, '<>', '')),
-            ConditionOperator::Ne => $query->where(fn (Builder $q) => $q->whereNull($column)->orWhere($column, '<>', $this->toStorage($field, $field->normalize($condition->value)))),
-            default => $query->where($column, $condition->operator->value, $this->toStorage($field, $field->normalize($condition->value))),
-        };
+            return;
+        }
+
+        $value = $this->toStorage($field, $field->normalize($condition->value));
+        if ($value === null) {
+            // Wie SQL mit `? = NULL` (3.x): Ein Vergleich mit NULL trifft nichts, «ungleich»
+            // (`IS NULL OR <> NULL`) nur Zeilen ohne Wert. Der Builder würde `= null` zu
+            // `IS NULL` machen und bei `<` usw. werfen; `whereIn([])` ergibt «trifft nichts».
+            $condition->operator === ConditionOperator::Ne
+                ? $query->whereNull($column)
+                : $query->whereIn($column, []);
+
+            return;
+        }
+
+        $condition->operator === ConditionOperator::Ne
+            ? $query->where(static fn (Builder $q) => $q->whereNull($column)->orWhere($column, '<>', $value))
+            : $query->where($column, $condition->operator->value, $value);
     }
 
     /**
@@ -184,7 +201,7 @@ readonly class DatabaseTablePersistence implements PersistenceInterface
         };
     }
 
-    private function scalar(string|int|float|bool|null $value): string|int|float|null
+    private function plainValue(string|int|float|bool|null $value): string|int|float|null
     {
         return is_bool($value) ? (int) $value : $value;
     }

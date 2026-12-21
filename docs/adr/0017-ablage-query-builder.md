@@ -90,9 +90,26 @@ Verbindung, die sie ohnehin aus der DSN bauen.
 ### Kein neues Roh-SQL
 
 `tests/Unit/Persistence/NoRawSqlTest` prüft jede Datei unter `backend/src` mit dem
-Tokenizer: Aufrufe, die SQL als Text annehmen (`raw`, `selectRaw`, `whereRaw`, …,
-`statement`, `unprepared`, PDO `exec`/`prepare`, `new Expression`), und Zeichenketten, die
-wie SQL aussehen. Eine neue Ausnahme braucht einen Eintrag dort und eine Begründung hier.
+Tokenizer:
+
+- Aufrufe, die SQL als Text annehmen (`raw`, `selectRaw`, `whereRaw`, …, `statement`,
+  `unprepared`, `selectOne`, `scalar`, PDO `exec`/`prepare`), und der Griff zum PDO
+  (`getPdo()`, `getReadPdo()`, …);
+- `Illuminate\Database\Query\Expression` in jeder Schreibweise (`new Expression`, voll
+  qualifiziert, über `use … as`);
+- Aufrufe auf einer Verbindung: Parameter und Eigenschaften vom Typ `Connection` (auch
+  über `use … as`) oder `\PDO`, `getConnection()`, `connection()` und `DB::` dürfen nur
+  die Einstiege in den Builder aufrufen (`table`, `query()` ohne Argument, `transaction`,
+  `getSchemaBuilder`, Lesefunktionen). `select($sql)`, `insert($sql)` oder PDO
+  `query($sql)` fallen so auf, auch wenn das SQL in einer Variablen steht;
+- `lock()` nur mit `self::SKIP_LOCKED` (eigene Methoden `$this->lock()` ausgenommen);
+- Zeichenketten, die wie SQL aussehen, auch über `.` verkettet, mit Variablen darin oder
+  als Heredoc.
+
+Die Prüfung ist eine Heuristik ohne Typanalyse: Wer sie umgehen will, kann es (etwa mit
+einer Verbindung in einer untypisierten Variablen). Sie fängt die üblichen Wege; der Rest
+bleibt Sache des Reviews. Eine neue Ausnahme braucht einen Eintrag dort und eine
+Begründung hier.
 
 ## Folgen
 
