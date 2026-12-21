@@ -54,7 +54,10 @@ final readonly class SafeHttpClient
                 $status = $response->getStatusCode();
                 // Normalisiert auf list<string>: die PHPDoc-Typen von getHeaders() unterscheiden
                 // sich zwischen Symfony 7.4 und 8.x.
-                $headers = array_map(array_values(...), $response->getHeaders(false));
+                $headers = [];
+                foreach ($response->getHeaders(false) as $name => $values) {
+                    $headers[(string) $name] = array_values($values);
+                }
 
                 if ($status >= 300 && $status < 400 && isset($headers['location'][0])) {
                     $response->cancel();
