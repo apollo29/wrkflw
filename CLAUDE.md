@@ -38,6 +38,9 @@ Arbeitsspeicher oder eigene der Host-App).
 - **NEVER** `eval()` oder direkte Ausführung von Ausdrücken — Bedingungen laufen
   ausschliesslich über den `ExpressionEvaluatorInterface`.
 - Datenzugriff der Engine nur über Datenmodelle, nie direkt auf App-Tabellen.
+- **NEVER** Slim oder PSR-7 ausserhalb von `backend/src/Http`: Regeln der REST-API
+  (Zugriff, Eingaben, Fehlerformat) gehören in die Anwendungsschicht `backend/src/Api`,
+  der Adapter übersetzt nur (ADR 16).
 - Zugangsdaten nie in Definitionen, Logs, Verlauf oder API-Antworten.
 
 ## Code-Konventionen
@@ -55,8 +58,9 @@ Arbeitsspeicher oder eigene der Host-App).
   `composer cs` / `composer cs:fix`
 - MariaDB für Integrationstests: `docker compose -f docker/docker-compose.yml up -d`,
   dann `WF_DB_DSN=…` setzen (siehe `.env.example`)
-- Alles vor dem PR: `tools/check-local.sh` (CS, PHPStan, PHPUnit, Frontend-Build;
-  `--ohne-frontend` lässt den Build aus). Scope-Test der CI: `bash tests/ci-scope-test.sh`
+- Alles vor dem PR: `tools/check-local.sh` (CS, PHPStan, PHPUnit, Kern ohne Slim,
+  Frontend-Build; `--ohne-frontend` lässt den Build aus). Scope-Test der CI:
+  `bash tests/ci-scope-test.sh`. Kern ohne Slim allein: `tools/check-core.sh` (ADR 16)
 - Frontend (`cd frontend`): `npm ci`, `npm test` (Vitest), `npx ng build workflow-client`,
   `npx ng build demo`, `npx playwright test` (E2E; lokales Chromium per `PW_CHROMIUM_PATH`)
 
@@ -84,10 +88,10 @@ Arbeitsspeicher oder eigene der Host-App).
 ## Projektlayout
 
 ```
-backend/   src/{Contracts,Definition,Instance,Engine,Action,Model,Persistence,Rest,Security,Trigger,Http,Exception}
+backend/   src/{Contracts,Definition,Instance,Engine,Action,Model,Persistence,Rest,Security,Trigger,Api,Http,Exception}
            bin/  migrations/  schema.sql  tests/{Unit,Integration,Support}
 frontend/  projects/workflow-client/  projects/demo/  e2e/
 docker/    docker-compose.yml
-docs/      adr/  migration-v3.md  branch-protection.md  crontab.example  (ab Phase 5: openapi.yaml)
-tools/     ci-scope.sh  check-local.sh        tests/  ci-scope-test.sh
+docs/      adr/  migration-v3.md  migration-v4.md  branch-protection.md  crontab.example  (ab Phase 5: openapi.yaml)
+tools/     ci-scope.sh  check-local.sh  check-core.sh        tests/  ci-scope-test.sh
 ```

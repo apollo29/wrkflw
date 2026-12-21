@@ -1,0 +1,20 @@
+# Kern ohne Slim (#42, ADR 16): PHPStan nur über den framework-freien Teil. Läuft in
+# tools/check-core.sh, nachdem slim/* und PSR-7 entfernt wurden; fehlt dem Kern dann eine
+# Klasse, meldet PHPStan sie als unbekannt.
+includes:
+    - vendor/phpstan/phpstan-phpunit/extension.neon
+    - vendor/phpstan/phpstan-phpunit/rules.neon
+
+parameters:
+    level: max
+    paths:
+        - src
+        - tests
+    excludePaths:
+        # Der HTTP-Adapter (Slim, PSR-7/PSR-15) und seine Tests
+        - src/Http
+        - src/Contracts/AccessResolverInterface.php
+        - tests/Unit/Http
+        - tests/Integration/Http
+        - tests/Support/ApiHarness.php
+    tmpDir: .phpstan-core.cache

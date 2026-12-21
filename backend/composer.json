@@ -12,8 +12,6 @@
         "psr/clock": "^1.0",
         "psr/container": "^2.0",
         "psr/log": "^3.0",
-        "slim/psr7": "^1.7",
-        "slim/slim": "^4.14",
         "symfony/expression-language": "^7.4 || ^8.0",
         "symfony/http-client": "^7.4 || ^8.0"
     },
@@ -21,7 +19,17 @@
         "friendsofphp/php-cs-fixer": "^3.64",
         "phpstan/phpstan": "^2.1",
         "phpstan/phpstan-phpunit": "^2.0",
-        "phpunit/phpunit": "^12.0"
+        "phpunit/phpunit": "^12.0",
+        "slim/psr7": "^1.7",
+        "slim/slim": "^4.14"
+    },
+    "suggest": {
+        "slim/slim": "REST-API über den Slim-Adapter (WorkflowEngine\\Http\\ApiFactory), zusammen mit slim/psr7",
+        "slim/psr7": "PSR-7-Implementierung für den Slim-Adapter"
+    },
+    "conflict": {
+        "slim/psr7": "<1.7",
+        "slim/slim": "<4.14"
     },
     "autoload": {
         "psr-4": {

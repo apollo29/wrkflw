@@ -16,9 +16,9 @@ declare(strict_types=1);
  */
 
 use WorkflowEngine\Contracts\AccessResolverInterface;
+use WorkflowEngine\Api\ApiServices;
 use WorkflowEngine\Http\ApiFactory;
 use WorkflowEngine\Http\ApiKeyAccessResolver;
-use WorkflowEngine\Http\ApiServices;
 use WorkflowEngine\Http\OpenAccessResolver;
 
 foreach ([dirname(__DIR__) . '/vendor/autoload.php', dirname(__DIR__, 4) . '/autoload.php'] as $file) {

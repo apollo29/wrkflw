@@ -1,7 +1,7 @@
 # Workflow Engine v3
 
-Eingebettete Workflow-Engine als PHP-Library mit Slim-REST-API, MariaDB-Ablage und
-Angular-Client. Abläufe werden als Daten beschrieben und ohne Programmierung in einem
+Eingebettete Workflow-Engine als PHP-Library mit REST-API (framework-frei, Adapter für
+Slim), MariaDB-Ablage und Angular-Client. Abläufe werden als Daten beschrieben und ohne Programmierung in einem
 visuellen Editor gepflegt; die Engine führt sie aus, auch über Wochen, und hält fest,
 was passiert ist. Hintergrundausführung über Cron + DB-Polling.
 
@@ -12,7 +12,7 @@ was passiert ist. Hintergrundausführung über Cron + DB-Polling.
 
 | Paket | Inhalt | Release |
 | --- | --- | --- |
-| `apollo29/workflow-engine` (Composer) | Engine, REST-API, Ablage, Datenmodelle | Tag `vX.Y.Z` |
+| `apollo29/workflow-engine` (Composer) | Engine, REST-API (Kern ohne Framework, Slim-Adapter über `suggest`), Ablage, Datenmodelle | Tag `vX.Y.Z` |
 | `@apollo29/workflow-client` (npm, GitHub Packages) | Übersicht, Editor, Runner, Vorlagen, Datenquellen | Tag `client-vX.Y.Z` |
 
 ## Installieren
@@ -27,6 +27,11 @@ composer require apollo29/workflow-engine:^3.0
 # Client (GitHub Packages; .npmrc mit @apollo29:registry=https://npm.pkg.github.com)
 npm install @apollo29/workflow-client@^3.1.0
 ```
+
+Ab 4.0 bringt die Engine Slim nicht mehr mit (ADR 16). Wer die REST-API über Slim
+anbietet (`ApiFactory`), verlangt es selbst: `composer require slim/slim slim/psr7`.
+Hosts ohne Slim (z. B. Laravel) nutzen `WorkflowEngine\Api\WorkflowApi`
+([Migration 3.x → 4.0](docs/migration-v4.md)).
 
 Einbinden des Clients: [`frontend/projects/workflow-client/README.md`](frontend/projects/workflow-client/README.md).
 Verdrahten der Engine in einer Host-App: Vorlage `backend/demo/services.php`,
@@ -46,6 +51,7 @@ Mit Engine und MariaDB (Beispieldaten 9.13): [`docs/demo.md`](docs/demo.md).
 # Backend
 cd backend && composer install
 composer test && composer stan && composer cs
+bash ../tools/check-core.sh   # Kern ohne Slim (ADR 16)
 
 # MariaDB für Integrationstests (Port 3307)
 docker compose -f docker/docker-compose.yml up -d
@@ -66,6 +72,7 @@ Voraussetzungen: PHP 8.4 (mit `pdo_mysql`, `sodium`), Composer 2, Node 22.
 
 - [`docs/abnahme.md`](docs/abnahme.md) — Abnahme 9.14–9.16 mit Belegen
 - [`docs/migration-v3.md`](docs/migration-v3.md) — Umstieg von 2.x
+- [`docs/migration-v4.md`](docs/migration-v4.md) — Umstieg von 3.x auf 4.0 (im Aufbau)
 - [`docs/demo.md`](docs/demo.md) — Demo mit Ersatz- oder echtem Backend
 - [`docs/openapi.yaml`](docs/openapi.yaml) — HTTP-API
 - [`PLAN.md`](PLAN.md) — Phasen des Neubaus

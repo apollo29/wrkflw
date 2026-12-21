@@ -4,19 +4,11 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Http;
 
-use WorkflowEngine\Contracts\PublicationRepositoryInterface;
-use WorkflowEngine\Publication\PublicationAdmin;
-
 /**
- * Was die Verwaltung der öffentlichen Adressen braucht. Den Präfix der Adressen kennt nur
- * die Host-App, etwa `https://coach.example.org/w/`; ohne diesen Teil fehlen die Routen.
+ * @deprecated seit 4.0, entfällt in 5.0: {@see \WorkflowEngine\Api\Publications} verwenden. Die
+ * Klasse gehört zur framework-freien Anwendungsschicht (ADR 16); dieser Name bleibt nur,
+ * damit Host-Apps aus 3.x unverändert laufen.
  */
-final readonly class Publications
+final readonly class Publications extends \WorkflowEngine\Api\Publications
 {
-    public function __construct(
-        public PublicationAdmin $admin,
-        public PublicationRepositoryInterface $repo,
-        public string $urlPrefix,
-    ) {
-    }
 }

@@ -20,3 +20,4 @@ ADR 1–7 stammen aus 2.x und gelten weiter, soweit ein späterer ADR sie nicht 
 | 13 | [Aktion an interaktiven Schritten, Bestätigungscode](0013-aktion-an-interaktiven-schritten-bestaetigungscode.md) |
 | 14 | [Schritt «API-Aufruf» mit JSON-Schema-Payload](0014-api-aufruf-json-schema.md) |
 | 15 | [Pflichtfelder an interaktiven Schritten](0015-pflichtfelder.md) |
+| 16 | [Kern ohne Slim: REST-API als Adapter, Paketschnitt](0016-kern-ohne-slim-paketschnitt.md) |

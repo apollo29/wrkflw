@@ -68,3 +68,11 @@ dieselben Routentabellen als Gruppe in die Anwendung der Host-App.
 
 **Folge:** Rollen der Host-App brauchen keinen eigenen Code in der Engine; der Guard bildet
 sie auf die Routen ab.
+
+## Nachtrag 4.0 (2026-12-21): Regeln in der Anwendungsschicht
+
+Zugriff, Admin-Bereiche, Guard und Fehlerformat gelten unverändert, liegen aber nicht mehr
+in Slim-Middleware, sondern in der framework-freien Anwendungsschicht
+(`WorkflowEngine\Api\WorkflowApi`, `ApiError::fromThrowable()`). Der Slim-Adapter
+übersetzt nur noch; `AccessMiddleware`, `RequireAdminMiddleware` und
+`RouteGuardMiddleware` sind entfallen. Siehe ADR 16.

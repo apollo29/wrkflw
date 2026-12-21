@@ -4,15 +4,11 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Contracts;
 
-use Psr\Http\Message\ServerRequestInterface;
-use WorkflowEngine\Http\Access;
-
 /**
- * Wer fragt an, und was darf die Person (F-104)? Anmeldung und Rechte bleiben bei der
- * Host-App; die Engine fragt nur über diesen Port (ADR 11).
+ * @deprecated seit 4.0, entfällt in 5.0: {@see \WorkflowEngine\Http\AccessResolverInterface}
+ * verwenden. Der Port hängt an PSR-7 und gehört deshalb zum HTTP-Adapter, nicht zum Kern
+ * (ADR 16). Resolver aus 3.x laufen über diesen Namen unverändert weiter.
  */
-interface AccessResolverInterface
+interface AccessResolverInterface extends \WorkflowEngine\Http\AccessResolverInterface
 {
-    /** null = nicht angemeldet (401). */
-    public function resolve(ServerRequestInterface $request): ?Access;
 }

@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
-namespace WorkflowEngine\Http;
+namespace WorkflowEngine\Api\Handler;
 
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
+use WorkflowEngine\Api\ApiRequest;
+use WorkflowEngine\Api\ApiResult;
+use WorkflowEngine\Api\ApiServices;
+use WorkflowEngine\Api\RequestValidationException;
 use WorkflowEngine\Exception\NotFoundException;
 use WorkflowEngine\Instance\ContextKeys;
 use WorkflowEngine\Instance\HistoryEntry;
@@ -14,8 +16,13 @@ use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Instance\InstanceSummary;
 use WorkflowEngine\Instance\WorkflowInstance;
 
-/** Durchläufe starten, anzeigen, weiterführen, abbrechen und auflisten. */
-final readonly class InstanceController
+/**
+ * Durchläufe starten, anzeigen, weiterführen, abbrechen und auflisten.
+ *
+ * @internal Aufruf nur über {@see \WorkflowEngine\Api\WorkflowApi::handle()}: dort laufen
+ *           Zugriff, Admin-Recht, Guard und das Fehlerformat (ADR 16).
+ */
+final readonly class InstanceHandler
 {
     public const int MAX_LIMIT = 200;
 
@@ -23,68 +30,58 @@ final readonly class InstanceController
     {
     }
 
-    /**
-     * @param array<string, string> $args
-     */
-    public function start(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    public function start(ApiRequest $request): ApiResult
     {
-        $body = JsonIo::body($request);
         $instance = $this->s->engine->start(
-            JsonIo::arg($args, 'def'),
-            JsonIo::assoc($body['context'] ?? null),
-            JsonIo::string($body, 'subjectType'),
-            JsonIo::string($body, 'subjectId'),
+            $request->arg('def'),
+            $request->object('context'),
+            $request->string('subjectType'),
+            $request->string('subjectId'),
         );
 
-        return JsonIo::json($response, self::brief($instance), 201);
+        return ApiResult::created(self::brief($instance));
     }
 
-    public function list(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    public function list(ApiRequest $request): ApiResult
     {
-        $status = JsonIo::query($request, 'status');
+        $status = $request->query('status');
         $statusEnum = $status === null ? null : (InstanceStatus::tryFrom($status)
             ?? throw RequestValidationException::field('status', "Unbekannter Status '{$status}'."));
-        $definition = JsonIo::query($request, 'definition');
+        $definition = $request->query('definition');
         $filter = new InstanceFilter(
             status: $statusEnum,
             definitionId: $definition,
-            subjectType: JsonIo::query($request, 'subjectType'),
-            subjectId: JsonIo::query($request, 'subjectId'),
-            limit: JsonIo::queryInt($request, 'limit', 50, 1, self::MAX_LIMIT),
-            offset: JsonIo::queryInt($request, 'offset', 0, 0, PHP_INT_MAX),
+            subjectType: $request->query('subjectType'),
+            subjectId: $request->query('subjectId'),
+            limit: $request->queryInt('limit', 50, 1, self::MAX_LIMIT),
+            offset: $request->queryInt('offset', 0, 0, PHP_INT_MAX),
         );
 
-        return JsonIo::json($response, [
+        return ApiResult::ok([
             'instances' => array_map(self::summary(...), $this->s->instances->listInstances($filter)),
             'counts' => $this->s->instances->countByStatus($definition),
         ]);
     }
 
-    /**
-     * @param array<string, string> $args
-     */
-    public function show(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    public function show(ApiRequest $request): ApiResult
     {
-        $instance = $this->find($args);
+        $instance = $this->find($request);
 
-        return JsonIo::json($response, self::brief($instance) + [
+        return ApiResult::ok(self::brief($instance) + [
             'definitionId' => $instance->definitionId,
             'definitionVersion' => $instance->definitionVersion,
             'subjectType' => $instance->subjectType,
             'subjectId' => $instance->subjectId,
-            'wakeAt' => JsonIo::time($instance->wakeAt),
+            'wakeAt' => ApiResult::time($instance->wakeAt),
             // Ohne engine-interne Schlüssel (ADR 6).
             'context' => (object) ContextKeys::stripInternal($instance->context),
             'lastError' => $instance->lastError,
         ]);
     }
 
-    /**
-     * @param array<string, string> $args
-     */
-    public function currentStep(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    public function currentStep(ApiRequest $request): ApiResult
     {
-        $instance = $this->find($args);
+        $instance = $this->find($request);
         $step = $this->s->workflows->findDefinition($instance->definitionId, $instance->definitionVersion)->step($instance->currentStep);
 
         $events = [];
@@ -94,7 +91,7 @@ final readonly class InstanceController
             }
         }
 
-        return JsonIo::json($response, [
+        return ApiResult::ok([
             'instanceId' => $instance->id,
             'status' => $instance->status->value,
             'step' => $step->name,
@@ -109,64 +106,46 @@ final readonly class InstanceController
         ]);
     }
 
-    /**
-     * @param array<string, string> $args
-     */
-    public function postEvent(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    public function postEvent(ApiRequest $request): ApiResult
     {
-        $body = JsonIo::body($request);
-        $event = JsonIo::required($body, 'event');
-        $key = $request->getHeaderLine('Idempotency-Key');
         $instance = $this->s->engine->handleEvent(
-            JsonIo::arg($args, 'id'),
-            $event,
-            JsonIo::assoc($body['payload'] ?? null),
-            $key !== '' ? $key : null,
+            $request->arg('id'),
+            $request->required('event'),
+            $request->object('payload'),
+            $request->idempotencyKey,
         );
 
-        return JsonIo::json($response, self::brief($instance));
+        return ApiResult::ok(self::brief($instance));
     }
 
-    /**
-     * @param array<string, string> $args
-     */
-    public function back(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    public function back(ApiRequest $request): ApiResult
     {
-        return JsonIo::json($response, self::brief($this->s->engine->goBack(JsonIo::arg($args, 'id'))));
+        return ApiResult::ok(self::brief($this->s->engine->goBack($request->arg('id'))));
     }
 
-    /**
-     * @param array<string, string> $args
-     */
-    public function cancel(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    public function cancel(ApiRequest $request): ApiResult
     {
-        return JsonIo::json($response, self::brief($this->s->engine->cancel(JsonIo::arg($args, 'id'))));
+        return ApiResult::ok(self::brief($this->s->engine->cancel($request->arg('id'))));
     }
 
-    /**
-     * @param array<string, string> $args
-     */
-    public function history(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    public function history(ApiRequest $request): ApiResult
     {
-        $instance = $this->find($args);
+        $instance = $this->find($request);
 
-        return JsonIo::json($response, [
+        return ApiResult::ok([
             'instanceId' => $instance->id,
             'history' => array_map(static fn (HistoryEntry $e): array => [
                 'kind' => $e->kind->value,
                 'step' => $e->step,
                 'detail' => (object) $e->detail,
-                'at' => JsonIo::time($e->at),
+                'at' => ApiResult::time($e->at),
             ], $this->s->workflows->findHistory($instance->id)),
         ]);
     }
 
-    /**
-     * @param array<string, string> $args
-     */
-    private function find(array $args): WorkflowInstance
+    private function find(ApiRequest $request): WorkflowInstance
     {
-        $id = JsonIo::arg($args, 'id');
+        $id = $request->arg('id');
 
         return $this->s->workflows->findInstance($id) ?? throw NotFoundException::instance($id);
     }
@@ -193,10 +172,10 @@ final readonly class InstanceController
             'status' => $i->status->value,
             'subjectType' => $i->subjectType,
             'subjectId' => $i->subjectId,
-            'wakeAt' => JsonIo::time($i->wakeAt),
+            'wakeAt' => ApiResult::time($i->wakeAt),
             'lastError' => $i->lastError,
-            'createdAt' => JsonIo::time($i->createdAt),
-            'updatedAt' => JsonIo::time($i->updatedAt),
+            'createdAt' => ApiResult::time($i->createdAt),
+            'updatedAt' => ApiResult::time($i->updatedAt),
         ];
     }
 }

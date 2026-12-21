@@ -2,17 +2,25 @@
 
 declare(strict_types=1);
 
-namespace WorkflowEngine\Http;
+namespace WorkflowEngine\Api\Handler;
 
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
+use WorkflowEngine\Api\ApiRequest;
+use WorkflowEngine\Api\ApiResult;
+use WorkflowEngine\Api\ApiServices;
+use WorkflowEngine\Api\ConflictException;
+use WorkflowEngine\Api\RequestValidationException;
 use WorkflowEngine\Contracts\Template;
 use WorkflowEngine\Contracts\TemplateType;
 use WorkflowEngine\Contracts\TemplateUsage;
 use WorkflowEngine\Exception\NotFoundException;
 
-/** Vorlagen für E-Mails und Seiten (F-70 bis F-75). */
-final readonly class TemplateController
+/**
+ * Vorlagen für E-Mails und Seiten (F-70 bis F-75).
+ *
+ * @internal Aufruf nur über {@see \WorkflowEngine\Api\WorkflowApi::handle()}: dort laufen
+ *           Zugriff, Admin-Recht, Guard und das Fehlerformat (ADR 16).
+ */
+final readonly class TemplateHandler
 {
     private const string ID_PATTERN = '/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/';
 
@@ -20,11 +28,11 @@ final readonly class TemplateController
     {
     }
 
-    public function list(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    public function list(ApiRequest $request): ApiResult
     {
-        $type = JsonIo::query($request, 'type');
+        $type = $request->query('type');
 
-        return JsonIo::json($response, [
+        return ApiResult::ok([
             'templates' => array_map(
                 static fn (Template $t): array => ['id' => $t->id, 'name' => $t->name, 'type' => $t->type->value],
                 $this->s->templates->listTemplates($type === null ? null : self::type($type)),
@@ -32,48 +40,40 @@ final readonly class TemplateController
         ]);
     }
 
-    /**
-     * @param array<string, string> $args
-     */
-    public function get(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    public function get(ApiRequest $request): ApiResult
     {
-        $id = JsonIo::arg($args, 'id');
+        $id = $request->arg('id');
         $template = $this->s->templates->findTemplate($id) ?? throw new NotFoundException("Vorlage '{$id}' nicht gefunden.");
 
-        return JsonIo::json($response, self::full($template));
+        return ApiResult::ok(self::full($template));
     }
 
-    /**
-     * @param array<string, string> $args
-     */
-    public function save(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    public function save(ApiRequest $request): ApiResult
     {
-        $id = JsonIo::arg($args, 'id');
+        $id = $request->arg('id');
         if (preg_match(self::ID_PATTERN, $id) !== 1) {
             throw RequestValidationException::field('id', 'Die ID besteht aus Buchstaben, Ziffern, _, . und - (höchstens 100 Zeichen).');
         }
-        $body = JsonIo::body($request);
-        $name = trim(JsonIo::string($body, 'name') ?? '');
+        $body = $request->body;
+        $name = trim(ApiRequest::stringOf($body, 'name') ?? '');
         $template = new Template(
             $id,
             $name !== '' ? $name : $id,
-            self::type(JsonIo::string($body, 'type') ?? TemplateType::Email->value),
-            JsonIo::string($body, 'subject') ?? '',
-            JsonIo::string($body, 'body') ?? '',
+            self::type(ApiRequest::stringOf($body, 'type') ?? TemplateType::Email->value),
+            ApiRequest::stringOf($body, 'subject') ?? '',
+            ApiRequest::stringOf($body, 'body') ?? '',
         );
         $this->s->templates->saveTemplate($template);
 
-        return JsonIo::json($response, self::full($template), 201);
+        return ApiResult::created(self::full($template));
     }
 
     /**
      * Gesperrt, solange eine Definition die Vorlage verwendet.
-     *
-     * @param array<string, string> $args
      */
-    public function delete(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    public function delete(ApiRequest $request): ApiResult
     {
-        $id = JsonIo::arg($args, 'id');
+        $id = $request->arg('id');
         if ($this->s->templates->findTemplate($id) === null) {
             throw new NotFoundException("Vorlage '{$id}' nicht gefunden.");
         }
@@ -84,17 +84,14 @@ final readonly class TemplateController
         }
         $this->s->templates->deleteTemplate($id);
 
-        return JsonIo::empty($response);
+        return ApiResult::noContent();
     }
 
-    /**
-     * @param array<string, string> $args
-     */
-    public function usage(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    public function usage(ApiRequest $request): ApiResult
     {
-        $id = JsonIo::arg($args, 'id');
+        $id = $request->arg('id');
 
-        return JsonIo::json($response, [
+        return ApiResult::ok([
             'templateId' => $id,
             'usage' => array_map(
                 static fn (TemplateUsage $u): array => ['definitionId' => $u->definitionId, 'version' => $u->version, 'step' => $u->step],

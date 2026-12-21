@@ -4,35 +4,11 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Http;
 
-use WorkflowEngine\Action\ActionRegistry;
-use WorkflowEngine\Contracts\DefinitionRepositoryInterface;
-use WorkflowEngine\Contracts\InstanceQueryInterface;
-use WorkflowEngine\Contracts\TemplateRepositoryInterface;
-use WorkflowEngine\Contracts\UploadHandlerCatalogInterface;
-use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
-use WorkflowEngine\Definition\DefinitionValidator;
-use WorkflowEngine\Engine\WorkflowEngine;
-use WorkflowEngine\Model\DataCatalog;
-
 /**
- * Was die API braucht, gebündelt. Die Host-App baut es einmal zusammen; ohne
- * Datenquellen-Teil fehlen die Routen `/data-sources/*`, ohne Veröffentlichungen die
- * Routen `/publications/*`.
+ * @deprecated seit 4.0, entfällt in 5.0: {@see \WorkflowEngine\Api\ApiServices} verwenden. Die
+ * Klasse gehört zur framework-freien Anwendungsschicht (ADR 16); dieser Name bleibt nur,
+ * damit Host-Apps aus 3.x unverändert laufen.
  */
-final readonly class ApiServices
+final readonly class ApiServices extends \WorkflowEngine\Api\ApiServices
 {
-    public function __construct(
-        public WorkflowEngine $engine,
-        public WorkflowRepositoryInterface $workflows,
-        public DefinitionRepositoryInterface $definitions,
-        public InstanceQueryInterface $instances,
-        public TemplateRepositoryInterface $templates,
-        public DefinitionValidator $validator,
-        public ActionRegistry $actions,
-        public DataCatalog $catalog,
-        public ?UploadHandlerCatalogInterface $uploadHandlers = null,
-        public ?DataSources $dataSources = null,
-        public ?Publications $publications = null,
-    ) {
-    }
 }
