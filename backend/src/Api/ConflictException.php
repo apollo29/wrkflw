@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace WorkflowEngine\Http;
+namespace WorkflowEngine\Api;
 
 use WorkflowEngine\Exception\WorkflowException;
 

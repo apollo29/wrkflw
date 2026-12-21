@@ -1,0 +1,137 @@
+<?php
+
+declare(strict_types=1);
+
+namespace WorkflowEngine\Api;
+
+/**
+ * Die Routentabellen der REST-API (`docs/openapi.yaml`). Framework-frei; jeder Adapter
+ * trägt sie in sein Routing ein, die Slim-{@see \WorkflowEngine\Http\ApiFactory} ebenso wie
+ * eine Laravel-Integration.
+ */
+final class Routes
+{
+    /** @var list<array{0: string, 1: string, 2: string}> Methode, Pfad, Aktion */
+    public const array INSTANCE = [
+        ['POST', '/workflows/{def}/instances', 'start'],
+        ['GET', '/instances', 'list'],
+        ['GET', '/instances/{id}', 'show'],
+        ['GET', '/instances/{id}/current-step', 'currentStep'],
+        ['POST', '/instances/{id}/events', 'postEvent'],
+        ['POST', '/instances/{id}/back', 'back'],
+        ['POST', '/instances/{id}/cancel', 'cancel'],
+        ['GET', '/instances/{id}/history', 'history'],
+    ];
+
+    /** @var list<array{0: string, 1: string, 2: string}> */
+    public const array DEFINITION = [
+        ['GET', '/workflows', 'list'],
+        ['POST', '/workflows/validate', 'validate'],
+        ['GET', '/workflows/{def}', 'get'],
+        ['POST', '/workflows/{def}', 'save'],
+        ['GET', '/workflows/{def}/versions', 'versions'],
+        ['GET', '/workflows/{def}/versions/{version}', 'getVersion'],
+        ['DELETE', '/workflows/{def}/versions/{version}', 'deleteVersion'],
+    ];
+
+    /** @var list<array{0: string, 1: string, 2: string}> */
+    public const array CATALOG = [
+        ['GET', '/actions', 'actions'],
+        ['GET', '/data-models', 'dataModels'],
+        ['GET', '/upload-handlers', 'uploadHandlers'],
+        ['GET', '/capabilities', 'capabilities'],
+        ['GET', '/api-endpoints', 'apiEndpoints'],
+    ];
+
+    /** @var list<array{0: string, 1: string, 2: string}> */
+    public const array TEMPLATE = [
+        ['GET', '/templates', 'list'],
+        ['GET', '/templates/{id}', 'get'],
+        ['POST', '/templates/{id}', 'save'],
+        ['DELETE', '/templates/{id}', 'delete'],
+        ['GET', '/templates/{id}/usage', 'usage'],
+    ];
+
+    /** @var list<array{0: string, 1: string, 2: string}> Pfade unter {@see DATA_SOURCE_PREFIX}, nur Admin */
+    public const array DATA_SOURCE = [
+        ['GET', '/connections', 'listConnections'],
+        ['POST', '/connections', 'createConnection'],
+        ['GET', '/connections/{id}', 'getConnection'],
+        ['PUT', '/connections/{id}', 'updateConnection'],
+        ['DELETE', '/connections/{id}', 'deleteConnection'],
+        ['PUT', '/connections/{id}/secret', 'replaceSecret'],
+        ['POST', '/connections/{id}/test', 'testConnection'],
+        ['GET', '/connections/{id}/usage', 'connectionUsage'],
+        ['GET', '/models', 'listModels'],
+        ['POST', '/models', 'createModel'],
+        ['POST', '/models/sample', 'sample'],
+        ['GET', '/models/{name}', 'getModel'],
+        ['PUT', '/models/{name}', 'updateModel'],
+        ['DELETE', '/models/{name}', 'deleteModel'],
+        ['GET', '/models/{name}/usage', 'modelUsage'],
+        ['GET', '/endpoints', 'listEndpoints'],
+        ['POST', '/endpoints', 'createEndpoint'],
+        ['GET', '/endpoints/{name}', 'getEndpoint'],
+        ['PUT', '/endpoints/{name}', 'updateEndpoint'],
+        ['DELETE', '/endpoints/{name}', 'deleteEndpoint'],
+        ['GET', '/triggers', 'listTriggers'],
+        ['POST', '/triggers', 'createTrigger'],
+        ['GET', '/triggers/{id}', 'getTrigger'],
+        ['PUT', '/triggers/{id}', 'updateTrigger'],
+        ['DELETE', '/triggers/{id}', 'deleteTrigger'],
+        ['POST', '/triggers/{id}/check-now', 'checkTrigger'],
+        ['GET', '/audit', 'audit'],
+    ];
+
+    public const string DATA_SOURCE_PREFIX = '/data-sources';
+
+    /** @var list<array{0: string, 1: string, 2: string}> Pfade unter {@see PUBLICATION_PREFIX}, nur Admin */
+    public const array PUBLICATION = [
+        ['GET', '', 'list'],
+        ['POST', '', 'create'],
+        ['GET', '/{name}', 'get'],
+        ['PUT', '/{name}', 'update'],
+        ['DELETE', '/{name}', 'delete'],
+    ];
+
+    public const string PUBLICATION_PREFIX = '/publications';
+
+    private function __construct()
+    {
+    }
+
+    /**
+     * Alle Routen als «METHODE /pfad», z. B. für den Abgleich mit `docs/openapi.yaml`.
+     *
+     * @return list<string>
+     */
+    public static function routeList(bool $withDataSources = true, bool $withPublications = true): array
+    {
+        return array_map(static fn (Route $r): string => $r->key, self::all($withDataSources, $withPublications));
+    }
+
+    /**
+     * @return list<Route>
+     */
+    public static function all(bool $withDataSources = true, bool $withPublications = true): array
+    {
+        $routes = [];
+        foreach ([self::INSTANCE, self::DEFINITION, self::CATALOG, self::TEMPLATE] as $table) {
+            foreach ($table as [$method, $path]) {
+                $routes[] = new Route($method, $path);
+            }
+        }
+        if ($withDataSources) {
+            foreach (self::DATA_SOURCE as [$method, $path]) {
+                $routes[] = new Route($method, self::DATA_SOURCE_PREFIX . $path, true);
+            }
+        }
+        if ($withPublications) {
+            foreach (self::PUBLICATION as [$method, $path]) {
+                $routes[] = new Route($method, self::PUBLICATION_PREFIX . $path, true);
+            }
+        }
+
+        return $routes;
+    }
+}

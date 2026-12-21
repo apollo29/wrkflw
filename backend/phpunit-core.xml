@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Kern ohne Slim (#42, ADR 16): alle Tests ausser denen des HTTP-Adapters. Läuft in
+     tools/check-core.sh, nachdem slim/* und PSR-7 entfernt wurden. -->
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         colors="true"
+         cacheDirectory=".phpunit-core.cache"
+         failOnWarning="true"
+         failOnRisky="true">
+    <testsuites>
+        <testsuite name="Kern">
+            <directory>tests/Unit</directory>
+            <directory>tests/Integration</directory>
+            <exclude>tests/Unit/Http</exclude>
+            <exclude>tests/Integration/Http</exclude>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory>src</directory>
+        </include>
+        <exclude>
+            <directory>src/Http</directory>
+            <file>src/Contracts/AccessResolverInterface.php</file>
+        </exclude>
+    </source>
+    <php>
+        <env name="WF_DB_DSN" value="" force="false"/>
+        <env name="WF_DB_USER" value="root" force="false"/>
+        <env name="WF_DB_PASS" value="" force="false"/>
+    </php>
+</phpunit>

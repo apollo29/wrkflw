@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace WorkflowEngine\Http;
 
 use Psr\Http\Message\ServerRequestInterface;
-use WorkflowEngine\Contracts\AccessResolverInterface;
+use WorkflowEngine\Api\Access;
 
 /**
  * Zugriff über einen festen Schlüssel im Header `Authorization: Bearer <key>` (aus 2.x).
  * Wer den Schlüssel hat, handelt als Actor «api» mit Admin-Recht. Für echte Personen im
  * Protokoll liefert die Host-App einen eigenen Resolver.
+ *
+ * Implementiert den Port unter dem 3.x-Namen, damit Typangaben der Host-App weiter passen
+ * (bis 5.0).
  */
-final readonly class ApiKeyAccessResolver implements AccessResolverInterface
+final readonly class ApiKeyAccessResolver implements \WorkflowEngine\Contracts\AccessResolverInterface
 {
     public function __construct(
         #[\SensitiveParameter] private string $apiKey,

@@ -7,6 +7,49 @@ HTTP-API ist eine neue Hauptversion (Q-10).
 
 Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 
+## [Unreleased 4.0]
+
+Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
+[`docs/migration-v4.md`](docs/migration-v4.md).
+
+### Geändert (Bruch)
+
+- **Paket, Kern ohne Slim (#42, ADR 16):** `slim/slim` und `slim/psr7` sind keine
+  Abhängigkeiten mehr, sondern stehen unter `suggest` (Untergrenzen über `conflict`). Der
+  Kern installiert sich ohne `slim/*` und ohne PSR-7, etwa in Laravel 13. Slim-Hosts
+  verlangen Slim selbst (`composer require slim/slim slim/psr7`).
+- **REST-API als Adapter (#42):** Zugriff (401/403, Admin-Bereiche, Guard), Prüfung der
+  Eingaben und Fehlerformat (ADR 11) liegen in der framework-freien Anwendungsschicht
+  `WorkflowEngine\Api`; der Slim-Adapter (`WorkflowEngine\Http\ApiFactory`) übersetzt
+  nur noch PSR-7 ⇄ DTO. Der Vertrag (`docs/openapi.yaml`) ist unverändert; die
+  HTTP-Tests laufen unverändert.
+- **Entfallen (#42):** die Controller in `WorkflowEngine\Http`, `AccessMiddleware`,
+  `RequireAdminMiddleware`, `RouteGuardMiddleware`, die Lesehilfen in `JsonIo` und das
+  Request-Attribut `wf.access`. `ConflictException` und `RequestValidationException`
+  liegen in `WorkflowEngine\Api`.
+
+### Neu
+
+- **API (#42):** `WorkflowApi` (Routen, `handle()`), Eingabe-DTO `ApiRequest`,
+  Ergebnis-DTO `ApiResult`, Fehlerobjekt `ApiError` (mit `fromThrowable()`), Routentabelle
+  `Routes`/`Route`, Handler je Bereich in `WorkflowEngine\Api\Handler`. Damit kann ein
+  Host ohne Slim (Laravel, #46) die Endpunkte über eigene Routen anbieten.
+- **API (#42):** `WorkflowEngine\Http\AccessResolverInterface`, der PSR-7-Port des
+  Adapters (bisher in `Contracts`).
+- **CI (#42):** Schritt «Kern ohne Slim» im Backend-Job (eine Kombination, Scope `fast`
+  und `full`): `tools/check-core.sh` entfernt `slim/*` aus einer Kopie und lässt PHPStan
+  (`phpstan-core.neon`) und PHPUnit (`phpunit-core.xml`) über den Kern laufen. Der Job
+  «Laravel 13» prüft, dass kein `slim/*` mitkommt, und lädt die API-Schicht.
+- **Doku:** ADR 16 (Kern ohne Slim, Paketschnitt), Nachträge zu ADR 1 und 11,
+  Migrationsleitfaden 3.x → 4.0 (Kapitel 1).
+
+### Veraltet
+
+- `WorkflowEngine\Http\{Access,ApiServices,DataSources,Publications}` und
+  `WorkflowEngine\Contracts\AccessResolverInterface`: bleiben bis 5.0 als Unterklassen
+  bzw. Unterschnittstellen der neuen Namen in `WorkflowEngine\Api` und
+  `WorkflowEngine\Http`.
+
 ## [Unreleased]
 
 Symfony 8 / Laravel 13 (#41).

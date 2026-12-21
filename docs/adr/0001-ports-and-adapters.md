@@ -17,3 +17,10 @@ Die Engine definiert **Ports** (Interfaces in `src/Contracts`): `WorkflowReposit
 - Engine-Unit-Tests nutzen In-Memory-Fakes statt echter Infrastruktur.
 - Austauschbarkeit (z. B. anderer Evaluator, anderer Mailer) ohne Engine-Änderung.
 - Etwas mehr Boilerplate (Interfaces + Wiring), siehe `examples/bootstrap.php`.
+
+## Nachtrag 4.0 (2026-12-21)
+
+Die REST-API ist selbst ein Adapter: Ihre Regeln liegen in der framework-freien
+Anwendungsschicht `WorkflowEngine\Api`, Slim nur noch im Adapter `WorkflowEngine\Http`
+(ADR 16). Ports, die an ein Protokoll gebunden sind (`AccessResolverInterface` an PSR-7),
+gehören zum jeweiligen Adapter, nicht nach `Contracts`.

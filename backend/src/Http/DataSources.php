@@ -4,23 +4,11 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Http;
 
-use WorkflowEngine\Contracts\AdminTriggerRepositoryInterface;
-use WorkflowEngine\Contracts\AuditLogInterface;
-use WorkflowEngine\Contracts\RestConnectionRepositoryInterface;
-use WorkflowEngine\Contracts\RestEndpointRepositoryInterface;
-use WorkflowEngine\Contracts\RestModelRepositoryInterface;
-use WorkflowEngine\Rest\DataSourceAdmin;
-
-/** Verwaltung (schreibend) und Ablage (lesend) der Datenquellen für die API. */
-final readonly class DataSources
+/**
+ * @deprecated seit 4.0, entfällt in 5.0: {@see \WorkflowEngine\Api\DataSources} verwenden. Die
+ * Klasse gehört zur framework-freien Anwendungsschicht (ADR 16); dieser Name bleibt nur,
+ * damit Host-Apps aus 3.x unverändert laufen.
+ */
+final readonly class DataSources extends \WorkflowEngine\Api\DataSources
 {
-    public function __construct(
-        public DataSourceAdmin $admin,
-        public RestConnectionRepositoryInterface $connections,
-        public RestModelRepositoryInterface $models,
-        public AdminTriggerRepositoryInterface $triggers,
-        public AuditLogInterface $audit,
-        public ?RestEndpointRepositoryInterface $endpoints = null,
-    ) {
-    }
 }

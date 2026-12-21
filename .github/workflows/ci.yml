@@ -161,6 +161,14 @@ jobs:
           WF_DB_PASS: root
         run: composer test
 
+      # Abnahme #42 (ADR 16): Der Kern installiert und testet sich ohne slim/* und PSR-7.
+      # Budget: nur in einer Kombination (in «fast» und «full» enthalten), im laufenden Job
+      # auf einer Kopie mit dem schon installierten vendor/; Entfernen lädt nichts nach.
+      - name: Kern ohne Slim
+        if: matrix.php == '8.4' && matrix.symfony == '8' && matrix.db == 'mariadb:11.4'
+        working-directory: .
+        run: bash tools/check-core.sh
+
   frontend:
     name: Frontend (Node 22)
     needs: scope
@@ -279,7 +287,8 @@ jobs:
           retention-days: ${{ env.RETENTION_DAYS }}
 
   # Abnahme #41: Die Engine lässt sich in ein frisches Laravel-13-Projekt (Symfony 8)
-  # installieren und lädt dort. Nur im Scope «full», wenn das Backend betroffen ist.
+  # installieren und lädt dort, seit #42 ohne slim/*. Nur im Scope «full», wenn das
+  # Backend betroffen ist.
   laravel-13:
     name: Laravel 13 (Installationstest)
     needs: scope
@@ -306,6 +315,8 @@ jobs:
           composer config repositories.wrkflw "{\"type\":\"path\",\"url\":\"${GITHUB_WORKSPACE}\",\"options\":{\"symlink\":false,\"versions\":{\"apollo29/workflow-engine\":\"3.99.0\"}}}"
           composer require apollo29/workflow-engine:3.99.0 --no-interaction --no-progress -W
           composer show | grep -E '^(laravel/framework|symfony/(expression-language|http-client)|apollo29/workflow-engine) '
+          # #42: Der Kern kommt ohne Slim und ohne PSR-7-Implementierung.
+          if composer show --name-only | grep -E '^slim/'; then echo "slim/* wurde mitinstalliert."; exit 1; fi
 
       - name: Smoke-Test (Engine-Klassen laden, Ausdruck auswerten)
         working-directory: ${{ runner.temp }}/laravel-test
@@ -317,6 +328,9 @@ jobs:
           if ($e->evaluate("context['a'] > 1", ['context' => ['a' => 2]]) !== true) { fwrite(STDERR, "Auswertung falsch\n"); exit(1); }
           try { $e->evaluateValue('constant("PHP_VERSION")', []); fwrite(STDERR, "constant() nicht gesperrt\n"); exit(1); }
           catch (WorkflowEngine\Exception\ExpressionException) {}
+          // #42: Die REST-API als Anwendungsschicht, ohne Slim (ADR 16).
+          if (!in_array('POST /instances/{id}/events', WorkflowEngine\Api\Routes::routeList(), true)) { fwrite(STDERR, "Routen fehlen\n"); exit(1); }
+          if (WorkflowEngine\Api\ApiError::fromThrowable(new RuntimeException('geheim'))->toResult()->payload !== ['error' => ['code' => 'internal_error', 'message' => 'Interner Serverfehler.']]) { fwrite(STDERR, "Fehlerformat falsch\n"); exit(1); }
           echo "Smoke-Test ok (Symfony ", Composer\InstalledVersions::getPrettyVersion('symfony/expression-language'), ")\n";
           PHP
           php smoke.php

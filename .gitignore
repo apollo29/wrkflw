@@ -5,6 +5,8 @@
 /composer.lock
 /backend/.phpunit.cache/
 /backend/.phpstan.cache/
+/backend/.phpunit-core.cache/
+/backend/.phpstan-core.cache/
 /backend/.php-cs-fixer.cache
 
 # Lokale npm-Auth (GitHub Packages) — enthält ggf. einen Token, nie committen.

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Lokale Prüfung vor dem PR (Issue #49): CS, PHPStan, PHPUnit und Frontend-Build.
+# Lokale Prüfung vor dem PR (Issue #49): CS, PHPStan, PHPUnit, Kern ohne Slim (#42) und
+# Frontend-Build.
 # Aufruf: tools/check-local.sh [--ohne-frontend]
 # Die MariaDB-Integrationstests laufen nur, wenn WF_DB_DSN gesetzt ist (siehe .env.example).
 set -euo pipefail
@@ -14,6 +15,8 @@ echo "== Backend: PHPStan =="
 (cd backend && composer stan)
 echo "== Backend: PHPUnit =="
 (cd backend && composer test)
+echo "== Backend: Kern ohne Slim =="
+bash tools/check-core.sh
 
 if [ "${1:-}" != "--ohne-frontend" ]; then
     echo "== Frontend: Build =="
