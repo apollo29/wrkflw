@@ -104,12 +104,7 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [event]
-              properties:
-                event: { type: string }
-                payload: { type: object, additionalProperties: true }
+            schema: { $ref: 'schema/step-ui.v1.json#/$defs/eventRequest' }
       responses:
         '200': { description: Neuer Stand, content: { application/json: { schema: { $ref: '#/components/schemas/InstanceBrief' } } } }
         '404': { $ref: '#/components/responses/Error' }
@@ -773,7 +768,7 @@ paths:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
         - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
       responses:
-        '200': { description: Liste, content: { application/json: { schema: { type: object, properties: { approvals: { type: array, items: { $ref: '#/components/schemas/ApprovalItem' } }, total: { type: integer } } } } } }
+        '200': { description: Liste, content: { application/json: { schema: { $ref: 'schema/step-ui.v1.json#/$defs/approvalList' } } } }
 
   /approvals/{id}:
     get:
@@ -794,7 +789,7 @@ paths:
         Wirkung und liefert den aktuellen Stand.
       parameters: [{ $ref: '#/components/parameters/ApprovalId' }]
       requestBody:
-        content: { application/json: { schema: { type: object, properties: { comment: { type: [string, 'null'], maxLength: 2000 } } } } }
+        content: { application/json: { schema: { $ref: 'schema/step-ui.v1.json#/$defs/decisionRequest' } } }
       responses:
         '200': { description: Neuer Stand, content: { application/json: { schema: { $ref: '#/components/schemas/InstanceBrief' } } } }
         '403': { description: 'Vier-Augen-Prinzip oder Admin ohne die Rolle (`approval_denied` mit `details.reason`); ohne Rolle und Admin-Recht 404', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
@@ -811,7 +806,7 @@ paths:
         Wirkung und liefert den aktuellen Stand.
       parameters: [{ $ref: '#/components/parameters/ApprovalId' }]
       requestBody:
-        content: { application/json: { schema: { type: object, properties: { comment: { type: [string, 'null'], maxLength: 2000 } } } } }
+        content: { application/json: { schema: { $ref: 'schema/step-ui.v1.json#/$defs/decisionRequest' } } }
       responses:
         '200': { description: Neuer Stand, content: { application/json: { schema: { $ref: '#/components/schemas/InstanceBrief' } } } }
         '403': { description: 'Vier-Augen-Prinzip oder Admin ohne die Rolle (`approval_denied` mit `details.reason`); ohne Rolle und Admin-Recht 404', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
@@ -887,80 +882,9 @@ components:
         lastError: { type: [string, 'null'] }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
-    CurrentStep:
-      type: object
-      properties:
-        instanceId: { type: string }
-        status: { $ref: '#/components/schemas/InstanceStatus' }
-        step: { type: string }
-        type: { type: string, enum: [automatic, interactive, timer, approval] }
-        interactive: { type: boolean }
-        finished: { type: boolean }
-        ui: { type: object }
-        events: { type: array, items: { type: object, properties: { event: { type: string }, label: { type: string } } } }
-        canGoBack: { type: boolean }
-        context: { type: object, description: 'Ohne interne Schlüssel und ohne Felder mit `sensitive: true` (auch in `subWorkflow.context`), ausser den Eingabefeldern des offenen Formulars' }
-        approval:
-          type: object
-          description: Nur an einem Schritt der Art `approval`, solange er wartet
-          properties:
-            id: { type: integer }
-            role: { type: string }
-            level: { type: integer }
-            dueAt: { type: [string, 'null'], format: date-time }
-    ApprovalItem:
-      type: object
-      properties:
-        id: { type: integer }
-        instanceId: { type: string }
-        definitionId: { type: string }
-        definitionName: { type: string }
-        step: { type: string }
-        title: { type: string, description: '`ui.title` des Schritts, sonst sein Name' }
-        role: { type: string }
-        level: { type: integer, description: 'Stufe, ab 1' }
-        subjectType: { type: [string, 'null'] }
-        subjectId: { type: [string, 'null'] }
-        requestedAt: { type: string, format: date-time }
-        dueAt: { type: [string, 'null'], format: date-time }
-        overdue: { type: boolean }
-    ApprovalDecision:
-      type: object
-      properties:
-        state: { type: string, enum: [open, approved, rejected, skipped] }
-        decidedAt: { type: [string, 'null'], format: date-time }
-        decidedBy: { type: [object, 'null'], properties: { id: { type: string }, name: { type: string } } }
-        comment: { type: [string, 'null'] }
-    Approval:
-      allOf:
-        - $ref: '#/components/schemas/ApprovalItem'
-        - $ref: '#/components/schemas/ApprovalDecision'
-        - type: object
-          properties:
-            instanceStatus: { $ref: '#/components/schemas/InstanceStatus' }
-            canDecide: { type: boolean, description: 'Ob die anfragende Person jetzt entscheiden darf' }
-            blockedReason: { type: [string, 'null'], enum: [role, submitter, other_level, not_open, null] }
-            fields:
-              type: array
-              description: Eingereichte Angaben in der Reihenfolge der Formulare
-              items:
-                type: object
-                properties:
-                  name: { type: string }
-                  step: { type: string }
-                  label: { type: string }
-                  type: { type: string }
-                  options: { type: [array, object] }
-                  value: { description: 'Fehlt, wenn `hidden`' }
-                  hidden: { type: boolean, description: 'Feld mit `sensitive: true`; ausgefüllt oder nicht, der Wert bleibt verborgen' }
-            previous:
-              type: array
-              description: Frühere Entscheide in diesem Durchlauf
-              items:
-                allOf:
-                  - type: object
-                    properties: { id: { type: integer }, step: { type: string }, title: { type: string }, role: { type: string }, level: { type: integer } }
-                  - $ref: '#/components/schemas/ApprovalDecision'
+    # Vertrag der Schritt-UI: eine Quelle für API und Oberflächen (ADR 19, docs/schritt-ui.md)
+    CurrentStep: { $ref: 'schema/step-ui.v1.json#/$defs/currentStep' }
+    Approval: { $ref: 'schema/step-ui.v1.json#/$defs/approval' }
     DefinitionSummary:
       type: object
       properties:

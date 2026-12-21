@@ -8,15 +8,16 @@ Playwright-Installation) und **CI passed**.
 
 | Scope      | Wann                                                   | Was läuft                                                                |
 |------------|--------------------------------------------------------|--------------------------------------------------------------------------|
-| `docs`     | PR ändert nur `docs/` (ausser `docs/openapi.yaml`) und `*.md` im Wurzelverzeichnis | nichts ausser «CI passed»                         |
+| `docs`     | PR ändert nur `docs/` (ausser `docs/openapi.yaml` und `docs/schema/`) und `*.md` im Wurzelverzeichnis | nichts ausser «CI passed»                         |
 | `fast`     | Entwurfs-PR                                            | CS, PHPStan, Tests mit PHP 8.4 / Symfony 8, Frontend-Build               |
-| `full`     | PR «ready for review»                                  | Backend: die **tiefste** (PHP 8.4, Symfony 7.4 prefer-lowest, MariaDB 11.4) und die **höchste** Kombination (PHP 8.5, Symfony 8, MySQL 8.4); in der tiefsten zusätzlich «Kern ohne Slim» (mit Datenbank), in der höchsten der Laravel-13-Installationstest. Frontend nur bei Änderungen an `frontend/` oder `docs/openapi.yaml`: Build, Vitest, Mock-E2E nur im Desktop-Viewport. Abnahme gegen das echte Backend, wenn Backend oder Frontend betroffen sind |
+| `full`     | PR «ready for review»                                  | Backend: die **tiefste** (PHP 8.4, Symfony 7.4 prefer-lowest, MariaDB 11.4) und die **höchste** Kombination (PHP 8.5, Symfony 8, MySQL 8.4); in der tiefsten zusätzlich «Kern ohne Slim» (mit Datenbank), in der höchsten der Laravel-13-Installationstest. Frontend nur bei Änderungen an `frontend/`, `docs/openapi.yaml` oder `docs/schema/`: Build, Vitest, Mock-E2E nur im Desktop-Viewport. Abnahme gegen das echte Backend, wenn Backend oder Frontend betroffen sind |
 | `full`     | nächtlich (bei neuen Commits), manuell                 | **volle Matrix** mit allen 5 Kombinationen (PHP 8.4/8.5 × Symfony 7.4/8 auf MariaDB 11.4 plus PHP 8.5 / Symfony 8 auf MySQL 8.4) und alle Frontend-Prüfungen, Mock-E2E auch im schmalen Viewport (`schmal`) |
 | `packages` | Push auf `main`/`v*`-Branch oder Tag (nach Squash-Merge) | nur Frontend-Build (der PR war vorher voll geprüft)                     |
 | `skip`     | nächtlich ohne neue Commits seit dem letzten grünen Lauf | nichts                                                                 |
 
 Backend-Jobs laufen nur bei Änderungen an `backend/`, `composer.*`, `tools/`, `tests/`, `scripts/`,
-`docs/openapi.yaml` oder der CI; Frontend-Jobs nur bei `frontend/`, `docs/openapi.yaml` oder der CI.
+`docs/openapi.yaml`, `docs/schema/` oder der CI; Frontend-Jobs nur bei `frontend/`,
+`docs/openapi.yaml`, `docs/schema/` oder der CI.
 Eine Kombination nur der vollen Matrix (zum Beispiel PHP 8.4 mit Symfony 8) fällt deshalb erst in der
 Nacht auf; die beiden Randkombinationen fangen auf dem PR die meisten Fehler ab.
 
