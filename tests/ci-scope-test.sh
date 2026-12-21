@@ -33,12 +33,12 @@ check "Doku plus Code ist full" scope=full backend=true -- \
     EVENT=pull_request DRAFT=false CHANGED=$'README.md\nbackend/src/A.php'
 check "leere Dateiliste prüft" scope=full -- EVENT=pull_request DRAFT=false CHANGED=
 check "Entwurf: fast mit einer Kombination" scope=fast tests=false \
-    'matrix={"include":[{"php":"8.4","symfony":"8","db":"mariadb:11.4","extras":false}]}' -- \
+    'matrix={"include":[{"php":"8.4","symfony":"8","db":"mariadb:11.4","kern":true,"laravel":false}]}' -- \
     EVENT=pull_request DRAFT=true CHANGED=$'backend/src/A.php'
-LOW='{"php":"8.4","symfony":"7.4","db":"mariadb:11.4","extras":false}'
-HIGH='{"php":"8.5","symfony":"8","db":"mysql:8.4","extras":true}'
+LOW='{"php":"8.4","symfony":"7.4","db":"mariadb:11.4","kern":true,"laravel":false}'
+HIGH='{"php":"8.5","symfony":"8","db":"mysql:8.4","kern":false,"laravel":true}'
 M_PR="matrix={\"include\":[$LOW,$HIGH]}"
-M_FULL='matrix={"include":[{"php":"8.4","symfony":"7.4","db":"mariadb:11.4","extras":false},{"php":"8.4","symfony":"8","db":"mariadb:11.4","extras":false},{"php":"8.5","symfony":"7.4","db":"mariadb:11.4","extras":false},{"php":"8.5","symfony":"8","db":"mariadb:11.4","extras":false},{"php":"8.5","symfony":"8","db":"mysql:8.4","extras":true}]}'
+M_FULL='matrix={"include":[{"php":"8.4","symfony":"7.4","db":"mariadb:11.4","kern":true,"laravel":false},{"php":"8.4","symfony":"8","db":"mariadb:11.4","kern":false,"laravel":false},{"php":"8.5","symfony":"7.4","db":"mariadb:11.4","kern":false,"laravel":false},{"php":"8.5","symfony":"8","db":"mariadb:11.4","kern":false,"laravel":false},{"php":"8.5","symfony":"8","db":"mysql:8.4","kern":false,"laravel":true}]}'
 
 check "ready for review: full, nur tiefste und höchste Kombination" scope=full tests=true "$M_PR" -- \
     EVENT=pull_request DRAFT=false CHANGED=$'backend/src/A.php'
@@ -56,6 +56,9 @@ check "openapi.yaml plus Doku: kein docs-Scope" scope=full -- \
     EVENT=pull_request DRAFT=false CHANGED=$'docs/adr/x.md\ndocs/openapi.yaml'
 check "Doku-PR: echt aus" scope=docs echt=false -- \
     EVENT=pull_request DRAFT=false CHANGED=$'docs/adr/x.md'
+check "PR: Mock-E2E nur im Desktop-Viewport" projects=--project=chromium -- \
+    EVENT=pull_request DRAFT=false CHANGED=$'frontend/a.ts'
+check "Nacht: Mock-E2E in allen Viewports" projects= -- EVENT=schedule NEW_COMMITS=true
 check "Push: kein echt" scope=packages echt=false -- EVENT=push
 check "nur Frontend: kein Backend" backend=false frontend=true -- \
     EVENT=pull_request DRAFT=false CHANGED=$'frontend/projects/demo/a.ts'

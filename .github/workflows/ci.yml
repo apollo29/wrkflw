@@ -2,8 +2,8 @@ name: CI
 
 # Budget-bewusste CI (Issues #49, #53). Ein kleiner Job «Scope» entscheidet, was läuft; jeder Job
 # wird auf eine volle Minute aufgerundet, deshalb gibt es nur drei Arbeits-Jobs:
-#   Backend    eine Matrix-Zeile pro Kombination; in der Zeile «extras» zusätzlich
-#              «Kern ohne Slim» und der Laravel-13-Installationstest (keine eigenen Jobs)
+#   Backend    eine Matrix-Zeile pro Kombination; in der tiefsten zusätzlich «Kern ohne Slim»,
+#              in der höchsten der Laravel-13-Installationstest (keine eigenen Jobs)
 #   Frontend   Build, Vitest, Mock-E2E und die Abnahme gegen das echte Backend mit einer
 #              einzigen Playwright-Installation
 #   CI passed  Pflicht-Check
@@ -15,7 +15,8 @@ name: CI
 #             an frontend/ oder docs/openapi.yaml; Abnahme gegen das echte Backend, wenn Backend
 #             oder Frontend betroffen sind
 #   full      nächtlich (bei neuen Commits) und manuell: volle Matrix mit allen 5 Kombinationen
-#             und alle Frontend-Prüfungen
+#             und alle Frontend-Prüfungen; die Mock-E2E läuft auf PRs nur im Desktop-Viewport,
+#             nachts auch im schmalen
 #   packages  Push auf einen Release-Branch / Tag: nur bauen (der PR war voll geprüft)
 #   skip      nächtlich ohne neue Commits seit dem letzten grünen Lauf
 # Einziger Pflicht-Check für den Branch-Schutz: «CI passed» (siehe docs/branch-protection.md).
@@ -59,6 +60,7 @@ jobs:
       frontend: ${{ steps.scope.outputs.frontend }}
       tests: ${{ steps.scope.outputs.tests }}
       echt: ${{ steps.scope.outputs.echt }}
+      projects: ${{ steps.scope.outputs.projects }}
       matrix: ${{ steps.scope.outputs.matrix }}
     steps:
       - uses: actions/checkout@v5
@@ -175,11 +177,11 @@ jobs:
         run: composer test
 
       # Abnahme #42 (ADR 16): Der Kern installiert und testet sich ohne slim/* und PSR-7.
-      # Nur in der Zeile «extras», im laufenden Job auf einer Kopie mit dem schon installierten
+      # Nur in der Zeile «kern» (tiefste Kombination), im laufenden Job auf einer Kopie mit dem schon installierten
       # vendor/; Entfernen lädt nichts nach. Mit WF_DB_DSN, damit die Integrationstests des
       # Kerns laufen und nicht übersprungen werden (#53).
       - name: Kern ohne Slim
-        if: matrix.extras
+        if: matrix.kern
         working-directory: .
         env:
           WF_DB_DSN: 'mysql:host=127.0.0.1;port=3306;dbname=workflow_test;charset=utf8mb4'
@@ -188,14 +190,14 @@ jobs:
         run: bash tools/check-core.sh
 
       # Abnahme #41: Die Engine lässt sich in ein frisches Laravel-13-Projekt (Symfony 8)
-      # installieren und lädt dort, seit #42 ohne slim/*. Nur in der Zeile «extras» (Symfony 8).
+      # installieren und lädt dort, seit #42 ohne slim/*. Nur in der Zeile «laravel» (höchste Kombination, Symfony 8).
       - name: Laravel 13, frisches Projekt (ausserhalb des Checkouts)
-        if: matrix.extras
+        if: matrix.laravel
         working-directory: .
         run: composer create-project laravel/laravel "$RUNNER_TEMP/laravel-test" "^13.0" --no-interaction --no-progress --prefer-dist
 
       - name: Laravel 13, Engine per path-Repository einbinden
-        if: matrix.extras
+        if: matrix.laravel
         working-directory: ${{ runner.temp }}/laravel-test
         run: |
           composer config repositories.wrkflw "{\"type\":\"path\",\"url\":\"${GITHUB_WORKSPACE}\",\"options\":{\"symlink\":false,\"versions\":{\"apollo29/workflow-engine\":\"3.99.0\"}}}"
@@ -205,7 +207,7 @@ jobs:
           if composer show --name-only | grep -E '^slim/'; then echo "slim/* wurde mitinstalliert."; exit 1; fi
 
       - name: Laravel 13, Smoke-Test (Engine-Klassen laden, Ausdruck auswerten)
-        if: matrix.extras
+        if: matrix.laravel
         working-directory: ${{ runner.temp }}/laravel-test
         run: |
           cat > smoke.php <<'PHP'
@@ -301,7 +303,7 @@ jobs:
 
       - name: End-to-End (Playwright, Mock)
         if: needs.scope.outputs.frontend == 'true' && needs.scope.outputs.tests == 'true'
-        run: npx playwright test
+        run: npx playwright test ${{ needs.scope.outputs.projects }}
 
       - name: Setup PHP
         if: needs.scope.outputs.echt == 'true'

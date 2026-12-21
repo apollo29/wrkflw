@@ -16,8 +16,10 @@
 #   frontend  true | false   Frontend-Jobs laufen
 #   tests     true | false   volle Prüfungen (Vitest, Playwright, E2E) statt nur Build
 #   echt      true | false   Abnahme gegen das echte Backend (im Frontend-Job)
-#   matrix    JSON für strategy.matrix des Backend-Jobs; «extras» markiert die eine
-#             Kombination, in der «Kern ohne Slim» und der Laravel-13-Test laufen
+#   projects  Playwright-Argument für die Mock-E2E: auf PRs nur der Desktop-Viewport, nachts
+#             und manuell leer (alle Viewports, auch «schmal»)
+#   matrix    JSON für strategy.matrix des Backend-Jobs; «kern» (tiefste Kombination) und
+#             «laravel» (höchste) markieren, wo «Kern ohne Slim» bzw. der Laravel-13-Test laufen
 set -euo pipefail
 
 EVENT="${EVENT:-}"
@@ -27,18 +29,18 @@ CHANGED="${CHANGED:-}"
 
 # Tiefste Kombination: PHP 8.4, Symfony 7.4 (prefer-lowest), MariaDB. Höchste: PHP 8.5,
 # Symfony 8, MySQL 8.4. Beide stehen auch in der vollen Matrix.
-LOW='{"php":"8.4","symfony":"7.4","db":"mariadb:11.4","extras":false}'
-HIGH='{"php":"8.5","symfony":"8","db":"mysql:8.4","extras":true}'
+LOW='{"php":"8.4","symfony":"7.4","db":"mariadb:11.4","kern":true,"laravel":false}'
+HIGH='{"php":"8.5","symfony":"8","db":"mysql:8.4","kern":false,"laravel":true}'
 MATRIX_PR="{\"include\":[$LOW,$HIGH]}"
-MATRIX_FULL="{\"include\":[$LOW,{\"php\":\"8.4\",\"symfony\":\"8\",\"db\":\"mariadb:11.4\",\"extras\":false},{\"php\":\"8.5\",\"symfony\":\"7.4\",\"db\":\"mariadb:11.4\",\"extras\":false},{\"php\":\"8.5\",\"symfony\":\"8\",\"db\":\"mariadb:11.4\",\"extras\":false},$HIGH]}"
-MATRIX_FAST='{"include":[{"php":"8.4","symfony":"8","db":"mariadb:11.4","extras":false}]}'
+MATRIX_FULL="{\"include\":[$LOW,{\"php\":\"8.4\",\"symfony\":\"8\",\"db\":\"mariadb:11.4\",\"kern\":false,\"laravel\":false},{\"php\":\"8.5\",\"symfony\":\"7.4\",\"db\":\"mariadb:11.4\",\"kern\":false,\"laravel\":false},{\"php\":\"8.5\",\"symfony\":\"8\",\"db\":\"mariadb:11.4\",\"kern\":false,\"laravel\":false},$HIGH]}"
+MATRIX_FAST='{"include":[{"php":"8.4","symfony":"8","db":"mariadb:11.4","kern":true,"laravel":false}]}'
 
 emit() {
     # echt: Abnahme gegen das echte Backend, nur mit vollen Prüfungen und wenn Backend oder
     # Frontend betroffen sind.
     local echt=false
     if [ "$4" = "true" ] && { [ "$2" = "true" ] || [ "$3" = "true" ]; }; then echt=true; fi
-    printf 'scope=%s\nbackend=%s\nfrontend=%s\ntests=%s\necht=%s\nmatrix=%s\n' "$1" "$2" "$3" "$4" "$echt" "$5"
+    printf 'scope=%s\nbackend=%s\nfrontend=%s\ntests=%s\necht=%s\nprojects=%s\nmatrix=%s\n' "$1" "$2" "$3" "$4" "$echt" "${6:-}" "$5"
 }
 
 # Nur Doku: alles unter docs/ oder *.md im Wurzelverzeichnis, ausser dem API-Vertrag
@@ -83,7 +85,7 @@ case "$EVENT" in
         if [ "$DRAFT" = "true" ]; then
             emit fast "$BACKEND" "$FRONTEND" false "$MATRIX_FAST"
         else
-            emit full "$BACKEND" "$FRONTEND" true "$MATRIX_PR"
+            emit full "$BACKEND" "$FRONTEND" true "$MATRIX_PR" "--project=chromium"
         fi
         ;;
     push)
