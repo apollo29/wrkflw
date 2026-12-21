@@ -33,10 +33,10 @@ check "Doku plus Code ist full" scope=full backend=true -- \
     EVENT=pull_request DRAFT=false CHANGED=$'README.md\nbackend/src/A.php'
 check "leere Dateiliste prüft" scope=full -- EVENT=pull_request DRAFT=false CHANGED=
 check "Entwurf: fast mit einer Kombination" scope=fast tests=false \
-    'matrix={"include":[{"php":"8.4","symfony":"8"}]}' -- \
+    'matrix={"include":[{"php":"8.4","symfony":"8","db":"mariadb:11.4"}]}' -- \
     EVENT=pull_request DRAFT=true CHANGED=$'backend/src/A.php'
 check "ready for review: full, volle Matrix" scope=full tests=true \
-    'matrix={"include":[{"php":"8.4","symfony":"7.4"},{"php":"8.4","symfony":"8"},{"php":"8.5","symfony":"7.4"},{"php":"8.5","symfony":"8"}]}' -- \
+    'matrix={"include":[{"php":"8.4","symfony":"7.4","db":"mariadb:11.4"},{"php":"8.4","symfony":"8","db":"mariadb:11.4"},{"php":"8.5","symfony":"7.4","db":"mariadb:11.4"},{"php":"8.5","symfony":"8","db":"mariadb:11.4"},{"php":"8.4","symfony":"8","db":"mysql:8.4"}]}' -- \
     EVENT=pull_request DRAFT=false CHANGED=$'backend/src/A.php'
 check "nur Frontend: kein Backend" backend=false frontend=true -- \
     EVENT=pull_request DRAFT=false CHANGED=$'frontend/projects/demo/a.ts'

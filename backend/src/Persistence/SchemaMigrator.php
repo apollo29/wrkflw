@@ -130,9 +130,42 @@ final readonly class SchemaMigrator
         );
         foreach (explode(';', implode("\n", $lines)) as $statement) {
             $statement = trim($statement);
-            if ($statement !== '') {
+            if ($statement !== '' && !$this->alreadyApplied($statement)) {
                 $this->pdo->exec($statement);
             }
         }
+    }
+
+    /**
+     * `ALTER TABLE t ADD COLUMN c …` / `ADD INDEX i …` wiederholbar machen, ohne das
+     * MariaDB-only `IF NOT EXISTS`: ist Spalte bzw. Index schon da, entfällt die Anweisung.
+     */
+    private function alreadyApplied(string $statement): bool
+    {
+        if (preg_match('/^ALTER\s+TABLE\s+`?(\w+)`?\s+ADD\s+COLUMN\s+`?(\w+)`?\s/i', $statement, $m) === 1) {
+            return $this->exists(
+                'SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?',
+                [$m[1], $m[2]],
+            );
+        }
+        if (preg_match('/^ALTER\s+TABLE\s+`?(\w+)`?\s+ADD\s+(?:INDEX|KEY)\s+`?(\w+)`?\s*\(/i', $statement, $m) === 1) {
+            return $this->exists(
+                'SELECT 1 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?',
+                [$m[1], $m[2]],
+            );
+        }
+
+        return false;
+    }
+
+    /**
+     * @param list<string> $params
+     */
+    private function exists(string $sql, array $params): bool
+    {
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+
+        return $stmt->fetchColumn() !== false;
     }
 }

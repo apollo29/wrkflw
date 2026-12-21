@@ -1,18 +1,19 @@
 -- Migration 2.x → 3.0: Änderungszeitpunkt je Version, Indizes für die Instanzliste,
 -- Sperrfrist für Trigger und Buchführung der Migrationen. Läuft genau einmal
--- (wf_schema_version); die Anweisungen sind trotzdem wiederholbar formuliert.
+-- (wf_schema_version); ADD COLUMN/ADD INDEX legt der
+-- SchemaMigrator nur an, wenn sie fehlen (information_schema; MariaDB und MySQL 8).
 
 ALTER TABLE wf_definition
-    ADD COLUMN IF NOT EXISTS updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP AFTER created_at;
+    ADD COLUMN updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP AFTER created_at;
 
 UPDATE wf_definition SET updated_at = created_at;
 
 ALTER TABLE wf_instance
     MODIFY updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP;
 
-ALTER TABLE wf_instance ADD INDEX IF NOT EXISTS idx_definition (definition_id, definition_ver, status);
+ALTER TABLE wf_instance ADD INDEX idx_definition (definition_id, definition_ver, status);
 
-ALTER TABLE wf_instance ADD INDEX IF NOT EXISTS idx_list (status, updated_at);
+ALTER TABLE wf_instance ADD INDEX idx_list (status, updated_at);
 
 CREATE TABLE IF NOT EXISTS wf_trigger_lock (
     trigger_key   VARCHAR(128) NOT NULL,

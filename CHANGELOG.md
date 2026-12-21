@@ -26,6 +26,21 @@ Symfony 8 / Laravel 13 (#41).
   auch für `v3`/`v*`-Branches. Lokale Prüfung: `tools/check-local.sh`;
   Branch-Schutz-Empfehlung in `docs/branch-protection.md`.
 
+### Behoben
+
+- **Migrationen laufen auch unter MySQL 8.** `001_wf_template_type.sql`,
+  `002_wf_definition_status.sql` und `3.0.0-001-v3.sql` nutzten `ADD COLUMN IF NOT EXISTS`
+  bzw. `ADD INDEX IF NOT EXISTS`, das nur MariaDB kennt (MySQL 8.4: SQLSTATE 42000/1064). Die
+  SQL-Dateien enthalten nun einfaches `ADD COLUMN`/`ADD INDEX`; der `SchemaMigrator` prüft
+  vorher über `information_schema`, ob Spalte bzw. Index schon da ist, und überspringt die
+  Anweisung dann. Wiederholbar bleiben sie damit wie bisher.
+
+### Geändert
+
+- **CI:** Job `backend` läuft in der vollen Matrix zusätzlich gegen MySQL 8.4 (PHP 8.4,
+  Symfony 8); Service-Image per Matrix (`db`), `MARIADB_ROOT_PASSWORD` und `MYSQL_ROOT_PASSWORD` gesetzt, Warteschleife per PDO statt
+  `healthcheck.sh` (gibt es nur im MariaDB-Image).
+
 ## [3.6.0] – 2026-12-04
 
 Pflichtfelder an interaktiven Schritten (ADR 15).

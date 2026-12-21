@@ -74,7 +74,7 @@ jobs:
           bash tools/ci-scope.sh | tee -a "$GITHUB_OUTPUT"
 
   backend:
-    name: Backend (PHP ${{ matrix.php }}, Symfony ${{ matrix.symfony }})
+    name: Backend (PHP ${{ matrix.php }}, Symfony ${{ matrix.symfony }}, ${{ matrix.db }})
     needs: scope
     if: needs.scope.outputs.backend == 'true'
     runs-on: ubuntu-latest
@@ -83,17 +83,16 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.scope.outputs.matrix) }}
     services:
-      mariadb:
-        image: mariadb:11.4
+      db:
+        image: ${{ matrix.db }}
+        # Beide Namenssätze gesetzt: das MariaDB-Image liest MARIADB_*, das MySQL-Image
+        # MYSQL_*, und jedes ignoriert die fremden. Ziel ist MariaDB ≥ 10.6 UND MySQL 8;
+        # MySQL 8.4 läuft in einer Kombination der vollen Matrix (tools/ci-scope.sh).
         env:
           MARIADB_ROOT_PASSWORD: root
+          MYSQL_ROOT_PASSWORD: root
         ports:
           - 3306:3306
-        options: >-
-          --health-cmd="healthcheck.sh --connect --innodb_initialized"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=10
     defaults:
       run:
         working-directory: backend
@@ -140,6 +139,20 @@ jobs:
 
       - name: Statische Analyse
         run: composer stan
+
+      # Statt Health-Cmd im Service: healthcheck.sh gibt es nur im MariaDB-Image. Es wartet der
+      # Client, den die Tests nachher brauchen (gleicher PDO-Treiber).
+      - name: Auf die Datenbank warten
+        run: |
+          for i in $(seq 1 60); do
+            if php -r 'new PDO("mysql:host=127.0.0.1;port=3306", "root", "root");' 2>/dev/null; then
+              echo "Datenbank ist da (nach ${i} Versuchen)."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Datenbank kam nicht hoch."
+          exit 1
 
       - name: Tests (Unit + Integration)
         env:

@@ -20,8 +20,8 @@ DRAFT="${DRAFT:-false}"
 NEW_COMMITS="${NEW_COMMITS:-true}"
 CHANGED="${CHANGED:-}"
 
-MATRIX_FULL='{"include":[{"php":"8.4","symfony":"7.4"},{"php":"8.4","symfony":"8"},{"php":"8.5","symfony":"7.4"},{"php":"8.5","symfony":"8"}]}'
-MATRIX_FAST='{"include":[{"php":"8.4","symfony":"8"}]}'
+MATRIX_FULL='{"include":[{"php":"8.4","symfony":"7.4","db":"mariadb:11.4"},{"php":"8.4","symfony":"8","db":"mariadb:11.4"},{"php":"8.5","symfony":"7.4","db":"mariadb:11.4"},{"php":"8.5","symfony":"8","db":"mariadb:11.4"},{"php":"8.4","symfony":"8","db":"mysql:8.4"}]}'
+MATRIX_FAST='{"include":[{"php":"8.4","symfony":"8","db":"mariadb:11.4"}]}'
 
 emit() {
     printf 'scope=%s\nbackend=%s\nfrontend=%s\ntests=%s\nmatrix=%s\n' "$1" "$2" "$3" "$4" "$5"
