@@ -283,4 +283,8 @@ beachten:
   geben es mit; die REST-API tut das selbst.
 - **`POST /workflows/{def}/instances`** entfernt Schlüssel mit `__` aus `context`; die gehören
   der Engine (ADR 6).
+- **`sensitive: true`** an einem Feld: `GET /instances/{id}` und `current-step` geben den Wert
+  nicht mehr aus, ausser im offenen Formular, das ihn abfragt. Ohne diese Angabe ändert sich nichts.
+- **Überlappende Einreichungen:** Ist der Schritt unterdessen abgeschlossen, meldet
+  `handleEvent()` `InvalidStateException` (409), statt den Durchlauf zurückzusetzen.
 - **`GET /capabilities`** enthält zusätzlich `approvals`.

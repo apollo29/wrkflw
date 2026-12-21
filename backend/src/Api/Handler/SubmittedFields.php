@@ -40,7 +40,7 @@ final class SubmittedFields
             }
         }
 
-        $sensitive = self::sensitive($definition);
+        $sensitive = array_flip($instance->sensitiveFields());
         $out = [];
         foreach (array_keys($passed) as $name) {
             $name = (string) $name;
@@ -62,25 +62,6 @@ final class SubmittedFields
         }
 
         return array_values($out);
-    }
-
-    /**
-     * Feldnamen, die irgendwo in der Definition als heikel markiert sind.
-     *
-     * @return array<string, true>
-     */
-    public static function sensitive(WorkflowDefinition $definition): array
-    {
-        $out = [];
-        foreach ($definition->steps as $step) {
-            foreach (self::inputs($step) as $name => $field) {
-                if (($field['sensitive'] ?? null) === true) {
-                    $out[$name] = true;
-                }
-            }
-        }
-
-        return $out;
     }
 
     /**

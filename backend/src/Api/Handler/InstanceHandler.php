@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Api\Handler;
 
+use WorkflowEngine\Api\Access;
 use WorkflowEngine\Api\ApiRequest;
 use WorkflowEngine\Api\ApiResult;
 use WorkflowEngine\Api\ApiServices;
 use WorkflowEngine\Api\RequestValidationException;
+use WorkflowEngine\Approval\Approval;
 use WorkflowEngine\Exception\NotFoundException;
 use WorkflowEngine\Instance\ContextKeys;
 use WorkflowEngine\Instance\HistoryEntry;
@@ -75,8 +77,8 @@ final readonly class InstanceHandler
             'subjectType' => $instance->subjectType,
             'subjectId' => $instance->subjectId,
             'wakeAt' => ApiResult::time($instance->wakeAt),
-            // Ohne engine-interne Schlüssel (ADR 6).
-            'context' => (object) ContextKeys::stripInternal($instance->context),
+            // Ohne engine-interne Schlüssel (ADR 6) und heikle Felder (ADR 18).
+            'context' => (object) $instance->visibleContext(),
             'lastError' => $instance->lastError,
         ]);
     }
@@ -94,13 +96,9 @@ final readonly class InstanceHandler
             }
         }
 
-        $context = ContextKeys::stripInternal($instance->context);
-        $approval = null;
-        if ($step->isApproval()) {
-            // Hier schaut eine andere Person zu als am Formular (ADR 18).
-            $context = array_diff_key($context, SubmittedFields::sensitive($definition));
-            $approval = $this->openApproval($instance);
-        }
+        // Heikle Werte nur zurück ins offene Formular, das sie abfragt (ADR 18).
+        $form = $step->isInteractive() && $instance->status === InstanceStatus::WaitingEvent;
+        $approval = $step->isApproval() ? $this->openApproval($instance) : null;
 
         return ApiResult::ok([
             'instanceId' => $instance->id,
@@ -113,7 +111,7 @@ final readonly class InstanceHandler
             'events' => array_values($events),
             // Nur anbieten, was die Engine danach nicht mit 409 abweist.
             'canGoBack' => $this->s->engine->canGoBack($instance),
-            'context' => (object) $context,
+            'context' => (object) $instance->visibleContext($form ? $step->inputFieldNames() : []),
         ] + ($approval === null ? [] : ['approval' => $approval]));
     }
 
@@ -144,25 +142,63 @@ final readonly class InstanceHandler
     {
         $instance = $this->find($request);
 
-        $decisions = [];
-        foreach ($this->s->engine->approvals()?->repository->approvalsOf($instance->id) ?? [] as $approval) {
-            $decisions[$approval->id] = ['actorName' => $approval->actor?->name, 'comment' => $approval->comment];
-        }
+        $decisions = $this->visibleDecisions($instance, $request->access());
 
         return ApiResult::ok([
             'instanceId' => $instance->id,
             'history' => array_map(static fn (HistoryEntry $e): array => [
                 'kind' => $e->kind->value,
                 'step' => $e->step,
-                // Name und Kommentar stehen an der Freigabe, nicht im Verlauf (F-91).
-                'detail' => (object) ($e->detail + (
-                    in_array($e->kind, [HistoryKind::Approved, HistoryKind::Rejected], true) && is_int($e->detail['approvalId'] ?? null)
-                        ? $decisions[$e->detail['approvalId']] ?? []
-                        : []
-                )),
+                'detail' => (object) (in_array($e->kind, [HistoryKind::Approved, HistoryKind::Rejected], true)
+                    ? self::decisionDetail($e->detail, $decisions)
+                    : $e->detail),
                 'at' => ApiResult::time($e->at),
             ], $this->s->workflows->findHistory($instance->id)),
         ]);
+    }
+
+    /**
+     * Wer entschieden hat und warum, für dieselben Personen wie `GET /approvals/{id}`: Admin
+     * und wer die Rolle dieser oder einer späteren Stufe hat. Dazu, wer eingereicht hat.
+     *
+     * @return array<int, array{actorName: ?string, comment: ?string}> nach ID der Freigabe
+     */
+    private function visibleDecisions(WorkflowInstance $instance, Access $access): array
+    {
+        $gate = $this->s->engine->approvals();
+        if ($gate === null) {
+            return [];
+        }
+        $approvals = $gate->repository->approvalsOf($instance->id);
+        $all = $access->admin || $gate->hasSubmitted($instance, $access->actor);
+        $own = $all ? [] : array_filter($approvals, static fn (Approval $a): bool => $gate->hasRole($a, $access->actor));
+        $last = max([0, ...array_map(static fn (Approval $a): int => $a->id, array_values($own))]);
+
+        $out = [];
+        foreach ($approvals as $approval) {
+            if ($all || $approval->id <= $last) {
+                $out[$approval->id] = ['actorName' => $approval->actor?->name, 'comment' => $approval->comment];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Name und Kommentar stehen an der Freigabe, nicht im Verlauf (F-91). Wer sie nicht sehen
+     * darf, sieht auch die ID der Person nicht.
+     *
+     * @param array<string, mixed>                                    $detail
+     * @param array<int, array{actorName: ?string, comment: ?string}> $decisions
+     *
+     * @return array<string, mixed>
+     */
+    private static function decisionDetail(array $detail, array $decisions): array
+    {
+        $id = $detail['approvalId'] ?? null;
+        $decision = is_int($id) ? $decisions[$id] ?? null : null;
+
+        return $decision === null ? array_diff_key($detail, ['actorId' => true]) : $detail + $decision;
     }
 
     /**

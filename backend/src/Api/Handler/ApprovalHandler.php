@@ -16,6 +16,7 @@ use WorkflowEngine\Exception\ApprovalDeniedException;
 use WorkflowEngine\Exception\NotFoundException;
 use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Instance\WorkflowInstance;
+use WorkflowEngine\Rest\Actor;
 
 /**
  * «Meine Freigaben» auflisten, ansehen und entscheiden (ADR 18). Sichtbar ist, was zu den
@@ -67,7 +68,7 @@ final readonly class ApprovalHandler
             ?? throw NotFoundException::approval($request->intArg('id'));
         $access = $request->access();
         if (!$access->admin && !$this->gate->hasRole($approval, $access->actor)) {
-            throw new ApprovalDeniedException(ApprovalDenial::Role);
+            throw NotFoundException::approval($approval->id);
         }
         $instance = $this->s->workflows->findInstance($approval->instanceId) ?? throw NotFoundException::instance($approval->instanceId);
         $definition = $this->s->workflows->findDefinition($instance->definitionId, $instance->definitionVersion);
@@ -103,12 +104,28 @@ final readonly class ApprovalHandler
 
     public function approve(ApiRequest $request): ApiResult
     {
-        return self::brief($this->s->engine->approve($request->intArg('id'), $request->access()->actor, self::comment($request)));
+        return $this->decide($request, $this->s->engine->approve(...));
     }
 
     public function reject(ApiRequest $request): ApiResult
     {
-        return self::brief($this->s->engine->reject($request->intArg('id'), $request->access()->actor, self::comment($request)));
+        return $this->decide($request, $this->s->engine->reject(...));
+    }
+
+    /**
+     * Wer eine Freigabe nicht sehen darf, bekommt dieselbe Antwort wie bei einer unbekannten
+     * ID: die IDs sind fortlaufend und verrieten sonst, welche es gibt.
+     *
+     * @param \Closure(int, Actor, ?string): WorkflowInstance $decide
+     */
+    private function decide(ApiRequest $request, \Closure $decide): ApiResult
+    {
+        $id = $request->intArg('id');
+        try {
+            return self::brief($decide($id, $request->access()->actor, self::comment($request)));
+        } catch (ApprovalDeniedException $e) {
+            throw $e->reason === ApprovalDenial::Role && !$request->access()->admin ? NotFoundException::approval($id) : $e;
+        }
     }
 
     private static function comment(ApiRequest $request): ?string

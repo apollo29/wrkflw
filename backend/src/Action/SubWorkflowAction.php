@@ -72,6 +72,11 @@ final readonly class SubWorkflowAction implements ActionInterface, ConfigurableA
             // Wer die übernommenen Angaben eingereicht hat, gibt auch im Kind nicht frei (ADR 18).
             $childContext[ContextKeys::SUBMITTED_BY] = $instance->submitters();
         }
+        $sensitive = [...$instance->sensitiveFields(), ...$this->renamedSensitive($step, $instance->sensitiveFields())];
+        if ($sensitive !== []) {
+            // Heikel bleibt heikel, auch wenn die Definition des Kindes das Feld nicht kennt (ADR 18).
+            $childContext[ContextKeys::SENSITIVE] = $sensitive;
+        }
         if ($wait) {
             $childContext[ContextKeys::PARENT_LINK] = ['instanceId' => $instance->id];
         }
@@ -84,6 +89,8 @@ final readonly class SubWorkflowAction implements ActionInterface, ConfigurableA
         }
 
         if ($child->isFinished()) {
+            $instance->addSensitiveFields(...$child->sensitiveFields());
+
             return ActionResult::of($reference + ['subWorkflow' => [
                 'id' => $child->id,
                 'definitionId' => $child->definitionId,
@@ -93,6 +100,28 @@ final readonly class SubWorkflowAction implements ActionInterface, ConfigurableA
         }
 
         return ActionResult::awaitChild($child->id, $reference);
+    }
+
+    /**
+     * Startwerte, die aus einem heiklen Feld stammen, etwa `konto: "{{iban}}"`.
+     *
+     * @param list<string> $sensitive
+     *
+     * @return list<string>
+     */
+    private function renamedSensitive(Step $step, array $sensitive): array
+    {
+        $inputs = $step->config['inputs'] ?? [];
+        $out = [];
+        foreach (is_array($inputs) ? $inputs : [] as $name => $value) {
+            foreach (PlaceholderRenderer::placeholders(is_string($value) ? $value : '') as $path) {
+                if (array_intersect([$path, ...explode('.', $path)], $sensitive) !== []) {
+                    $out[] = (string) $name;
+                }
+            }
+        }
+
+        return $out;
     }
 
     /**

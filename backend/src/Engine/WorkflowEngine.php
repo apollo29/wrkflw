@@ -16,6 +16,7 @@ use WorkflowEngine\Contracts\PermanentFailureInterface;
 use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
 use WorkflowEngine\Contracts\WorkflowStarterInterface;
 use WorkflowEngine\Definition\ApprovalChain;
+use WorkflowEngine\Definition\SensitiveFields;
 use WorkflowEngine\Definition\Step;
 use WorkflowEngine\Definition\Transition;
 use WorkflowEngine\Definition\WorkflowDefinition;
@@ -120,6 +121,7 @@ final class WorkflowEngine implements WorkflowStarterInterface
             subjectType: $subjectType,
             subjectId: $subjectId,
         );
+        $instance->addSensitiveFields(...SensitiveFields::of($def));
 
         $this->repo->saveInstance($instance);
         $this->repo->logHistory($instance->id, HistoryKind::Start, $def->startStep, [
@@ -251,7 +253,10 @@ final class WorkflowEngine implements WorkflowStarterInterface
                 'payloadKeys' => array_keys($filtered->payload),
                 'rejected' => array_keys($missing),
             ]);
-            $this->repo->saveInstance($instance);
+            $duplicate = $this->whileWaiting($instance, $step, $event, $eventId, fn () => $this->repo->saveInstance($instance));
+            if ($duplicate !== null) {
+                return $duplicate;
+            }
 
             throw new InputRejectedException($missing);
         }
@@ -272,7 +277,10 @@ final class WorkflowEngine implements WorkflowStarterInterface
 
             // Abgelehnt ist nicht angewendet: derselbe Schlüssel darf es erneut versuchen.
             if ($result->isRejected()) {
-                $this->repo->saveInstance($instance);
+                $duplicate = $this->whileWaiting($instance, $step, $event, $eventId, fn () => $this->repo->saveInstance($instance));
+                if ($duplicate !== null) {
+                    return $duplicate;
+                }
 
                 throw new InputRejectedException($result->fieldErrors);
             }
@@ -282,16 +290,59 @@ final class WorkflowEngine implements WorkflowStarterInterface
         }
 
         $next = $this->transitions->select($step, $instance, $event);
-        if ($next === null) {
-            $this->repo->saveInstance($instance);
-
-            return $instance;
+        $duplicate = $this->whileWaiting(
+            $instance,
+            $step,
+            $event,
+            $eventId,
+            fn () => $next === null ? $this->repo->saveInstance($instance) : $this->moveTo($instance, $step, $next),
+        );
+        if ($duplicate !== null) {
+            return $duplicate;
+        }
+        if ($next !== null) {
+            $this->advance($instance, $def);
         }
 
-        $this->moveTo($instance, $step, $next);
-        $this->advance($instance, $def);
-
         return $instance;
+    }
+
+    /**
+     * Speichert das Ergebnis eines Ereignisses nur, wenn der Durchlauf noch am selben Schritt
+     * wartet. Während einer langsamen Formular-Aktion kann eine zweite Einreichung ihn schon
+     * weitergeführt haben; ein Entscheid oder Abbruch danach ginge sonst verloren (ADR 18).
+     *
+     * @param \Closure(): void $save
+     *
+     * @return WorkflowInstance|null der gespeicherte Stand, wenn dasselbe Ereignis unterdessen
+     *                               schon angewendet wurde (Doppelklick); null = gespeichert
+     */
+    private function whileWaiting(WorkflowInstance $instance, Step $step, string $event, ?string $eventId, \Closure $save): ?WorkflowInstance
+    {
+        $work = function () use ($instance, $step, $save): ?WorkflowInstance {
+            $saved = $this->load($instance->id);
+            if ($saved->status !== InstanceStatus::WaitingEvent || $saved->currentStep !== $step->name || $saved->awaitedChildId() !== null) {
+                return $saved;
+            }
+            $save();
+
+            return null;
+        };
+        $moved = $this->approvals === null ? $work() : $this->approvals->repository->exclusively($instance->id, $work);
+        if ($moved === null) {
+            return null;
+        }
+
+        if ($eventId !== null && $this->idempotency->isApplied($moved, $eventId)) {
+            $this->repo->logHistory($instance->id, HistoryKind::EventDuplicate, $step->name, ['event' => $event, 'eventId' => $eventId]);
+
+            return $moved;
+        }
+        $this->repo->logHistory($instance->id, HistoryKind::Error, $step->name, [
+            'message' => "Ereignis '{$event}' nicht übernommen: der Schritt war unterdessen abgeschlossen.",
+        ]);
+
+        throw new InvalidStateException("Schritt '{$step->name}' ist unterdessen bereits abgeschlossen.");
     }
 
     /**
@@ -756,6 +807,7 @@ final class WorkflowEngine implements WorkflowStarterInterface
 
         unset($parent->context[ContextKeys::AWAIT_WORKFLOW]);
         $parent->addSubmitters(...$child->submitters());
+        $parent->addSensitiveFields(...$child->sensitiveFields());
         $parent->mergeContext(['subWorkflow' => [
             'id' => $child->id,
             'definitionId' => $child->definitionId,

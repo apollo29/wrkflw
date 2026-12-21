@@ -37,6 +37,11 @@ final readonly class ApprovalGate
         return in_array($approval->role, $this->approvers->rolesOf($actor), true);
     }
 
+    public function hasSubmitted(WorkflowInstance $instance, Actor $actor): bool
+    {
+        return array_any($instance->submitters(), fn (string $submitter): bool => $this->samePerson($actor->id, $submitter));
+    }
+
     /**
      * Rolle und Vier-Augen-Prinzip: Wer Angaben eingereicht oder eine andere Stufe
      * freigegeben hat, darf nicht entscheiden. null = darf.
@@ -46,10 +51,8 @@ final readonly class ApprovalGate
         if (!$this->hasRole($approval, $actor)) {
             return ApprovalDenial::Role;
         }
-        foreach ($instance->submitters() as $submitter) {
-            if ($this->samePerson($actor->id, $submitter)) {
-                return ApprovalDenial::Submitter;
-            }
+        if ($this->hasSubmitted($instance, $actor)) {
+            return ApprovalDenial::Submitter;
         }
         foreach ($this->repository->approvalsOf($approval->instanceId) as $other) {
             if ($other->step !== $approval->step && $other->actor !== null && $this->samePerson($actor->id, $other->actor->id)) {

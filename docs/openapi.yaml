@@ -141,7 +141,9 @@ paths:
     get:
       tags: [Instanzen]
       summary: Verlauf (nur Feldnamen, keine Werte)
-      description: Bei `approved` und `rejected` nennt `detail` auch `actorName` und `comment`.
+      description: >-
+        Bei `approved` und `rejected` nennt `detail` auch `actorId`, `actorName` und `comment`, aber nur für Admins,
+        Personen mit der Rolle dieser oder einer späteren Stufe und wer eingereicht hat.
       parameters: [{ $ref: '#/components/parameters/InstanceId' }]
       responses:
         '200':
@@ -777,10 +779,10 @@ paths:
     get:
       tags: [Freigaben]
       summary: Freigabe mit den eingereichten Angaben
+      description: Für Admins und Personen mit der Rolle der Freigabe; sonst 404 wie bei einer unbekannten ID.
       parameters: [{ $ref: '#/components/parameters/ApprovalId' }]
       responses:
         '200': { description: Freigabe, content: { application/json: { schema: { $ref: '#/components/schemas/Approval' } } } }
-        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
 
   /approvals/{id}/approve:
@@ -795,7 +797,7 @@ paths:
         content: { application/json: { schema: { type: object, properties: { comment: { type: [string, 'null'], maxLength: 2000 } } } } }
       responses:
         '200': { description: Neuer Stand, content: { application/json: { schema: { $ref: '#/components/schemas/InstanceBrief' } } } }
-        '403': { description: 'Rolle fehlt oder Vier-Augen-Prinzip (`approval_denied` mit `details.reason`)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { description: 'Vier-Augen-Prinzip oder Admin ohne die Rolle (`approval_denied` mit `details.reason`); ohne Rolle und Admin-Recht 404', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '404': { $ref: '#/components/responses/Error' }
         '409': { description: 'Schon entschieden oder nicht mehr offen (`invalid_state`)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { $ref: '#/components/responses/Error' }
@@ -812,7 +814,7 @@ paths:
         content: { application/json: { schema: { type: object, properties: { comment: { type: [string, 'null'], maxLength: 2000 } } } } }
       responses:
         '200': { description: Neuer Stand, content: { application/json: { schema: { $ref: '#/components/schemas/InstanceBrief' } } } }
-        '403': { description: 'Rolle fehlt oder Vier-Augen-Prinzip (`approval_denied` mit `details.reason`)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { description: 'Vier-Augen-Prinzip oder Admin ohne die Rolle (`approval_denied` mit `details.reason`); ohne Rolle und Admin-Recht 404', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '404': { $ref: '#/components/responses/Error' }
         '409': { description: 'Schon entschieden oder nicht mehr offen (`invalid_state`)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { $ref: '#/components/responses/Error' }
@@ -868,7 +870,7 @@ components:
             subjectType: { type: [string, 'null'] }
             subjectId: { type: [string, 'null'] }
             wakeAt: { type: [string, 'null'], format: date-time }
-            context: { type: object }
+            context: { type: object, description: 'Ohne interne Schlüssel und ohne Felder mit `sensitive: true`, auch in `subWorkflow.context`' }
             lastError: { type: [string, 'null'] }
     InstanceSummary:
       type: object
@@ -897,7 +899,7 @@ components:
         ui: { type: object }
         events: { type: array, items: { type: object, properties: { event: { type: string }, label: { type: string } } } }
         canGoBack: { type: boolean }
-        context: { type: object, description: 'Ohne interne Schlüssel; an einem Freigabeschritt auch ohne Felder mit `sensitive: true`' }
+        context: { type: object, description: 'Ohne interne Schlüssel und ohne Felder mit `sensitive: true` (auch in `subWorkflow.context`), ausser den Eingabefeldern des offenen Formulars' }
         approval:
           type: object
           description: Nur an einem Schritt der Art `approval`, solange er wartet

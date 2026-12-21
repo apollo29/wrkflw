@@ -61,6 +61,10 @@ folgende Schritte. Daraus folgt:
 - Nach einem Absturz direkt nach dem Entscheid nimmt der Hintergrundlauf den Durchlauf über
   die Lease wieder auf (ADR 4), am nächsten Schritt.
 - `cancel()` nimmt dieselbe Sperre; ein Abbruch zwischen zwei Stufen geht nicht verloren.
+- `handleEvent()` speichert unter derselben Sperre und nur, wenn der Durchlauf noch am selben
+  Schritt wartet. Eine überlappende Einreichung (langsame Formular-Aktion) setzt also keinen
+  entschiedenen Durchlauf zurück, sondern bekommt 409. Ihre Aktion ist dann schon gelaufen;
+  das steht im Verlauf.
 
 Gesperrt wird mit einem `UPDATE` ohne Änderung statt mit `lockForUpdate()`: Das wirkt auf
 MariaDB und MySQL gleich und nimmt auf SQLite die Schreibsperre sofort. Kein Roh-SQL (ADR 17).
@@ -73,8 +77,16 @@ an einer Freigabe nicht, und danach nicht hinter sie.
 
 Der Verlauf nennt Rolle, Stufe und Actor-ID (F-91: keine Werte). Name und Kommentar stehen
 an der Freigabe und, wenn der Host ein `AuditLogInterface` angibt, im Protokoll
-(`approved`/`rejected`). Die Detailansicht zeigt eingereichte Angaben mit Beschriftung;
-Felder mit `sensitive: true` erscheinen ohne Wert.
+(`approved`/`rejected`). Die API zeigt Person und Kommentar nur Admins, der Rolle dieser oder
+einer späteren Stufe und den Einreichenden. Wer eine Freigabe nicht sehen darf, bekommt 404
+wie bei einer unbekannten ID.
+
+Die Detailansicht zeigt eingereichte Angaben mit Beschriftung. Werte von Feldern mit
+`sensitive: true` gibt die API nirgends aus, ausser im offenen Formular, das sie abfragt. Die
+Namen dieser Felder hält der Durchlauf in `__sensitive` fest und gibt sie an verknüpfte
+Abläufe weiter, in beide Richtungen: So bleibt ein Wert heikel, wenn die andere Definition das
+Feld nicht kennt oder ihn unter einem anderen Namen erhält. Verborgen wird nach Name, auch in
+verschachtelten Werten; lieber ein Feld zu viel als eines zu wenig.
 
 ### Erweiterungspunkte
 

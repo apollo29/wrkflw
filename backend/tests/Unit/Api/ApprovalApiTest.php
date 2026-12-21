@@ -72,11 +72,16 @@ final class ApprovalApiTest extends TestCase
     {
         $this->submitted();
 
-        $denied = $this->error(403, 'GET /approvals/{id}', ['id' => '1'], user: 'fin');
-        self::assertSame(['approval_denied', ['reason' => 'role']], [$denied->code, $denied->details]);
+        // Ohne Rolle wie bei einer unbekannten ID: die IDs sind fortlaufend.
+        foreach (['GET /approvals/{id}', 'POST /approvals/{id}/approve', 'POST /approvals/{id}/reject'] as $route) {
+            $foreign = $this->error(404, $route, ['id' => '1'], user: 'fin');
+            $unknown = $this->error(404, $route, ['id' => '99'], user: 'fin');
+            self::assertSame([$unknown->code, $unknown->details], [$foreign->code, $foreign->details], $route);
+            self::assertSame(str_replace('99', '1', $unknown->message), $foreign->message, $route);
+        }
         $admin = $this->ok('GET /approvals/{id}', ['id' => '1'], user: 'admin');
         self::assertSame([false, 'role'], [$admin['canDecide'], $admin['blockedReason']]);
-        $this->error(404, 'GET /approvals/{id}', ['id' => '99'], user: 'lea');
+        self::assertSame(['reason' => 'role'], $this->error(403, 'POST /approvals/{id}/approve', ['id' => '1'], user: 'admin')->details, 'Wer sie sehen darf, erfährt den Grund');
     }
 
     public function testTheSubmitterSeesWhyNotAndIsRejected(): void
@@ -130,6 +135,98 @@ final class ApprovalApiTest extends TestCase
         self::assertSame(['approvalId' => 1, 'role' => 'leitung', 'level' => 1, 'actorId' => 'lea', 'actorName' => 'Lea', 'comment' => 'Beleg fehlt'], $last['detail']);
     }
 
+    public function testTheHistoryNamesTheDecisionOnlyToThoseWhoMaySeeIt(): void
+    {
+        $id = $this->submitted();
+        $this->ok('POST /approvals/{id}/approve', ['id' => '1'], ['comment' => 'Stufe eins'], 'lea');
+        $this->ok('POST /approvals/{id}/reject', ['id' => '2'], ['comment' => 'Stufe zwei'], 'fin');
+
+        $all = [['lea', 'Lea', 'Stufe eins'], ['fin', 'Fin', 'Stufe zwei']];
+        $none = [null, null, null];
+        self::assertSame($all, $this->decisions($id, 'admin'));
+        self::assertSame($all, $this->decisions($id, 'fin'), 'Stufe 2 sieht auch die frühere');
+        self::assertSame($all, $this->decisions($id, 'max'), 'Wer eingereicht hat, erfährt den Grund');
+        self::assertSame([$all[0], $none], $this->decisions($id, 'lea'), 'Stufe 1 sieht nur die eigene');
+        self::assertSame([$none, $none], $this->decisions($id, 'user'));
+    }
+
+    public function testSensitiveValuesStayHiddenAfterTheApproval(): void
+    {
+        $this->api->h->define(ApprovalDefinitions::spesenWith([
+            'freigabe1' => ['type' => 'approval', 'role' => 'leitung', 'transitions' => [['to' => 'nachtrag']]],
+            'freigabe2' => null,
+            'mail' => null,
+            'nachtrag' => [
+                'type' => 'interactive',
+                'ui' => ['fields' => [['name' => 'konto', 'type' => 'text']]],
+                'transitions' => [['to' => 'ende', 'event' => 'weiter']],
+            ],
+        ]));
+        $id = $this->submitted();
+        $this->ok('POST /approvals/{id}/approve', ['id' => '1'], user: 'lea');
+
+        foreach (['lea', 'admin'] as $user) {
+            self::assertSame(['betrag' => 120], $this->ok('GET /instances/{id}', ['id' => $id], user: $user)['context']);
+            $step = $this->ok('GET /instances/{id}/current-step', ['id' => $id], user: $user);
+            self::assertSame(['nachtrag', ['betrag' => 120]], [$step['step'], $step['context']]);
+        }
+    }
+
+    public function testOnlyTheOpenFormGetsItsOwnSensitiveValuesBack(): void
+    {
+        $id = $this->ok('POST /workflows/{def}/instances', ['def' => 'spesen'], ['context' => ['ahv' => '756.1']], 'max')['id'];
+        self::assertIsString($id);
+
+        self::assertSame(['ahv' => '756.1'], $this->ok('GET /instances/{id}/current-step', ['id' => $id], user: 'max')['context']);
+        self::assertSame([], $this->ok('GET /instances/{id}', ['id' => $id], user: 'max')['context']);
+    }
+
+    public function testSensitiveValuesStayHiddenAcrossLinkedWorkflows(): void
+    {
+        $form = static fn (string $field, bool $sensitive, string $to): array => [
+            'type' => 'interactive',
+            'ui' => ['fields' => [['name' => $field, 'type' => 'text', 'sensitive' => $sensitive]]],
+            'transitions' => [['to' => $to, 'event' => 'weiter']],
+        ];
+        $approval = ['type' => 'approval', 'role' => 'leitung', 'transitions' => [['to' => 'ende']]];
+        $this->api->h->define(['id' => 'kind', 'name' => 'Kind', 'startStep' => 'erfassen', 'steps' => [
+            'erfassen' => $form('ahv', true, 'ende'),
+            'ende' => [],
+        ]]);
+        $this->api->h->define(['id' => 'eltern', 'name' => 'Eltern', 'startStep' => 'formular', 'steps' => [
+            'formular' => $form('iban', true, 'verknuepft'),
+            'verknuepft' => [
+                'action' => 'start_workflow',
+                'config' => ['workflowId' => 'kind', 'waitForCompletion' => true, 'inputs' => ['konto' => 'CH {{iban}}', 'art' => 'neu']],
+                'transitions' => [['to' => 'freigabe']],
+            ],
+            'freigabe' => $approval,
+            'ende' => [],
+        ]]);
+
+        $parent = $this->ok('POST /workflows/{def}/instances', ['def' => 'eltern'], user: 'max')['id'];
+        self::assertIsString($parent);
+        $this->ok('POST /instances/{id}/events', ['id' => $parent], ['event' => 'weiter', 'payload' => ['iban' => 'GEHEIM-1']], 'max');
+        $child = $this->api->h->reload($parent)->awaitedChildId();
+        self::assertNotNull($child);
+
+        // Das Kind kennt `iban` und das umbenannte `konto` nur aus dem Eltern-Ablauf.
+        self::assertSame(['art' => 'neu'], $this->ok('GET /instances/{id}', ['id' => $child], user: 'lea')['context']);
+
+        $this->ok('POST /instances/{id}/events', ['id' => $child], ['event' => 'weiter', 'payload' => ['ahv' => 'GEHEIM-2']], 'max');
+        $context = $this->api->h->reload($parent)->context;
+        self::assertIsArray($context['subWorkflow']);
+        self::assertStringContainsString('GEHEIM-2', json_encode($context, JSON_THROW_ON_ERROR), 'Der Ablauf selbst behält die Werte');
+
+        foreach (['GET /instances/{id}', 'GET /instances/{id}/current-step'] as $route) {
+            $out = $this->ok($route, ['id' => $parent], user: 'lea');
+            self::assertStringNotContainsString('GEHEIM', json_encode($out, JSON_THROW_ON_ERROR), $route);
+            self::assertIsArray($out['context']);
+            self::assertIsArray($out['context']['subWorkflow']);
+            self::assertSame(['art' => 'neu'], $out['context']['subWorkflow']['context'], $route);
+        }
+    }
+
     public function testTheCommentIsChecked(): void
     {
         $this->submitted();
@@ -156,7 +253,8 @@ final class ApprovalApiTest extends TestCase
         $start = $this->ok('POST /workflows/{def}/instances', ['def' => 'spesen'], ['context' => ['__parent' => ['instanceId' => 'x'], '__submittedBy' => ['x'], 'a' => 1]], 'nina');
         self::assertIsString($start['id']);
 
-        self::assertSame(['a' => 1], $this->api->h->reload($start['id'])->context);
+        $instance = $this->api->h->reload($start['id']);
+        self::assertSame([['a' => 1], null, []], [$instance->publicContext(), $instance->parentId(), $instance->submitters()]);
     }
 
     public function testWithoutAGateTheRoutesAreMissing(): void
@@ -165,6 +263,25 @@ final class ApprovalApiTest extends TestCase
 
         $this->error(404, 'GET /approvals');
         self::assertFalse($this->ok('GET /capabilities')['approvals']);
+    }
+
+    /**
+     * @return list<array{mixed, mixed, mixed}> Actor-ID, Name und Kommentar je Entscheid im Verlauf
+     */
+    private function decisions(string $id, string $user): array
+    {
+        $history = $this->ok('GET /instances/{id}/history', ['id' => $id], user: $user)['history'];
+        self::assertIsArray($history);
+        $out = [];
+        foreach ($history as $entry) {
+            self::assertIsArray($entry);
+            if (in_array($entry['kind'], ['approved', 'rejected'], true)) {
+                self::assertIsArray($entry['detail']);
+                $out[] = [$entry['detail']['actorId'] ?? null, $entry['detail']['actorName'] ?? null, $entry['detail']['comment'] ?? null];
+            }
+        }
+
+        return $out;
     }
 
     private function submitted(string $by = 'max'): string

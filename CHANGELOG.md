@@ -52,6 +52,11 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 - **Freigaben, API (#50):** `GET /approvals`, `GET /approvals/{id}`,
   `POST /approvals/{id}/approve` und `/reject`; Fehlercode `approval_denied`; `approvals` in
   `/capabilities`. Die Routen gibt es nur, wenn die Engine ein `ApprovalGate` hat.
+- **Freigaben, Datenschutz (#50):** Werte von Feldern mit `sensitive: true` gibt die API nicht
+  aus, auch nicht über verknüpfte Abläufe. Person und Kommentar eines Entscheids zeigt der
+  Verlauf nur Berechtigten; fremde Freigaben antworten mit 404.
+- **Überlappende Einreichungen (#50):** `handleEvent()` setzt einen unterdessen weitergeführten
+  Durchlauf nicht mehr zurück, sondern meldet 409.
 - **Freigaben, Schema (#50):** Tabelle `wf_approval` (Migration `4.0.0-001-approval`).
 - **Freigaben, Muster und Erweiterung (#50):** `FormWithApproval` erzeugt «Formular mit
   Freigabe»; `ApprovalListenerInterface` meldet Anfrage und Entscheid (für Mails).

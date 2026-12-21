@@ -8,6 +8,9 @@ use PHPUnit\Framework\TestCase;
 use WorkflowEngine\Approval\Approval;
 use WorkflowEngine\Approval\ApprovalDenial;
 use WorkflowEngine\Approval\ApprovalState;
+use WorkflowEngine\Contracts\ActionInterface;
+use WorkflowEngine\Contracts\ActionResult;
+use WorkflowEngine\Definition\Step;
 use WorkflowEngine\Exception\ApprovalDeniedException;
 use WorkflowEngine\Exception\InputRejectedException;
 use WorkflowEngine\Exception\InvalidStateException;
@@ -23,6 +26,8 @@ use WorkflowEngine\Tests\Support\EngineHarness;
 final class ApprovalEngineTest extends TestCase
 {
     private EngineHarness $h;
+
+    private ?\Closure $during = null;
 
     protected function setUp(): void
     {
@@ -362,6 +367,31 @@ final class ApprovalEngineTest extends TestCase
         $this->h->engine->approve($id + 1, self::actor('fin'), str_repeat('ä', Approval::COMMENT_MAX + 1));
     }
 
+    public function testAnOverlappingSubmissionDoesNotRevertADecision(): void
+    {
+        $id = $this->slowForm();
+        $this->during = function () use ($id): void {
+            $open = $this->open($this->h->engine->handleEvent($id, 'einreichen', ['betrag' => 1], actor: self::actor('erika')));
+            $this->h->engine->reject($open->id, self::actor('lea'));
+        };
+
+        $this->assertInvalidState(fn () => $this->h->engine->handleEvent($id, 'einreichen', ['betrag' => 2], actor: self::actor('max')));
+
+        $instance = $this->h->reload($id);
+        self::assertSame([InstanceStatus::Rejected, 1, ['erika']], [$instance->status, $instance->context['betrag'], $instance->submitters()]);
+        self::assertCount(1, $this->h->approvals->approvalsOf($id));
+    }
+
+    public function testAnOverlappingDoubleClickAppliesOnce(): void
+    {
+        $id = $this->slowForm();
+        $submit = fn (): WorkflowInstance => $this->h->engine->handleEvent($id, 'einreichen', ['betrag' => 1], 'klick-1', self::actor('erika'));
+        $this->during = $submit;
+
+        self::assertSame('freigabe1', $submit()->currentStep);
+        self::assertCount(1, $this->h->approvals->approvalsOf($id));
+    }
+
     public function testUnknownApproval(): void
     {
         $this->expectException(NotFoundException::class);
@@ -384,6 +414,41 @@ final class ApprovalEngineTest extends TestCase
         $id = $this->h->engine->start($definition)->id;
 
         return $this->h->engine->handleEvent($id, 'einreichen', ['betrag' => 120, 'ahv' => '756.1'], actor: self::actor($by));
+    }
+
+    /**
+     * Ein Formular mit langsamer Aktion: {@see $during} läuft einmal, während die erste
+     * Einreichung noch in der Aktion steckt.
+     */
+    private function slowForm(): string
+    {
+        $run = function (): void {
+            [$call, $this->during] = [$this->during, null];
+            if ($call !== null) {
+                $call();
+            }
+        };
+        $this->h->actions->register('langsam', new class ($run) implements ActionInterface {
+            public function __construct(private readonly \Closure $run)
+            {
+            }
+
+            public function label(): string
+            {
+                return 'Langsam';
+            }
+
+            public function execute(WorkflowInstance $instance, Step $step): ActionResult
+            {
+                ($this->run)();
+
+                return ActionResult::of([]);
+            }
+        });
+        $form = ApprovalDefinitions::spesen()['steps']['formular'];
+        $this->h->define(ApprovalDefinitions::spesenWith(['formular' => ['action' => 'langsam'] + $form], 'langsam'));
+
+        return $this->h->engine->start('langsam')->id;
     }
 
     private function open(WorkflowInstance $instance): Approval

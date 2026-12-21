@@ -127,6 +127,9 @@ final class LaravelApprovers implements ApproverResolverInterface
   «anonym»), hält die Engine sie für eine Person und sperrt nach dem Einreichen alle.
 - Die REST-API gibt den `Actor` selbst weiter. Wer `handleEvent()` direkt aufruft, gibt ihn
   als letztes Argument mit; ohne ihn weiss die Engine nicht, wer eingereicht hat.
+- Als eingereicht gilt, was über ein Ereignis kommt. Wer Werte nur beim Start mitgibt
+  (`context`), zählt nicht als Einreicher und darf freigeben, wenn jemand anders das Formular
+  absendet.
 - Ob es eine Rolle gibt, kann die Engine nicht wissen. Eine eigene `StepRuleInterface` kann
   das beim Speichern der Definition prüfen.
 
@@ -139,10 +142,10 @@ $engine->reject($approvalId, $actor, 'Beleg fehlt');
 
 | Ausnahme | API | Grund |
 | --- | --- | --- |
-| `ApprovalDeniedException` | 403 `approval_denied`, `details.reason` | `role`, `submitter` (selbst eingereicht) oder `other_level` (andere Stufe entschieden) |
+| `ApprovalDeniedException` | 403 `approval_denied`, `details.reason` | `submitter` (selbst eingereicht) oder `other_level` (andere Stufe entschieden); `role` nur für Admins ohne die Rolle |
 | `InvalidStateException` | 409 `invalid_state` | schon entschieden, abgebrochen oder neu angefragt |
 | `InputRejectedException` | 422 `input_rejected` | Kommentar über 2000 Zeichen |
-| `NotFoundException` | 404 | unbekannte Freigabe |
+| `NotFoundException` | 404 | unbekannte Freigabe; über die API auch bei fehlender Rolle, damit niemand fremde Freigaben erraten kann |
 
 Ein Doppelklick (gleiche Person, gleicher Entscheid) liefert den aktuellen Stand ohne Fehler.
 
@@ -160,9 +163,15 @@ Freigabeschritt die offene Freigabe. Vertrag: [`openapi.yaml`](openapi.yaml).
 - Die Liste enthält auch Freigaben, die man wegen des Vier-Augen-Prinzips nicht entscheiden
   darf; den Grund nennt die Detailansicht.
 - Das Admin-Recht erlaubt das Ansehen, nicht das Entscheiden.
-- Felder mit `sensitive: true` zeigen Detailansicht und `current-step` ohne Wert.
-  `GET /instances/{id}` liefert weiterhin den ganzen Kontext: Diese Route über den Guard der
-  Host-App auf die Verwaltung beschränken, wenn Abläufe heikle Felder haben.
+- Werte von Feldern mit `sensitive: true` gibt die API niemandem aus, auch Admins nicht: weder
+  in der Detailansicht noch im `context` von `GET /instances/{id}` und `current-step`, auch
+  nicht über verknüpfte Abläufe (`subWorkflow.context`). Einzige Ausnahme: `current-step`
+  liefert einem offenen Formular die Felder zurück, die es selbst abfragt, etwa nach «Zurück».
+  Platzhalter in Mails und Aktionen erhalten die Werte weiterhin. Schreibt eine eigene Aktion
+  einen heiklen Wert unter anderem Namen in den Kontext, erkennt die Engine das nicht.
+- Der Verlauf nennt Person und Kommentar eines Entscheids nur Admins, Personen mit der Rolle
+  dieser oder einer späteren Stufe und allen, die eingereicht haben. Andere sehen den Entscheid
+  ohne `actorId`, `actorName` und `comment`.
 
 ## Benachrichtigen
 
