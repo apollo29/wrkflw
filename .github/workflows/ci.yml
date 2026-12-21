@@ -9,23 +9,27 @@ on:
 
 jobs:
   backend:
-    name: Backend (PHP ${{ matrix.php }})
+    name: Backend (PHP ${{ matrix.php }}, ${{ matrix.db }})
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         php: ['8.4', '8.5']
+        db: ['mariadb:11.4']
+        # Ziel ist MariaDB ≥ 10.6 UND MySQL 8: eine Datenbank findet Syntax nicht, die nur die
+        # andere ablehnt. Einmal genügt, daher nur in einer Kombination.
+        include:
+          - { php: '8.4', db: 'mysql:8.4' }
     services:
-      mariadb:
-        image: mariadb:11.4
+      db:
+        image: ${{ matrix.db }}
+        # Beide Namenssätze gesetzt: das MariaDB-Image liest MARIADB_*, das MySQL-Image
+        # MYSQL_*, und jedes ignoriert die fremden.
         env:
           MARIADB_ROOT_PASSWORD: root
+          MYSQL_ROOT_PASSWORD: root
         ports:
           - 3306:3306
-        options: >-
-          --health-cmd="healthcheck.sh --connect --innodb_initialized"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=10
     defaults:
       run:
         working-directory: backend
@@ -55,6 +59,20 @@ jobs:
 
       - name: Statische Analyse
         run: composer stan
+
+      # Statt Health-Cmd im Service: healthcheck.sh gibt es nur im MariaDB-Image. Es wartet der
+      # Client, den die Tests nachher brauchen (gleicher PDO-Treiber).
+      - name: Auf die Datenbank warten
+        run: |
+          for i in $(seq 1 60); do
+            if php -r 'new PDO("mysql:host=127.0.0.1;port=3306", "root", "root");' 2>/dev/null; then
+              echo "Datenbank ist da (nach ${i} Versuchen)."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Datenbank kam nicht hoch."
+          exit 1
 
       - name: Tests (Unit + Integration)
         env:

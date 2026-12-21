@@ -95,6 +95,30 @@ final class SchemaMigratorTest extends IntegrationTestCase
         self::assertSame('Willkommen', $repo->listDefinitions()[0]->name);
     }
 
+    public function testMigrationsCanBeReplayedOnAnAlreadyMigratedDatabase(): void
+    {
+        $this->dropAll();
+        $this->load2x();
+        $this->migrator()->migrate();
+
+        // Buchführung verloren (z. B. abgebrochener Lauf): alles läuft erneut, ohne Fehler.
+        $this->pdo()->exec('DELETE FROM wf_schema_version');
+        $applied = $this->migrator()->migrate();
+
+        self::assertContains('001_wf_template_type.sql', $applied);
+        self::assertContains('3.0.0-001-v3.sql', $applied);
+        foreach ([['wf_template', 'type'], ['wf_definition', 'status'], ['wf_definition', 'updated_at']] as [$table, $column]) {
+            $result = $this->pdo()->query("SHOW COLUMNS FROM {$table} LIKE '{$column}'");
+            self::assertNotFalse($result);
+            self::assertCount(1, $result->fetchAll(), "{$table}.{$column} genau einmal");
+        }
+        foreach (['idx_definition', 'idx_list'] as $index) {
+            $result = $this->pdo()->query("SHOW INDEX FROM wf_instance WHERE Key_name = '{$index}'");
+            self::assertNotFalse($result);
+            self::assertNotEmpty($result->fetchAll(), "Index {$index} vorhanden");
+        }
+    }
+
     private function load2x(): void
     {
         $schema = (string) file_get_contents(dirname(__DIR__, 2) . '/Fixtures/schema-2x.sql');
