@@ -13,6 +13,7 @@ use WorkflowEngine\Contracts\RestConnectionRepositoryInterface;
 use WorkflowEngine\Contracts\RestEndpointRepositoryInterface;
 use WorkflowEngine\Contracts\RestModelRepositoryInterface;
 use WorkflowEngine\Engine\SystemClock;
+use WorkflowEngine\Persistence\Schema\TableNames;
 use WorkflowEngine\Rest\Actor;
 use WorkflowEngine\Rest\AdminTrigger;
 use WorkflowEngine\Rest\AuditEntry;
@@ -37,6 +38,7 @@ readonly class DatabaseDataSourceStore implements
     public function __construct(
         private Connection $db,
         private ClockInterface $clock = new SystemClock(),
+        private TableNames $names = new TableNames(),
     ) {
     }
 
@@ -44,20 +46,20 @@ readonly class DatabaseDataSourceStore implements
 
     public function findConnection(string $id): ?RestConnection
     {
-        $row = $this->db->table('wf_rest_connection')->where('id', $id)->first();
+        $row = $this->table('wf_rest_connection')->where('id', $id)->first();
 
         return $row === null ? null : self::connection(Rows::of($row));
     }
 
     public function allConnections(): array
     {
-        return array_map(self::connection(...), Rows::all($this->db->table('wf_rest_connection')->orderBy('name')->orderBy('id')->get()));
+        return array_map(self::connection(...), Rows::all($this->table('wf_rest_connection')->orderBy('name')->orderBy('id')->get()));
     }
 
     public function saveConnection(RestConnection $connection): void
     {
         $now = $this->now();
-        $this->db->table('wf_rest_connection')->upsert(
+        $this->table('wf_rest_connection')->upsert(
             [[
                 'id' => $connection->id,
                 'name' => $connection->name,
@@ -75,21 +77,21 @@ readonly class DatabaseDataSourceStore implements
 
     public function deleteConnection(string $id): void
     {
-        $this->db->table('wf_rest_connection')->where('id', $id)->delete();
+        $this->table('wf_rest_connection')->where('id', $id)->delete();
     }
 
     // ------------------------------------------------------------ Datenmodelle
 
     public function findModel(string $name): ?RestModelSpec
     {
-        $row = $this->db->table('wf_rest_model')->where('name', $name)->first(['spec']);
+        $row = $this->table('wf_rest_model')->where('name', $name)->first(['spec']);
 
         return $row === null ? null : self::spec(Rows::of($row));
     }
 
     public function allModels(): array
     {
-        return array_map(self::spec(...), Rows::all($this->db->table('wf_rest_model')->orderBy('name')->get(['spec'])));
+        return array_map(self::spec(...), Rows::all($this->table('wf_rest_model')->orderBy('name')->get(['spec'])));
     }
 
     public function saveModel(RestModelSpec $model): void
@@ -99,21 +101,21 @@ readonly class DatabaseDataSourceStore implements
 
     public function deleteModel(string $name): void
     {
-        $this->db->table('wf_rest_model')->where('name', $name)->delete();
+        $this->table('wf_rest_model')->where('name', $name)->delete();
     }
 
     // ------------------------------------------------------------ Endpunkte
 
     public function findEndpoint(string $name): ?RestEndpoint
     {
-        $row = $this->db->table('wf_rest_endpoint')->where('name', $name)->first(['spec']);
+        $row = $this->table('wf_rest_endpoint')->where('name', $name)->first(['spec']);
 
         return $row === null ? null : self::endpoint(Rows::of($row));
     }
 
     public function allEndpoints(): array
     {
-        return array_map(self::endpoint(...), Rows::all($this->db->table('wf_rest_endpoint')->orderBy('name')->get(['spec'])));
+        return array_map(self::endpoint(...), Rows::all($this->table('wf_rest_endpoint')->orderBy('name')->get(['spec'])));
     }
 
     public function saveEndpoint(RestEndpoint $endpoint): void
@@ -123,26 +125,26 @@ readonly class DatabaseDataSourceStore implements
 
     public function deleteEndpoint(string $name): void
     {
-        $this->db->table('wf_rest_endpoint')->where('name', $name)->delete();
+        $this->table('wf_rest_endpoint')->where('name', $name)->delete();
     }
 
     // ------------------------------------------------------------ Trigger
 
     public function findTrigger(string $id): ?AdminTrigger
     {
-        $row = $this->db->table('wf_trigger')->where('id', $id)->first();
+        $row = $this->table('wf_trigger')->where('id', $id)->first();
 
         return $row === null ? null : $this->trigger(Rows::of($row));
     }
 
     public function allTriggers(): array
     {
-        return array_map($this->trigger(...), Rows::all($this->db->table('wf_trigger')->orderBy('name')->orderBy('id')->get()));
+        return array_map($this->trigger(...), Rows::all($this->table('wf_trigger')->orderBy('name')->orderBy('id')->get()));
     }
 
     public function saveTrigger(AdminTrigger $trigger): void
     {
-        $this->db->table('wf_trigger')->upsert(
+        $this->table('wf_trigger')->upsert(
             [[
                 'id' => $trigger->id,
                 'name' => $trigger->name,
@@ -163,19 +165,19 @@ readonly class DatabaseDataSourceStore implements
 
     public function deleteTrigger(string $id): void
     {
-        $this->db->table('wf_trigger')->where('id', $id)->delete();
+        $this->table('wf_trigger')->where('id', $id)->delete();
     }
 
     public function markPolled(string $id, \DateTimeImmutable $at): void
     {
-        $this->db->table('wf_trigger')->where('id', $id)->update(['last_polled_at' => $this->format($at)]);
+        $this->table('wf_trigger')->where('id', $id)->update(['last_polled_at' => $this->format($at)]);
     }
 
     // ------------------------------------------------------------ Protokoll
 
     public function record(AuditEntry $entry): void
     {
-        $this->db->table('wf_audit')->insert([
+        $this->table('wf_audit')->insert([
             'at' => $this->format($entry->at),
             'actor_id' => $entry->actor->id,
             'actor_name' => $entry->actor->name,
@@ -188,7 +190,7 @@ readonly class DatabaseDataSourceStore implements
 
     public function entries(?string $objectType = null, ?string $objectId = null, int $limit = 100): array
     {
-        $rows = Rows::all($this->db->table('wf_audit')
+        $rows = Rows::all($this->table('wf_audit')
             ->when($objectType !== null, static fn (Builder $q) => $q->where('object_type', $objectType))
             ->when($objectId !== null, static fn (Builder $q) => $q->where('object_id', $objectId))
             ->orderByDesc('id')
@@ -281,7 +283,7 @@ readonly class DatabaseDataSourceStore implements
      */
     private function saveSpec(string $table, string $name, string $label, string $connectionId, array $spec): void
     {
-        $this->db->table($table)->upsert(
+        $this->table($table)->upsert(
             [[
                 'name' => $name,
                 'label' => $label,
@@ -302,5 +304,11 @@ readonly class DatabaseDataSourceStore implements
     private function format(\DateTimeImmutable $at): string
     {
         return $at->setTimezone($this->clock->now()->getTimezone())->format(self::FORMAT);
+    }
+
+    /** @param string $table Name mit Standardpräfix ({@see TableNames}) */
+    private function table(string $table): Builder
+    {
+        return $this->db->table($this->names->of($table));
     }
 }

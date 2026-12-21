@@ -239,6 +239,38 @@ jobs:
           PHP
           php smoke.php
 
+      # #44: Ein Host reiht die Migrationen in seinen Ablauf ein, eine Datei je Name, mit
+      # eigenem Präfix; das Kommando für eigenständige Hosts läuft aus vendor/.
+      - name: Laravel 13, Migrationen über artisan migrate und bin/migrate.php
+        if: matrix.laravel
+        working-directory: ${{ runner.temp }}/laravel-test
+        env:
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ${{ runner.temp }}/laravel-wrkflw.sqlite
+        run: |
+          touch "$DB_DATABASE"
+          cat > migrationen.php <<'PHP'
+          <?php
+          require __DIR__ . '/vendor/autoload.php';
+          foreach (WorkflowEngine\Persistence\Schema\Migrations::names() as $i => $name) {
+              file_put_contents(sprintf('%s/database/migrations/2026_12_21_%06d_wrkflw_%s.php', __DIR__, $i, preg_replace('/\W+/', '_', $name)), <<<FILE
+                  <?php
+                  return new class extends Illuminate\Database\Migrations\Migration {
+                      public function up(): void
+                      {
+                          (new WorkflowEngine\Persistence\SchemaMigrator(Illuminate\Support\Facades\DB::connection(), 'flow_'))->migrate('{$name}');
+                      }
+                  };
+                  FILE);
+          }
+          PHP
+          php migrationen.php
+          php artisan migrate --force
+          php artisan migrate --force | grep -q 'Nothing to migrate'
+          # Beide Buchführungen stimmen überein: Das Kommando findet nichts mehr zu tun.
+          WF_DB_DSN="sqlite:$DB_DATABASE" WF_TABLE_PREFIX=flow_ php vendor/apollo29/workflow-engine/backend/bin/migrate.php | tee migrate.log
+          grep -q 'bereits auf dem neuesten Stand' migrate.log
+
   # Ein Job für alles rund um das Frontend: eine Installation von Node und Playwright statt
   # zwei (vorher «Frontend» und «End-to-End (echtes Backend)»).
   frontend:

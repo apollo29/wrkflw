@@ -63,9 +63,24 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   legt das Schema über die App-Verbindung an.
 - **Doku:** ADR 17 (Ablage über Query-Builder), Nachtrag zu ADR 4, Migrationsleitfaden
   Kapitel 2.
+- **Schema (#44):** Das Tabellen-Präfix ist einstellbar (`Persistence\Schema\TableNames`,
+  Standard `wf_`): letztes, optionales Argument von `SchemaMigrator` und den Klassen
+  `Database*`, `WF_TABLE_PREFIX` für `bin/`.
+- **Schema (#44):** Ein Host kann die Migrationen in seinen Ablauf einreihen:
+  `SchemaMigrator::migrate($name)` hebt bis und mit einer Migration, `pending()` nennt die
+  fehlenden. Die CI prüft das mit `php artisan migrate` in Laravel 13.
+- **Schema (#44):** 2.x- und 3.x-Stände lassen sich auch auf SQLite heben; die Tests prüfen
+  auf allen drei Datenbanken, dass jeder Wert erhalten bleibt.
+- **Doku (#44):** Nachtrag zu ADR 17, Migrationsleitfaden Kapitel 3.
 
 ### Behoben
 
+- **Schema (#44):** Eine abgebrochene Erstinstallation galt beim nächsten Lauf als
+  2.x-Datenbank und blieb unvollständig; der nächste Lauf legt jetzt die restlichen Tabellen
+  an, samt Indizes und Fremdschlüssel. Auf SQLite läuft jede Migration in einer
+  Transaktion. Ein Abbruch beim Heben von 2.x lässt `updated_at` nicht mehr auf dem Zeitpunkt des Laufs.
+- **`bin/migrate.php`, `bin/rotate-secret-key.php` (#44):** laufen auch aus
+  `vendor/apollo29/workflow-engine/` (der Autoloader des Hosts wurde nicht gefunden).
 - **Hintergrundlauf (#43):** Parallele Läufer auf InnoDB konnten sich beim Belegen mit
   `SKIP LOCKED` gegenseitig in einen Deadlock bringen; der Lauf brach mit einer Ausnahme ab
   (nie doppelt belegt). `claimDue()` wiederholt die Transaktion jetzt bis zu fünfmal.

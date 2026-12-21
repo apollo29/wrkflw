@@ -8,12 +8,19 @@ declare(strict_types=1);
  *
  * Verbindung über WF_DB_DSN (+ WF_DB_USER, WF_DB_PASS) oder DB_HOST, DB_PORT, DB_NAME,
  * DB_USER, DB_PASS. MariaDB, MySQL oder SQLite (`WF_DB_DSN=sqlite:/pfad/datei.db`).
+ * WF_TABLE_PREFIX: Präfix der Tabellen (Standard `wf_`), dasselbe wie in der Host-App.
  */
 
 use WorkflowEngine\Persistence\DatabaseConnection;
+use WorkflowEngine\Persistence\Schema\TableNames;
 use WorkflowEngine\Persistence\SchemaMigrator;
 
-require dirname(__DIR__) . '/vendor/autoload.php';
+foreach ([dirname(__DIR__) . '/vendor/autoload.php', dirname(__DIR__, 4) . '/autoload.php'] as $file) {
+    if (is_file($file)) {
+        require $file;
+        break;
+    }
+}
 
 $env = static fn (string $name, string $default = ''): string => is_string($v = getenv($name)) && $v !== '' ? $v : $default;
 
@@ -24,7 +31,7 @@ $user = $env('WF_DB_USER', $env('DB_USER', 'root'));
 $pass = $env('WF_DB_PASS', $env('DB_PASS'));
 
 try {
-    $migrator = new SchemaMigrator(DatabaseConnection::fromDsn($dsn, $user, $pass));
+    $migrator = new SchemaMigrator(DatabaseConnection::fromDsn($dsn, $user, $pass), new TableNames($env('WF_TABLE_PREFIX', TableNames::DEFAULT_PREFIX)));
     $applied = $migrator->migrate();
 } catch (Throwable $e) {
     fwrite(STDERR, 'Migration fehlgeschlagen: ' . $e->getMessage() . PHP_EOL);
