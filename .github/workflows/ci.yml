@@ -1,9 +1,22 @@
 name: CI
 
-# Budget-bewusste CI (Issue #49). Ein kleiner Job «Scope» entscheidet, was läuft:
-#   docs      nur Doku geändert: keine Prüfungen
+# Budget-bewusste CI (Issues #49, #53). Ein kleiner Job «Scope» entscheidet, was läuft; jeder Job
+# wird auf eine volle Minute aufgerundet, deshalb gibt es nur drei Arbeits-Jobs:
+#   Backend    eine Matrix-Zeile pro Kombination; in der tiefsten zusätzlich «Kern ohne Slim»,
+#              in der höchsten der Laravel-13-Installationstest (keine eigenen Jobs)
+#   Frontend   Build, Vitest, Mock-E2E und die Abnahme gegen das echte Backend mit einer
+#              einzigen Playwright-Installation
+#   CI passed  Pflicht-Check
+# Scopes (tools/ci-scope.sh, getestet in tests/ci-scope-test.sh):
+#   docs      nur Doku geändert (ohne docs/openapi.yaml): keine Prüfungen
 #   fast      Entwurfs-PR: CS, PHPStan, Tests mit EINER Kombination, Frontend-Build
-#   full      PR «ready for review», nächtlich, manuell: volle Matrix, alle Frontend-Prüfungen
+#   full      PR «ready for review»: nur die tiefste (PHP 8.4, Symfony 7.4, MariaDB) und die
+#             höchste Kombination (PHP 8.5, Symfony 8, MySQL 8.4); Frontend nur bei Änderungen
+#             an frontend/ oder docs/openapi.yaml; Abnahme gegen das echte Backend, wenn Backend
+#             oder Frontend betroffen sind
+#   full      nächtlich (bei neuen Commits) und manuell: volle Matrix mit allen 5 Kombinationen
+#             und alle Frontend-Prüfungen; die Mock-E2E läuft auf PRs nur im Desktop-Viewport,
+#             nachts auch im schmalen
 #   packages  Push auf einen Release-Branch / Tag: nur bauen (der PR war voll geprüft)
 #   skip      nächtlich ohne neue Commits seit dem letzten grünen Lauf
 # Einziger Pflicht-Check für den Branch-Schutz: «CI passed» (siehe docs/branch-protection.md).
@@ -46,6 +59,8 @@ jobs:
       backend: ${{ steps.scope.outputs.backend }}
       frontend: ${{ steps.scope.outputs.frontend }}
       tests: ${{ steps.scope.outputs.tests }}
+      echt: ${{ steps.scope.outputs.echt }}
+      projects: ${{ steps.scope.outputs.projects }}
       matrix: ${{ steps.scope.outputs.matrix }}
     steps:
       - uses: actions/checkout@v5
@@ -87,7 +102,7 @@ jobs:
         image: ${{ matrix.db }}
         # Beide Namenssätze gesetzt: das MariaDB-Image liest MARIADB_*, das MySQL-Image
         # MYSQL_*, und jedes ignoriert die fremden. Ziel ist MariaDB ≥ 10.6 UND MySQL 8;
-        # MySQL 8.4 läuft in einer Kombination der vollen Matrix (tools/ci-scope.sh).
+        # MySQL 8.4 läuft in der höchsten Kombination (tools/ci-scope.sh).
         env:
           MARIADB_ROOT_PASSWORD: root
           MYSQL_ROOT_PASSWORD: root
@@ -103,7 +118,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: pdo, pdo_mysql, json, sodium
+          extensions: pdo, pdo_mysql, json, sodium, mbstring, xml, curl, fileinfo, sqlite3, pdo_sqlite
           coverage: none
           tools: composer:v2
 
@@ -162,68 +177,59 @@ jobs:
         run: composer test
 
       # Abnahme #42 (ADR 16): Der Kern installiert und testet sich ohne slim/* und PSR-7.
-      # Budget: nur in einer Kombination (in «fast» und «full» enthalten), im laufenden Job
-      # auf einer Kopie mit dem schon installierten vendor/; Entfernen lädt nichts nach.
+      # Nur in der Zeile «kern» (tiefste Kombination), im laufenden Job auf einer Kopie mit dem schon installierten
+      # vendor/; Entfernen lädt nichts nach. Mit WF_DB_DSN, damit die Integrationstests des
+      # Kerns laufen und nicht übersprungen werden (#53).
       - name: Kern ohne Slim
-        if: matrix.php == '8.4' && matrix.symfony == '8' && matrix.db == 'mariadb:11.4'
+        if: matrix.kern
         working-directory: .
+        env:
+          WF_DB_DSN: 'mysql:host=127.0.0.1;port=3306;dbname=workflow_test;charset=utf8mb4'
+          WF_DB_USER: root
+          WF_DB_PASS: root
         run: bash tools/check-core.sh
 
+      # Abnahme #41: Die Engine lässt sich in ein frisches Laravel-13-Projekt (Symfony 8)
+      # installieren und lädt dort, seit #42 ohne slim/*. Nur in der Zeile «laravel» (höchste Kombination, Symfony 8).
+      - name: Laravel 13, frisches Projekt (ausserhalb des Checkouts)
+        if: matrix.laravel
+        working-directory: .
+        run: composer create-project laravel/laravel "$RUNNER_TEMP/laravel-test" "^13.0" --no-interaction --no-progress --prefer-dist
+
+      - name: Laravel 13, Engine per path-Repository einbinden
+        if: matrix.laravel
+        working-directory: ${{ runner.temp }}/laravel-test
+        run: |
+          composer config repositories.wrkflw "{\"type\":\"path\",\"url\":\"${GITHUB_WORKSPACE}\",\"options\":{\"symlink\":false,\"versions\":{\"apollo29/workflow-engine\":\"3.99.0\"}}}"
+          composer require apollo29/workflow-engine:3.99.0 --no-interaction --no-progress -W
+          composer show | grep -E '^(laravel/framework|symfony/(expression-language|http-client)|apollo29/workflow-engine) '
+          # #42: Der Kern kommt ohne Slim und ohne PSR-7-Implementierung.
+          if composer show --name-only | grep -E '^slim/'; then echo "slim/* wurde mitinstalliert."; exit 1; fi
+
+      - name: Laravel 13, Smoke-Test (Engine-Klassen laden, Ausdruck auswerten)
+        if: matrix.laravel
+        working-directory: ${{ runner.temp }}/laravel-test
+        run: |
+          cat > smoke.php <<'PHP'
+          <?php
+          require __DIR__ . '/vendor/autoload.php';
+          $e = new WorkflowEngine\Engine\SymfonyExpressionEvaluator();
+          if ($e->evaluate("context['a'] > 1", ['context' => ['a' => 2]]) !== true) { fwrite(STDERR, "Auswertung falsch\n"); exit(1); }
+          try { $e->evaluateValue('constant("PHP_VERSION")', []); fwrite(STDERR, "constant() nicht gesperrt\n"); exit(1); }
+          catch (WorkflowEngine\Exception\ExpressionException) {}
+          // #42: Die REST-API als Anwendungsschicht, ohne Slim (ADR 16).
+          if (!in_array('POST /instances/{id}/events', WorkflowEngine\Api\Routes::routeList(), true)) { fwrite(STDERR, "Routen fehlen\n"); exit(1); }
+          if (WorkflowEngine\Api\ApiError::fromThrowable(new RuntimeException('geheim'))->toResult()->payload !== ['error' => ['code' => 'internal_error', 'message' => 'Interner Serverfehler.']]) { fwrite(STDERR, "Fehlerformat falsch\n"); exit(1); }
+          echo "Smoke-Test ok (Symfony ", Composer\InstalledVersions::getPrettyVersion('symfony/expression-language'), ")\n";
+          PHP
+          php smoke.php
+
+  # Ein Job für alles rund um das Frontend: eine Installation von Node und Playwright statt
+  # zwei (vorher «Frontend» und «End-to-End (echtes Backend)»).
   frontend:
     name: Frontend (Node 22)
     needs: scope
-    if: needs.scope.outputs.frontend == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    env:
-      NG_CLI_ANALYTICS: 'false'
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Setup Node
-        uses: actions/setup-node@v5
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install
-        run: npm ci
-
-      - name: Build Library
-        run: npx ng build workflow-client
-
-      - name: Build Demo
-        run: npx ng build demo
-
-      # Volle Prüfungen nur im Scope «full».
-      - name: Unit-Tests (Vitest)
-        if: needs.scope.outputs.tests == 'true'
-        run: npm test
-
-      - name: Playwright-Browser
-        if: needs.scope.outputs.tests == 'true'
-        run: npx playwright install --with-deps chromium
-
-      - name: End-to-End (Playwright)
-        if: needs.scope.outputs.tests == 'true'
-        run: npx playwright test
-
-      - name: Playwright-Bericht
-        if: failure() && needs.scope.outputs.tests == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-report
-          path: frontend/playwright-report
-          retention-days: ${{ env.RETENTION_DAYS }}
-
-  e2e-echt:
-    name: End-to-End (echtes Backend)
-    needs: scope
-    if: needs.scope.outputs.tests == 'true' && (needs.scope.outputs.backend == 'true' || needs.scope.outputs.frontend == 'true')
+    if: needs.scope.outputs.frontend == 'true' || needs.scope.outputs.echt == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     services:
@@ -244,16 +250,11 @@ jobs:
       WF_DB_DSN: 'mysql:host=127.0.0.1;port=3306;dbname=workflow_demo;charset=utf8mb4'
       WF_DB_USER: root
       WF_DB_PASS: root
+    defaults:
+      run:
+        working-directory: frontend
     steps:
       - uses: actions/checkout@v5
-
-      - name: Setup PHP
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.4'
-          extensions: pdo, pdo_mysql, json, sodium
-          coverage: none
-          tools: composer:v2
 
       - name: Setup Node
         uses: actions/setup-node@v5
@@ -262,84 +263,82 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install Backend
-        working-directory: backend
-        run: composer install --no-interaction --no-progress --prefer-dist
-
-      - name: Install Frontend
-        working-directory: frontend
+      - name: Install
         run: npm ci
 
+      # Build und Vitest nur, wenn das Frontend betroffen ist (nicht bei reinen Backend-PRs).
+      - name: Build Library
+        if: needs.scope.outputs.frontend == 'true'
+        run: npx ng build workflow-client
+
+      - name: Build Demo
+        if: needs.scope.outputs.frontend == 'true'
+        run: npx ng build demo
+
+      - name: Unit-Tests (Vitest)
+        if: needs.scope.outputs.frontend == 'true' && needs.scope.outputs.tests == 'true'
+        run: npm test
+
+      # Der Browser einmal für beide Suiten, mit Cache (Schlüssel: Playwright-Version).
+      - name: Playwright-Version
+        id: pw
+        if: needs.scope.outputs.tests == 'true'
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright-Browser
+        id: pw-cache
+        if: needs.scope.outputs.tests == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+
       - name: Playwright-Browser
-        working-directory: frontend
+        if: needs.scope.outputs.tests == 'true' && steps.pw-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
 
-      - name: Abnahme gegen Engine und MariaDB
-        working-directory: frontend
-        run: npx playwright test -c playwright.echt.config.ts
+      - name: Playwright-Systempakete
+        if: needs.scope.outputs.tests == 'true' && steps.pw-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
 
-      - name: Playwright-Bericht
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-report-echt
-          path: frontend/playwright-report-echt
-          retention-days: ${{ env.RETENTION_DAYS }}
-
-  # Abnahme #41: Die Engine lässt sich in ein frisches Laravel-13-Projekt (Symfony 8)
-  # installieren und lädt dort, seit #42 ohne slim/*. Nur im Scope «full», wenn das
-  # Backend betroffen ist.
-  laravel-13:
-    name: Laravel 13 (Installationstest)
-    needs: scope
-    if: needs.scope.outputs.tests == 'true' && needs.scope.outputs.backend == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v5
+      - name: End-to-End (Playwright, Mock)
+        if: needs.scope.outputs.frontend == 'true' && needs.scope.outputs.tests == 'true'
+        run: npx playwright test ${{ needs.scope.outputs.projects }}
 
       - name: Setup PHP
+        if: needs.scope.outputs.echt == 'true'
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: pdo, pdo_mysql, json, sodium, mbstring, xml, curl, fileinfo, sqlite3, pdo_sqlite
+          extensions: pdo, pdo_mysql, json, sodium
           coverage: none
           tools: composer:v2
 
-      - name: Frisches Laravel-Projekt (ausserhalb des Checkouts)
-        run: composer create-project laravel/laravel "$RUNNER_TEMP/laravel-test" "^13.0" --no-interaction --no-progress --prefer-dist
+      - name: Install Backend
+        if: needs.scope.outputs.echt == 'true'
+        working-directory: backend
+        run: composer install --no-interaction --no-progress --prefer-dist
 
-      - name: Engine per path-Repository einbinden
-        working-directory: ${{ runner.temp }}/laravel-test
-        run: |
-          composer config repositories.wrkflw "{\"type\":\"path\",\"url\":\"${GITHUB_WORKSPACE}\",\"options\":{\"symlink\":false,\"versions\":{\"apollo29/workflow-engine\":\"3.99.0\"}}}"
-          composer require apollo29/workflow-engine:3.99.0 --no-interaction --no-progress -W
-          composer show | grep -E '^(laravel/framework|symfony/(expression-language|http-client)|apollo29/workflow-engine) '
-          # #42: Der Kern kommt ohne Slim und ohne PSR-7-Implementierung.
-          if composer show --name-only | grep -E '^slim/'; then echo "slim/* wurde mitinstalliert."; exit 1; fi
+      - name: Abnahme gegen Engine und MariaDB
+        if: needs.scope.outputs.echt == 'true'
+        run: npx playwright test -c playwright.echt.config.ts
 
-      - name: Smoke-Test (Engine-Klassen laden, Ausdruck auswerten)
-        working-directory: ${{ runner.temp }}/laravel-test
-        run: |
-          cat > smoke.php <<'PHP'
-          <?php
-          require __DIR__ . '/vendor/autoload.php';
-          $e = new WorkflowEngine\Engine\SymfonyExpressionEvaluator();
-          if ($e->evaluate("context['a'] > 1", ['context' => ['a' => 2]]) !== true) { fwrite(STDERR, "Auswertung falsch\n"); exit(1); }
-          try { $e->evaluateValue('constant("PHP_VERSION")', []); fwrite(STDERR, "constant() nicht gesperrt\n"); exit(1); }
-          catch (WorkflowEngine\Exception\ExpressionException) {}
-          // #42: Die REST-API als Anwendungsschicht, ohne Slim (ADR 16).
-          if (!in_array('POST /instances/{id}/events', WorkflowEngine\Api\Routes::routeList(), true)) { fwrite(STDERR, "Routen fehlen\n"); exit(1); }
-          if (WorkflowEngine\Api\ApiError::fromThrowable(new RuntimeException('geheim'))->toResult()->payload !== ['error' => ['code' => 'internal_error', 'message' => 'Interner Serverfehler.']]) { fwrite(STDERR, "Fehlerformat falsch\n"); exit(1); }
-          echo "Smoke-Test ok (Symfony ", Composer\InstalledVersions::getPrettyVersion('symfony/expression-language'), ")\n";
-          PHP
-          php smoke.php
+      - name: Playwright-Bericht
+        if: failure() && needs.scope.outputs.tests == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report
+            frontend/playwright-report-echt
+          retention-days: ${{ env.RETENTION_DAYS }}
+          if-no-files-found: ignore
 
   # Der einzige Pflicht-Check. Sammelt alle Jobs; im Scope «fast» heisst er «(draft scope)»,
   # damit ein Entwurfslauf den Pflicht-Check nicht erfüllt.
   ci-passed:
     name: CI passed${{ needs.scope.outputs.scope == 'fast' && ' (draft scope)' || '' }}
-    needs: [scope, backend, frontend, e2e-echt, laravel-13]
+    needs: [scope, backend, frontend]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

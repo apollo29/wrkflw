@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Scope-Entscheid der CI (Issue #49): was läuft bei welchem Ereignis?
 #
+# Seit Issue #53 gilt: auf PRs nur die tiefste und die höchste Kombination, die volle Matrix
+# nur nachts und manuell; Frontend nur bei Frontend- oder API-Änderungen.
+#
 # Eingabe (Umgebungsvariablen):
 #   EVENT        pull_request | push | schedule | workflow_dispatch
 #   DRAFT        true | false          (nur pull_request)
@@ -12,7 +15,11 @@
 #   backend   true | false   Backend-Jobs laufen
 #   frontend  true | false   Frontend-Jobs laufen
 #   tests     true | false   volle Prüfungen (Vitest, Playwright, E2E) statt nur Build
-#   matrix    JSON für strategy.matrix des Backend-Jobs
+#   echt      true | false   Abnahme gegen das echte Backend (im Frontend-Job)
+#   projects  Playwright-Argument für die Mock-E2E: auf PRs nur der Desktop-Viewport, nachts
+#             und manuell leer (alle Viewports, auch «schmal»)
+#   matrix    JSON für strategy.matrix des Backend-Jobs; «kern» (tiefste Kombination) und
+#             «laravel» (höchste) markieren, wo «Kern ohne Slim» bzw. der Laravel-13-Test laufen
 set -euo pipefail
 
 EVENT="${EVENT:-}"
@@ -20,21 +27,31 @@ DRAFT="${DRAFT:-false}"
 NEW_COMMITS="${NEW_COMMITS:-true}"
 CHANGED="${CHANGED:-}"
 
-MATRIX_FULL='{"include":[{"php":"8.4","symfony":"7.4","db":"mariadb:11.4"},{"php":"8.4","symfony":"8","db":"mariadb:11.4"},{"php":"8.5","symfony":"7.4","db":"mariadb:11.4"},{"php":"8.5","symfony":"8","db":"mariadb:11.4"},{"php":"8.4","symfony":"8","db":"mysql:8.4"}]}'
-MATRIX_FAST='{"include":[{"php":"8.4","symfony":"8","db":"mariadb:11.4"}]}'
+# Tiefste Kombination: PHP 8.4, Symfony 7.4 (prefer-lowest), MariaDB. Höchste: PHP 8.5,
+# Symfony 8, MySQL 8.4. Beide stehen auch in der vollen Matrix.
+LOW='{"php":"8.4","symfony":"7.4","db":"mariadb:11.4","kern":true,"laravel":false}'
+HIGH='{"php":"8.5","symfony":"8","db":"mysql:8.4","kern":false,"laravel":true}'
+MATRIX_PR="{\"include\":[$LOW,$HIGH]}"
+MATRIX_FULL="{\"include\":[$LOW,{\"php\":\"8.4\",\"symfony\":\"8\",\"db\":\"mariadb:11.4\",\"kern\":false,\"laravel\":false},{\"php\":\"8.5\",\"symfony\":\"7.4\",\"db\":\"mariadb:11.4\",\"kern\":false,\"laravel\":false},{\"php\":\"8.5\",\"symfony\":\"8\",\"db\":\"mariadb:11.4\",\"kern\":false,\"laravel\":false},$HIGH]}"
+MATRIX_FAST='{"include":[{"php":"8.4","symfony":"8","db":"mariadb:11.4","kern":true,"laravel":false}]}'
 
 emit() {
-    printf 'scope=%s\nbackend=%s\nfrontend=%s\ntests=%s\nmatrix=%s\n' "$1" "$2" "$3" "$4" "$5"
+    # echt: Abnahme gegen das echte Backend, nur mit vollen Prüfungen und wenn Backend oder
+    # Frontend betroffen sind.
+    local echt=false
+    if [ "$4" = "true" ] && { [ "$2" = "true" ] || [ "$3" = "true" ]; }; then echt=true; fi
+    printf 'scope=%s\nbackend=%s\nfrontend=%s\ntests=%s\necht=%s\nprojects=%s\nmatrix=%s\n' "$1" "$2" "$3" "$4" "$echt" "${6:-}" "$5"
 }
 
-# Nur Doku: alles unter docs/ oder *.md im Wurzelverzeichnis. Eine leere Liste gilt nicht
-# als Doku (im Zweifel prüfen).
+# Nur Doku: alles unter docs/ oder *.md im Wurzelverzeichnis, ausser dem API-Vertrag
+# docs/openapi.yaml. Eine leere Liste gilt nicht als Doku (im Zweifel prüfen).
 only_docs() {
     [ -n "$CHANGED" ] || return 1
     local f
     while IFS= read -r f; do
         [ -n "$f" ] || continue
         case "$f" in
+            docs/openapi.yaml) return 1 ;;
             docs/*) ;;
             */*) return 1 ;;
             *.md) ;;
@@ -52,8 +69,9 @@ touches() {
 pr_flags() {
     BACKEND=false
     FRONTEND=false
-    touches '^(backend/|composer\.|\.github/|tools/|tests/|scripts/)' && BACKEND=true
-    touches '^(frontend/|\.github/)' && FRONTEND=true
+    # docs/openapi.yaml ist der Vertrag zwischen Backend und Frontend: betrifft beide.
+    touches '^(backend/|composer\.|\.github/|tools/|tests/|scripts/|docs/openapi\.yaml$)' && BACKEND=true
+    touches '^(frontend/|\.github/|docs/openapi\.yaml$)' && FRONTEND=true
     return 0
 }
 
@@ -67,7 +85,7 @@ case "$EVENT" in
         if [ "$DRAFT" = "true" ]; then
             emit fast "$BACKEND" "$FRONTEND" false "$MATRIX_FAST"
         else
-            emit full "$BACKEND" "$FRONTEND" true "$MATRIX_FULL"
+            emit full "$BACKEND" "$FRONTEND" true "$MATRIX_PR" "--project=chromium"
         fi
         ;;
     push)
