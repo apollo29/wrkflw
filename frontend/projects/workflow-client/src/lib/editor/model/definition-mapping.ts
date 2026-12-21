@@ -60,6 +60,13 @@ export interface EditorField {
    * Anzeigefeld nie.
    */
   required?: boolean;
+  /**
+   * Heikles Feld (ADR 18): die API gibt den Wert nicht aus. Bleibt an jeder Feldart
+   * erhalten, auch an einem Anzeigefeld: die Engine verbirgt nach dem Namen.
+   */
+  sensitive?: boolean;
+  /** Beschriftungen zu Werten (Vertrag der Schritt-UI); der Editor reicht sie nur durch. */
+  options?: unknown;
 }
 
 export interface EditorStep {
@@ -109,6 +116,10 @@ export interface EditorStep {
    * Aktion läuft; `null` = bei jedem.
    */
   actionOn: string[] | null;
+  /** Nur Freigabe (ADR 18): wer diese Rolle hat, entscheidet. */
+  role?: string;
+  /** Nur Freigabe: Frist in Tagen ab der Anfrage; `0` ist gültig. */
+  dueDays?: number;
   transitions: EditorTransition[];
 }
 
@@ -249,6 +260,8 @@ function stepFromJson(name: string, raw: Record<string, unknown>): EditorStep {
   const delay = raw['delaySeconds'];
   const action = raw['action'];
   const actionOn = raw['actionOn'];
+  const role = raw['role'];
+  const dueDays = raw['dueDays'];
 
   return {
     name,
@@ -275,6 +288,12 @@ function stepFromJson(name: string, raw: Record<string, unknown>): EditorStep {
       if (field['required'] === true && type !== 'display') {
         out.required = true;
       }
+      if (field['sensitive'] === true) {
+        out.sensitive = true;
+      }
+      if (field['options'] !== undefined) {
+        out.options = field['options'];
+      }
       return out;
     }),
     pageTemplateId: asString(ui['template']) || asString(ui['templateId']),
@@ -285,6 +304,8 @@ function stepFromJson(name: string, raw: Record<string, unknown>): EditorStep {
     actionOn: Array.isArray(actionOn)
       ? actionOn.filter((e): e is string => typeof e === 'string')
       : null,
+    ...(type === 'approval' && typeof role === 'string' ? { role } : {}),
+    ...(type === 'approval' && typeof dueDays === 'number' ? { dueDays } : {}),
     transitions: asArray(raw['transitions']).map((t) =>
       transitionFromJson(asRecord(t), asRecord(ui['eventLabels'])),
     ),
@@ -354,7 +375,26 @@ function fieldToJson(field: EditorField): Record<string, unknown> {
   if (field.required === true && field.type !== 'display') {
     out['required'] = true;
   }
+  if (field.sensitive === true) {
+    out['sensitive'] = true;
+  }
+  if (field.options !== undefined) {
+    out['options'] = field.options;
+  }
   return out;
+}
+
+/** `ui` einer Freigabe: nur, was gesetzt ist; `null`, wenn nichts übrig bleibt. */
+function approvalUi(step: EditorStep): Record<string, unknown> | null {
+  const ui: Record<string, unknown> = {
+    ...(step.title !== '' ? { title: step.title } : {}),
+    ...(step.description !== '' ? { description: step.description } : {}),
+    ...(step.fields.length > 0 ? { fields: step.fields.map(fieldToJson) } : {}),
+    ...(step.pageTemplateId !== '' ? { template: step.pageTemplateId } : {}),
+    ...(step.publicVisible !== null ? { public: step.publicVisible } : {}),
+    ...(step.sensitiveKeys.length > 0 ? { showSensitive: [...step.sensitiveKeys] } : {}),
+  };
+  return Object.keys(ui).length > 0 ? ui : null;
 }
 
 function stepToJson(step: EditorStep): Record<string, unknown> {
@@ -372,7 +412,18 @@ function stepToJson(step: EditorStep): Record<string, unknown> {
     }
   }
 
-  if (step.type === 'interactive') {
+  if (step.type === 'approval') {
+    if (step.role !== undefined) {
+      out['role'] = step.role;
+    }
+    if (step.dueDays !== undefined) {
+      out['dueDays'] = step.dueDays;
+    }
+    const ui = approvalUi(step);
+    if (ui !== null) {
+      out['ui'] = ui;
+    }
+  } else if (step.type === 'interactive') {
     // `ui.events` schreibt v3 nicht mehr: die Engine leitet die Knöpfe aus den Übergängen ab.
     const ui: Record<string, unknown> = {
       title: step.title,

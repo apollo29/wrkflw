@@ -190,8 +190,10 @@ export function setKind(model: EditorModel, name: string, kind: StepKind): Edito
       return step;
     }
     const fresh = newStep(step.name, kind);
+    // Rolle und Frist gehören zur Freigabe und gehen beim Wechsel nicht mit (ADR 18).
+    const { role: _role, dueDays: _dueDays, ...rest } = step;
     return {
-      ...step,
+      ...rest,
       type: fresh.type,
       action: fresh.action,
       config: {},

@@ -10,6 +10,8 @@ import {
   removeStep,
   toDefinition,
 } from './definition-mapping';
+import { renameStep, setKind, updateStep } from './operations';
+import contract from '../../../../../../../docs/schema/step-ui.v1.json';
 
 describe('definition-mapping', () => {
   describe('compileCondition', () => {
@@ -1252,6 +1254,127 @@ describe('definition-mapping', () => {
           ),
         ),
       ).toEqual(['S:a', 'S:b']);
+    });
+  });
+
+  /**
+   * #45: Der Editor zeigt Rolle, Frist und «heikel» noch nicht. Verlieren darf er sie
+   * trotzdem nicht: ohne `role` lässt sich der Ablauf nicht mehr speichern, ohne
+   * `sensitive` gäbe die API den Wert danach aus.
+   */
+  describe('Freigaben und heikle Felder (ADR 18)', () => {
+    const spesen = {
+      id: 'spesen',
+      name: 'Spesen',
+      startStep: 'formular',
+      steps: {
+        formular: {
+          type: 'interactive',
+          ui: {
+            title: 'Spesen',
+            description: '',
+            fields: [
+              { name: 'betrag', label: 'Betrag', type: 'number', required: true },
+              { name: 'iban', label: 'IBAN', type: 'text', sensitive: true },
+              { name: 'anzeige', label: 'Anzeige', type: 'display', sensitive: true },
+              { name: 'art', label: 'Art', type: 'text', options: { r: 'Reise' } },
+            ],
+          },
+          transitions: [{ to: 'freigabe', event: 'einreichen', label: 'Einreichen' }],
+        },
+        freigabe: {
+          type: 'approval',
+          role: 'leitung',
+          dueDays: 7,
+          ui: {
+            title: 'Freigabe Leitung',
+            description: 'Bitte prüfen',
+            template: 'hinweis',
+            public: true,
+            showSensitive: ['iban'],
+          },
+          transitions: [{ to: 'sofort' }],
+        },
+        sofort: {
+          type: 'approval',
+          role: 'finanzen',
+          dueDays: 0,
+          transitions: [{ to: 'ende' }],
+        },
+        ende: { type: 'automatic', transitions: [] },
+      },
+    };
+
+    it('bleiben beim Laden und Speichern unverändert', () => {
+      expect(toDefinition(fromDefinition(spesen))).toEqual(spesen);
+    });
+
+    it('überstehen Umbenennen und Ändern anderer Angaben', () => {
+      let model = renameStep(fromDefinition(spesen), 'freigabe', 'freigabe_1');
+      model = updateStep(model, 'formular', (s) => ({
+        ...s,
+        fields: s.fields.map((f) => ({ ...f, label: `${f.label}!` })),
+      }));
+      const steps = toDefinition(model)['steps'] as typeof spesen.steps &
+        Record<string, Record<string, unknown>>;
+      expect(steps['freigabe_1']).toEqual(spesen.steps.freigabe);
+      expect(steps.formular.ui.fields[1]).toEqual({
+        name: 'iban',
+        label: 'IBAN!',
+        type: 'text',
+        sensitive: true,
+      });
+    });
+
+    it('schreibt Rolle und Frist nur an Freigaben, «heikel» nur bei genau true', () => {
+      const model = fromDefinition({
+        id: 'x',
+        startStep: 'a',
+        steps: {
+          a: {
+            type: 'interactive',
+            role: 'leitung',
+            dueDays: 3,
+            ui: { fields: [{ name: 'f', label: 'F', type: 'text', sensitive: 'ja' }] },
+            transitions: [],
+          },
+        },
+      });
+      const step = (toDefinition(model)['steps'] as Record<string, Record<string, unknown>>)['a'];
+      expect(step).not.toHaveProperty('role');
+      expect(step).not.toHaveProperty('dueDays');
+      expect((step['ui'] as { fields: unknown[] }).fields[0]).not.toHaveProperty('sensitive');
+    });
+
+    it('fallen weg, wenn der Schritt eine andere Art bekommt', () => {
+      const model = setKind(fromDefinition(spesen), 'freigabe', 'timer');
+      const step = (toDefinition(model)['steps'] as Record<string, Record<string, unknown>>)[
+        'freigabe'
+      ];
+      expect(step['type']).toBe('timer');
+      expect(step).not.toHaveProperty('role');
+      expect(step).not.toHaveProperty('dueDays');
+    });
+
+    /** Kommt im Vertrag etwas dazu, muss der Editor es erhalten (docs/schritt-ui.md). */
+    it('erhalten jede Angabe des Vertrags der Schritt-UI', () => {
+      const active = (props: object): string[] =>
+        Object.entries(props)
+          .filter(([, spec]) => (spec as { deprecated?: boolean }).deprecated !== true)
+          .map(([name]) => name)
+          .sort();
+      const example = contract.examples[0];
+      const fieldKeys = [...new Set(example.fields.flatMap((f) => Object.keys(f)))].sort();
+      expect(Object.keys(example).sort()).toEqual(active(contract.properties));
+      expect(fieldKeys).toEqual(active(contract.$defs.field.properties));
+
+      const definition = {
+        id: 'x',
+        name: 'x',
+        startStep: 'a',
+        steps: { a: { type: 'interactive', ui: example, transitions: [] } },
+      };
+      expect(toDefinition(fromDefinition(definition))).toEqual(definition);
     });
   });
 });

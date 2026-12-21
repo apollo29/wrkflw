@@ -63,6 +63,12 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 - **Client (#50):** kennt den Status `rejected` und die Verlaufseinträge der Freigaben; die
   Oberfläche dazu folgt mit #45.
 - **Doku (#50):** `docs/freigaben.md`, ADR 18, Migrationsleitfaden Kapitel 4.
+- **Vertrag der Schritt-UI (#45):** `docs/schema/step-ui.v1.json` (JSON Schema, Version 1.0)
+  beschreibt `ui`, Felder, aktuellen Schritt, Ereignisse, abgelehnte Eingaben und Freigaben;
+  Bedeutung und Regeln in `docs/schritt-ui.md`. Tests halten API und Editor dagegen.
+  `docs/openapi.yaml` verweist darauf; die API selbst ist unverändert.
+- **Doku (#45):** ADR 19 (Client-Architektur 4.x: Web Components mit Lit, Angular-Wrapper,
+  Formulare ohne JavaScript).
 
 - **API (#42):** `WorkflowApi` (Routen, `handle()`), Eingabe-DTO `ApiRequest`,
   Ergebnis-DTO `ApiResult`, Fehlerobjekt `ApiError` (mit `fromThrowable()`), Routentabelle
@@ -100,6 +106,9 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 
 ### Behoben
 
+- **Editor (#45):** Beim Speichern gingen `role`, `dueDays` und `ui` einer Freigabe sowie
+  `sensitive` und `options` an Feldern verloren. Ohne `sensitive` hätte die API den Wert danach
+  ausgegeben.
 - **Schema (#44):** Eine abgebrochene Erstinstallation galt beim nächsten Lauf als
   2.x-Datenbank und blieb unvollständig; der nächste Lauf legt jetzt die restlichen Tabellen
   an, samt Indizes und Fremdschlüssel. Auf SQLite läuft jede Migration in einer
