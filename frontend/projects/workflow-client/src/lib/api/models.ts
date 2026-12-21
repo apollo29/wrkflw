@@ -4,10 +4,16 @@
  */
 
 export type InstanceStatus =
-  'running' | 'waiting_event' | 'waiting_timer' | 'completed' | 'failed' | 'cancelled';
+  | 'running'
+  | 'waiting_event'
+  | 'waiting_timer'
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+  | 'rejected';
 export type DefinitionStatus = 'active' | 'inactive' | 'draft';
 export type TemplateType = 'email' | 'page';
-export type StepType = 'automatic' | 'interactive' | 'timer';
+export type StepType = 'automatic' | 'interactive' | 'timer' | 'approval';
 export type AuthType = 'none' | 'bearer' | 'api_key' | 'basic';
 export type FieldType = 'text' | 'number' | 'bool' | 'date' | 'datetime';
 export type JsonObject = Record<string, unknown>;

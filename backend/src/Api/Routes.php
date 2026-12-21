@@ -96,6 +96,14 @@ final class Routes
 
     public const string PUBLICATION_PREFIX = '/publications';
 
+    /** @var list<array{0: string, 1: string, 2: string}> Freigaben (ADR 18); welche, entscheidet die Rolle */
+    public const array APPROVAL = [
+        ['GET', '/approvals', 'list'],
+        ['GET', '/approvals/{id}', 'show'],
+        ['POST', '/approvals/{id}/approve', 'approve'],
+        ['POST', '/approvals/{id}/reject', 'reject'],
+    ];
+
     private function __construct()
     {
     }
@@ -105,15 +113,15 @@ final class Routes
      *
      * @return list<string>
      */
-    public static function routeList(bool $withDataSources = true, bool $withPublications = true): array
+    public static function routeList(bool $withDataSources = true, bool $withPublications = true, bool $withApprovals = true): array
     {
-        return array_map(static fn (Route $r): string => $r->key, self::all($withDataSources, $withPublications));
+        return array_map(static fn (Route $r): string => $r->key, self::all($withDataSources, $withPublications, $withApprovals));
     }
 
     /**
      * @return list<Route>
      */
-    public static function all(bool $withDataSources = true, bool $withPublications = true): array
+    public static function all(bool $withDataSources = true, bool $withPublications = true, bool $withApprovals = true): array
     {
         $routes = [];
         foreach ([self::INSTANCE, self::DEFINITION, self::CATALOG, self::TEMPLATE] as $table) {
@@ -129,6 +137,12 @@ final class Routes
         if ($withPublications) {
             foreach (self::PUBLICATION as [$method, $path]) {
                 $routes[] = new Route($method, self::PUBLICATION_PREFIX . $path, true);
+            }
+        }
+
+        if ($withApprovals) {
+            foreach (self::APPROVAL as [$method, $path]) {
+                $routes[] = new Route($method, $path);
             }
         }
 

@@ -98,6 +98,10 @@ final class Migrations
             '3.4.0-001-rest-endpoint' => static function (Builder $schema, Tables $tables): void {
                 $tables->createIfMissing('wf_rest_endpoint');
             },
+            // 4.0: Freigaben (ADR 18).
+            '4.0.0-001-approval' => static function (Builder $schema, Tables $tables): void {
+                $tables->createIfMissing('wf_approval');
+            },
         ];
     }
 

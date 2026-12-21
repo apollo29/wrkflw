@@ -26,6 +26,11 @@ tags:
       Öffentliche Adressen, über die Unbekannte einen Workflow starten. Nur mit Admin-Recht
       (sonst 403). Den Start selbst, mit Captcha und Ratenbegrenzung, bietet die Host-App an.
       Liefert sie keinen Präfix für die Adressen, gibt es diese Pfade nicht.
+  - name: Freigaben
+    description: >-
+      Durchläufe, die auf einen Entscheid warten (ADR 18). Sichtbar ist, was zu den Rollen der
+      anfragenden Person gehört; das Admin-Recht erlaubt nur das Ansehen. Hat die Host-App
+      keine Freigaben eingerichtet, gibt es diese Pfade nicht.
 
 paths:
   /workflows/{def}/instances:
@@ -136,6 +141,9 @@ paths:
     get:
       tags: [Instanzen]
       summary: Verlauf (nur Feldnamen, keine Werte)
+      description: >-
+        Bei `approved` und `rejected` nennt `detail` auch `actorId`, `actorName` und `comment`, aber nur für Admins,
+        Personen mit der Rolle dieser oder einer späteren Stufe und wer eingereicht hat.
       parameters: [{ $ref: '#/components/parameters/InstanceId' }]
       responses:
         '200':
@@ -332,11 +340,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [dataSources, publications]
+                required: [dataSources, publications, approvals]
                 properties:
                   dataSources: { type: boolean, description: 'REST-Verbindungen, REST-Datenmodelle und Trigger ohne Code' }
                   apiEndpoints: { type: boolean, description: 'Endpunkte für den Schritt «API-Aufruf» (ADR 14)' }
                   publications: { type: boolean, description: 'Öffentliche Adressen für den Start von Workflows' }
+                  approvals: { type: boolean, description: 'Freigaben: Schrittart `approval` und die Pfade unter /approvals (ADR 18)' }
 
   /api-endpoints:
     get:
@@ -690,9 +699,9 @@ paths:
   /data-sources/audit:
     get:
       tags: [Datenquellen]
-      summary: Protokoll der Änderungen (neueste zuerst, ohne Zugangsdaten)
+      summary: Protokoll der Änderungen und, wenn eingerichtet, der Freigabe-Entscheide (neueste zuerst, ohne Zugangsdaten)
       parameters:
-        - { name: type, in: query, schema: { type: string, enum: [connection, model, trigger] } }
+        - { name: type, in: query, schema: { type: string, enum: [connection, model, trigger, approval] } }
         - { name: id, in: query, schema: { type: string } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
       responses:
@@ -756,6 +765,60 @@ paths:
         '204': { description: Gelöscht }
         '404': { $ref: '#/components/responses/Error' }
 
+  /approvals:
+    get:
+      tags: [Freigaben]
+      summary: Meine offenen Freigaben (älteste Frist zuerst, ohne Frist am Schluss)
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200': { description: Liste, content: { application/json: { schema: { type: object, properties: { approvals: { type: array, items: { $ref: '#/components/schemas/ApprovalItem' } }, total: { type: integer } } } } } }
+
+  /approvals/{id}:
+    get:
+      tags: [Freigaben]
+      summary: Freigabe mit den eingereichten Angaben
+      description: Für Admins und Personen mit der Rolle der Freigabe; sonst 404 wie bei einer unbekannten ID.
+      parameters: [{ $ref: '#/components/parameters/ApprovalId' }]
+      responses:
+        '200': { description: Freigabe, content: { application/json: { schema: { $ref: '#/components/schemas/Approval' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /approvals/{id}/approve:
+    post:
+      tags: [Freigaben]
+      summary: Freigeben
+      description: >-
+        Der Durchlauf geht zur nächsten Stufe oder zum nächsten Schritt. Derselbe Entscheid derselben Person ein zweites Mal (Doppelklick) hat keine
+        Wirkung und liefert den aktuellen Stand.
+      parameters: [{ $ref: '#/components/parameters/ApprovalId' }]
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { comment: { type: [string, 'null'], maxLength: 2000 } } } } }
+      responses:
+        '200': { description: Neuer Stand, content: { application/json: { schema: { $ref: '#/components/schemas/InstanceBrief' } } } }
+        '403': { description: 'Vier-Augen-Prinzip oder Admin ohne die Rolle (`approval_denied` mit `details.reason`); ohne Rolle und Admin-Recht 404', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { description: 'Schon entschieden oder nicht mehr offen (`invalid_state`)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /approvals/{id}/reject:
+    post:
+      tags: [Freigaben]
+      summary: Ablehnen
+      description: >-
+        Der Durchlauf endet mit dem Status `rejected`. Derselbe Entscheid derselben Person ein zweites Mal (Doppelklick) hat keine
+        Wirkung und liefert den aktuellen Stand.
+      parameters: [{ $ref: '#/components/parameters/ApprovalId' }]
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { comment: { type: [string, 'null'], maxLength: 2000 } } } } }
+      responses:
+        '200': { description: Neuer Stand, content: { application/json: { schema: { $ref: '#/components/schemas/InstanceBrief' } } } }
+        '403': { description: 'Vier-Augen-Prinzip oder Admin ohne die Rolle (`approval_denied` mit `details.reason`); ohne Rolle und Admin-Recht 404', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { description: 'Schon entschieden oder nicht mehr offen (`invalid_state`)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Error' }
+
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer }
@@ -766,6 +829,7 @@ components:
     ResourceId: { name: id, in: path, required: true, schema: { type: string } }
     ModelName: { name: name, in: path, required: true, schema: { type: string } }
     EndpointName: { name: name, in: path, required: true, schema: { type: string } }
+    ApprovalId: { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
     PublicationName: { name: name, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' } }
   responses:
     Error:
@@ -782,12 +846,12 @@ components:
           properties:
             code:
               type: string
-              examples: [unauthorized, forbidden, not_found, method_not_allowed, validation_error, missing_input, input_rejected, action_failed, invalid_definition, invalid_state, not_deletable, in_use, exists, internal_error]
+              examples: [unauthorized, forbidden, approval_denied, not_found, method_not_allowed, validation_error, missing_input, input_rejected, action_failed, invalid_definition, invalid_state, not_deletable, in_use, exists, internal_error]
             message: { type: string }
             details:
               type: object
-              description: 'z. B. `fields` (Feld → Meldungen), `missing` (Pflichtangaben), `errors` (Prüfbericht)'
-    InstanceStatus: { type: string, enum: [running, waiting_event, waiting_timer, completed, failed, cancelled] }
+              description: 'z. B. `fields` (Feld → Meldungen), `missing` (Pflichtangaben), `errors` (Prüfbericht), `reason` (bei `approval_denied`: role, submitter, other_level)'
+    InstanceStatus: { type: string, enum: [running, waiting_event, waiting_timer, completed, failed, cancelled, rejected] }
     DefinitionStatus: { type: string, enum: [active, inactive, draft] }
     TemplateType: { type: string, enum: [email, page] }
     InstanceBrief:
@@ -806,7 +870,7 @@ components:
             subjectType: { type: [string, 'null'] }
             subjectId: { type: [string, 'null'] }
             wakeAt: { type: [string, 'null'], format: date-time }
-            context: { type: object }
+            context: { type: object, description: 'Ohne interne Schlüssel und ohne Felder mit `sensitive: true`, auch in `subWorkflow.context`' }
             lastError: { type: [string, 'null'] }
     InstanceSummary:
       type: object
@@ -829,13 +893,74 @@ components:
         instanceId: { type: string }
         status: { $ref: '#/components/schemas/InstanceStatus' }
         step: { type: string }
-        type: { type: string, enum: [automatic, interactive, timer] }
+        type: { type: string, enum: [automatic, interactive, timer, approval] }
         interactive: { type: boolean }
         finished: { type: boolean }
         ui: { type: object }
         events: { type: array, items: { type: object, properties: { event: { type: string }, label: { type: string } } } }
         canGoBack: { type: boolean }
-        context: { type: object }
+        context: { type: object, description: 'Ohne interne Schlüssel und ohne Felder mit `sensitive: true` (auch in `subWorkflow.context`), ausser den Eingabefeldern des offenen Formulars' }
+        approval:
+          type: object
+          description: Nur an einem Schritt der Art `approval`, solange er wartet
+          properties:
+            id: { type: integer }
+            role: { type: string }
+            level: { type: integer }
+            dueAt: { type: [string, 'null'], format: date-time }
+    ApprovalItem:
+      type: object
+      properties:
+        id: { type: integer }
+        instanceId: { type: string }
+        definitionId: { type: string }
+        definitionName: { type: string }
+        step: { type: string }
+        title: { type: string, description: '`ui.title` des Schritts, sonst sein Name' }
+        role: { type: string }
+        level: { type: integer, description: 'Stufe, ab 1' }
+        subjectType: { type: [string, 'null'] }
+        subjectId: { type: [string, 'null'] }
+        requestedAt: { type: string, format: date-time }
+        dueAt: { type: [string, 'null'], format: date-time }
+        overdue: { type: boolean }
+    ApprovalDecision:
+      type: object
+      properties:
+        state: { type: string, enum: [open, approved, rejected, skipped] }
+        decidedAt: { type: [string, 'null'], format: date-time }
+        decidedBy: { type: [object, 'null'], properties: { id: { type: string }, name: { type: string } } }
+        comment: { type: [string, 'null'] }
+    Approval:
+      allOf:
+        - $ref: '#/components/schemas/ApprovalItem'
+        - $ref: '#/components/schemas/ApprovalDecision'
+        - type: object
+          properties:
+            instanceStatus: { $ref: '#/components/schemas/InstanceStatus' }
+            canDecide: { type: boolean, description: 'Ob die anfragende Person jetzt entscheiden darf' }
+            blockedReason: { type: [string, 'null'], enum: [role, submitter, other_level, not_open, null] }
+            fields:
+              type: array
+              description: Eingereichte Angaben in der Reihenfolge der Formulare
+              items:
+                type: object
+                properties:
+                  name: { type: string }
+                  step: { type: string }
+                  label: { type: string }
+                  type: { type: string }
+                  options: { type: [array, object] }
+                  value: { description: 'Fehlt, wenn `hidden`' }
+                  hidden: { type: boolean, description: 'Feld mit `sensitive: true`; ausgefüllt oder nicht, der Wert bleibt verborgen' }
+            previous:
+              type: array
+              description: Frühere Entscheide in diesem Durchlauf
+              items:
+                allOf:
+                  - type: object
+                    properties: { id: { type: integer }, step: { type: string }, title: { type: string }, role: { type: string }, level: { type: integer } }
+                  - $ref: '#/components/schemas/ApprovalDecision'
     DefinitionSummary:
       type: object
       properties:

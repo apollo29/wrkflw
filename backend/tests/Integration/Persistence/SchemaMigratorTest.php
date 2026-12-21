@@ -146,8 +146,9 @@ final class SchemaMigratorTest extends IntegrationTestCase
         $this->load3x();
         $before = $this->rows();
 
-        self::assertSame([], $this->migrator()->pending());
-        self::assertSame([], $this->migrator()->migrate(), '3.x ist auf dem Stand von 4.0');
+        self::assertSame(['4.0.0-001-approval'], $this->migrator()->pending());
+        self::assertSame(['4.0.0-001-approval'], $this->migrator()->migrate(), 'nur, was seit 4.0 dazukam');
+        self::assertSame([], $this->migrator()->migrate());
         self::assertSame(Migrations::names(), $this->migrator()->appliedMigrations());
         self::assertSame($fresh, $this->columns());
         $this->assertRowsKept($before);
@@ -167,7 +168,7 @@ final class SchemaMigratorTest extends IntegrationTestCase
         $before = $this->rows();
 
         self::assertSame(
-            ['3.3.0-001-otp-throttle', '3.3.0-002-publication', '3.4.0-001-otp-requester', '3.4.0-001-rest-endpoint'],
+            ['3.3.0-001-otp-throttle', '3.3.0-002-publication', '3.4.0-001-otp-requester', '3.4.0-001-rest-endpoint', '4.0.0-001-approval'],
             $this->migrator()->migrate(),
         );
         self::assertSame($fresh, $this->columns());

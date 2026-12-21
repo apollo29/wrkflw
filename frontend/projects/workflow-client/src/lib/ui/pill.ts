@@ -33,6 +33,7 @@ export function instanceStatusPill(status: InstanceStatus): WfPillSpec {
     completed: 'ok',
     failed: 'error',
     cancelled: 'neutral',
+    rejected: 'error',
   };
   return { kind: kind[status], label: `status.instance.${status}` };
 }

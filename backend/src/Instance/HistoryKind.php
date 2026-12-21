@@ -10,6 +10,7 @@ enum HistoryKind: string
     case Start = 'start';
     case WaitEvent = 'wait_event';
     case WaitTimer = 'wait_timer';
+    case WaitApproval = 'wait_approval';
     case WaitSubWorkflow = 'wait_subworkflow';
     case SubWorkflowDone = 'subworkflow_done';
     case Action = 'action';
@@ -22,4 +23,6 @@ enum HistoryKind: string
     case Complete = 'complete';
     case Back = 'back';
     case Cancelled = 'cancelled';
+    case Approved = 'approved';
+    case Rejected = 'rejected';
 }

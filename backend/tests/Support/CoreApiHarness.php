@@ -46,9 +46,9 @@ final class CoreApiHarness
 
     public readonly ApiServices $services;
 
-    public function __construct(bool $withDataSources = true, bool $withPublications = true)
+    public function __construct(bool $withDataSources = true, bool $withPublications = true, bool $withApprovals = true)
     {
-        $this->h = new EngineHarness();
+        $this->h = new EngineHarness(withApprovals: $withApprovals);
         $this->h->addModel(Models::antrag());
         $this->store = new InMemoryDataSourceStore();
         $this->publications = new InMemoryPublicationRepository();
@@ -104,13 +104,15 @@ final class CoreApiHarness
         );
     }
 
-    /** Zugriff wie über `X-Test-User` in {@see ApiHarness}: `admin`, `user` oder `''` (anonym). */
+    /** Zugriff wie über `X-Test-User` in {@see ApiHarness}: `admin`, `user`, `''` (anonym) oder eine Actor-ID. */
     public static function access(string $user): ?Access
     {
         return match ($user) {
             'admin' => new Access(new Actor('u-1', 'Admin Muster'), true),
             'user' => new Access(new Actor('u-2', 'Nutzer Muster'), false),
-            default => null,
+            '' => null,
+            // Jede andere ID: eine Person ohne Admin-Recht (Freigaben, Rollen aus FakeApprovers).
+            default => new Access(new Actor($user, ucfirst($user)), false),
         };
     }
 

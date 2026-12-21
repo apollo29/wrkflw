@@ -14,6 +14,7 @@ use WorkflowEngine\Instance\WorkflowInstance;
  *
  * Automatische Schritte dazwischen werden übersprungen, damit ihre Aktion nicht ein
  * zweites Mal läuft. Gemeint ist «die vorherige Maske», nicht «führe das nochmal aus».
+ * Hinter eine Freigabe geht es nicht zurück (ADR 18).
  */
 final readonly class BackTargetFinder
 {
@@ -28,6 +29,9 @@ final readonly class BackTargetFinder
                 continue;
             }
             $name = $entry->step;
+            if ($name !== null && $definition->hasStep($name) && $definition->step($name)->isApproval()) {
+                return null;
+            }
             if ($name === null || $name === $instance->currentStep || !$definition->hasStep($name)) {
                 continue;
             }
@@ -37,5 +41,16 @@ final readonly class BackTargetFinder
         }
 
         return null;
+    }
+
+    public function hasPassedApproval(WorkflowInstance $instance): bool
+    {
+        foreach ($this->repo->findHistory($instance->id) as $entry) {
+            if ($entry->kind === HistoryKind::Approved) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

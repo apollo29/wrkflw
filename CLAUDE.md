@@ -19,7 +19,7 @@ auf 2.x und stellt erst danach um.
 
 Eingebettete Workflow-Engine als PHP-Library. Eine **Definition** (JSON, versioniert) ist
 ein Graph aus **Steps** und **Transitions**; eine **Instanz** ist ein laufender Durchlauf
-mit eigenem Kontext. Steps sind `automatic`, `interactive` oder `timer`. Daten der
+mit eigenem Kontext. Steps sind `automatic`, `interactive`, `timer` oder `approval`. Daten der
 Host-App erreicht die Engine nur über **Datenmodelle** (Persistenz: Datenbank, REST-API,
 Arbeitsspeicher oder eigene der Host-App).
 
@@ -90,10 +90,10 @@ Arbeitsspeicher oder eigene der Host-App).
 ## Projektlayout
 
 ```
-backend/   src/{Contracts,Definition,Instance,Engine,Action,Model,Persistence,Rest,Security,Trigger,Api,Http,Exception}
+backend/   src/{Contracts,Definition,Instance,Engine,Approval,Action,Model,Persistence,Rest,Security,Trigger,Api,Http,Exception}
            bin/  tests/{Unit,Integration,Support,Fixtures}
 frontend/  projects/workflow-client/  projects/demo/  e2e/
 docker/    docker-compose.yml
-docs/      adr/  migration-v3.md  migration-v4.md  branch-protection.md  crontab.example  (ab Phase 5: openapi.yaml)
+docs/      adr/  migration-v3.md  migration-v4.md  freigaben.md  branch-protection.md  crontab.example  (ab Phase 5: openapi.yaml)
 tools/     ci-scope.sh  check-local.sh  check-core.sh        tests/  ci-scope-test.sh
 ```

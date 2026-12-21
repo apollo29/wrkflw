@@ -24,6 +24,12 @@ final class ContextKeys
     /** Bereits angewendete Ereignis-IDs (Idempotenz, Q-04). */
     public const string APPLIED_EVENTS = '__appliedEventIds';
 
+    /** Actor-IDs aller, die in diesem Durchlauf Angaben eingereicht haben (Vier-Augen, ADR 18). */
+    public const string SUBMITTED_BY = '__submittedBy';
+
+    /** Namen heikler Felder, eigene und die verknüpfter Abläufe; die API gibt sie nicht aus (ADR 18). */
+    public const string SENSITIVE = '__sensitive';
+
     private function __construct()
     {
     }

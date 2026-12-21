@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Hilfsprozess für ApprovalConcurrencyTest: eine Person entscheidet dieselben Freigaben wie
+ * ein anderer Prozess, je Freigabe zu einem gemeinsamen Zeitpunkt, und gibt je Freigabe das
+ * Ergebnis (`ok` oder den Namen der Ausnahme) als JSON aus.
+ *
+ * Aufruf: php approval-worker.php <approve|reject|cancel> <Person> <Startzeitpunkt (microtime)> <id,id,…>
+ * Bei `cancel` sind es IDs von Durchläufen. Verbindung aus WF_DB_DSN / WF_DB_USER / WF_DB_PASS.
+ */
+
+use WorkflowEngine\Persistence\DatabaseConnection;
+use WorkflowEngine\Rest\Actor;
+use WorkflowEngine\Tests\Support\DatabaseApprovalEngine;
+
+require dirname(__DIR__, 2) . '/vendor/autoload.php';
+
+$args = $_SERVER['argv'] ?? [];
+$arg = static fn (int $i): string => is_array($args) && is_string($args[$i] ?? null) ? $args[$i] : '';
+[$decision, $person, $start, $ids] = [$arg(1), $arg(2), (float) $arg(3), explode(',', $arg(4))];
+$env = static fn (string $name, string $default): string => is_string($v = getenv($name)) && $v !== '' ? $v : $default;
+
+$db = DatabaseConnection::fromDsn($env('WF_DB_DSN', ''), $env('WF_DB_USER', 'root'), $env('WF_DB_PASS', ''));
+$db->getPdo();
+$engine = (new DatabaseApprovalEngine($db))->engine;
+
+$out = [];
+foreach ($ids as $index => $id) {
+    while (microtime(true) < $start + $index * 0.02) {
+        usleep(100);
+    }
+    try {
+        match ($decision) {
+            'approve' => $engine->approve((int) $id, new Actor($person, $person)),
+            'reject' => $engine->reject((int) $id, new Actor($person, $person)),
+            default => $engine->cancel($id),
+        };
+        $out[] = 'ok';
+    } catch (\Throwable $e) {
+        $out[] = (new \ReflectionClass($e))->getShortName();
+    }
+}
+
+echo json_encode($out, JSON_THROW_ON_ERROR);

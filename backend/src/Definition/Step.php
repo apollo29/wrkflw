@@ -23,6 +23,8 @@ final readonly class Step
      * @param array<string, mixed> $ui
      * @param list<string>|null    $actionOn nur interaktiv: Ereignisse, bei denen die Aktion
      *                                       läuft; null = bei jedem (ADR 13)
+     * @param string|null          $role     nur Freigabe: wer diese Rolle hat, entscheidet (ADR 18)
+     * @param int|null             $dueDays  nur Freigabe: Frist in Tagen ab der Anfrage
      */
     public function __construct(
         public string $name,
@@ -34,6 +36,8 @@ final readonly class Step
         public ?string $untilExpr = null,
         public array $ui = [],
         public ?array $actionOn = null,
+        public ?string $role = null,
+        public ?int $dueDays = null,
     ) {
     }
 
@@ -79,6 +83,16 @@ final readonly class Step
             }
         }
 
+        // Nur an Freigaben; anderswo bleiben die Angaben unbeachtet wie jede unbekannte.
+        $role = $type === StepType::Approval ? ($d['role'] ?? null) : null;
+        if ($role !== null && !is_string($role)) {
+            throw InvalidDefinitionException::single("Schritt '{$name}' hat eine ungültige Rolle.");
+        }
+        $dueDays = $type === StepType::Approval ? ($d['dueDays'] ?? null) : null;
+        if ($dueDays !== null && !is_int($dueDays)) {
+            throw InvalidDefinitionException::single("Schritt '{$name}' hat eine ungültige Frist.");
+        }
+
         $rawTransitions = $d['transitions'] ?? [];
         if (!is_array($rawTransitions)) {
             throw InvalidDefinitionException::single("Schritt '{$name}' hat ungültige Übergänge.");
@@ -101,6 +115,8 @@ final readonly class Step
             untilExpr: $until,
             ui: self::map($d['ui'] ?? [], 'ui', $name),
             actionOn: $actionOn,
+            role: $role === null ? null : trim($role),
+            dueDays: $dueDays,
         );
     }
 
@@ -125,16 +141,25 @@ final readonly class Step
         return $this->type === StepType::Automatic;
     }
 
+    /** Wartet auf den Entscheid einer Person mit der Rolle `role` (ADR 18). */
+    public function isApproval(): bool
+    {
+        return $this->type === StepType::Approval;
+    }
+
     /** Ohne Übergänge ist hier Schluss. */
     public function isTerminal(): bool
     {
         return $this->transitions === [];
     }
 
-    /** «Ein Schritt zurück» ist nur erlaubt, wenn der Autor es eingeschaltet hat (F-56). */
+    /**
+     * «Ein Schritt zurück» ist nur erlaubt, wenn der Autor es eingeschaltet hat (F-56), und
+     * nie an einer Freigabe: was eingereicht ist, bleibt bis zum Entscheid (ADR 18).
+     */
     public function allowsBack(): bool
     {
-        return ($this->ui['back'] ?? null) === true;
+        return !$this->isApproval() && ($this->ui['back'] ?? null) === true;
     }
 
     /**
@@ -192,6 +217,12 @@ final readonly class Step
         }
         if ($this->actionOn !== null) {
             $out['actionOn'] = $this->actionOn;
+        }
+        if ($this->role !== null) {
+            $out['role'] = $this->role;
+        }
+        if ($this->dueDays !== null) {
+            $out['dueDays'] = $this->dueDays;
         }
         $out['transitions'] = array_map(static fn (Transition $t): array => $t->toArray(), $this->transitions);
 

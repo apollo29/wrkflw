@@ -11,6 +11,7 @@ use WorkflowEngine\Action\OtpVerifyAction;
 use WorkflowEngine\Action\SendEmailAction;
 use WorkflowEngine\Action\SubWorkflowAction;
 use WorkflowEngine\Action\WriteDataAction;
+use WorkflowEngine\Approval\ApprovalGate;
 use WorkflowEngine\Definition\DefinitionParser;
 use WorkflowEngine\Definition\DefinitionValidator;
 use WorkflowEngine\Definition\KnownActionRule;
@@ -56,10 +57,18 @@ final class EngineHarness
 
     public readonly InMemoryOtpThrottle $otpThrottle;
 
+    public readonly InMemoryApprovalRepository $approvals;
+
+    public readonly FakeApprovers $approvers;
+
+    public readonly ArrayAuditLog $audit;
+
+    public readonly RecordingApprovalListener $approvalListener;
+
     /** Absender der laufenden Anfrage für `otp_request`; im Test frei setzbar. */
     public readonly FixedRequestOrigin $origin;
 
-    public function __construct(EngineOptions $options = new EngineOptions())
+    public function __construct(EngineOptions $options = new EngineOptions(), bool $withApprovals = true)
     {
         $this->clock = new FrozenClock();
         $this->repo = new InMemoryWorkflowRepository($this->clock);
@@ -69,7 +78,18 @@ final class EngineHarness
         $this->actions = new ActionRegistry();
 
         $renderer = new PlaceholderRenderer($this->clock);
-        $this->engine = new WorkflowEngine($this->repo, $this->actions, $this->expressions, $this->clock, $options);
+        $this->approvals = new InMemoryApprovalRepository($this->repo);
+        $this->approvers = new FakeApprovers(['lea' => ['leitung'], 'fin' => ['finanzen'], 'leo' => ['leitung', 'finanzen'], 'nina' => ['leitung', 'finanzen']]);
+        $this->audit = new ArrayAuditLog();
+        $this->approvalListener = new RecordingApprovalListener();
+        $this->engine = new WorkflowEngine(
+            $this->repo,
+            $this->actions,
+            $this->expressions,
+            $this->clock,
+            $options,
+            $withApprovals ? new ApprovalGate($this->approvals, $this->approvers, $this->audit, $this->approvalListener) : null,
+        );
 
         $this->actions->register('send_email', new SendEmailAction($this->mailer, $this->templates, $renderer));
         $this->actions->register('start_workflow', new SubWorkflowAction(fn (): WorkflowEngine => $this->engine, $renderer));

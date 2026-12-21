@@ -15,16 +15,21 @@ use WorkflowEngine\Exception\InvalidDefinitionException;
  * Geprüft wird: Start-Schritt und Übergangsziele existieren; jeder Schritt ist vom
  * Start aus erreichbar und kann ein Ende erreichen; interaktive Schritte haben einen
  * Ausgang mit Ereignis, alle anderen einen ohne; Wartezeiten und Ausdrücke sind
- * gültig; dazu die Regeln je Schritt der Host-App.
+ * gültig; Freigaben bilden Stufen (ADR 18); dazu die Regeln je Schritt der Host-App.
  */
 final readonly class DefinitionValidator
 {
+    /** Freigabestufen ohne eigene Einstellung (wie in coach-admin). */
+    public const int DEFAULT_APPROVAL_LEVELS = 2;
+
     /**
      * @param iterable<StepRuleInterface> $rules
+     * @param int                         $maxApprovalLevels höchstens so viele Freigabestufen; 0 = keine Freigaben
      */
     public function __construct(
         private ?ExpressionCheckerInterface $checker = null,
         private iterable $rules = [],
+        private int $maxApprovalLevels = self::DEFAULT_APPROVAL_LEVELS,
     ) {
     }
 
@@ -80,6 +85,8 @@ final readonly class DefinitionValidator
                 }
             }
         }
+
+        array_push($errors, ...ApprovalChain::check($def, $this->maxApprovalLevels));
 
         foreach ($this->rules as $rule) {
             foreach ($def->steps as $step) {

@@ -7,6 +7,8 @@ namespace WorkflowEngine\Tests\Integration\Persistence;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Schema\Blueprint;
 use PHPUnit\Framework\Attributes\DataProvider;
+use WorkflowEngine\Approval\Approval;
+use WorkflowEngine\Approval\ApprovalState;
 use WorkflowEngine\Contracts\Template;
 use WorkflowEngine\Contracts\TemplateType;
 use WorkflowEngine\Definition\DefinitionParser;
@@ -19,6 +21,7 @@ use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Model\Condition;
 use WorkflowEngine\Model\ConditionOperator;
 use WorkflowEngine\Persistence\ClaimStrategy;
+use WorkflowEngine\Persistence\DatabaseApprovalRepository;
 use WorkflowEngine\Persistence\DatabaseConnection;
 use WorkflowEngine\Persistence\DatabaseDataSourceStore;
 use WorkflowEngine\Persistence\DatabaseOtpThrottle;
@@ -82,9 +85,10 @@ final class TablePrefixTest extends IntegrationTestCase
             }
         }
 
-        // Der Fremdschlüssel hängt an der eigenen Tabelle: Verlauf geht mit dem Durchlauf.
+        // Die Fremdschlüssel hängen an der eigenen Tabelle: Verlauf und Freigaben gehen mit dem Durchlauf.
         $db->table($names->of('wf_instance'))->delete();
         self::assertSame(0, $db->table($names->of('wf_history'))->count());
+        self::assertSame(0, $db->table($names->of('wf_approval'))->count());
     }
 
     #[DataProvider('prefixes')]
@@ -144,6 +148,17 @@ final class TablePrefixTest extends IntegrationTestCase
         self::assertCount(1, $repo->claimDue($now, 10, 300));
         self::assertSame(InstanceStatus::Running, $repo->findInstance('i-1')?->status);
         self::assertCount(1, (new DatabaseWorkflowRepository($db, $clock, ClaimStrategy::CompareAndSet, $names))->claimDue($now->modify('+1 hour'), 10, 300));
+
+        $approvals = new DatabaseApprovalRepository($db, $clock, $names);
+        $request = static fn (): Approval => $approvals->request(new Approval(0, 'i-1', 's', 'Freigabe', 'leitung', 1, ApprovalState::Open, $now));
+        $first = $approvals->exclusively('i-1', $request);
+        self::assertTrue($approvals->decide($first->decided(ApprovalState::Approved, new Actor('u-1', 'Lea'), null, $now)));
+        $approvals->exclusively('i-1', $request);
+        self::assertSame('Ablauf', $approvals->openFor(['leitung'])[0]->definitionName);
+        self::assertSame(1, $approvals->countOpenFor(['leitung']));
+        $approvals->skipOpen('i-1');
+        self::assertSame(ApprovalState::Approved, $approvals->findApproval($first->id)?->state);
+        self::assertCount(2, $approvals->approvalsOf('i-1'));
 
         $templates = new DatabaseTemplateRepository($db, $names);
         $templates->saveTemplate(new Template('mail', 'Mail', TemplateType::Email, 'Betreff', 'Inhalt'));

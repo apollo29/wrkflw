@@ -76,6 +76,16 @@ final readonly class PlaceholderRenderer
         return preg_match('/^\s*\{\{\s*([\w.]+)\s*\}\}\s*$/u', $text, $m) === 1 ? $m[1] : null;
     }
 
+    /**
+     * @return list<string> die Namen aller Platzhalter eines Textes
+     */
+    public static function placeholders(string $text): array
+    {
+        preg_match_all(self::PATTERN, $text, $m);
+
+        return $m[1];
+    }
+
     private function builtIn(string $name): ?string
     {
         $now = $this->clock->now();

@@ -16,7 +16,7 @@ final class WorkflowInstanceTest extends TestCase
         $finished = array_filter(InstanceStatus::cases(), static fn (InstanceStatus $s): bool => $s->isFinished());
 
         self::assertSame(
-            [InstanceStatus::Completed, InstanceStatus::Failed, InstanceStatus::Cancelled],
+            [InstanceStatus::Completed, InstanceStatus::Failed, InstanceStatus::Cancelled, InstanceStatus::Rejected],
             array_values($finished),
         );
     }

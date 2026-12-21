@@ -50,6 +50,9 @@ final class ApiFactory
 
     public const string PUBLICATION_PREFIX = Routes::PUBLICATION_PREFIX;
 
+    /** @var list<array{0: string, 1: string, 2: string}> Freigaben, nur wenn die Engine welche kennt */
+    public const array APPROVAL_ROUTES = Routes::APPROVAL;
+
     /**
      * @return App<\Psr\Container\ContainerInterface|null>
      */
@@ -102,9 +105,9 @@ final class ApiFactory
      *
      * @return list<string>
      */
-    public static function routeList(bool $withDataSources = true, bool $withPublications = true): array
+    public static function routeList(bool $withDataSources = true, bool $withPublications = true, bool $withApprovals = true): array
     {
-        return Routes::routeList($withDataSources, $withPublications);
+        return Routes::routeList($withDataSources, $withPublications, $withApprovals);
     }
 
     /**
