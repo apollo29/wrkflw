@@ -133,7 +133,8 @@ final class InstanceApiTest extends TestCase
         self::assertSame($id, ApiHarness::at($history, 'instanceId'));
         self::assertContains('event', ApiHarness::column($history, 'history', 'kind'));
         self::assertMatchesRegularExpression('/^\d{4}-\d\d-\d\dT/', ApiHarness::str($history, 'history.0.at'));
-        self::assertStringNotContainsString('300', (string) $history->getBody(), 'Verlauf nur mit Feldnamen');
+        // Ohne die zufällige ID: sie kann «300» enthalten.
+        self::assertStringNotContainsString('300', str_replace($id, '', (string) $history->getBody()), 'Verlauf nur mit Feldnamen');
     }
 
     public function testListWithFiltersAndCounts(): void
