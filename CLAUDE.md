@@ -55,6 +55,8 @@ Arbeitsspeicher oder eigene der Host-App).
   `composer cs` / `composer cs:fix`
 - MariaDB für Integrationstests: `docker compose -f docker/docker-compose.yml up -d`,
   dann `WF_DB_DSN=…` setzen (siehe `.env.example`)
+- Alles vor dem PR: `tools/check-local.sh` (CS, PHPStan, PHPUnit, Frontend-Build;
+  `--ohne-frontend` lässt den Build aus). Scope-Test der CI: `bash tests/ci-scope-test.sh`
 - Frontend (`cd frontend`): `npm ci`, `npm test` (Vitest), `npx ng build workflow-client`,
   `npx ng build demo`, `npx playwright test` (E2E; lokales Chromium per `PW_CHROMIUM_PATH`)
 
@@ -69,6 +71,11 @@ Arbeitsspeicher oder eigene der Host-App).
 
 ## Workflow-Gewohnheiten
 
+- **CI-Budget:** auf einem Branch entwickeln (Pushes ohne PR lösen keine CI aus); den PR erst
+  öffnen, wenn die Arbeit fertig ist, direkt als «ready for review» (Entwürfe laufen nur im
+  kleinen Scope `fast`). Zusammengehörige Arbeit in einen PR, reine Doku getrennt (läuft dann
+  kaum). Vor dem PR lokal `tools/check-local.sh` ausführen. Scope-Regeln und Branch-Schutz:
+  `docs/branch-protection.md`.
 - Pro `PLAN.md`-Phase eine Session; Plan zeigen, dann ausführen.
 - Am Ende jeder Phase ein Commit (Conventional Commits) und ein `CHANGELOG.md`-Eintrag.
 - Architekturentscheide als ADR in `docs/adr/`.
@@ -81,5 +88,6 @@ backend/   src/{Contracts,Definition,Instance,Engine,Action,Model,Persistence,Re
            bin/  migrations/  schema.sql  tests/{Unit,Integration,Support}
 frontend/  projects/workflow-client/  projects/demo/  e2e/
 docker/    docker-compose.yml
-docs/      adr/  migration-v3.md  crontab.example  (ab Phase 5: openapi.yaml)
+docs/      adr/  migration-v3.md  branch-protection.md  crontab.example  (ab Phase 5: openapi.yaml)
+tools/     ci-scope.sh  check-local.sh        tests/  ci-scope-test.sh
 ```

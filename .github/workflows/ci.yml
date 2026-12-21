@@ -1,30 +1,93 @@
 name: CI
 
+# Budget-bewusste CI (Issue #49). Ein kleiner Job «Scope» entscheidet, was läuft:
+#   docs      nur Doku geändert: keine Prüfungen
+#   fast      Entwurfs-PR: CS, PHPStan, Tests mit EINER Kombination, Frontend-Build
+#   full      PR «ready for review», nächtlich, manuell: volle Matrix, alle Frontend-Prüfungen
+#   packages  Push auf einen Release-Branch / Tag: nur bauen (der PR war voll geprüft)
+#   skip      nächtlich ohne neue Commits seit dem letzten grünen Lauf
+# Einziger Pflicht-Check für den Branch-Schutz: «CI passed» (siehe docs/branch-protection.md).
+
 on:
   push:
-    branches: [main, v3]
+    branches: [main, 'v[0-9]*']
     tags: ['v*']
   pull_request:
-    branches: [main, v3]
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [main, 'v[0-9]*']
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+# Ein neuer Push auf denselben PR bricht den laufenden Lauf ab. Läufe auf Branches und
+# Tags werden nie abgebrochen.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  # Artefakte zählen zum Speicher-Budget: PRs 1 Tag, sonst 14.
+  RETENTION_DAYS: ${{ github.event_name == 'pull_request' && 1 || 14 }}
 
 jobs:
-  backend:
-    name: Backend (PHP ${{ matrix.php }}, ${{ matrix.db }})
+  scope:
+    name: Scope
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    outputs:
+      scope: ${{ steps.scope.outputs.scope }}
+      backend: ${{ steps.scope.outputs.backend }}
+      frontend: ${{ steps.scope.outputs.frontend }}
+      tests: ${{ steps.scope.outputs.tests }}
+      matrix: ${{ steps.scope.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Test des Scope-Entscheids
+        run: bash tests/ci-scope-test.sh
+
+      - name: Scope bestimmen
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "pull_request" ]; then
+            CHANGED="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files" --paginate --jq '.[].filename')"
+            export CHANGED
+          fi
+          if [ "$EVENT" = "schedule" ]; then
+            LAST_OK="$(gh run list --workflow ci.yml --branch "${GITHUB_REF_NAME}" --status success --limit 1 --json headSha --jq '.[0].headSha // ""')"
+            if [ "$LAST_OK" = "$GITHUB_SHA" ]; then NEW_COMMITS=false; else NEW_COMMITS=true; fi
+            export NEW_COMMITS
+          fi
+          bash tools/ci-scope.sh | tee -a "$GITHUB_OUTPUT"
+
+  backend:
+    name: Backend (PHP ${{ matrix.php }}, Symfony ${{ matrix.symfony }}, ${{ matrix.db }})
+    needs: scope
+    if: needs.scope.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
-      matrix:
-        php: ['8.4', '8.5']
-        db: ['mariadb:11.4']
-        # Ziel ist MariaDB ≥ 10.6 UND MySQL 8: eine Datenbank findet Syntax nicht, die nur die
-        # andere ablehnt. Einmal genügt, daher nur in einer Kombination.
-        include:
-          - { php: '8.4', db: 'mysql:8.4' }
+      matrix: ${{ fromJSON(needs.scope.outputs.matrix) }}
     services:
       db:
         image: ${{ matrix.db }}
         # Beide Namenssätze gesetzt: das MariaDB-Image liest MARIADB_*, das MySQL-Image
-        # MYSQL_*, und jedes ignoriert die fremden.
+        # MYSQL_*, und jedes ignoriert die fremden. Ziel ist MariaDB ≥ 10.6 UND MySQL 8;
+        # MySQL 8.4 läuft in einer Kombination der vollen Matrix (tools/ci-scope.sh).
         env:
           MARIADB_ROOT_PASSWORD: root
           MYSQL_ROOT_PASSWORD: root
@@ -48,11 +111,28 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/composer
-          key: composer-${{ runner.os }}-${{ hashFiles('backend/composer.lock') }}
-          restore-keys: composer-${{ runner.os }}-
+          key: composer-${{ runner.os }}-${{ matrix.php }}-sf${{ matrix.symfony }}-${{ hashFiles('backend/composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-${{ matrix.php }}-sf${{ matrix.symfony }}-
 
-      - name: Install
-        run: composer install --no-interaction --prefer-dist
+      # 7.4 = untere Grenze (prefer-lowest), 8 = aktuelles Symfony 8.x (Laravel 13)
+      - name: Install (Symfony 7.4, prefer-lowest)
+        if: matrix.symfony == '7.4'
+        run: |
+          composer require --no-update --no-interaction \
+            symfony/expression-language:'~7.4.0' symfony/http-client:'~7.4.0'
+          composer update --no-interaction --no-progress --prefer-dist --prefer-lowest --with-all-dependencies \
+            symfony/expression-language symfony/http-client
+
+      - name: Install (Symfony 8)
+        if: matrix.symfony == '8'
+        run: |
+          composer require --no-update --no-interaction \
+            symfony/expression-language:'^8.0' symfony/http-client:'^8.0'
+          composer update --no-interaction --no-progress --prefer-dist --with-all-dependencies \
+            symfony/expression-language symfony/http-client
+
+      - name: Installierte Symfony-Versionen
+        run: composer show 'symfony/*' --format=json | php -r '$p = json_decode(stream_get_contents(STDIN), true)["installed"]; foreach ($p as $x) { echo $x["name"], " ", $x["version"], PHP_EOL; }'
 
       - name: Code-Style
         run: composer cs
@@ -83,7 +163,10 @@ jobs:
 
   frontend:
     name: Frontend (Node 22)
+    needs: scope
+    if: needs.scope.outputs.frontend == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     env:
       NG_CLI_ANALYTICS: 'false'
     defaults:
@@ -108,26 +191,33 @@ jobs:
       - name: Build Demo
         run: npx ng build demo
 
+      # Volle Prüfungen nur im Scope «full».
       - name: Unit-Tests (Vitest)
+        if: needs.scope.outputs.tests == 'true'
         run: npm test
 
       - name: Playwright-Browser
+        if: needs.scope.outputs.tests == 'true'
         run: npx playwright install --with-deps chromium
 
       - name: End-to-End (Playwright)
+        if: needs.scope.outputs.tests == 'true'
         run: npx playwright test
 
       - name: Playwright-Bericht
-        if: failure()
+        if: failure() && needs.scope.outputs.tests == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
           path: frontend/playwright-report
-          retention-days: 7
+          retention-days: ${{ env.RETENTION_DAYS }}
 
   e2e-echt:
     name: End-to-End (echtes Backend)
+    needs: scope
+    if: needs.scope.outputs.tests == 'true' && (needs.scope.outputs.backend == 'true' || needs.scope.outputs.frontend == 'true')
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     services:
       mariadb:
         image: mariadb:11.4
@@ -166,7 +256,7 @@ jobs:
 
       - name: Install Backend
         working-directory: backend
-        run: composer install --no-interaction --prefer-dist
+        run: composer install --no-interaction --no-progress --prefer-dist
 
       - name: Install Frontend
         working-directory: frontend
@@ -186,4 +276,72 @@ jobs:
         with:
           name: playwright-report-echt
           path: frontend/playwright-report-echt
-          retention-days: 7
+          retention-days: ${{ env.RETENTION_DAYS }}
+
+  # Abnahme #41: Die Engine lässt sich in ein frisches Laravel-13-Projekt (Symfony 8)
+  # installieren und lädt dort. Nur im Scope «full», wenn das Backend betroffen ist.
+  laravel-13:
+    name: Laravel 13 (Installationstest)
+    needs: scope
+    if: needs.scope.outputs.tests == 'true' && needs.scope.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo, pdo_mysql, json, sodium, mbstring, xml, curl, fileinfo, sqlite3, pdo_sqlite
+          coverage: none
+          tools: composer:v2
+
+      - name: Frisches Laravel-Projekt (ausserhalb des Checkouts)
+        run: composer create-project laravel/laravel "$RUNNER_TEMP/laravel-test" "^13.0" --no-interaction --no-progress --prefer-dist
+
+      - name: Engine per path-Repository einbinden
+        working-directory: ${{ runner.temp }}/laravel-test
+        run: |
+          composer config repositories.wrkflw "{\"type\":\"path\",\"url\":\"${GITHUB_WORKSPACE}\",\"options\":{\"symlink\":false,\"versions\":{\"apollo29/workflow-engine\":\"3.99.0\"}}}"
+          composer require apollo29/workflow-engine:3.99.0 --no-interaction --no-progress -W
+          composer show | grep -E '^(laravel/framework|symfony/(expression-language|http-client)|apollo29/workflow-engine) '
+
+      - name: Smoke-Test (Engine-Klassen laden, Ausdruck auswerten)
+        working-directory: ${{ runner.temp }}/laravel-test
+        run: |
+          cat > smoke.php <<'PHP'
+          <?php
+          require __DIR__ . '/vendor/autoload.php';
+          $e = new WorkflowEngine\Engine\SymfonyExpressionEvaluator();
+          if ($e->evaluate("context['a'] > 1", ['context' => ['a' => 2]]) !== true) { fwrite(STDERR, "Auswertung falsch\n"); exit(1); }
+          try { $e->evaluateValue('constant("PHP_VERSION")', []); fwrite(STDERR, "constant() nicht gesperrt\n"); exit(1); }
+          catch (WorkflowEngine\Exception\ExpressionException) {}
+          echo "Smoke-Test ok (Symfony ", Composer\InstalledVersions::getPrettyVersion('symfony/expression-language'), ")\n";
+          PHP
+          php smoke.php
+
+  # Der einzige Pflicht-Check. Sammelt alle Jobs; im Scope «fast» heisst er «(draft scope)»,
+  # damit ein Entwurfslauf den Pflicht-Check nicht erfüllt.
+  ci-passed:
+    name: CI passed${{ needs.scope.outputs.scope == 'fast' && ' (draft scope)' || '' }}
+    needs: [scope, backend, frontend, e2e-echt, laravel-13]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ergebnis der Jobs prüfen
+        env:
+          SCOPE: ${{ needs.scope.outputs.scope }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Scope: ${SCOPE:-<leer>}; Ergebnisse: ${RESULTS}"
+          case "$SCOPE" in
+            docs|fast|full|packages|skip) ;;
+            *) echo "Unbekannter Scope '${SCOPE}'."; exit 1 ;;
+          esac
+          for r in $RESULTS; do
+            case "$r" in
+              failure|cancelled) echo "Ein Job ist ${r}."; exit 1 ;;
+            esac
+          done
