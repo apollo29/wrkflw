@@ -8,6 +8,7 @@ declare(strict_types=1);
  *
  * Umgebung:
  *   WF_DB_DSN, WF_DB_USER, WF_DB_PASS   Datenbank (Standard: lokale MariaDB, `workflow_demo`)
+ *   WF_TABLE_PREFIX                     Präfix der Tabellen (Standard `wf_`)
  *   WF_SECRET_KEY                       Schlüssel für Zugangsdaten (Demo-Standard, wenn leer)
  *   WF_DEMO_MAIL_LOG                    Datei, in die «gesendete» Mails geschrieben werden
  *
@@ -50,6 +51,7 @@ use WorkflowEngine\Persistence\DatabaseTablePersistence;
 use WorkflowEngine\Persistence\DatabaseTemplateRepository;
 use WorkflowEngine\Persistence\DatabaseWorkflowRepository;
 use WorkflowEngine\Persistence\PersistenceRegistry;
+use WorkflowEngine\Persistence\Schema\TableNames;
 use WorkflowEngine\Publication\PublicationAdmin;
 use WorkflowEngine\Rest\ApiCallStepRule;
 use WorkflowEngine\Rest\DataSourceAdmin;
@@ -83,7 +85,7 @@ final class DemoFileMailer implements MailerInterface
 }
 
 /**
- * @return array{db: Connection, services: ApiServices, repo: DatabaseWorkflowRepository, templates: DatabaseTemplateRepository, store: DatabaseDataSourceStore, secrets: SodiumSecretStore, mailLog: string}
+ * @return array{db: Connection, names: TableNames, services: ApiServices, repo: DatabaseWorkflowRepository, templates: DatabaseTemplateRepository, store: DatabaseDataSourceStore, secrets: SodiumSecretStore, mailLog: string}
  */
 function wf_demo_services(): array
 {
@@ -94,15 +96,16 @@ function wf_demo_services(): array
         $env('WF_DB_USER', 'root'),
         $env('WF_DB_PASS', 'root'),
     );
+    $names = new TableNames($env('WF_TABLE_PREFIX', TableNames::DEFAULT_PREFIX));
     // Nur für die Demo: ein fester Schlüssel, damit sie ohne Einrichtung läuft.
     $key = $env('WF_SECRET_KEY', base64_encode(str_repeat('d', SODIUM_CRYPTO_SECRETBOX_KEYBYTES)));
     $secrets = new SodiumSecretStore($key);
     $mailLog = $env('WF_DEMO_MAIL_LOG', sys_get_temp_dir() . '/wrkflw-demo-mails.jsonl');
 
     $clock = new SystemClock();
-    $repo = new DatabaseWorkflowRepository($db, $clock);
-    $templates = new DatabaseTemplateRepository($db);
-    $store = new DatabaseDataSourceStore($db, $clock);
+    $repo = new DatabaseWorkflowRepository($db, $clock, names: $names);
+    $templates = new DatabaseTemplateRepository($db, $names);
+    $store = new DatabaseDataSourceStore($db, $clock, $names);
     $expressions = new SymfonyExpressionEvaluator($clock);
     $renderer = new PlaceholderRenderer($clock);
     $options = new RestOptions();
@@ -130,13 +133,13 @@ function wf_demo_services(): array
     $actions->register('start_workflow', new SubWorkflowAction(static fn (): WorkflowEngine => $engine, $renderer));
     $actions->register('check_data', new CheckDataAction($gateway, $renderer));
     $actions->register('write_data', new WriteDataAction($gateway, $renderer, $expressions));
-    $actions->register('otp_request', new OtpRequestAction($gateway, new DemoFileMailer($mailLog), $templates, $renderer, $clock, new DatabaseOtpThrottle($db)));
+    $actions->register('otp_request', new OtpRequestAction($gateway, new DemoFileMailer($mailLog), $templates, $renderer, $clock, new DatabaseOtpThrottle($db, $names)));
     $actions->register('otp_verify', new OtpVerifyAction($gateway, $clock));
     // API-Aufruf (ADR 14): Endpunkte aus «Datenquellen → Endpunkte».
     $actions->register('api_call', new ApiCallAction($store, $store, new RestClient($http, $secrets), $renderer, $options));
 
     $admin = new DataSourceAdmin($store, $store, $store, $store, $secrets, new UrlGuard(), $http, $registry, $gateway, $repo, $repo, $options, $clock, endpoints: $store);
-    $publications = new DatabasePublicationRepository($db, $clock);
+    $publications = new DatabasePublicationRepository($db, $clock, $names);
 
     $services = new ApiServices(
         engine: $engine,
@@ -158,5 +161,5 @@ function wf_demo_services(): array
         publications: new Publications(new PublicationAdmin($publications, $repo), $publications, $env('WF_DEMO_PUBLIC_URL', 'http://localhost:4200/w/')),
     );
 
-    return ['db' => $db, 'services' => $services, 'repo' => $repo, 'templates' => $templates, 'store' => $store, 'secrets' => $secrets, 'mailLog' => $mailLog];
+    return ['db' => $db, 'names' => $names, 'services' => $services, 'repo' => $repo, 'templates' => $templates, 'store' => $store, 'secrets' => $secrets, 'mailLog' => $mailLog];
 }

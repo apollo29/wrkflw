@@ -7,6 +7,7 @@ namespace WorkflowEngine\Persistence;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 use WorkflowEngine\Contracts\TriggerLockInterface;
+use WorkflowEngine\Persistence\Schema\TableNames;
 
 /**
  * Sperrfrist für Trigger in `wf_trigger_lock` (F-143), über den Query-Builder (ADR 17).
@@ -21,7 +22,7 @@ readonly class DatabaseTriggerLock implements TriggerLockInterface
 {
     private const string FORMAT = 'Y-m-d H:i:s';
 
-    public function __construct(private Connection $db)
+    public function __construct(private Connection $db, private TableNames $names = new TableNames())
     {
     }
 
@@ -34,7 +35,7 @@ readonly class DatabaseTriggerLock implements TriggerLockInterface
         ];
         // Zweiter Versuch nur, wenn die Zeile zwischen Einfügen und Erneuern freigegeben wurde.
         for ($attempt = 0; $attempt < 2; ++$attempt) {
-            if ($this->db->table('wf_trigger_lock')->insertOrIgnore($row) > 0) {
+            if ($this->table()->insertOrIgnore($row) > 0) {
                 return true;
             }
             $renewed = $this->lock($triggerKey, $subjectKey)
@@ -58,6 +59,11 @@ readonly class DatabaseTriggerLock implements TriggerLockInterface
 
     private function lock(string $triggerKey, string $subjectKey): Builder
     {
-        return $this->db->table('wf_trigger_lock')->where('trigger_key', $triggerKey)->where('subject_key', $subjectKey);
+        return $this->table()->where('trigger_key', $triggerKey)->where('subject_key', $subjectKey);
+    }
+
+    private function table(): Builder
+    {
+        return $this->db->table($this->names->of('wf_trigger_lock'));
     }
 }

@@ -21,5 +21,5 @@ ADR 1–7 stammen aus 2.x und gelten weiter, soweit ein späterer ADR sie nicht 
 | 14 | [Schritt «API-Aufruf» mit JSON-Schema-Payload](0014-api-aufruf-json-schema.md) |
 | 15 | [Pflichtfelder an interaktiven Schritten](0015-pflichtfelder.md) |
 | 16 | [Kern ohne Slim: REST-API als Adapter, Paketschnitt](0016-kern-ohne-slim-paketschnitt.md) |
-| 17 | [Ablage über den Query-Builder von `illuminate/database`](0017-ablage-query-builder.md) |
+| 17 | [Ablage über den Query-Builder von `illuminate/database`](0017-ablage-query-builder.md) (Nachtrag: Präfix, Migrationen im Host) |
 | 18 | [Freigaben als Schrittart mit Rolle und Vier-Augen-Prinzip](0018-freigaben.md) |

@@ -4,7 +4,7 @@ Dieser Leitfaden beschreibt, was eine Host-App beim Umstieg auf Engine `v4.0.0` 
 und was unverändert bleibt. 4.0 bündelt die Teil-Issues aus #47 (Paketschnitt, Ablage über
 einen Query-Builder, Migrationen, Laravel-Integration, Web Components, Freigaben), damit
 Hosts nur einmal migrieren. Die Kapitel kommen mit den Teil-Issues dazu; dieser Stand
-enthält Kapitel 1 (#42), 2 (#43) und 4 (#50).
+enthält Kapitel 1 (#42), 2 (#43), 3 (#44) und 4 (#50).
 
 ## 1. Kern ohne Slim, REST-API als Adapter (#42, ADR 16)
 
@@ -122,6 +122,7 @@ php vendor/apollo29/workflow-engine/backend/bin/migrate.php   # WF_DB_DSN oder D
 - **2.x-Datenbank:** Alle Migrationen seit 2.x laufen wie in 3.x, jetzt über den
   Schema-Builder und auch unter MySQL 8.4 (keine MariaDB-Syntax mehr).
 - **Leere Datenbank:** Alle Tabellen werden angelegt.
+- Eigenes Tabellen-Präfix und Einreihen in die Migrationen des Hosts: Kapitel 3.
 - Aus PHP: `(new SchemaMigrator($connection))->migrate()`. Ein `\PDO` geht auch noch; die
   Pfade zu `schema.sql` und `migrations/` aus 3.x werden ignoriert.
 - Die Rückgabe von `migrate()` hat sich geändert: Bei einer leeren Datenbank ist sie
@@ -185,6 +186,86 @@ $repo = new DatabaseWorkflowRepository($db, $clock);
 
 Wer die Tabellen der Engine selbst liest, findet sie unverändert (gleiche Namen, Spalten und
 Indizes). JSON-Spalten sind auf MariaDB weiterhin `LONGTEXT` mit Prüfung.
+
+## 3. Migrationen und Tabellen-Präfix (#44, ADR 17 Nachtrag)
+
+### Welcher Weg für welchen Host
+
+| Host | Weg |
+| --- | --- |
+| Eigenständig (Slim, Cron) | `bin/migrate.php` beim Deployment, mehrfach ausführbar |
+| Eigenes PHP-Skript | `(new SchemaMigrator($connection, $names))->migrate()` |
+| Laravel und andere mit eigenen Migrationen | je Name eine Migration des Hosts (unten) |
+
+Alle Wege erkennen eine leere, eine 2.x- und eine 3.x-Datenbank selbst und behalten die
+Daten. Vor dem Heben einer 2.x- oder 3.x-Datenbank eine Sicherung anlegen: MariaDB und MySQL
+nehmen Schemaänderungen nicht zurück, und einen Rückweg auf 3.x gibt es nicht. Bricht ein Lauf
+ab, hilft ein zweiter; er macht dort weiter.
+
+- **Nur ein Lauf gleichzeitig.** Starten zwei Deployments die Migrationen zugleich, bricht
+  meist einer mit «Table already exists» ab. Das Schema ist danach vollständig; im Zweifel
+  noch einmal ausführen. In Laravel hilft `php artisan migrate --isolated`.
+- **Kollation aus 2.x bleibt.** `wf_definition`, `wf_instance`, `wf_history` und `wf_template`
+  behalten beim Heben die Kollation, mit der 2.x sie angelegt hat (die Vorgabe des Servers,
+  etwa `utf8mb4_general_ci`), wie schon beim Umstieg auf 3.x. Neue Tabellen haben
+  `utf8mb4_unicode_ci`. Die Engine verknüpft nur Tabellen gleicher Herkunft; wer in eigenen
+  Abfragen mischt, gibt die Kollation an.
+
+### In die Migrationen des Hosts einreihen (Laravel)
+
+Das Paket aus #46 bringt diese Dateien mit. Bis dahin legt der Host je Name aus
+`Migrations::names()` eine an, in derselben Reihenfolge:
+
+```php
+// database/migrations/2026_12_21_000008_wrkflw_3_4_0_001_rest_endpoint.php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\DB;
+use WorkflowEngine\Persistence\SchemaMigrator;
+
+return new class extends Migration {
+    public function up(): void
+    {
+        (new SchemaMigrator(DB::connection(), config('workflow.prefix', 'wf_')))->migrate('3.4.0-001-rest-endpoint');
+    }
+};
+```
+
+- `migrate($name)` wendet alles bis und mit dieser Migration an, was noch fehlt. Eine leere
+  Datenbank bekommt beim ersten Aufruf das ganze Schema.
+- `pending()` nennt die fehlenden Migrationen, ohne etwas zu ändern (etwa für einen
+  Health-Check).
+- `artisan migrate` und `bin/migrate.php` lassen sich mischen: Was angewendet ist, steht
+  zusätzlich in der Tabelle `wf_schema_version` der Engine.
+
+### Tabellen-Präfix
+
+Der Standard bleibt `wf_`; wer nichts einstellt, muss nichts tun. Ein anderes Präfix bekommen
+der Migrator und **alle** Klassen der Ablage:
+
+```php
+use WorkflowEngine\Persistence\Schema\TableNames;
+
+$names = new TableNames('coach_wf_');           // 1 bis 32 Buchstaben, Ziffern oder _
+(new SchemaMigrator($db, $names))->migrate();
+$repo = new DatabaseWorkflowRepository($db, $clock, names: $names);
+$templates = new DatabaseTemplateRepository($db, $names);
+$store = new DatabaseDataSourceStore($db, $clock, $names);
+$publications = new DatabasePublicationRepository($db, $clock, $names);
+$approvals = new DatabaseApprovalRepository($db, $clock, $names);
+$lock = new DatabaseTriggerLock($db, $names);
+$throttle = new DatabaseOtpThrottle($db, $names);
+```
+
+`bin/migrate.php` und `bin/rotate-secret-key.php` lesen es aus `WF_TABLE_PREFIX`.
+
+- **Vor der ersten Installation festlegen.** Die Engine benennt nichts um: Mit einem neuen
+  Präfix legt der Migrator eine leere zweite Installation an, die alten Tabellen bleiben
+  unberührt liegen.
+- **Präfix der Verbindung (Laravel):** Der Builder setzt es zusätzlich davor, aus `app_` und
+  `wf_` wird `app_wf_instance`. Eine Datenbank aus 2.x oder 3.x hat ihre Tabellen ohne dieses
+  Präfix; dafür eine Verbindung ohne `prefix` verwenden, sonst findet die Engine sie nicht.
+- `DatabaseTablePersistence` betrifft das nicht, sie liest die Tabellen der Host-App. Die
+  veralteten `Pdo*`-Klassen kennen nur `wf_`.
 
 ## 4. Freigaben (#50, ADR 18)
 

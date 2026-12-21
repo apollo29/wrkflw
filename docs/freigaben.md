@@ -93,7 +93,7 @@ $engine = new WorkflowEngine(
 ```
 
 Die Tabelle `wf_approval` legt die Migration `4.0.0-001-approval` an. Alle Ablagen müssen
-dieselbe `Connection` verwenden, sonst ist ein Entscheid nicht in einer Transaktion.
+dieselbe `Connection` (und dasselbe Tabellen-Präfix) verwenden, sonst ist ein Entscheid nicht in einer Transaktion.
 
 Mit `DatabaseDataSourceStore` stehen Entscheide samt Kommentar in `wf_audit` und damit auch in
 `GET /data-sources/audit` (nur Admin). Seine Spalte fasst Actor-IDs bis 64 Zeichen. Wer das

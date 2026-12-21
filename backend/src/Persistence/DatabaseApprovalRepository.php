@@ -14,13 +14,14 @@ use WorkflowEngine\Approval\OpenApproval;
 use WorkflowEngine\Contracts\ApprovalRepositoryInterface;
 use WorkflowEngine\Engine\SystemClock;
 use WorkflowEngine\Exception\WorkflowException;
+use WorkflowEngine\Persistence\Schema\TableNames;
 use WorkflowEngine\Rest\Actor;
 
 /**
  * Ablage der Freigaben (ADR 18) über den Query-Builder (ADR 17).
  *
- * Braucht **dieselbe** `Connection` wie {@see DatabaseWorkflowRepository} (und die Ablage
- * des Protokolls): {@see exclusively()} hält deren Schreibzugriffe in einer Transaktion.
+ * Braucht **dieselbe** `Connection` wie {@see DatabaseWorkflowRepository} und dasselbe
+ * Tabellen-Präfix (die Ablage des Protokolls ebenso): {@see exclusively()} hält deren Schreibzugriffe in einer Transaktion.
  */
 final readonly class DatabaseApprovalRepository implements ApprovalRepositoryInterface
 {
@@ -32,6 +33,7 @@ final readonly class DatabaseApprovalRepository implements ApprovalRepositoryInt
     public function __construct(
         private Connection $db,
         private ClockInterface $clock = new SystemClock(),
+        private TableNames $names = new TableNames(),
     ) {
     }
 
@@ -40,7 +42,7 @@ final readonly class DatabaseApprovalRepository implements ApprovalRepositoryInt
         return $this->db->transaction(function () use ($instanceId, $work): mixed {
             // Schreiben statt `lockForUpdate()`: sperrt auf InnoDB die Zeile und nimmt auf
             // SQLite die Schreibsperre gleich zu Beginn (dort sperrt ein SELECT nichts).
-            $this->db->table('wf_instance')->where('id', $instanceId)->update(['id' => $instanceId]);
+            $this->db->table($this->names->of('wf_instance'))->where('id', $instanceId)->update(['id' => $instanceId]);
 
             return $work();
         }, self::ATTEMPTS);
@@ -129,7 +131,7 @@ final readonly class DatabaseApprovalRepository implements ApprovalRepositoryInt
 
     private function approvals(): Builder
     {
-        return $this->db->table('wf_approval');
+        return $this->db->table($this->names->of('wf_approval'));
     }
 
     /**
@@ -137,7 +139,7 @@ final readonly class DatabaseApprovalRepository implements ApprovalRepositoryInt
      */
     private function open(array $roles): Builder
     {
-        return $this->db->table('wf_approval as a')->where('a.state', ApprovalState::Open->value)->whereIn('a.role', $roles);
+        return $this->db->table($this->names->of('wf_approval as a'))->where('a.state', ApprovalState::Open->value)->whereIn('a.role', $roles);
     }
 
     /**
@@ -146,8 +148,8 @@ final readonly class DatabaseApprovalRepository implements ApprovalRepositoryInt
     private function openWithInstance(array $roles): Builder
     {
         return $this->open($roles)
-            ->join('wf_instance as i', 'i.id', '=', 'a.instance_id')
-            ->leftJoin('wf_definition as d', static function (JoinClause $join): void {
+            ->join($this->names->of('wf_instance as i'), 'i.id', '=', 'a.instance_id')
+            ->leftJoin($this->names->of('wf_definition as d'), static function (JoinClause $join): void {
                 $join->on('d.id', '=', 'i.definition_id')->on('d.version', '=', 'i.definition_ver');
             })
             ->select(['a.*', 'i.definition_id', 'i.definition_ver', 'i.subject_type', 'i.subject_id', 'd.name as definition_name']);
