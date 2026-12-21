@@ -7,7 +7,7 @@ getestet durch `tests/ci-scope-test.sh`), was bei welchem Ereignis läuft:
 |------------|--------------------------------------------------------|--------------------------------------------------------------------------|
 | `docs`     | PR ändert nur `docs/` und `*.md` im Wurzelverzeichnis  | nichts ausser «CI passed»                                                |
 | `fast`     | Entwurfs-PR                                            | CS, PHPStan, Tests mit PHP 8.4 / Symfony 8, Frontend-Build               |
-| `full`     | PR «ready for review», nächtlich, manuell              | Matrix PHP 8.4/8.5 × Symfony 7.4 (prefer-lowest)/8.x, alle Frontend-Prüfungen, E2E |
+| `full`     | PR «ready for review», nächtlich, manuell              | Matrix PHP 8.4/8.5 × Symfony 7.4 (prefer-lowest)/8.x, alle Frontend-Prüfungen, E2E, Laravel-13-Installationstest |
 | `packages` | Push auf `main`/`v*`-Branch oder Tag (nach Squash-Merge) | nur Frontend-Build (der PR war vorher voll geprüft)                     |
 | `skip`     | nächtlich ohne neue Commits seit dem letzten grünen Lauf | nichts                                                                 |
 

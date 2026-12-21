@@ -265,11 +265,54 @@ jobs:
           path: frontend/playwright-report-echt
           retention-days: ${{ env.RETENTION_DAYS }}
 
+  # Abnahme #41: Die Engine lässt sich in ein frisches Laravel-13-Projekt (Symfony 8)
+  # installieren und lädt dort. Nur im Scope «full», wenn das Backend betroffen ist.
+  laravel-13:
+    name: Laravel 13 (Installationstest)
+    needs: scope
+    if: needs.scope.outputs.tests == 'true' && needs.scope.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo, pdo_mysql, json, sodium, mbstring, xml, curl, fileinfo, sqlite3, pdo_sqlite
+          coverage: none
+          tools: composer:v2
+
+      - name: Frisches Laravel-Projekt (ausserhalb des Checkouts)
+        run: composer create-project laravel/laravel "$RUNNER_TEMP/laravel-test" "^13.0" --no-interaction --no-progress --prefer-dist
+
+      - name: Engine per path-Repository einbinden
+        working-directory: ${{ runner.temp }}/laravel-test
+        run: |
+          composer config repositories.wrkflw "{\"type\":\"path\",\"url\":\"${GITHUB_WORKSPACE}\",\"options\":{\"symlink\":false,\"versions\":{\"apollo29/workflow-engine\":\"3.99.0\"}}}"
+          composer require apollo29/workflow-engine:3.99.0 --no-interaction --no-progress -W
+          composer show 'symfony/expression-language' 'symfony/http-client' 'laravel/framework' | grep -E '^(name|versions)'
+
+      - name: Smoke-Test (Engine-Klassen laden, Ausdruck auswerten)
+        working-directory: ${{ runner.temp }}/laravel-test
+        run: |
+          cat > smoke.php <<'PHP'
+          <?php
+          require __DIR__ . '/vendor/autoload.php';
+          $e = new WorkflowEngine\Engine\SymfonyExpressionEvaluator();
+          if ($e->evaluate("context['a'] > 1", ['context' => ['a' => 2]]) !== true) { fwrite(STDERR, "Auswertung falsch\n"); exit(1); }
+          try { $e->evaluateValue('constant("PHP_VERSION")', []); fwrite(STDERR, "constant() nicht gesperrt\n"); exit(1); }
+          catch (WorkflowEngine\Exception\ExpressionException) {}
+          echo "Smoke-Test ok (Symfony ", Composer\InstalledVersions::getPrettyVersion('symfony/expression-language'), ")\n";
+          PHP
+          php smoke.php
+
   # Der einzige Pflicht-Check. Sammelt alle Jobs; im Scope «fast» heisst er «(draft scope)»,
   # damit ein Entwurfslauf den Pflicht-Check nicht erfüllt.
   ci-passed:
     name: CI passed${{ needs.scope.outputs.scope == 'fast' && ' (draft scope)' || '' }}
-    needs: [scope, backend, frontend, e2e-echt]
+    needs: [scope, backend, frontend, e2e-echt, laravel-13]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

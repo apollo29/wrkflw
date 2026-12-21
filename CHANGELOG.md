@@ -18,6 +18,8 @@ Symfony 8 / Laravel 13 (#41).
   installieren. Die Sandbox des `SymfonyExpressionEvaluator` (keine eingebauten Funktionen,
   kein `constant()`) ist unverändert und wird jetzt auch durch `check()` abgesichert.
 - **CI:** Backend-Matrix PHP 8.4/8.5 × Symfony 7.4 (`--prefer-lowest`) / 8.x (aktuell).
+- **CI:** Job «Laravel 13» (Scope `full`): frisches `laravel/laravel ^13`, Engine per
+  path-Repository, Smoke-Test.
 - **CI, Budget (#49):** Scope-Entscheid je Ereignis (`docs`/`fast`/`full`/`packages`/`skip`,
   `tools/ci-scope.sh` mit Test `tests/ci-scope-test.sh`), einziger Pflicht-Check «CI passed»,
   `concurrency`, `timeout-minutes`, kurze Artefakt-Aufbewahrung, nächtlicher Lauf, Trigger
