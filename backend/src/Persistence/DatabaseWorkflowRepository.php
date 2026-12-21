@@ -1,0 +1,626 @@
+<?php
+
+declare(strict_types=1);
+
+namespace WorkflowEngine\Persistence;
+
+use Illuminate\Database\Connection;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Query\JoinClause;
+use Psr\Clock\ClockInterface;
+use WorkflowEngine\Contracts\DefinitionRepositoryInterface;
+use WorkflowEngine\Contracts\InstanceQueryInterface;
+use WorkflowEngine\Contracts\InstanceQueueInterface;
+use WorkflowEngine\Contracts\ModelUsageQueryInterface;
+use WorkflowEngine\Contracts\TemplateUsage;
+use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
+use WorkflowEngine\Definition\DefinitionParser;
+use WorkflowEngine\Definition\DefinitionStatus;
+use WorkflowEngine\Definition\DefinitionStructure;
+use WorkflowEngine\Definition\DefinitionSummary;
+use WorkflowEngine\Definition\SavedVersion;
+use WorkflowEngine\Definition\VersionDeleteBlock;
+use WorkflowEngine\Definition\VersionSummary;
+use WorkflowEngine\Definition\WorkflowDefinition;
+use WorkflowEngine\Engine\SystemClock;
+use WorkflowEngine\Exception\InvalidDefinitionException;
+use WorkflowEngine\Exception\NotFoundException;
+use WorkflowEngine\Exception\WorkflowException;
+use WorkflowEngine\Instance\HistoryEntry;
+use WorkflowEngine\Instance\HistoryKind;
+use WorkflowEngine\Instance\InstanceFilter;
+use WorkflowEngine\Instance\InstanceStatus;
+use WorkflowEngine\Instance\InstanceSummary;
+use WorkflowEngine\Instance\WorkflowInstance;
+use WorkflowEngine\Model\ModelUsage;
+
+/**
+ * Ablage von Definitionen, Durchläufen und Verlauf über den Query-Builder (ADR 17).
+ *
+ * Zeitpunkte stehen als DATETIME in der Zeitzone der Uhr, wie in 2.x. Alle Zeitpunkte
+ * (auch `updated_at` und der Verlauf) kommen aus der Uhr, damit Tests und Lease
+ * deterministisch sind.
+ */
+readonly class DatabaseWorkflowRepository implements
+    WorkflowRepositoryInterface,
+    DefinitionRepositoryInterface,
+    InstanceQueryInterface,
+    InstanceQueueInterface,
+    ModelUsageQueryInterface
+{
+    private const string FORMAT = 'Y-m-d H:i:s';
+
+    /**
+     * Sperrklausel für den Claim auf MariaDB/MySQL (ADR 4). Der Builder kennt
+     * `lockForUpdate()`, aber kein `skipLocked()`; `lock()` nimmt die Klausel als Text.
+     * Einzige Ausnahme der Prüfung auf Roh-SQL (`NoRawSqlTest`, ADR 17).
+     */
+    private const string SKIP_LOCKED = 'for update skip locked';
+
+    /**
+     * Versuche für die Claim-Transaktion. Parallele Läufe mit `SKIP LOCKED` können sich auf
+     * InnoDB gegenseitig als Deadlock abbrechen (Lückensperren auf den Indizes, die das
+     * Belegen ändert; so schon in 3.x). Der Builder wiederholt dann die ganze Transaktion.
+     */
+    private const int CLAIM_ATTEMPTS = 5;
+
+    /** Status, die als «laufend» zählen; abgebrochene zählen als beendet (9.14). */
+    private const array RUNNING = ['running', 'waiting_event', 'waiting_timer'];
+
+    private ClaimStrategy $claim;
+
+    public function __construct(
+        private Connection $db,
+        private ClockInterface $clock = new SystemClock(),
+        ?ClaimStrategy $claim = null,
+    ) {
+        $this->claim = $claim ?? ClaimStrategy::for($db);
+    }
+
+    // ---------------------------------------------------------------- Definitionen (Engine)
+
+    public function findDefinition(string $id, ?int $version = null): WorkflowDefinition
+    {
+        if ($version === null) {
+            $row = $this->one($this->definitions()->where('id', $id)->orderByDesc('version')->limit(1), ['version', 'status', 'definition']);
+            if ($row === null || Rows::str($row, 'status') !== DefinitionStatus::Active->value) {
+                throw new NotFoundException($row === null
+                    ? "Workflow '{$id}' nicht gefunden."
+                    : "Workflow '{$id}' ist nicht aktiv und lässt sich nicht starten.");
+            }
+        } else {
+            $row = $this->one($this->definitions()->where('id', $id)->where('version', $version), ['version', 'definition'])
+                ?? throw NotFoundException::definition($id, $version);
+        }
+
+        return $this->parse($id, $row);
+    }
+
+    // ---------------------------------------------------------------- Definitionen (Verwaltung)
+
+    public function save(WorkflowDefinition $definition, DefinitionStatus $status): SavedVersion
+    {
+        $data = $definition->toArray();
+        unset($data['version']);
+        $json = json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $now = $this->now();
+
+        return $this->transaction(function () use ($definition, $status, $json, $now): SavedVersion {
+            $current = $this->one(
+                $this->definitions()->where('id', $definition->id)->orderByDesc('version')->limit(1)->lockForUpdate(),
+                ['version'],
+            );
+            $currentVersion = $current === null ? null : Rows::int($current, 'version');
+
+            $overwrite = $currentVersion !== null
+                && $status !== DefinitionStatus::Active
+                && $this->countInstances($definition->id, $currentVersion) === 0;
+
+            if ($overwrite) {
+                $this->definitions()->where('id', $definition->id)->where('version', $currentVersion)->update([
+                    'name' => $definition->name,
+                    'definition' => $json,
+                    'status' => $status->value,
+                    'updated_at' => $now,
+                ]);
+
+                return new SavedVersion($definition->id, (int) $currentVersion, $status, false);
+            }
+
+            $version = ($currentVersion ?? 0) + 1;
+            $this->definitions()->where('id', $definition->id)->update(['active' => 0]);
+            $this->definitions()->insert([
+                'id' => $definition->id,
+                'version' => $version,
+                'name' => $definition->name,
+                'definition' => $json,
+                'active' => 1,
+                'status' => $status->value,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+
+            return new SavedVersion($definition->id, $version, $status, true);
+        });
+    }
+
+    public function listDefinitions(): array
+    {
+        // Neueste Version je Ablauf: keine höhere Version derselben id.
+        $rows = Rows::all($this->db->table('wf_definition as d')
+            ->select(['d.id', 'd.version', 'd.name', 'd.status', 'd.definition', 'd.updated_at'])
+            ->selectSub(Rows::count($this->db->table('wf_definition as o')->whereColumn('o.id', 'd.id')->whereColumn('o.version', '<', 'd.version')), 'older')
+            ->selectSub(Rows::count($this->db->table('wf_instance as i')->whereColumn('i.definition_id', 'd.id')), 'total')
+            ->selectSub(Rows::count($this->db->table('wf_instance as i')->whereColumn('i.definition_id', 'd.id')->whereIn('i.status', self::RUNNING)), 'running')
+            ->whereNotExists($this->newerVersion())
+            ->orderBy('d.name')
+            ->orderBy('d.id')
+            ->get());
+
+        // Laufende Durchläufe auf älteren Versionen (E-66), eine Abfrage für alle Abläufe.
+        $older = [];
+        foreach (Rows::all($this->db->table('wf_definition as d')
+            ->select(['d.id', 'd.version'])
+            ->selectSub($this->runningOn(), 'running')
+            ->whereExists($this->newerVersion())
+            ->orderBy('d.id')
+            ->orderByDesc('d.version')
+            ->get()) as $row) {
+            $running = Rows::int($row, 'running');
+            if ($running > 0) {
+                $older[Rows::str($row, 'id')][] = ['version' => Rows::int($row, 'version'), 'running' => $running];
+            }
+        }
+
+        $out = [];
+        foreach ($rows as $row) {
+            $id = Rows::str($row, 'id');
+            try {
+                $structure = DefinitionStructure::of($this->parse($id, $row));
+            } catch (InvalidDefinitionException) {
+                $structure = null;
+            }
+            $out[] = new DefinitionSummary(
+                id: $id,
+                name: Rows::str($row, 'name'),
+                version: Rows::int($row, 'version'),
+                status: self::status($row),
+                updatedAt: $this->time(Rows::str($row, 'updated_at')),
+                runningInstances: Rows::int($row, 'running'),
+                totalInstances: Rows::int($row, 'total'),
+                olderVersions: Rows::int($row, 'older'),
+                structure: $structure,
+                olderRunning: $older[$id] ?? [],
+            );
+        }
+
+        return $out;
+    }
+
+    public function versions(string $id): array
+    {
+        $rows = Rows::all($this->db->table('wf_definition as d')
+            ->select(['d.version', 'd.name', 'd.status', 'd.created_at', 'd.updated_at'])
+            ->selectSub(Rows::count($this->onVersion()), 'total')
+            ->selectSub($this->runningOn(), 'running')
+            ->where('d.id', $id)
+            ->orderByDesc('d.version')
+            ->get());
+
+        $out = [];
+        foreach ($rows as $index => $row) {
+            $total = Rows::int($row, 'total');
+            $out[] = new VersionSummary(
+                version: Rows::int($row, 'version'),
+                name: Rows::str($row, 'name'),
+                status: self::status($row),
+                createdAt: $this->time(Rows::str($row, 'created_at')),
+                updatedAt: $this->time(Rows::str($row, 'updated_at')),
+                runningInstances: Rows::int($row, 'running'),
+                totalInstances: $total,
+                deleteBlockedBy: $index === 0 ? VersionDeleteBlock::Latest : ($total > 0 ? VersionDeleteBlock::Referenced : null),
+            );
+        }
+
+        return $out;
+    }
+
+    public function deleteVersion(string $id, int $version): ?VersionDeleteBlock
+    {
+        // Prüfen und löschen in einer Transaktion mit Sperre auf der neuesten Zeile: sonst
+        // könnte dazwischen eine neue Version entstehen (aus 2.x übernommen).
+        return $this->transaction(function () use ($id, $version): ?VersionDeleteBlock {
+            $newest = $this->one($this->definitions()->where('id', $id)->orderByDesc('version')->limit(1)->lockForUpdate(), ['version']);
+            $exists = $this->definitions()->where('id', $id)->where('version', $version)->exists();
+            if ($newest === null || !$exists) {
+                return VersionDeleteBlock::NotFound;
+            }
+            if ($version >= Rows::int($newest, 'version')) {
+                return VersionDeleteBlock::Latest;
+            }
+            if ($this->countInstances($id, $version) > 0) {
+                return VersionDeleteBlock::Referenced;
+            }
+            $this->definitions()->where('id', $id)->where('version', $version)->delete();
+
+            return null;
+        });
+    }
+
+    public function findJson(string $id, ?int $version = null): ?string
+    {
+        $query = $this->definitions()->where('id', $id);
+        $row = $this->one($version === null ? $query->orderByDesc('version')->limit(1) : $query->where('version', $version), ['definition']);
+
+        return $row === null ? null : Rows::str($row, 'definition');
+    }
+
+    public function templateUsage(string $templateId): array
+    {
+        $usage = [];
+        foreach ($this->allDefinitionSteps() as [$id, $version, $steps]) {
+            foreach ($steps as $name => $step) {
+                if (!is_array($step)) {
+                    continue;
+                }
+                $config = is_array($step['config'] ?? null) ? $step['config'] : [];
+                $ui = is_array($step['ui'] ?? null) ? $step['ui'] : [];
+                if (($config['templateId'] ?? null) === $templateId || ($ui['template'] ?? null) === $templateId) {
+                    $usage[] = new TemplateUsage($id, $version, (string) $name);
+                }
+            }
+        }
+
+        return $usage;
+    }
+
+    public function modelUsage(string $model): array
+    {
+        $usage = [];
+        foreach ($this->allDefinitionSteps() as [$id, $version, $steps]) {
+            array_push($usage, ...ModelUsage::scan($model, $id, $version, $steps));
+        }
+
+        return $usage;
+    }
+
+    // ---------------------------------------------------------------- Durchläufe
+
+    public function saveInstance(WorkflowInstance $instance): void
+    {
+        $now = $this->now();
+        $this->instances()->upsert(
+            [[
+                'id' => $instance->id,
+                'definition_id' => $instance->definitionId,
+                'definition_ver' => $instance->definitionVersion,
+                'current_step' => $instance->currentStep,
+                'status' => $instance->status->value,
+                'context' => Rows::encode($instance->context),
+                'wake_at' => $instance->wakeAt === null ? null : $this->format($instance->wakeAt),
+                'attempts' => $instance->attempts,
+                'subject_type' => $instance->subjectType,
+                'subject_id' => $instance->subjectId,
+                'last_error' => $instance->lastError,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]],
+            ['id'],
+            ['current_step', 'status', 'context', 'wake_at', 'attempts', 'last_error', 'updated_at'],
+        );
+    }
+
+    public function findInstance(string $id): ?WorkflowInstance
+    {
+        $row = $this->one($this->instances()->where('id', $id));
+
+        return $row === null ? null : $this->hydrate($row);
+    }
+
+    public function logHistory(string $instanceId, HistoryKind $kind, ?string $step, array $detail = []): void
+    {
+        $this->db->table('wf_history')->insert([
+            'instance_id' => $instanceId,
+            'kind' => $kind->value,
+            'step' => $step,
+            'detail' => Rows::encode($detail),
+            'created_at' => $this->now(),
+        ]);
+    }
+
+    public function findHistory(string $instanceId): array
+    {
+        $entries = [];
+        foreach (Rows::all($this->db->table('wf_history')->where('instance_id', $instanceId)->orderBy('id')->get(['kind', 'step', 'detail', 'created_at'])) as $row) {
+            $kind = HistoryKind::tryFrom(Rows::str($row, 'kind'));
+            if ($kind === null) {
+                continue; // Verlaufsarten aus 2.x, die v3 nicht mehr schreibt (z. B. enter_step)
+            }
+            $entries[] = new HistoryEntry(
+                $kind,
+                Rows::nullableText($row, 'step'),
+                Rows::stringKeys(Rows::json($row, 'detail')),
+                $this->time(Rows::str($row, 'created_at')),
+            );
+        }
+
+        return $entries;
+    }
+
+    public function listInstances(InstanceFilter $filter): array
+    {
+        $query = $this->db->table('wf_instance as i')
+            ->leftJoin('wf_definition as d', static function (JoinClause $join): void {
+                $join->on('d.id', '=', 'i.definition_id')->on('d.version', '=', 'i.definition_ver');
+            })
+            ->select(['i.*', 'd.name as definition_name'])
+            ->when($filter->status !== null, static fn (Builder $q) => $q->where('i.status', $filter->status?->value))
+            ->when($filter->definitionId !== null, static fn (Builder $q) => $q->where('i.definition_id', $filter->definitionId))
+            ->when($filter->subjectType !== null, static fn (Builder $q) => $q->where('i.subject_type', $filter->subjectType))
+            ->when($filter->subjectId !== null, static fn (Builder $q) => $q->where('i.subject_id', $filter->subjectId))
+            ->orderByDesc('i.updated_at')
+            ->orderByDesc('i.id')
+            ->limit(max(1, min($filter->limit, 500)))
+            ->offset(max(0, $filter->offset));
+
+        return array_map(fn (array $row): InstanceSummary => new InstanceSummary(
+            id: Rows::str($row, 'id'),
+            definitionId: Rows::str($row, 'definition_id'),
+            definitionVersion: Rows::int($row, 'definition_ver'),
+            // Ohne Definitionszeile (gelöscht oder 2.x) steht die id da.
+            definitionName: Rows::nullableText($row, 'definition_name') ?? Rows::str($row, 'definition_id'),
+            currentStep: Rows::str($row, 'current_step'),
+            status: $this->instanceStatus($row),
+            subjectType: Rows::nullableText($row, 'subject_type'),
+            subjectId: Rows::nullableText($row, 'subject_id'),
+            wakeAt: is_string($row['wake_at'] ?? null) ? $this->time($row['wake_at']) : null,
+            lastError: Rows::nullableText($row, 'last_error'),
+            createdAt: $this->time(Rows::str($row, 'created_at')),
+            updatedAt: $this->time(Rows::str($row, 'updated_at')),
+        ), Rows::all($query->get()));
+    }
+
+    public function countByStatus(?string $definitionId = null): array
+    {
+        // Eine Abfrage mit einer Zählung je Status (ohne FROM; MariaDB, MySQL und SQLite).
+        $query = $this->db->query();
+        foreach (InstanceStatus::cases() as $status) {
+            $query->selectSub(Rows::count($this->instances()
+                ->where('status', $status->value)
+                ->when($definitionId !== null, static fn (Builder $q) => $q->where('definition_id', $definitionId))), $status->value);
+        }
+        $row = Rows::of($query->first());
+
+        $counts = [];
+        foreach (InstanceStatus::cases() as $status) {
+            $counts[$status->value] = Rows::int($row, $status->value);
+        }
+
+        return $counts;
+    }
+
+    public function claimDue(\DateTimeImmutable $now, int $limit, int $leaseSeconds): array
+    {
+        $nowSql = $this->format($now);
+        $stale = $this->format($now->modify("-{$leaseSeconds} seconds"));
+        $limit = max(1, $limit);
+
+        if ($this->claim === ClaimStrategy::CompareAndSet) {
+            return $this->claimByCompareAndSet($nowSql, $stale, $limit);
+        }
+
+        return $this->transaction(function () use ($nowSql, $stale, $limit): array {
+            // Gesperrte Zeilen anderer Läufe überspringen (ADR 4); bei Deadlock neu (s. o.).
+            $instances = [];
+            foreach ($this->dueCandidates($nowSql, $stale, $limit, skipLocked: true) as $row) {
+                $instance = $this->hydrate($row);
+                $this->instances()->where('id', $instance->id)->update(['status' => InstanceStatus::Running->value, 'updated_at' => $nowSql]);
+                $instances[] = $instance;
+            }
+
+            return $instances;
+        }, self::CLAIM_ATTEMPTS);
+    }
+
+    // ---------------------------------------------------------------- Hilfen
+
+    /**
+     * Ausweichweg ohne `SKIP LOCKED` (ADR 4, Nachtrag 4.0): Jede Zeile wird nur belegt,
+     * wenn sie seit dem Lesen niemand geändert hat; sonst hat sie ein anderer Lauf.
+     *
+     * @return list<WorkflowInstance>
+     */
+    private function claimByCompareAndSet(string $nowSql, string $stale, int $limit): array
+    {
+        $instances = [];
+        foreach ($this->dueCandidates($nowSql, $stale, $limit, skipLocked: false) as $row) {
+            $claimed = $this->instances()
+                ->where('id', Rows::str($row, 'id'))
+                ->where('status', Rows::str($row, 'status'))
+                ->where('updated_at', Rows::str($row, 'updated_at'))
+                ->update(['status' => InstanceStatus::Running->value, 'updated_at' => $nowSql]);
+            if ($claimed === 1) {
+                $instances[] = $this->hydrate($row);
+            }
+        }
+
+        return $instances;
+    }
+
+    /**
+     * Fällige Timer und Durchläufe mit abgelaufener Lease, in der Reihenfolge von 3.x
+     * (`wake_at`, leere zuletzt, dann `updated_at`): zuerst die mit Weckzeit, dann die ohne.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function dueCandidates(string $nowSql, string $stale, int $limit, bool $skipLocked): array
+    {
+        $withWake = Rows::all($this->instances()
+            ->where(static function (Builder $q) use ($nowSql, $stale): void {
+                $q->where(static fn (Builder $w) => $w->where('status', InstanceStatus::WaitingTimer->value)->where('wake_at', '<=', $nowSql))
+                    ->orWhere(static fn (Builder $w) => $w->where('status', InstanceStatus::Running->value)->where('updated_at', '<=', $stale)->whereNotNull('wake_at'));
+            })
+            ->orderBy('wake_at')
+            ->orderBy('updated_at')
+            ->limit($limit)
+            ->when($skipLocked, static fn (Builder $q) => $q->lock(self::SKIP_LOCKED))
+            ->get());
+        if (count($withWake) >= $limit) {
+            return $withWake;
+        }
+
+        $withoutWake = Rows::all($this->instances()
+            ->where('status', InstanceStatus::Running->value)
+            ->where('updated_at', '<=', $stale)
+            ->whereNull('wake_at')
+            ->orderBy('updated_at')
+            ->limit($limit - count($withWake))
+            ->when($skipLocked, static fn (Builder $q) => $q->lock(self::SKIP_LOCKED))
+            ->get());
+
+        return [...$withWake, ...$withoutWake];
+    }
+
+    private function definitions(): Builder
+    {
+        return $this->db->table('wf_definition');
+    }
+
+    private function instances(): Builder
+    {
+        return $this->db->table('wf_instance');
+    }
+
+    /** Für `whereExists`/`whereNotExists` auf `wf_definition as d`: eine höhere Version. */
+    private function newerVersion(): \Closure
+    {
+        return static function (Builder $q): void {
+            $q->from('wf_definition as n')->whereColumn('n.id', 'd.id')->whereColumn('n.version', '>', 'd.version');
+        };
+    }
+
+    /** Durchläufe der Version `d.id`/`d.version`. */
+    private function onVersion(): Builder
+    {
+        return $this->db->table('wf_instance as i')->whereColumn('i.definition_id', 'd.id')->whereColumn('i.definition_ver', 'd.version');
+    }
+
+    /** Anzahl laufender Durchläufe der Version `d.id`/`d.version` (Unterabfrage). */
+    private function runningOn(): Builder
+    {
+        return Rows::count($this->onVersion()->whereIn('i.status', self::RUNNING));
+    }
+
+    /**
+     * @return list<array{string, int, array<mixed>}> id, Version, Schritte je gespeicherter Definition
+     */
+    private function allDefinitionSteps(): array
+    {
+        $out = [];
+        foreach (Rows::all($this->definitions()->orderBy('id')->orderBy('version')->get(['id', 'version', 'definition'])) as $row) {
+            $steps = Rows::json($row, 'definition')['steps'] ?? null;
+            if (is_array($steps)) {
+                $out[] = [Rows::str($row, 'id'), Rows::int($row, 'version'), $steps];
+            }
+        }
+
+        return $out;
+    }
+
+    private function countInstances(string $id, int $version): int
+    {
+        return $this->instances()->where('definition_id', $id)->where('definition_ver', $version)->count();
+    }
+
+    /**
+     * @param list<string> $columns
+     *
+     * @return array<string, mixed>|null
+     */
+    private function one(Builder $query, array $columns = ['*']): ?array
+    {
+        $row = $query->first($columns);
+
+        return $row === null ? null : Rows::of($row);
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private function parse(string $id, array $row): WorkflowDefinition
+    {
+        $data = json_decode(Rows::str($row, 'definition'), true);
+        if (!is_array($data)) {
+            throw InvalidDefinitionException::single("Die gespeicherte Definition von '{$id}' ist kein JSON-Objekt.");
+        }
+        $data['id'] ??= $id;
+
+        return DefinitionParser::fromArray($data, Rows::int($row, 'version'));
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private function hydrate(array $row): WorkflowInstance
+    {
+        return new WorkflowInstance(
+            id: Rows::str($row, 'id'),
+            definitionId: Rows::str($row, 'definition_id'),
+            definitionVersion: Rows::int($row, 'definition_ver'),
+            currentStep: Rows::str($row, 'current_step'),
+            status: $this->instanceStatus($row),
+            context: Rows::stringKeys(Rows::json($row, 'context')),
+            wakeAt: is_string($row['wake_at'] ?? null) ? $this->time($row['wake_at']) : null,
+            subjectType: Rows::nullableText($row, 'subject_type'),
+            subjectId: Rows::nullableText($row, 'subject_id'),
+            lastError: Rows::nullableText($row, 'last_error'),
+            attempts: Rows::int($row, 'attempts'),
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private function instanceStatus(array $row): InstanceStatus
+    {
+        $raw = Rows::str($row, 'status');
+
+        return InstanceStatus::tryFrom($raw)
+            ?? throw new WorkflowException("Durchlauf '" . Rows::str($row, 'id') . "' hat den unbekannten Status '{$raw}'.");
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private static function status(array $row): DefinitionStatus
+    {
+        return DefinitionStatus::tryFrom(Rows::str($row, 'status')) ?? DefinitionStatus::Inactive;
+    }
+
+    private function now(): string
+    {
+        return $this->clock->now()->format(self::FORMAT);
+    }
+
+    private function format(\DateTimeImmutable $at): string
+    {
+        return $at->setTimezone($this->clock->now()->getTimezone())->format(self::FORMAT);
+    }
+
+    private function time(string $value): \DateTimeImmutable
+    {
+        return new \DateTimeImmutable($value, $this->clock->now()->getTimezone());
+    }
+
+    /**
+     * @template T
+     *
+     * @param \Closure(): T $work
+     *
+     * @return T
+     */
+    private function transaction(\Closure $work, int $attempts = 1): mixed
+    {
+        return $this->db->transaction($work, $attempts);
+    }
+}

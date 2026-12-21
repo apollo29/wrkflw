@@ -3,13 +3,14 @@
 declare(strict_types=1);
 
 /*
- * Bringt die Datenbank auf den Stand von v3: legt sie neu an oder migriert eine
- * 2.x-Datenbank (siehe docs/migration-v3.md). Mehrfach ausführbar.
+ * Bringt die Datenbank auf den Stand von 4.0 (Schema-Builder, ADR 17): legt sie neu an oder
+ * hebt eine 2.x- oder 3.x-Datenbank an (siehe docs/migration-v4.md). Mehrfach ausführbar.
  *
  * Verbindung über WF_DB_DSN (+ WF_DB_USER, WF_DB_PASS) oder DB_HOST, DB_PORT, DB_NAME,
- * DB_USER, DB_PASS.
+ * DB_USER, DB_PASS. MariaDB, MySQL oder SQLite (`WF_DB_DSN=sqlite:/pfad/datei.db`).
  */
 
+use WorkflowEngine\Persistence\DatabaseConnection;
 use WorkflowEngine\Persistence\SchemaMigrator;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
@@ -23,8 +24,7 @@ $user = $env('WF_DB_USER', $env('DB_USER', 'root'));
 $pass = $env('WF_DB_PASS', $env('DB_PASS'));
 
 try {
-    $pdo = new PDO($dsn, $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-    $migrator = new SchemaMigrator($pdo, dirname(__DIR__) . '/schema.sql', dirname(__DIR__) . '/migrations');
+    $migrator = new SchemaMigrator(DatabaseConnection::fromDsn($dsn, $user, $pass));
     $applied = $migrator->migrate();
 } catch (Throwable $e) {
     fwrite(STDERR, 'Migration fehlgeschlagen: ' . $e->getMessage() . PHP_EOL);

@@ -27,6 +27,15 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   `RequireAdminMiddleware`, `RouteGuardMiddleware`, die Lesehilfen in `JsonIo` und das
   Request-Attribut `wf.access`. `ConflictException` und `RequestValidationException`
   liegen in `WorkflowEngine\Api`.
+- **Ablage über den Query-Builder (#43, ADR 17):** Neue Abhängigkeit `illuminate/database`
+  (^12 oder ^13, ohne `laravel/framework`). Die Ablage schreibt kein SQL mehr von Hand; die
+  Klassen heissen `Database*` und nehmen eine `Illuminate\Database\Connection` (in Laravel
+  die der App). `SchemaMigrator` nimmt eine `Connection` (oder ein `\PDO`); die
+  Schema-Pfade aus 3.x entfallen. `migrate()` liefert `['schema']` statt `['schema.sql']`
+  und Migrationsnamen ohne `.sql`.
+- **Entfallen (#43):** `backend/schema.sql` und `backend/migrations/*.sql`. Schema und
+  Migrationen stehen im Schema-Builder (`Persistence\Schema\{Tables,Migrations}`);
+  `bin/migrate.php` legt an bzw. hebt 2.x- und 3.x-Datenbanken (3.x: nichts zu tun).
 
 ### Neu
 
@@ -42,6 +51,24 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   «Laravel 13» prüft, dass kein `slim/*` mitkommt, und lädt die API-Schicht.
 - **Doku:** ADR 16 (Kern ohne Slim, Paketschnitt), Nachträge zu ADR 1 und 11,
   Migrationsleitfaden 3.x → 4.0 (Kapitel 1).
+- **Ablage (#43):** `DatabaseConnection` (`create()` über Capsule, `fromDsn()`, `fromPdo()`)
+  für Hosts ohne Laravel. Unterstützt sind MariaDB ≥ 10.6, MySQL ≥ 8.4 und SQLite.
+  `ClaimStrategy`: SKIP LOCKED auf MariaDB/MySQL, sonst «Vergleichen und Setzen» (ADR 4,
+  Nachtrag).
+- **Ablage (#43):** Test `NoRawSqlTest` verhindert neues Roh-SQL in `backend/src`;
+  `ClaimDueInstancesTest` prüft parallele Läufer in getrennten Prozessen.
+- **CI (#43):** Integrationstests zusätzlich gegen SQLite (Schritt im Backend-Job); die
+  kleine Datenbank-Kombination ist jetzt MariaDB 10.6. `tools/check-core.sh` prüft, dass aus
+  Laravel nur `illuminate/database` und seine Abhängigkeiten mitkommen. Der Job «Laravel 13»
+  legt das Schema über die App-Verbindung an.
+- **Doku:** ADR 17 (Ablage über Query-Builder), Nachtrag zu ADR 4, Migrationsleitfaden
+  Kapitel 2.
+
+### Behoben
+
+- **Hintergrundlauf (#43):** Parallele Läufer auf InnoDB konnten sich beim Belegen mit
+  `SKIP LOCKED` gegenseitig in einen Deadlock bringen; der Lauf brach mit einer Ausnahme ab
+  (nie doppelt belegt). `claimDue()` wiederholt die Transaktion jetzt bis zu fünfmal.
 
 ### Veraltet
 
@@ -49,6 +76,8 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   `WorkflowEngine\Contracts\AccessResolverInterface`: bleiben bis 5.0 als Unterklassen
   bzw. Unterschnittstellen der neuen Namen in `WorkflowEngine\Api` und
   `WorkflowEngine\Http`.
+- `WorkflowEngine\Persistence\Pdo*` (#43): bleiben bis 5.0 als Unterklassen der
+  `Database*`-Klassen und nehmen weiter ein `\PDO`.
 
 ## [Unreleased]
 

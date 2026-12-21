@@ -27,9 +27,9 @@ DRAFT="${DRAFT:-false}"
 NEW_COMMITS="${NEW_COMMITS:-true}"
 CHANGED="${CHANGED:-}"
 
-# Tiefste Kombination: PHP 8.4, Symfony 7.4 (prefer-lowest), MariaDB. Höchste: PHP 8.5,
+# Tiefste Kombination: PHP 8.4, Symfony 7.4 (prefer-lowest), MariaDB 10.6 (#43). Höchste: PHP 8.5,
 # Symfony 8, MySQL 8.4. Beide stehen auch in der vollen Matrix.
-LOW='{"php":"8.4","symfony":"7.4","db":"mariadb:11.4","kern":true,"laravel":false}'
+LOW='{"php":"8.4","symfony":"7.4","db":"mariadb:10.6","kern":true,"laravel":false}'
 HIGH='{"php":"8.5","symfony":"8","db":"mysql:8.4","kern":false,"laravel":true}'
 MATRIX_PR="{\"include\":[$LOW,$HIGH]}"
 MATRIX_FULL="{\"include\":[$LOW,{\"php\":\"8.4\",\"symfony\":\"8\",\"db\":\"mariadb:11.4\",\"kern\":false,\"laravel\":false},{\"php\":\"8.5\",\"symfony\":\"7.4\",\"db\":\"mariadb:11.4\",\"kern\":false,\"laravel\":false},{\"php\":\"8.5\",\"symfony\":\"8\",\"db\":\"mariadb:11.4\",\"kern\":false,\"laravel\":false},$HIGH]}"

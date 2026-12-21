@@ -12,6 +12,7 @@ declare(strict_types=1);
  * Mehrfach ausführbar: jeder Lauf beginnt von vorn.
  */
 
+use Illuminate\Database\Schema\Blueprint;
 use WorkflowEngine\Contracts\Template;
 use WorkflowEngine\Contracts\TemplateType;
 use WorkflowEngine\Definition\DefinitionParser;
@@ -59,34 +60,33 @@ function wf_demo_str(array $row, string $key): string
 }
 
 $s = wf_demo_services();
-$pdo = $s['pdo'];
-$statement = $pdo->query('SELECT DATABASE()');
-$database = $statement === false ? '' : (string) $statement->fetchColumn();
+$db = $s['db'];
+$database = $db->getDatabaseName();
 if (!str_contains($database, 'demo') && getenv('WF_DEMO_SEED_FORCE') !== '1') {
     fwrite(STDERR, "Die Datenbank «{$database}» sieht nicht nach einer Demo aus. WF_DEMO_SEED_FORCE=1 setzt trotzdem." . PHP_EOL);
     exit(2);
 }
 
-// 1. Schema und Demo-Tabelle
-(new SchemaMigrator($pdo, dirname(__DIR__) . '/schema.sql', dirname(__DIR__) . '/migrations'))->migrate();
-$pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+// 1. Schema und Demo-Tabelle (Schema- und Query-Builder, ADR 17)
+(new SchemaMigrator($db))->migrate();
+$schema = $db->getSchemaBuilder();
+$schema->disableForeignKeyConstraints();
 foreach (['wf_history', 'wf_instance', 'wf_definition', 'wf_template', 'wf_trigger_lock', 'wf_rest_connection', 'wf_rest_model', 'wf_trigger', 'wf_audit', 'wf_rest_endpoint', 'wf_publication'] as $table) {
-    $pdo->exec("TRUNCATE TABLE {$table}");
+    $db->table($table)->truncate();
 }
-$pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
-$pdo->exec('DROP TABLE IF EXISTS demo_antraege');
-$pdo->exec('CREATE TABLE demo_antraege (
-    id VARCHAR(20) PRIMARY KEY,
-    status VARCHAR(40) NOT NULL,
-    betrag INT NOT NULL,
-    mail VARCHAR(190) NOT NULL,
-    geprueft_am DATE NULL,
-    archiviert TINYINT NOT NULL DEFAULT 0
-)');
-$insert = $pdo->prepare('INSERT INTO demo_antraege (id, status, betrag, mail, archiviert) VALUES (?, ?, ?, ?, ?)');
+$schema->enableForeignKeyConstraints();
+$schema->dropIfExists('demo_antraege');
+$schema->create('demo_antraege', static function (Blueprint $t): void {
+    $t->string('id', 20)->primary();
+    $t->string('status', 40);
+    $t->integer('betrag');
+    $t->string('mail', 190);
+    $t->date('geprueft_am')->nullable();
+    $t->tinyInteger('archiviert')->default(0);
+});
 for ($n = 1001; $n <= 1030; $n++) {
     // A-1023 liegt unter 1000 und wartet deshalb auf den Timer; A-1029 ist archiviert.
-    $insert->execute(["A-{$n}", 'offen', $n === 1023 ? 800 : 1250, 'person@example.org', $n === 1029 ? 1 : 0]);
+    $db->table('demo_antraege')->insert(['id' => "A-{$n}", 'status' => 'offen', 'betrag' => $n === 1023 ? 800 : 1250, 'mail' => 'person@example.org', 'archiviert' => $n === 1029 ? 1 : 0]);
 }
 
 // 2. Vorlagen

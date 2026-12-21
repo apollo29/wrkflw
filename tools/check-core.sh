@@ -5,6 +5,8 @@
 #   1. das veröffentlichte Paket (composer.json im Wurzelverzeichnis) verlangt kein slim/*;
 #   2. nach dem Entfernen ist weder slim/* noch psr/http-* installiert;
 #   3. ausserhalb des HTTP-Adapters nutzt kein Code Slim oder PSR-7;
+#   3b. von Laravel kommt nur, was illuminate/database braucht (#43, ADR 17): keine
+#       laravel/framework, keine weiteren illuminate/*-Pakete;
 #   4. PHPStan (Level max) über den Kern: phpstan-core.neon;
 #   5. PHPUnit über den Kern: phpunit-core.xml (Integrationstests nur mit WF_DB_DSN).
 # Voraussetzung: `composer install` in backend/ ist gelaufen. Entfernen braucht kein Netz.
@@ -38,6 +40,18 @@ if composer show --name-only | grep -E '^(slim/|psr/http-)'; then
     echo "Nach dem Entfernen sind noch slim/* oder psr/http-* installiert (siehe oben)." >&2
     exit 1
 fi
+
+echo "== Kern ohne Slim: nur illuminate/database aus Laravel =="
+# Was illuminate/database (Query- und Schema-Builder, Capsule) selbst verlangt.
+ALLOWED_LARAVEL='^(illuminate/(collections|conditionable|container|contracts|database|macroable|reflection|support)|laravel/serializable-closure)$'
+EXTRA="$(composer show --name-only | grep -E '^(laravel|illuminate)/' | grep -vE "$ALLOWED_LARAVEL" || true)"
+if [ -n "$EXTRA" ]; then
+    echo "Mehr von Laravel installiert als für illuminate/database nötig:" >&2
+    echo "$EXTRA" >&2
+    exit 1
+fi
+composer show --name-only | grep -E '^(laravel|illuminate)/' | tr '\n' ' '
+echo
 
 echo "== Kern ohne Slim: Abhängigkeiten im Code =="
 LEAKS="$(grep -rlE 'Slim\\|Psr\\Http\\' src --include='*.php' | grep -vE '^src/Http/' || true)"

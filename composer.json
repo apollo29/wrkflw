@@ -1,6 +1,6 @@
 {
     "name": "apollo29/workflow-engine",
-    "description": "Eingebettete Workflow-Engine als PHP-Library (MariaDB/MySQL), ohne Framework im Kern; REST-Adapter für Slim, Angular-Client.",
+    "description": "Eingebettete Workflow-Engine als PHP-Library (MariaDB/MySQL/SQLite über illuminate/database), ohne Framework im Kern; REST-Adapter für Slim, Angular-Client.",
     "type": "library",
     "license": "MIT",
     "keywords": [
@@ -14,6 +14,7 @@
         "ext-json": "*",
         "ext-pdo": "*",
         "ext-sodium": "*",
+        "illuminate/database": "^12.0 || ^13.0",
         "opis/json-schema": "^2.6",
         "php": ">=8.4",
         "psr/clock": "^1.0",

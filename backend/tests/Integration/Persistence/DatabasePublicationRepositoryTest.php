@@ -4,19 +4,19 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Tests\Integration\Persistence;
 
-use WorkflowEngine\Persistence\PdoPublicationRepository;
+use WorkflowEngine\Persistence\DatabasePublicationRepository;
 use WorkflowEngine\Publication\Publication;
 use WorkflowEngine\Tests\Support\FrozenClock;
 use WorkflowEngine\Tests\Support\IntegrationTestCase;
 
-final class PdoPublicationRepositoryTest extends IntegrationTestCase
+final class DatabasePublicationRepositoryTest extends IntegrationTestCase
 {
-    private PdoPublicationRepository $repo;
+    private DatabasePublicationRepository $repo;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->repo = new PdoPublicationRepository($this->pdo(), new FrozenClock('2026-12-04 09:00:00'));
+        $this->repo = new DatabasePublicationRepository($this->connection(), new FrozenClock('2026-12-04 09:00:00'));
     }
 
     private static function publication(string $title = 'Anmeldung', ?string $validUntil = '2026-12-31'): Publication

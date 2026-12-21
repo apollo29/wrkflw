@@ -1,8 +1,8 @@
--- Workflow Engine v3 – Datenbankschema (MariaDB ≥ 10.6)
+-- Testfall: Datenbankschema am Ende von 3.x (bis 3.x `backend/schema.sql`, MariaDB ≥ 10.6).
 --
--- Frische Installation: `php bin/migrate.php` spielt diese Datei ein und vermerkt alle
--- Migrationen als angewendet. Bestehende 2.x-Datenbanken werden über `migrations/`
--- nachgezogen (siehe docs/migration-v3.md).
+-- Seit 4.0 legt der SchemaMigrator das Schema über den Schema-Builder an (ADR 17). Diese
+-- Datei bleibt als Bestand einer 3.x-Installation für SchemaMigratorTest; die Buchführung
+-- (wf_schema_version mit den Dateinamen der 3.x-Migrationen) füllt der Test.
 --
 -- Zeitpunkte stehen in der Zeitzone der Anwendung (wie in 2.x).
 

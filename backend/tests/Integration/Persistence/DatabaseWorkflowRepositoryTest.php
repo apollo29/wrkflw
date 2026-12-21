@@ -13,21 +13,21 @@ use WorkflowEngine\Instance\HistoryKind;
 use WorkflowEngine\Instance\InstanceFilter;
 use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Instance\WorkflowInstance;
-use WorkflowEngine\Persistence\PdoWorkflowRepository;
+use WorkflowEngine\Persistence\DatabaseWorkflowRepository;
 use WorkflowEngine\Tests\Support\FrozenClock;
 use WorkflowEngine\Tests\Support\IntegrationTestCase;
 
-final class PdoWorkflowRepositoryTest extends IntegrationTestCase
+final class DatabaseWorkflowRepositoryTest extends IntegrationTestCase
 {
     private FrozenClock $clock;
 
-    private PdoWorkflowRepository $repo;
+    private DatabaseWorkflowRepository $repo;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->clock = new FrozenClock('2026-10-31 09:00:00');
-        $this->repo = new PdoWorkflowRepository($this->pdo(), $this->clock);
+        $this->repo = new DatabaseWorkflowRepository($this->connection(), $this->clock);
     }
 
     private static function def(string $finalStep = 'ende', string $name = 'Antrag prüfen'): WorkflowDefinition

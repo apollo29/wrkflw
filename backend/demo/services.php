@@ -14,6 +14,7 @@ declare(strict_types=1);
  * Nicht Teil der Library: die Engine kennt keine Host-App (ADR 1).
  */
 
+use Illuminate\Database\Connection;
 use WorkflowEngine\Action\ActionRegistry;
 use WorkflowEngine\Action\ApiCallAction;
 use WorkflowEngine\Action\CheckDataAction;
@@ -41,12 +42,13 @@ use WorkflowEngine\Model\DataModel;
 use WorkflowEngine\Model\DataModelRegistry;
 use WorkflowEngine\Model\DataModelStepRule;
 use WorkflowEngine\Model\StaticDataModelSource;
-use WorkflowEngine\Persistence\PdoDataSourceStore;
-use WorkflowEngine\Persistence\PdoOtpThrottle;
-use WorkflowEngine\Persistence\PdoPublicationRepository;
-use WorkflowEngine\Persistence\PdoTablePersistence;
-use WorkflowEngine\Persistence\PdoTemplateRepository;
-use WorkflowEngine\Persistence\PdoWorkflowRepository;
+use WorkflowEngine\Persistence\DatabaseConnection;
+use WorkflowEngine\Persistence\DatabaseDataSourceStore;
+use WorkflowEngine\Persistence\DatabaseOtpThrottle;
+use WorkflowEngine\Persistence\DatabasePublicationRepository;
+use WorkflowEngine\Persistence\DatabaseTablePersistence;
+use WorkflowEngine\Persistence\DatabaseTemplateRepository;
+use WorkflowEngine\Persistence\DatabaseWorkflowRepository;
 use WorkflowEngine\Persistence\PersistenceRegistry;
 use WorkflowEngine\Publication\PublicationAdmin;
 use WorkflowEngine\Rest\ApiCallStepRule;
@@ -81,17 +83,16 @@ final class DemoFileMailer implements MailerInterface
 }
 
 /**
- * @return array{pdo: PDO, services: ApiServices, repo: PdoWorkflowRepository, templates: PdoTemplateRepository, store: PdoDataSourceStore, secrets: SodiumSecretStore, mailLog: string}
+ * @return array{db: Connection, services: ApiServices, repo: DatabaseWorkflowRepository, templates: DatabaseTemplateRepository, store: DatabaseDataSourceStore, secrets: SodiumSecretStore, mailLog: string}
  */
 function wf_demo_services(): array
 {
     $env = static fn (string $name, string $default = ''): string => is_string($v = getenv($name)) && $v !== '' ? $v : $default;
 
-    $pdo = new PDO(
+    $db = DatabaseConnection::fromDsn(
         $env('WF_DB_DSN', 'mysql:host=127.0.0.1;port=3306;dbname=workflow_demo;charset=utf8mb4'),
         $env('WF_DB_USER', 'root'),
         $env('WF_DB_PASS', 'root'),
-        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
     );
     // Nur für die Demo: ein fester Schlüssel, damit sie ohne Einrichtung läuft.
     $key = $env('WF_SECRET_KEY', base64_encode(str_repeat('d', SODIUM_CRYPTO_SECRETBOX_KEYBYTES)));
@@ -99,9 +100,9 @@ function wf_demo_services(): array
     $mailLog = $env('WF_DEMO_MAIL_LOG', sys_get_temp_dir() . '/wrkflw-demo-mails.jsonl');
 
     $clock = new SystemClock();
-    $repo = new PdoWorkflowRepository($pdo, $clock);
-    $templates = new PdoTemplateRepository($pdo);
-    $store = new PdoDataSourceStore($pdo, $clock);
+    $repo = new DatabaseWorkflowRepository($db, $clock);
+    $templates = new DatabaseTemplateRepository($db);
+    $store = new DatabaseDataSourceStore($db, $clock);
     $expressions = new SymfonyExpressionEvaluator($clock);
     $renderer = new PlaceholderRenderer($clock);
     $options = new RestOptions();
@@ -119,7 +120,7 @@ function wf_demo_services(): array
         ->build();
     $registry = new DataModelRegistry([new StaticDataModelSource([$antrag]), new RestDataModelSource($store, $options)]);
     $gateway = new DataGateway($registry, new PersistenceRegistry([
-        'db' => new PdoTablePersistence($pdo),
+        'db' => new DatabaseTablePersistence($db),
         'rest' => new RestPersistence($http, $store, $store, $secrets, $options),
     ]));
 
@@ -129,13 +130,13 @@ function wf_demo_services(): array
     $actions->register('start_workflow', new SubWorkflowAction(static fn (): WorkflowEngine => $engine, $renderer));
     $actions->register('check_data', new CheckDataAction($gateway, $renderer));
     $actions->register('write_data', new WriteDataAction($gateway, $renderer, $expressions));
-    $actions->register('otp_request', new OtpRequestAction($gateway, new DemoFileMailer($mailLog), $templates, $renderer, $clock, new PdoOtpThrottle($pdo)));
+    $actions->register('otp_request', new OtpRequestAction($gateway, new DemoFileMailer($mailLog), $templates, $renderer, $clock, new DatabaseOtpThrottle($db)));
     $actions->register('otp_verify', new OtpVerifyAction($gateway, $clock));
     // API-Aufruf (ADR 14): Endpunkte aus «Datenquellen → Endpunkte».
     $actions->register('api_call', new ApiCallAction($store, $store, new RestClient($http, $secrets), $renderer, $options));
 
     $admin = new DataSourceAdmin($store, $store, $store, $store, $secrets, new UrlGuard(), $http, $registry, $gateway, $repo, $repo, $options, $clock, endpoints: $store);
-    $publications = new PdoPublicationRepository($pdo, $clock);
+    $publications = new DatabasePublicationRepository($db, $clock);
 
     $services = new ApiServices(
         engine: $engine,
@@ -157,5 +158,5 @@ function wf_demo_services(): array
         publications: new Publications(new PublicationAdmin($publications, $repo), $publications, $env('WF_DEMO_PUBLIC_URL', 'http://localhost:4200/w/')),
     );
 
-    return ['pdo' => $pdo, 'services' => $services, 'repo' => $repo, 'templates' => $templates, 'store' => $store, 'secrets' => $secrets, 'mailLog' => $mailLog];
+    return ['db' => $db, 'services' => $services, 'repo' => $repo, 'templates' => $templates, 'store' => $store, 'secrets' => $secrets, 'mailLog' => $mailLog];
 }
