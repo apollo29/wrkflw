@@ -9,11 +9,14 @@ on:
 
 jobs:
   backend:
-    name: Backend (PHP ${{ matrix.php }})
+    name: Backend (PHP ${{ matrix.php }}, Symfony ${{ matrix.symfony }})
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         php: ['8.4', '8.5']
+        # 7.4 = untere Grenze (prefer-lowest), 8 = aktuelles Symfony 8.x (Laravel 13)
+        symfony: ['7.4', '8']
     services:
       mariadb:
         image: mariadb:11.4
@@ -44,11 +47,27 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/composer
-          key: composer-${{ runner.os }}-${{ hashFiles('backend/composer.lock') }}
-          restore-keys: composer-${{ runner.os }}-
+          key: composer-${{ runner.os }}-${{ matrix.php }}-sf${{ matrix.symfony }}-${{ hashFiles('backend/composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-${{ matrix.php }}-sf${{ matrix.symfony }}-
 
       - name: Install
-        run: composer install --no-interaction --prefer-dist
+        if: matrix.symfony == '7.4'
+        run: |
+          composer require --no-update --no-interaction \
+            symfony/expression-language:'~7.4.0' symfony/http-client:'~7.4.0'
+          composer update --no-interaction --prefer-dist --prefer-lowest --with-all-dependencies \
+            symfony/expression-language symfony/http-client
+
+      - name: Install (Symfony 8)
+        if: matrix.symfony == '8'
+        run: |
+          composer require --no-update --no-interaction \
+            symfony/expression-language:'^8.0' symfony/http-client:'^8.0'
+          composer update --no-interaction --prefer-dist --with-all-dependencies \
+            symfony/expression-language symfony/http-client
+
+      - name: Installierte Symfony-Versionen
+        run: composer show 'symfony/*' --format=json | php -r '$p = json_decode(stream_get_contents(STDIN), true)["installed"]; foreach ($p as $x) { echo $x["name"], " ", $x["version"], PHP_EOL; }'
 
       - name: Code-Style
         run: composer cs

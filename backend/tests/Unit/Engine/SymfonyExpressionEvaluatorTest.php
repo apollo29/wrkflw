@@ -53,6 +53,25 @@ final class SymfonyExpressionEvaluatorTest extends TestCase
         }
     }
 
+    /**
+     * Die Sandbox muss unter Symfony 7.4 und 8.x gleich wirken (Issue #41): auch die
+     * Syntaxprüfung beim Speichern der Definition lässt eingebaute Funktionen nicht durch,
+     * und `constant()` ist weder zur Prüf- noch zur Laufzeit erreichbar.
+     */
+    public function testBuiltInFunctionsAreRejectedAlsoByTheSyntaxCheck(): void
+    {
+        $e = new SymfonyExpressionEvaluator();
+
+        foreach (['constant("PHP_VERSION")', 'constant("PHP_INT_MAX") > 0', 'enum("X")', 'min(1, 2)', 'max(1, 2)'] as $expression) {
+            try {
+                $e->check($expression);
+                self::fail("Von check() nicht gesperrt: {$expression}");
+            } catch (ExpressionException) {
+                self::addToAssertionCount(1);
+            }
+        }
+    }
+
     public function testHostFunctionsMustBeReleasedExplicitly(): void
     {
         $provider = new class () implements ExpressionFunctionProviderInterface {
