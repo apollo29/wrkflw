@@ -84,8 +84,8 @@ Verbindung, die sie ohnehin aus der DSN bauen.
   Buchführung (`wf_schema_version` mit `.sql`-Namen gilt weiter) und braucht keine
   Änderung. `schema.sql` und `migrations/*.sql` entfallen; der Bestand von 3.x liegt als
   Testfall in `tests/Fixtures/schema-3x.sql`.
-- Tabellen-Präfix und das Einreihen der Migrationen in `php artisan migrate` folgen mit
-  #44 und #46.
+- Tabellen-Präfix und Schnittstelle für Hosts: siehe Nachtrag (#44). Die fertigen
+  Migrationsdateien für `php artisan migrate` liefert das Laravel-Paket (#46).
 
 ### Kein neues Roh-SQL
 
@@ -128,3 +128,49 @@ Begründung hier.
   Instanz genau einmal belegt wird.
 - SQLite sperrt die ganze Datenbank statt Zeilen; für Produktion bleiben MariaDB und MySQL
   das Ziel.
+
+## Nachtrag: Präfix, Einreihen in den Host, Upgrade auf SQLite (2026-12-21, #44)
+
+### Tabellen-Präfix
+
+`Schema\TableNames` hält das Präfix (Standard `wf_`). Im Code heissen die Tabellen weiter
+`wf_…`; `TableNames::of()` macht daraus den Namen in der Datenbank. `SchemaMigrator` und die
+Klassen der Ablage nehmen es als letztes, optionales Argument.
+
+| Variante | Für | Gegen |
+| --- | --- | --- |
+| **A. Eigenes Objekt `TableNames`** (gewählt) | Unabhängig von der Verbindung; der Host gibt den Wert aus seiner Konfiguration weiter (`config/workflow.php`, #46); wird einmal geprüft | Der Host muss es jeder Klasse mitgeben |
+| B. Nur das Präfix der Verbindung | Kein neuer Code | Gilt in Laravel für alle Tabellen der App; eine zweite Verbindung verlöre die gemeinsame Transaktion |
+| C. Wert in der Konfiguration der Verbindung | Eine Stelle für alle Klassen | Versteckte Abhängigkeit, mit `fromPdo()` nicht setzbar |
+
+- Das Präfix der Verbindung setzt der Builder zusätzlich davor (`app_` + `flow_` →
+  `app_flow_instance`).
+- Ein leeres Präfix wird abgelehnt: Eine vergessene Einstellung ergäbe sonst Tabellen wie
+  `trigger` oder `history`. Erlaubt sind 1 bis 32 Buchstaben, Ziffern und `_`.
+- Namen von Fremdschlüsseln gelten in MariaDB und MySQL je Datenbank. Mit einem anderen
+  Präfix heisst er deshalb `<Präfix>fk_hist_instance`; so passen zwei Installationen in eine
+  Datenbank. Mit `wf_` bleibt es beim Namen aus 3.x.
+- Die veralteten `Pdo*`-Klassen kennen nur `wf_`, wie in 3.x.
+
+### Migrationen im Ablauf eines Hosts
+
+`SchemaMigrator::migrate(?string $upTo)` wendet alle fehlenden Migrationen an oder nur die
+bis und mit einem Namen aus `Migrations::names()`; `pending()` nennt die fehlenden. Ein Host
+legt je Name eine eigene Migration an, die `migrate($name)` aufruft. Eine leere Datenbank
+bekommt beim ersten Aufruf das ganze Schema, die übrigen Aufrufe tun nichts. Die Buchführung
+der Engine wird immer mitgeführt, deshalb lassen sich `artisan migrate` und `bin/migrate.php`
+mischen.
+
+Die Engine liefert bewusst keine Klassen, die `Illuminate\Database\Migrations\Migration`
+erweitern: Laravel lädt sie ohne Argumente aus Dateien, sie müssten Verbindung und Präfix über
+Fassaden oder statischen Zustand finden. Das gehört in das Laravel-Paket (#46). Ein Rückweg
+(`down()`) fehlt ebenfalls: Er würde Durchläufe löschen.
+
+### Robustheit
+
+- 2.x- und 3.x-Stände lassen sich auch auf SQLite heben (dort liefen sie nie produktiv; die
+  Tests übersetzen die Fixtures). `wf_definition.updated_at` wird dafür zuerst leer angelegt,
+  gefüllt und dann `NOT NULL`: SQLite nimmt bei `ADD COLUMN` keine Vorgabe
+  `CURRENT_TIMESTAMP`. Ein Abbruch dazwischen wird beim nächsten Lauf fertig.
+- `wf_definition`, an der der Migrator eine Installation erkennt, entsteht zuletzt. Vorher
+  galt eine abgebrochene Erstinstallation als 2.x-Datenbank, und Tabellen fehlten.

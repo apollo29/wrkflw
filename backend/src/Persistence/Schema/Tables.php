@@ -18,13 +18,18 @@ use Illuminate\Database\SQLiteConnection;
  *
  * Indexnamen sind dieselben wie in 3.x, damit eine übernommene Datenbank und eine frische
  * gleich aussehen. SQLite kennt Indexnamen nur einmal je Datenbank; dort steht der
- * Tabellenname davor.
+ * Tabellenname davor. Namen von Fremdschlüsseln gelten in MariaDB und MySQL je Datenbank;
+ * mit einem anderen Präfix steht es deshalb davor.
  */
 final readonly class Tables
 {
-    /** Alle Tabellen in der Reihenfolge, in der sie angelegt werden (Fremdschlüssel). */
+    /**
+     * Alle Tabellen (Namen mit Standardpräfix, siehe {@see TableNames}) in der Reihenfolge, in
+     * der sie angelegt werden: wegen des Fremdschlüssels der Durchlauf vor dem Verlauf, und
+     * `wf_definition` zuletzt. An ihr erkennt der Migrator eine Installation; bricht das
+     * Anlegen vorher ab, legt der nächste Lauf den Rest an.
+     */
     public const array ALL = [
-        'wf_definition',
         'wf_instance',
         'wf_history',
         'wf_template',
@@ -37,13 +42,24 @@ final readonly class Tables
         'wf_audit',
         'wf_publication',
         'wf_schema_version',
+        'wf_definition',
     ];
 
     private bool $sqlite;
 
-    public function __construct(private Builder $schema)
+    /** Präfix der Verbindung (Laravel) und der Engine zusammen, wie es in der Datenbank steht. */
+    private string $fullPrefix;
+
+    public function __construct(private Builder $schema, private TableNames $names = new TableNames())
     {
         $this->sqlite = $schema->getConnection() instanceof SQLiteConnection;
+        $this->fullPrefix = $schema->getConnection()->getTablePrefix() . $names->prefix;
+    }
+
+    /** Name der Tabelle für den Builder (ohne das Präfix der Verbindung, das setzt er selbst). */
+    public function name(string $table): string
+    {
+        return $this->names->of($table);
     }
 
     /** Legt alle fehlenden Tabellen an. */
@@ -56,8 +72,8 @@ final readonly class Tables
 
     public function createIfMissing(string $table): void
     {
-        if (!$this->schema->hasTable($table)) {
-            $this->schema->create($table, function (Blueprint $t) use ($table): void {
+        if (!$this->schema->hasTable($this->name($table))) {
+            $this->schema->create($this->name($table), function (Blueprint $t) use ($table): void {
                 $this->defaults($t);
                 $this->define($table, $t);
             });
@@ -67,7 +83,33 @@ final readonly class Tables
     /** Name eines Index, wie ihn die Datenbank erwartet (siehe Klassenkommentar). */
     public function indexName(string $table, string $name): string
     {
-        return $this->sqlite ? "{$table}_{$name}" : $name;
+        return $this->sqlite ? $this->fullPrefix . substr($table, strlen(TableNames::DEFAULT_PREFIX)) . "_{$name}" : $name;
+    }
+
+    /**
+     * Fügt einer vorhandenen Tabelle eine Spalte hinzu, wenn sie noch fehlt.
+     *
+     * @param \Closure(Blueprint): mixed $column
+     */
+    public function addColumnIfMissing(string $table, string $name, \Closure $column): void
+    {
+        $table = $this->name($table);
+        if ($this->schema->hasTable($table) && !$this->schema->hasColumn($table, $name)) {
+            $this->schema->table($table, static function (Blueprint $t) use ($column): void {
+                $column($t);
+            });
+        }
+    }
+
+    public function isNullable(string $table, string $column): bool
+    {
+        foreach ($this->schema->getColumns($this->name($table)) as $c) {
+            if ($c['name'] === $column) {
+                return $c['nullable'];
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -78,6 +120,7 @@ final readonly class Tables
     public function addIndexIfMissing(string $table, array $columns, string $name): void
     {
         $name = $this->indexName($table, $name);
+        $table = $this->name($table);
         if (!$this->schema->hasIndex($table, $name)) {
             $this->schema->table($table, static function (Blueprint $t) use ($columns, $name): void {
                 $t->index($columns, $name);
@@ -102,7 +145,7 @@ final readonly class Tables
             'wf_trigger_lock' => $this->triggerLock($t),
             'wf_otp_throttle' => $this->otpThrottle($t),
             'wf_rest_connection' => $this->restConnection($t),
-            'wf_rest_model', 'wf_rest_endpoint' => $this->restSpec($t),
+            'wf_rest_model', 'wf_rest_endpoint' => $this->restSpec($t, $table),
             'wf_trigger' => $this->trigger($t),
             'wf_audit' => $this->audit($t),
             'wf_publication' => $this->publication($t),
@@ -111,9 +154,9 @@ final readonly class Tables
         };
     }
 
-    private function index(Blueprint $t, string $name, string ...$columns): void
+    private function index(Blueprint $t, string $table, string $name, string ...$columns): void
     {
-        $t->index(array_values($columns), $this->indexName($t->getTable(), $name));
+        $t->index(array_values($columns), $this->indexName($table, $name));
     }
 
     private function definition(Blueprint $t): void
@@ -148,10 +191,10 @@ final readonly class Tables
         $t->text('last_error')->nullable();
         $t->dateTime('created_at')->useCurrent();
         $t->dateTime('updated_at')->useCurrent();
-        $this->index($t, 'idx_wake', 'status', 'wake_at');
-        $this->index($t, 'idx_subject', 'subject_type', 'subject_id');
-        $this->index($t, 'idx_definition', 'definition_id', 'definition_ver', 'status');
-        $this->index($t, 'idx_list', 'status', 'updated_at');
+        $this->index($t, 'wf_instance', 'idx_wake', 'status', 'wake_at');
+        $this->index($t, 'wf_instance', 'idx_subject', 'subject_type', 'subject_id');
+        $this->index($t, 'wf_instance', 'idx_definition', 'definition_id', 'definition_ver', 'status');
+        $this->index($t, 'wf_instance', 'idx_list', 'status', 'updated_at');
     }
 
     private function history(Blueprint $t): void
@@ -163,8 +206,9 @@ final readonly class Tables
         // Nur Namen und technische Angaben, keine eingegebenen Werte (F-91).
         $t->json('detail')->nullable();
         $t->dateTime('created_at')->useCurrent();
-        $this->index($t, 'idx_instance', 'instance_id', 'id');
-        $t->foreign('instance_id', 'fk_hist_instance')->references('id')->on('wf_instance')->cascadeOnDelete();
+        $this->index($t, 'wf_history', 'idx_instance', 'instance_id', 'id');
+        $foreign = ($this->fullPrefix === TableNames::DEFAULT_PREFIX ? '' : $this->fullPrefix) . 'fk_hist_instance';
+        $t->foreign('instance_id', $foreign)->references('id')->on($this->name('wf_instance'))->cascadeOnDelete();
     }
 
     private function template(Blueprint $t): void
@@ -185,7 +229,7 @@ final readonly class Tables
         $t->string('subject_key', 191);
         $t->dateTime('locked_until');
         $t->primary(['trigger_key', 'subject_key']);
-        $this->index($t, 'idx_until', 'locked_until');
+        $this->index($t, 'wf_trigger_lock', 'idx_until', 'locked_until');
     }
 
     /** Bremse für Bestätigungscodes (ADR 13): nur Hashes, Zeilen leben höchstens eine Stunde. */
@@ -196,9 +240,9 @@ final readonly class Tables
         $t->char('recipient_key', 64);
         $t->char('requester_key', 64)->default('');
         $t->dateTime('sent_at');
-        $this->index($t, 'idx_identifier', 'identifier_key', 'sent_at');
-        $this->index($t, 'idx_recipient', 'recipient_key', 'sent_at');
-        $this->index($t, 'idx_sent', 'sent_at');
+        $this->index($t, 'wf_otp_throttle', 'idx_identifier', 'identifier_key', 'sent_at');
+        $this->index($t, 'wf_otp_throttle', 'idx_recipient', 'recipient_key', 'sent_at');
+        $this->index($t, 'wf_otp_throttle', 'idx_sent', 'sent_at');
     }
 
     /** Zugangsdaten nur verschlüsselt (SodiumSecretStore, ADR 10). */
@@ -215,14 +259,14 @@ final readonly class Tables
     }
 
     /** REST-Datenmodelle (F-141) und Endpunkte (ADR 14); nicht versioniert. */
-    private function restSpec(Blueprint $t): void
+    private function restSpec(Blueprint $t, string $table): void
     {
         $t->string('name', 64)->primary();
         $t->string('label', 255);
         $t->string('connection_id', 64);
         $t->json('spec');
         $t->dateTime('updated_at')->useCurrent();
-        $this->index($t, 'idx_connection', 'connection_id');
+        $this->index($t, $table, 'idx_connection', 'connection_id');
     }
 
     /** Vom Admin eingerichtete Trigger (F-142). */
@@ -239,7 +283,7 @@ final readonly class Tables
         $t->boolean('active')->default(false);
         $t->dateTime('last_polled_at')->nullable();
         $t->dateTime('updated_at')->useCurrent();
-        $this->index($t, 'idx_model', 'model');
+        $this->index($t, 'wf_trigger', 'idx_model', 'model');
     }
 
     /** Protokoll der Änderungen an Datenquellen, ohne Zugangsdaten (F-145). */
@@ -253,7 +297,7 @@ final readonly class Tables
         $t->string('object_type', 32);
         $t->string('object_id', 64);
         $t->json('detail')->nullable();
-        $this->index($t, 'idx_object', 'object_type', 'object_id', 'id');
+        $this->index($t, 'wf_audit', 'idx_object', 'object_type', 'object_id', 'id');
     }
 
     /** Öffentliche Adressen, über die Unbekannte einen Workflow starten. */
@@ -270,7 +314,7 @@ final readonly class Tables
         $t->integer('starts')->default(0);
         $t->dateTime('created_at')->useCurrent();
         $t->dateTime('updated_at')->useCurrent();
-        $this->index($t, 'idx_definition', 'definition_id');
+        $this->index($t, 'wf_publication', 'idx_definition', 'definition_id');
     }
 
     /** Angewendete Migrationen ({@see \WorkflowEngine\Persistence\SchemaMigrator}). */

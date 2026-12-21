@@ -7,6 +7,7 @@ namespace WorkflowEngine\Persistence;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 use WorkflowEngine\Contracts\RequesterAwareOtpThrottleInterface;
+use WorkflowEngine\Persistence\Schema\TableNames;
 
 /**
  * Bremse für Bestätigungscodes in `wf_otp_throttle` (ADR 13, Nachträge 3.3 und 3.5), über
@@ -29,7 +30,7 @@ readonly class DatabaseOtpThrottle implements RequesterAwareOtpThrottleInterface
 
     private const int WINDOW_SECONDS = 3600;
 
-    public function __construct(private Connection $db)
+    public function __construct(private Connection $db, private TableNames $names = new TableNames())
     {
     }
 
@@ -87,6 +88,6 @@ readonly class DatabaseOtpThrottle implements RequesterAwareOtpThrottleInterface
 
     private function rows(): Builder
     {
-        return $this->db->table('wf_otp_throttle');
+        return $this->db->table($this->names->of('wf_otp_throttle'));
     }
 }

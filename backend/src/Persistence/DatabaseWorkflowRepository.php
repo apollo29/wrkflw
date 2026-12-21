@@ -33,6 +33,7 @@ use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Instance\InstanceSummary;
 use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Model\ModelUsage;
+use WorkflowEngine\Persistence\Schema\TableNames;
 
 /**
  * Ablage von Definitionen, Durchläufen und Verlauf über den Query-Builder (ADR 17).
@@ -73,6 +74,7 @@ readonly class DatabaseWorkflowRepository implements
         private Connection $db,
         private ClockInterface $clock = new SystemClock(),
         ?ClaimStrategy $claim = null,
+        private TableNames $names = new TableNames(),
     ) {
         $this->claim = $claim ?? ClaimStrategy::for($db);
     }
@@ -147,11 +149,11 @@ readonly class DatabaseWorkflowRepository implements
     public function listDefinitions(): array
     {
         // Neueste Version je Ablauf: keine höhere Version derselben id.
-        $rows = Rows::all($this->db->table('wf_definition as d')
+        $rows = Rows::all($this->table('wf_definition as d')
             ->select(['d.id', 'd.version', 'd.name', 'd.status', 'd.definition', 'd.updated_at'])
-            ->selectSub(Rows::count($this->db->table('wf_definition as o')->whereColumn('o.id', 'd.id')->whereColumn('o.version', '<', 'd.version')), 'older')
-            ->selectSub(Rows::count($this->db->table('wf_instance as i')->whereColumn('i.definition_id', 'd.id')), 'total')
-            ->selectSub(Rows::count($this->db->table('wf_instance as i')->whereColumn('i.definition_id', 'd.id')->whereIn('i.status', self::RUNNING)), 'running')
+            ->selectSub(Rows::count($this->table('wf_definition as o')->whereColumn('o.id', 'd.id')->whereColumn('o.version', '<', 'd.version')), 'older')
+            ->selectSub(Rows::count($this->table('wf_instance as i')->whereColumn('i.definition_id', 'd.id')), 'total')
+            ->selectSub(Rows::count($this->table('wf_instance as i')->whereColumn('i.definition_id', 'd.id')->whereIn('i.status', self::RUNNING)), 'running')
             ->whereNotExists($this->newerVersion())
             ->orderBy('d.name')
             ->orderBy('d.id')
@@ -159,7 +161,7 @@ readonly class DatabaseWorkflowRepository implements
 
         // Laufende Durchläufe auf älteren Versionen (E-66), eine Abfrage für alle Abläufe.
         $older = [];
-        foreach (Rows::all($this->db->table('wf_definition as d')
+        foreach (Rows::all($this->table('wf_definition as d')
             ->select(['d.id', 'd.version'])
             ->selectSub($this->runningOn(), 'running')
             ->whereExists($this->newerVersion())
@@ -199,7 +201,7 @@ readonly class DatabaseWorkflowRepository implements
 
     public function versions(string $id): array
     {
-        $rows = Rows::all($this->db->table('wf_definition as d')
+        $rows = Rows::all($this->table('wf_definition as d')
             ->select(['d.version', 'd.name', 'd.status', 'd.created_at', 'd.updated_at'])
             ->selectSub(Rows::count($this->onVersion()), 'total')
             ->selectSub($this->runningOn(), 'running')
@@ -319,7 +321,7 @@ readonly class DatabaseWorkflowRepository implements
 
     public function logHistory(string $instanceId, HistoryKind $kind, ?string $step, array $detail = []): void
     {
-        $this->db->table('wf_history')->insert([
+        $this->table('wf_history')->insert([
             'instance_id' => $instanceId,
             'kind' => $kind->value,
             'step' => $step,
@@ -331,7 +333,7 @@ readonly class DatabaseWorkflowRepository implements
     public function findHistory(string $instanceId): array
     {
         $entries = [];
-        foreach (Rows::all($this->db->table('wf_history')->where('instance_id', $instanceId)->orderBy('id')->get(['kind', 'step', 'detail', 'created_at'])) as $row) {
+        foreach (Rows::all($this->table('wf_history')->where('instance_id', $instanceId)->orderBy('id')->get(['kind', 'step', 'detail', 'created_at'])) as $row) {
             $kind = HistoryKind::tryFrom(Rows::str($row, 'kind'));
             if ($kind === null) {
                 continue; // Verlaufsarten aus 2.x, die v3 nicht mehr schreibt (z. B. enter_step)
@@ -349,8 +351,8 @@ readonly class DatabaseWorkflowRepository implements
 
     public function listInstances(InstanceFilter $filter): array
     {
-        $query = $this->db->table('wf_instance as i')
-            ->leftJoin('wf_definition as d', static function (JoinClause $join): void {
+        $query = $this->table('wf_instance as i')
+            ->leftJoin($this->names->of('wf_definition as d'), static function (JoinClause $join): void {
                 $join->on('d.id', '=', 'i.definition_id')->on('d.version', '=', 'i.definition_ver');
             })
             ->select(['i.*', 'd.name as definition_name'])
@@ -483,26 +485,28 @@ readonly class DatabaseWorkflowRepository implements
 
     private function definitions(): Builder
     {
-        return $this->db->table('wf_definition');
+        return $this->table('wf_definition');
     }
 
     private function instances(): Builder
     {
-        return $this->db->table('wf_instance');
+        return $this->table('wf_instance');
     }
 
     /** Für `whereExists`/`whereNotExists` auf `wf_definition as d`: eine höhere Version. */
     private function newerVersion(): \Closure
     {
-        return static function (Builder $q): void {
-            $q->from('wf_definition as n')->whereColumn('n.id', 'd.id')->whereColumn('n.version', '>', 'd.version');
+        $table = $this->names->of('wf_definition as n');
+
+        return static function (Builder $q) use ($table): void {
+            $q->from($table)->whereColumn('n.id', 'd.id')->whereColumn('n.version', '>', 'd.version');
         };
     }
 
     /** Durchläufe der Version `d.id`/`d.version`. */
     private function onVersion(): Builder
     {
-        return $this->db->table('wf_instance as i')->whereColumn('i.definition_id', 'd.id')->whereColumn('i.definition_ver', 'd.version');
+        return $this->table('wf_instance as i')->whereColumn('i.definition_id', 'd.id')->whereColumn('i.definition_ver', 'd.version');
     }
 
     /** Anzahl laufender Durchläufe der Version `d.id`/`d.version` (Unterabfrage). */
@@ -622,5 +626,11 @@ readonly class DatabaseWorkflowRepository implements
     private function transaction(\Closure $work, int $attempts = 1): mixed
     {
         return $this->db->transaction($work, $attempts);
+    }
+
+    /** @param string $table Name mit Standardpräfix ({@see TableNames}) */
+    private function table(string $table): Builder
+    {
+        return $this->db->table($this->names->of($table));
     }
 }

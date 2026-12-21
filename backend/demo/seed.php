@@ -17,6 +17,7 @@ use WorkflowEngine\Contracts\Template;
 use WorkflowEngine\Contracts\TemplateType;
 use WorkflowEngine\Definition\DefinitionParser;
 use WorkflowEngine\Definition\DefinitionStatus;
+use WorkflowEngine\Persistence\Schema\Tables;
 use WorkflowEngine\Persistence\SchemaMigrator;
 use WorkflowEngine\Rest\Actor;
 use WorkflowEngine\Rest\AdminTrigger;
@@ -68,11 +69,13 @@ if (!str_contains($database, 'demo') && getenv('WF_DEMO_SEED_FORCE') !== '1') {
 }
 
 // 1. Schema und Demo-Tabelle (Schema- und Query-Builder, ADR 17)
-(new SchemaMigrator($db))->migrate();
+(new SchemaMigrator($db, $s['names']))->migrate();
 $schema = $db->getSchemaBuilder();
 $schema->disableForeignKeyConstraints();
-foreach (['wf_history', 'wf_instance', 'wf_definition', 'wf_template', 'wf_trigger_lock', 'wf_rest_connection', 'wf_rest_model', 'wf_trigger', 'wf_audit', 'wf_rest_endpoint', 'wf_publication'] as $table) {
-    $db->table($table)->truncate();
+foreach (Tables::ALL as $table) {
+    if ($table !== 'wf_schema_version') {
+        $db->table($s['names']->of($table))->truncate();
+    }
 }
 $schema->enableForeignKeyConstraints();
 $schema->dropIfExists('demo_antraege');

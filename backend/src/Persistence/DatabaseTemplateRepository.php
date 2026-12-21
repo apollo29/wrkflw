@@ -9,19 +9,20 @@ use Illuminate\Database\Query\Builder;
 use WorkflowEngine\Contracts\Template;
 use WorkflowEngine\Contracts\TemplateRepositoryInterface;
 use WorkflowEngine\Contracts\TemplateType;
+use WorkflowEngine\Persistence\Schema\TableNames;
 
 /** Ablage der E-Mail- und Seitenvorlagen in `wf_template`, über den Query-Builder (ADR 17). */
 readonly class DatabaseTemplateRepository implements TemplateRepositoryInterface
 {
     private const array COLUMNS = ['id', 'name', 'type', 'subject', 'body'];
 
-    public function __construct(private Connection $db)
+    public function __construct(private Connection $db, private TableNames $names = new TableNames())
     {
     }
 
     public function listTemplates(?TemplateType $type = null): array
     {
-        return array_map(self::hydrate(...), Rows::all($this->db->table('wf_template')
+        return array_map(self::hydrate(...), Rows::all($this->table('wf_template')
             ->when($type !== null, static fn (Builder $q) => $q->where('type', $type?->value))
             ->orderBy('name')
             ->orderBy('id')
@@ -30,14 +31,14 @@ readonly class DatabaseTemplateRepository implements TemplateRepositoryInterface
 
     public function findTemplate(string $id): ?Template
     {
-        $row = $this->db->table('wf_template')->where('id', $id)->first(self::COLUMNS);
+        $row = $this->table('wf_template')->where('id', $id)->first(self::COLUMNS);
 
         return $row === null ? null : self::hydrate(Rows::of($row));
     }
 
     public function saveTemplate(Template $template): void
     {
-        $this->db->table('wf_template')->upsert(
+        $this->table('wf_template')->upsert(
             [[
                 'id' => $template->id,
                 'name' => $template->name,
@@ -52,7 +53,7 @@ readonly class DatabaseTemplateRepository implements TemplateRepositoryInterface
 
     public function deleteTemplate(string $id): void
     {
-        $this->db->table('wf_template')->where('id', $id)->delete();
+        $this->table('wf_template')->where('id', $id)->delete();
     }
 
     /**
@@ -67,5 +68,11 @@ readonly class DatabaseTemplateRepository implements TemplateRepositoryInterface
             Rows::text($row, 'subject'),
             Rows::text($row, 'body'),
         );
+    }
+
+    /** @param string $table Name mit Standardpräfix ({@see TableNames}) */
+    private function table(string $table): Builder
+    {
+        return $this->db->table($this->names->of($table));
     }
 }
