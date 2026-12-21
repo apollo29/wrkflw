@@ -292,7 +292,7 @@ jobs:
         run: |
           composer config repositories.wrkflw "{\"type\":\"path\",\"url\":\"${GITHUB_WORKSPACE}\",\"options\":{\"symlink\":false,\"versions\":{\"apollo29/workflow-engine\":\"3.99.0\"}}}"
           composer require apollo29/workflow-engine:3.99.0 --no-interaction --no-progress -W
-          composer show 'symfony/expression-language' 'symfony/http-client' 'laravel/framework' | grep -E '^(name|versions)'
+          composer show | grep -E '^(laravel/framework|symfony/(expression-language|http-client)|apollo29/workflow-engine) '
 
       - name: Smoke-Test (Engine-Klassen laden, Ausdruck auswerten)
         working-directory: ${{ runner.temp }}/laravel-test
