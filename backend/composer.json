@@ -14,8 +14,8 @@
         "psr/log": "^3.0",
         "slim/psr7": "^1.7",
         "slim/slim": "^4.14",
-        "symfony/expression-language": "^7.4",
-        "symfony/http-client": "^7.4"
+        "symfony/expression-language": "^7.4 || ^8.0",
+        "symfony/http-client": "^7.4 || ^8.0"
     },
     "require-dev": {
         "friendsofphp/php-cs-fixer": "^3.64",
@@ -42,7 +42,7 @@
     "config": {
         "sort-packages": true,
         "platform": {
-            "php": "8.4.0"
+            "php": "8.4.1"
         }
     }
 }

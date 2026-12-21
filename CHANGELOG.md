@@ -9,6 +9,23 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 
 ## [Unreleased]
 
+Symfony 8 / Laravel 13 (#41).
+
+### Neu
+
+- **Engine:** `symfony/expression-language` und `symfony/http-client` sind auf
+  `^7.4 || ^8.0` geöffnet; die Engine lässt sich damit in Laravel-13-Apps (Symfony 8)
+  installieren. Die Sandbox des `SymfonyExpressionEvaluator` (keine eingebauten Funktionen,
+  kein `constant()`) ist unverändert und wird jetzt auch durch `check()` abgesichert.
+- **CI:** Backend-Matrix PHP 8.4/8.5 × Symfony 7.4 (`--prefer-lowest`) / 8.x (aktuell).
+- **CI:** Job «Laravel 13» (Scope `full`): frisches `laravel/laravel ^13`, Engine per
+  path-Repository, Smoke-Test.
+- **CI, Budget (#49):** Scope-Entscheid je Ereignis (`docs`/`fast`/`full`/`packages`/`skip`,
+  `tools/ci-scope.sh` mit Test `tests/ci-scope-test.sh`), einziger Pflicht-Check «CI passed»,
+  `concurrency`, `timeout-minutes`, kurze Artefakt-Aufbewahrung, nächtlicher Lauf, Trigger
+  auch für `v3`/`v*`-Branches. Lokale Prüfung: `tools/check-local.sh`;
+  Branch-Schutz-Empfehlung in `docs/branch-protection.md`.
+
 ## [3.6.0] – 2026-12-04
 
 Pflichtfelder an interaktiven Schritten (ADR 15).
