@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "8a904f26cb076b3fea82669cf41d403a",
+    "content-hash": "88bb7bf0cc68a81a541089bd2a5fd23f",
     "packages": [
         {
             "name": "fig/http-message-util",
@@ -5974,7 +5974,7 @@
     },
     "platform-dev": {},
     "platform-overrides": {
-        "php": "8.4.0"
+        "php": "8.4.1"
     },
     "plugin-api-version": "2.6.0"
 }

@@ -52,7 +52,9 @@ final readonly class SafeHttpClient
                     'max_duration' => $this->options->timeoutSeconds,
                 ]);
                 $status = $response->getStatusCode();
-                $headers = $response->getHeaders(false);
+                // Normalisiert auf list<string>: die PHPDoc-Typen von getHeaders() unterscheiden
+                // sich zwischen Symfony 7.4 und 8.x.
+                $headers = array_map(array_values(...), $response->getHeaders(false));
 
                 if ($status >= 300 && $status < 400 && isset($headers['location'][0])) {
                     $response->cancel();
