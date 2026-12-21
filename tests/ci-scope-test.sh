@@ -35,10 +35,10 @@ check "leere Dateiliste prüft" scope=full -- EVENT=pull_request DRAFT=false CHA
 check "Entwurf: fast mit einer Kombination" scope=fast tests=false \
     'matrix={"include":[{"php":"8.4","symfony":"8","db":"mariadb:11.4","kern":true,"laravel":false}]}' -- \
     EVENT=pull_request DRAFT=true CHANGED=$'backend/src/A.php'
-LOW='{"php":"8.4","symfony":"7.4","db":"mariadb:11.4","kern":true,"laravel":false}'
+LOW='{"php":"8.4","symfony":"7.4","db":"mariadb:10.6","kern":true,"laravel":false}'
 HIGH='{"php":"8.5","symfony":"8","db":"mysql:8.4","kern":false,"laravel":true}'
 M_PR="matrix={\"include\":[$LOW,$HIGH]}"
-M_FULL='matrix={"include":[{"php":"8.4","symfony":"7.4","db":"mariadb:11.4","kern":true,"laravel":false},{"php":"8.4","symfony":"8","db":"mariadb:11.4","kern":false,"laravel":false},{"php":"8.5","symfony":"7.4","db":"mariadb:11.4","kern":false,"laravel":false},{"php":"8.5","symfony":"8","db":"mariadb:11.4","kern":false,"laravel":false},{"php":"8.5","symfony":"8","db":"mysql:8.4","kern":false,"laravel":true}]}'
+M_FULL='matrix={"include":[{"php":"8.4","symfony":"7.4","db":"mariadb:10.6","kern":true,"laravel":false},{"php":"8.4","symfony":"8","db":"mariadb:11.4","kern":false,"laravel":false},{"php":"8.5","symfony":"7.4","db":"mariadb:11.4","kern":false,"laravel":false},{"php":"8.5","symfony":"8","db":"mariadb:11.4","kern":false,"laravel":false},{"php":"8.5","symfony":"8","db":"mysql:8.4","kern":false,"laravel":true}]}'
 
 check "ready for review: full, nur tiefste und höchste Kombination" scope=full tests=true "$M_PR" -- \
     EVENT=pull_request DRAFT=false CHANGED=$'backend/src/A.php'

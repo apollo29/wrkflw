@@ -46,7 +46,7 @@ npx playwright test -c playwright.echt.config.ts   # echtes Backend (siehe docs/
 | Fehler laufend am Schritt | `editor.spec.ts` › Aktiv mit Fehler gesperrt …; `abnahme.spec.ts` › 9.15-14 |
 | Knopfbeschriftung in der Spur | `abnahme.spec.ts` › 9.15-14; `editor/model/flow-geometry.spec.ts` |
 | Lesbare Aktionsnamen, keine doppelten Karten | `abnahme.spec.ts` › 9.15-14 |
-| Abgebrochene zählen als beendet | `abnahme.spec.ts` › 9.15-14; Backend `PdoWorkflowRepository` (`RUNNING_SQL`) mit Integrationstest |
+| Abgebrochene zählen als beendet | `abnahme.spec.ts` › 9.15-14; Backend `DatabaseWorkflowRepository` (`RUNNING`) mit Integrationstest |
 | Zeitpunkt der letzten Änderung je Version | `overview.spec.ts`; Backend-Integrationstests der Ablage |
 | Spaltenbreiten im 12er-Raster | `abnahme.spec.ts` › 9.15-13 |
 | Typ-Karten 2 von 12, sechs in einer Reihe | `abnahme.spec.ts` › 9.15-13 |

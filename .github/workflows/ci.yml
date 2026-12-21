@@ -10,7 +10,7 @@ name: CI
 # Scopes (tools/ci-scope.sh, getestet in tests/ci-scope-test.sh):
 #   docs      nur Doku geändert (ohne docs/openapi.yaml): keine Prüfungen
 #   fast      Entwurfs-PR: CS, PHPStan, Tests mit EINER Kombination, Frontend-Build
-#   full      PR «ready for review»: nur die tiefste (PHP 8.4, Symfony 7.4, MariaDB) und die
+#   full      PR «ready for review»: nur die tiefste (PHP 8.4, Symfony 7.4, MariaDB 10.6) und die
 #             höchste Kombination (PHP 8.5, Symfony 8, MySQL 8.4); Frontend nur bei Änderungen
 #             an frontend/ oder docs/openapi.yaml; Abnahme gegen das echte Backend, wenn Backend
 #             oder Frontend betroffen sind
@@ -101,8 +101,9 @@ jobs:
       db:
         image: ${{ matrix.db }}
         # Beide Namenssätze gesetzt: das MariaDB-Image liest MARIADB_*, das MySQL-Image
-        # MYSQL_*, und jedes ignoriert die fremden. Ziel ist MariaDB ≥ 10.6 UND MySQL 8;
-        # MySQL 8.4 läuft in der höchsten Kombination (tools/ci-scope.sh).
+        # MYSQL_*, und jedes ignoriert die fremden. Ziel ist MariaDB ≥ 10.6, MySQL ≥ 8.4 und
+        # SQLite (#43): MariaDB 10.6 in der tiefsten, MySQL 8.4 in der höchsten Kombination
+        # (tools/ci-scope.sh), SQLite als Schritt in der Zeile «kern».
         env:
           MARIADB_ROOT_PASSWORD: root
           MYSQL_ROOT_PASSWORD: root
@@ -176,6 +177,14 @@ jobs:
           WF_DB_PASS: root
         run: composer test
 
+      # #43 (ADR 17): Die Ablage auch gegen SQLite, ohne Dienst (eine Datei im Runner). Nur in
+      # der Zeile «kern»; die Unit-Tests liefen schon oben.
+      - name: Tests (Integration, SQLite)
+        if: matrix.kern
+        env:
+          WF_DB_DSN: 'sqlite:${{ runner.temp }}/workflow_test.sqlite'
+        run: composer test -- --testsuite Integration
+
       # Abnahme #42 (ADR 16): Der Kern installiert und testet sich ohne slim/* und PSR-7.
       # Nur in der Zeile «kern» (tiefste Kombination), im laufenden Job auf einer Kopie mit dem schon installierten
       # vendor/; Entfernen lädt nichts nach. Mit WF_DB_DSN, damit die Integrationstests des
@@ -220,7 +229,13 @@ jobs:
           // #42: Die REST-API als Anwendungsschicht, ohne Slim (ADR 16).
           if (!in_array('POST /instances/{id}/events', WorkflowEngine\Api\Routes::routeList(), true)) { fwrite(STDERR, "Routen fehlen\n"); exit(1); }
           if (WorkflowEngine\Api\ApiError::fromThrowable(new RuntimeException('geheim'))->toResult()->payload !== ['error' => ['code' => 'internal_error', 'message' => 'Interner Serverfehler.']]) { fwrite(STDERR, "Fehlerformat falsch\n"); exit(1); }
-          echo "Smoke-Test ok (Symfony ", Composer\InstalledVersions::getPrettyVersion('symfony/expression-language'), ")\n";
+          // #43 (ADR 17): Ablage über illuminate/database aus Laravel, hier mit SQLite im Speicher.
+          $db = WorkflowEngine\Persistence\DatabaseConnection::create(['driver' => 'sqlite', 'database' => ':memory:']);
+          (new WorkflowEngine\Persistence\SchemaMigrator($db))->migrate();
+          $repo = new WorkflowEngine\Persistence\DatabaseWorkflowRepository($db);
+          $repo->save(WorkflowEngine\Definition\DefinitionParser::fromArray(['id' => 'w', 'startStep' => 's', 'steps' => ['s' => []]]), WorkflowEngine\Definition\DefinitionStatus::Active);
+          if ($repo->findDefinition('w')->version !== 1) { fwrite(STDERR, "Ablage falsch\n"); exit(1); }
+          echo "Smoke-Test ok (Symfony ", Composer\InstalledVersions::getPrettyVersion('symfony/expression-language'), ", Laravel ", Composer\InstalledVersions::getPrettyVersion('laravel/framework'), ")\n";
           PHP
           php smoke.php
 

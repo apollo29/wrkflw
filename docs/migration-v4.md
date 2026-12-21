@@ -4,7 +4,7 @@ Dieser Leitfaden beschreibt, was eine Host-App beim Umstieg auf Engine `v4.0.0` 
 und was unverändert bleibt. 4.0 bündelt die Teil-Issues aus #47 (Paketschnitt, Ablage über
 einen Query-Builder, Migrationen, Laravel-Integration, Web Components, Freigaben), damit
 Hosts nur einmal migrieren. Die Kapitel kommen mit den Teil-Issues dazu; dieser Stand
-enthält Kapitel 1 (#42).
+enthält Kapitel 1 (#42) und 2 (#43).
 
 ## 1. Kern ohne Slim, REST-API als Adapter (#42, ADR 16)
 
@@ -103,3 +103,81 @@ Route::prefix('wf')->middleware('auth')->group(function () use ($api): void {
 
 Unbekannte Routen und falsche Methoden beantwortet das Routing des Hosts; für das
 Fehlerformat der API gibt es `ApiError::notFound()` und `ApiError::methodNotAllowed()`.
+
+## 2. Ablage über den Query-Builder, Schema über den Schema-Builder (#43, ADR 17)
+
+Die Ablage schreibt kein SQL mehr von Hand. Sie läuft über den Query-Builder von
+`illuminate/database` (^12 oder ^13), das Schema über dessen Schema-Builder. Unterstützt
+sind MariaDB ≥ 10.6, MySQL ≥ 8.4 und SQLite (für Tests). Das Paket kommt als Abhängigkeit
+mit, ohne `laravel/framework`.
+
+### Datenbank heben (alle Hosts)
+
+```bash
+php vendor/apollo29/workflow-engine/backend/bin/migrate.php   # WF_DB_DSN oder DB_* wie bisher
+```
+
+- **3.x-Datenbank:** Es gibt nichts zu ändern; der Lauf meldet «bereits auf dem neuesten
+  Stand». Die Buchführung in `wf_schema_version` (Namen mit `.sql`) gilt weiter.
+- **2.x-Datenbank:** Alle Migrationen seit 2.x laufen wie in 3.x, jetzt über den
+  Schema-Builder und auch unter MySQL 8.4 (keine MariaDB-Syntax mehr).
+- **Leere Datenbank:** Alle Tabellen werden angelegt.
+- Aus PHP: `(new SchemaMigrator($connection))->migrate()`. Ein `\PDO` geht auch noch; die
+  Pfade zu `schema.sql` und `migrations/` aus 3.x werden ignoriert.
+- `backend/schema.sql` und `backend/migrations/*.sql` gibt es nicht mehr. Wer sie selbst
+  eingespielt hat (etwa über `docker-entrypoint-initdb.d`), ruft stattdessen
+  `bin/migrate.php` auf.
+
+### Verbindung übergeben
+
+Die Klassen der Ablage nehmen eine `Illuminate\Database\Connection`:
+
+| 3.x (veraltet, nimmt `\PDO`) | 4.0 (nimmt `Connection`) |
+| --- | --- |
+| `PdoWorkflowRepository` | `DatabaseWorkflowRepository` |
+| `PdoTemplateRepository` | `DatabaseTemplateRepository` |
+| `PdoTriggerLock` | `DatabaseTriggerLock` |
+| `PdoOtpThrottle` | `DatabaseOtpThrottle` |
+| `PdoPublicationRepository` | `DatabasePublicationRepository` |
+| `PdoDataSourceStore` | `DatabaseDataSourceStore` |
+| `PdoTablePersistence` | `DatabaseTablePersistence` |
+
+Die `Pdo*`-Klassen bleiben bis 5.0 (`@deprecated`): Ein Host aus 3.x läuft ohne
+Codeänderung weiter. Empfohlen ist der Wechsel auf die neuen Namen:
+
+```php
+use WorkflowEngine\Persistence\DatabaseConnection;
+use WorkflowEngine\Persistence\DatabaseWorkflowRepository;
+
+// Laravel: die Verbindung der App (Präfix und Transaktionen der App gelten mit)
+$repo = new DatabaseWorkflowRepository(DB::connection(), $clock);
+
+// Ohne Laravel (Slim): eigenständig über Capsule …
+$db = DatabaseConnection::create([
+    'driver' => 'mariadb', // oder 'mysql', 'sqlite'
+    'host' => '127.0.0.1', 'port' => 3306, 'database' => 'workflow',
+    'username' => 'workflow', 'password' => '…',
+    'charset' => 'utf8mb4', 'collation' => 'utf8mb4_unicode_ci',
+]);
+// … oder aus einer DSN bzw. einem bestehenden PDO
+$db = DatabaseConnection::fromDsn($dsn, $user, $password);
+$db = DatabaseConnection::fromPdo($pdo);
+
+$repo = new DatabaseWorkflowRepository($db, $clock);
+```
+
+### Hintergrundlauf (ADR 4, Nachtrag)
+
+- Auf MariaDB und MySQL belegt `claimDue()` wie bisher mit `FOR UPDATE SKIP LOCKED`. Neu
+  wiederholt es die Transaktion, wenn InnoDB sie als Deadlock abbricht (das kam bei
+  parallelen Läufen schon in 3.x vor und brach den Lauf ab).
+- Auf SQLite (und mit `ClaimStrategy::CompareAndSet` auch sonst) gilt der Ausweichweg
+  «Vergleichen und Setzen»: kein Doppel, bei vielen parallelen Läufen kleinere Stapel.
+- Ein Host, der `claimDue()` innerhalb einer eigenen Transaktion aufruft, bekommt einen
+  Deadlock weiterhin als Ausnahme; `WorkflowRunner` ruft es ohne Transaktion auf.
+
+### Eigene Abfragen auf die Tabellen
+
+Wer die Tabellen der Engine selbst liest, findet sie unverändert (gleiche Namen, Spalten und
+Indizes). JSON-Spalten sind auf MariaDB weiterhin `LONGTEXT` mit Prüfung.
+

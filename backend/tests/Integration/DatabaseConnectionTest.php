@@ -4,17 +4,29 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Tests\Integration;
 
+use WorkflowEngine\Persistence\Schema\Tables;
 use WorkflowEngine\Tests\Support\IntegrationTestCase;
 
 /**
- * Prüft, dass die Test-Datenbank erreichbar ist und schema.sql eingespielt werden kann.
+ * Prüft, dass die Test-Datenbank erreichbar ist und das Schema angelegt werden kann.
  */
 final class DatabaseConnectionTest extends IntegrationTestCase
 {
-    public function testSchemaLoadsAndConnectionUsesUtf8mb4(): void
+    public function testSchemaIsCreated(): void
     {
-        $result = $this->pdo()->query('SELECT @@character_set_database');
-        self::assertNotFalse($result);
-        self::assertSame('utf8mb4', $result->fetchColumn());
+        foreach (Tables::ALL as $table) {
+            self::assertTrue($this->schema()->hasTable($table), $table);
+        }
+    }
+
+    public function testTablesUseUtf8mb4(): void
+    {
+        $this->requireMySqlFamily('Zeichensatz der Tabellen');
+
+        foreach ($this->schema()->getTables() as $table) {
+            if (str_starts_with((string) $table['name'], 'wf_')) {
+                self::assertStringStartsWith('utf8mb4', (string) $table['collation'], (string) $table['name']);
+            }
+        }
     }
 }

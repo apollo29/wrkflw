@@ -8,7 +8,7 @@ ADR 1–7 stammen aus 2.x und gelten weiter, soweit ein späterer ADR sie nicht 
 | 1 | [Ports und Adapter](0001-ports-and-adapters.md) |
 | 2 | [Cron und DB-Polling statt Message-Queue](0002-cron-polling-no-queue.md) |
 | 3 | [Versionierung, Durchläufe bleiben auf ihrer Version](0003-definition-versioning.md) |
-| 4 | [Nebenläufigkeit über `FOR UPDATE SKIP LOCKED`](0004-concurrency-skip-locked.md) |
+| 4 | [Nebenläufigkeit über `FOR UPDATE SKIP LOCKED`](0004-concurrency-skip-locked.md) (Nachtrag 4.0: Ausweichweg) |
 | 5 | [Wiederholung und Idempotenz](0005-retry-and-idempotency.md) |
 | 6 | [Grenze für Eingaben von aussen](0006-event-payload-boundary.md) |
 | 7 | [Eigene Engine statt einer fremden](0007-eigene-engine-statt-fremder.md) |
@@ -21,3 +21,4 @@ ADR 1–7 stammen aus 2.x und gelten weiter, soweit ein späterer ADR sie nicht 
 | 14 | [Schritt «API-Aufruf» mit JSON-Schema-Payload](0014-api-aufruf-json-schema.md) |
 | 15 | [Pflichtfelder an interaktiven Schritten](0015-pflichtfelder.md) |
 | 16 | [Kern ohne Slim: REST-API als Adapter, Paketschnitt](0016-kern-ohne-slim-paketschnitt.md) |
+| 17 | [Ablage über den Query-Builder von `illuminate/database`](0017-ablage-query-builder.md) |

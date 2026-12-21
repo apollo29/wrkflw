@@ -26,7 +26,8 @@ Arbeitsspeicher oder eigene der Host-App).
 ## Stack
 
 - PHP ≥ 8.4, Slim 4, Symfony ExpressionLanguage 7.4, Symfony HttpClient 7.4, libsodium
-- MariaDB ≥ 10.6 / MySQL 8 (Definitionen & Kontext als JSON), Zugriff über PDO
+- MariaDB ≥ 10.6 / MySQL ≥ 8.4 / SQLite (Definitionen & Kontext als JSON), Zugriff über
+  den Query- und Schema-Builder von `illuminate/database`, nie über Roh-SQL (ADR 17)
 - Angular 22, zoneless, standalone Components, Signals; TipTap 3 für den HTML-Editor
 - Eigenes CSS mit Custom Properties `--wfb-*` und 12er-Raster (Container Queries), kein CSS-Framework
 - Hintergrund: Cron + DB-Polling, **keine** Message-Queue
@@ -57,7 +58,8 @@ Arbeitsspeicher oder eigene der Host-App).
 - Backend (`cd backend`): `composer install`, `composer test`, `composer stan`,
   `composer cs` / `composer cs:fix`
 - MariaDB für Integrationstests: `docker compose -f docker/docker-compose.yml up -d`,
-  dann `WF_DB_DSN=…` setzen (siehe `.env.example`)
+  dann `WF_DB_DSN=…` setzen (siehe `.env.example`); ohne Docker geht SQLite
+  (`WF_DB_DSN=sqlite:/tmp/wf_test.db`), einzelne Tests verlangen MariaDB/MySQL
 - Alles vor dem PR: `tools/check-local.sh` (CS, PHPStan, PHPUnit, Kern ohne Slim,
   Frontend-Build; `--ohne-frontend` lässt den Build aus). Scope-Test der CI:
   `bash tests/ci-scope-test.sh`. Kern ohne Slim allein: `tools/check-core.sh` (ADR 16)
@@ -89,7 +91,7 @@ Arbeitsspeicher oder eigene der Host-App).
 
 ```
 backend/   src/{Contracts,Definition,Instance,Engine,Action,Model,Persistence,Rest,Security,Trigger,Api,Http,Exception}
-           bin/  migrations/  schema.sql  tests/{Unit,Integration,Support}
+           bin/  tests/{Unit,Integration,Support,Fixtures}
 frontend/  projects/workflow-client/  projects/demo/  e2e/
 docker/    docker-compose.yml
 docs/      adr/  migration-v3.md  migration-v4.md  branch-protection.md  crontab.example  (ab Phase 5: openapi.yaml)

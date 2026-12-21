@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Tests\Integration;
 
+use Illuminate\Database\Schema\Blueprint;
 use WorkflowEngine\Action\ActionRegistry;
 use WorkflowEngine\Action\CheckDataAction;
 use WorkflowEngine\Action\OtpRequestAction;
@@ -27,11 +28,11 @@ use WorkflowEngine\Model\DataModel;
 use WorkflowEngine\Model\DataModelRegistry;
 use WorkflowEngine\Model\DataModelStepRule;
 use WorkflowEngine\Model\StaticDataModelSource;
-use WorkflowEngine\Persistence\PdoOtpThrottle;
-use WorkflowEngine\Persistence\PdoTablePersistence;
-use WorkflowEngine\Persistence\PdoTemplateRepository;
-use WorkflowEngine\Persistence\PdoTriggerLock;
-use WorkflowEngine\Persistence\PdoWorkflowRepository;
+use WorkflowEngine\Persistence\DatabaseOtpThrottle;
+use WorkflowEngine\Persistence\DatabaseTablePersistence;
+use WorkflowEngine\Persistence\DatabaseTemplateRepository;
+use WorkflowEngine\Persistence\DatabaseTriggerLock;
+use WorkflowEngine\Persistence\DatabaseWorkflowRepository;
 use WorkflowEngine\Persistence\PersistenceRegistry;
 use WorkflowEngine\Tests\Support\ArrayMailer;
 use WorkflowEngine\Tests\Support\FrozenClock;
@@ -45,7 +46,7 @@ final class EndToEndTest extends IntegrationTestCase
 {
     private FrozenClock $clock;
 
-    private PdoWorkflowRepository $repo;
+    private DatabaseWorkflowRepository $repo;
 
     private ArrayMailer $mailer;
 
@@ -56,13 +57,23 @@ final class EndToEndTest extends IntegrationTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $pdo = $this->pdo();
-        $pdo->exec('CREATE TABLE antrag (id VARCHAR(20) PRIMARY KEY, status VARCHAR(40), betrag INT, mail VARCHAR(200), geprueft_am DATE NULL, archiviert TINYINT(1) NOT NULL DEFAULT 0)');
-        $pdo->exec("INSERT INTO antrag VALUES ('A-1024', 'offen', 1250, 'p@example.org', NULL, 0), ('A-1', 'offen', 500, 'k@example.org', NULL, 0)");
+        $db = $this->connection();
+        $this->schema()->create('antrag', static function (Blueprint $t): void {
+            $t->string('id', 20)->primary();
+            $t->string('status', 40)->nullable();
+            $t->integer('betrag')->nullable();
+            $t->string('mail', 200)->nullable();
+            $t->date('geprueft_am')->nullable();
+            $t->boolean('archiviert')->default(false);
+        });
+        $db->table('antrag')->insert([
+            ['id' => 'A-1024', 'status' => 'offen', 'betrag' => 1250, 'mail' => 'p@example.org', 'geprueft_am' => null, 'archiviert' => 0],
+            ['id' => 'A-1', 'status' => 'offen', 'betrag' => 500, 'mail' => 'k@example.org', 'geprueft_am' => null, 'archiviert' => 0],
+        ]);
 
         $this->clock = new FrozenClock('2026-10-31 09:00:00');
-        $this->repo = new PdoWorkflowRepository($pdo, $this->clock);
-        $templates = new PdoTemplateRepository($pdo);
+        $this->repo = new DatabaseWorkflowRepository($db, $this->clock);
+        $templates = new DatabaseTemplateRepository($db);
         $templates->saveTemplate(new Template('antrag-ok', 'Antrag bestätigt', TemplateType::Email, 'Ihr Antrag {{antrag_id}} ist freigegeben', 'Betrag {{antrag_betrag}}'));
 
         $model = DataModel::define('antrag', 'Anträge')
@@ -74,7 +85,7 @@ final class EndToEndTest extends IntegrationTestCase
             ->updatable()
             ->build();
         $models = new DataModelRegistry([new StaticDataModelSource([$model])]);
-        $data = new DataGateway($models, new PersistenceRegistry(['db' => new PdoTablePersistence($pdo)]));
+        $data = new DataGateway($models, new PersistenceRegistry(['db' => new DatabaseTablePersistence($db)]));
 
         $expressions = new SymfonyExpressionEvaluator($this->clock);
         $renderer = new PlaceholderRenderer($this->clock);
@@ -85,9 +96,9 @@ final class EndToEndTest extends IntegrationTestCase
         $actions->register('start_workflow', new SubWorkflowAction(fn (): WorkflowEngine => $this->engine, $renderer));
         $actions->register('check_data', new CheckDataAction($data, $renderer));
         $actions->register('write_data', new WriteDataAction($data, $renderer, $expressions));
-        $actions->register('otp_request', new OtpRequestAction($data, $this->mailer, $templates, $renderer, $this->clock, new PdoOtpThrottle($pdo)));
+        $actions->register('otp_request', new OtpRequestAction($data, $this->mailer, $templates, $renderer, $this->clock, new DatabaseOtpThrottle($db)));
         $actions->register('otp_verify', new OtpVerifyAction($data, $this->clock));
-        $this->runner = new WorkflowRunner($this->engine, $this->repo, new PdoTriggerLock($pdo), $this->clock);
+        $this->runner = new WorkflowRunner($this->engine, $this->repo, new DatabaseTriggerLock($db), $this->clock);
 
         $validator = new DefinitionValidator($expressions, [new KnownActionRule($actions), new DataModelStepRule($models)]);
         foreach ([
@@ -136,11 +147,9 @@ final class EndToEndTest extends IntegrationTestCase
      */
     private function antrag(string $id): array
     {
-        $statement = $this->pdo()->prepare('SELECT status, geprueft_am FROM antrag WHERE id = ?');
-        $statement->execute([$id]);
-        $row = $statement->fetch(\PDO::FETCH_NUM);
-        self::assertIsArray($row);
+        $row = $this->connection()->table('antrag')->where('id', $id)->first(['status', 'geprueft_am']);
+        self::assertNotNull($row);
 
-        return [$row[0], $row[1]];
+        return [$row->status, $row->geprueft_am];
     }
 }

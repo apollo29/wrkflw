@@ -4,63 +4,63 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Persistence;
 
-use WorkflowEngine\Exception\WorkflowException;
+use Illuminate\Database\Connection;
+use WorkflowEngine\Persistence\Schema\Migrations;
+use WorkflowEngine\Persistence\Schema\Tables;
 
 /**
- * Bringt eine Datenbank auf den Stand von v3.
+ * Bringt eine Datenbank auf den Stand von 4.0, über den Schema-Builder (ADR 17).
  *
- * - Leere Datenbank: `schema.sql` einspielen, alle Migrationen als angewendet vermerken.
+ * - Leere Datenbank: alle Tabellen in der heutigen Form anlegen ({@see Tables}), alle
+ *   Migrationen als angewendet vermerken.
  * - 2.x-Datenbank (`wf_definition` vorhanden, `wf_schema_version` nicht): alle Migrationen
- *   in Reihenfolge einspielen. Die 2.x-Migrationen sind idempotent, die v3-Migration legt
- *   `wf_schema_version` an.
- * - v3-Datenbank: nur fehlende Migrationen einspielen.
+ *   in Reihenfolge ({@see Migrations}).
+ * - 3.x- oder 4.x-Datenbank: nur fehlende Migrationen. Die Buchführung aus 3.x (Namen mit
+ *   `.sql`) gilt weiter.
  *
- * Jede Migration läuft genau einmal. DDL in MariaDB ist nicht transaktional; eine
- * abgebrochene Migration wird deshalb nicht vermerkt und beim nächsten Lauf wiederholt
- * (die Migrationen sind wiederholbar formuliert).
+ * Jede Migration läuft genau einmal und ist wiederholbar formuliert.
  */
 final readonly class SchemaMigrator
 {
-    private const string FRESH = 'schema.sql';
+    /** Rückgabe von {@see self::migrate()} für eine frisch angelegte Datenbank. */
+    public const string FRESH = 'schema';
 
-    public function __construct(
-        private \PDO $pdo,
-        private string $schemaFile,
-        private string $migrationsDir,
-    ) {
-        $this->pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
+    private Connection $connection;
+
+    /**
+     * `\PDO` nur noch für Aufrufer aus 3.x; weitere Argumente von damals (Pfade zu
+     * `schema.sql` und `migrations/`) werden ignoriert.
+     */
+    public function __construct(Connection|\PDO $connection)
+    {
+        $this->connection = $connection instanceof \PDO ? DatabaseConnection::fromPdo($connection) : $connection;
     }
 
     /**
-     * @return list<string> was angewendet wurde (`schema.sql` oder Dateinamen der Migrationen)
+     * @return list<string> was angewendet wurde ({@see self::FRESH} oder Namen der Migrationen)
      */
     public function migrate(): array
     {
-        $tables = $this->tables();
+        $schema = $this->connection->getSchemaBuilder();
+        $tables = new Tables($schema);
 
-        if (!in_array('wf_definition', $tables, true)) {
-            $this->apply($this->read($this->schemaFile));
-            foreach ($this->migrationFiles() as $name => $path) {
+        if (!$schema->hasTable('wf_definition')) {
+            $tables->createMissing();
+            foreach (Migrations::names() as $name) {
                 $this->mark($name);
             }
 
             return [self::FRESH];
         }
 
-        $applied = in_array('wf_schema_version', $tables, true) ? $this->appliedMigrations() : [];
-        $this->pdo->exec(
-            'CREATE TABLE IF NOT EXISTS wf_schema_version (
-                name VARCHAR(128) NOT NULL,
-                applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                PRIMARY KEY (name)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
-        );
+        $applied = $schema->hasTable('wf_schema_version') ? $this->appliedMigrations() : [];
+        $tables->createIfMissing('wf_schema_version');
         $done = [];
-        foreach ($this->migrationFiles() as $name => $path) {
+        foreach (Migrations::all() as $name => $migration) {
             if (in_array($name, $applied, true)) {
                 continue;
             }
-            $this->apply($this->read($path));
+            $migration($schema, $tables);
             $this->mark($name);
             $done[] = $name;
         }
@@ -69,103 +69,26 @@ final readonly class SchemaMigrator
     }
 
     /**
+     * Namen der angewendeten Migrationen, ohne die Endung `.sql` aus 3.x.
+     *
      * @return list<string>
      */
     public function appliedMigrations(): array
     {
-        $result = $this->pdo->query('SELECT name FROM wf_schema_version ORDER BY name');
-        if ($result === false) {
-            return [];
+        $names = [];
+        foreach ($this->connection->table('wf_schema_version')->orderBy('name')->pluck('name') as $name) {
+            if (is_string($name)) {
+                $names[] = str_ends_with($name, '.sql') ? substr($name, 0, -4) : $name;
+            }
         }
+        $names = array_values(array_unique($names));
+        sort($names, SORT_STRING);
 
-        return array_values(array_filter($result->fetchAll(\PDO::FETCH_COLUMN), is_string(...)));
-    }
-
-    /**
-     * @return array<string, string> Dateiname => Pfad, sortiert
-     */
-    private function migrationFiles(): array
-    {
-        $files = glob(rtrim($this->migrationsDir, '/') . '/*.sql') ?: [];
-        sort($files, SORT_STRING);
-
-        $out = [];
-        foreach ($files as $path) {
-            $out[basename($path)] = $path;
-        }
-
-        return $out;
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function tables(): array
-    {
-        $result = $this->pdo->query('SHOW TABLES');
-
-        return $result === false ? [] : array_values(array_filter($result->fetchAll(\PDO::FETCH_COLUMN), is_string(...)));
+        return $names;
     }
 
     private function mark(string $name): void
     {
-        $this->pdo->prepare('INSERT IGNORE INTO wf_schema_version (name) VALUES (?)')->execute([$name]);
-    }
-
-    private function read(string $path): string
-    {
-        $sql = file_get_contents($path);
-        if ($sql === false) {
-            throw new WorkflowException("SQL-Datei nicht lesbar: {$path}");
-        }
-
-        return $sql;
-    }
-
-    private function apply(string $sql): void
-    {
-        $lines = array_filter(
-            preg_split('/\r?\n/', $sql) ?: [],
-            static fn (string $line): bool => !str_starts_with(ltrim($line), '--'),
-        );
-        foreach (explode(';', implode("\n", $lines)) as $statement) {
-            $statement = trim($statement);
-            if ($statement !== '' && !$this->alreadyApplied($statement)) {
-                $this->pdo->exec($statement);
-            }
-        }
-    }
-
-    /**
-     * `ALTER TABLE t ADD COLUMN c …` / `ADD INDEX i …` wiederholbar machen, ohne das
-     * MariaDB-only `IF NOT EXISTS`: ist Spalte bzw. Index schon da, entfällt die Anweisung.
-     */
-    private function alreadyApplied(string $statement): bool
-    {
-        if (preg_match('/^ALTER\s+TABLE\s+`?(\w+)`?\s+ADD\s+COLUMN\s+`?(\w+)`?\s/i', $statement, $m) === 1) {
-            return $this->exists(
-                'SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?',
-                [$m[1], $m[2]],
-            );
-        }
-        if (preg_match('/^ALTER\s+TABLE\s+`?(\w+)`?\s+ADD\s+(?:INDEX|KEY)\s+`?(\w+)`?\s*\(/i', $statement, $m) === 1) {
-            return $this->exists(
-                'SELECT 1 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?',
-                [$m[1], $m[2]],
-            );
-        }
-
-        return false;
-    }
-
-    /**
-     * @param list<string> $params
-     */
-    private function exists(string $sql, array $params): bool
-    {
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($params);
-
-        return $stmt->fetchColumn() !== false;
+        $this->connection->table('wf_schema_version')->insertOrIgnore(['name' => $name]);
     }
 }

@@ -6,7 +6,7 @@ namespace WorkflowEngine\Tests\Integration\Persistence;
 
 use WorkflowEngine\Model\Condition;
 use WorkflowEngine\Model\ConditionOperator;
-use WorkflowEngine\Persistence\PdoDataSourceStore;
+use WorkflowEngine\Persistence\DatabaseDataSourceStore;
 use WorkflowEngine\Rest\Actor;
 use WorkflowEngine\Rest\AdminTrigger;
 use WorkflowEngine\Rest\AuditEntry;
@@ -15,17 +15,17 @@ use WorkflowEngine\Tests\Support\FrozenClock;
 use WorkflowEngine\Tests\Support\IntegrationTestCase;
 use WorkflowEngine\Tests\Support\RestFixtures;
 
-final class PdoDataSourceStoreTest extends IntegrationTestCase
+final class DatabaseDataSourceStoreTest extends IntegrationTestCase
 {
     private FrozenClock $clock;
 
-    private PdoDataSourceStore $store;
+    private DatabaseDataSourceStore $store;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->clock = new FrozenClock('2026-10-31 09:00:00');
-        $this->store = new PdoDataSourceStore($this->pdo(), $this->clock);
+        $this->store = new DatabaseDataSourceStore($this->connection(), $this->clock);
     }
 
     public function testConnectionsKeepSecretsEncryptedInTheDatabase(): void
@@ -36,9 +36,8 @@ final class PdoDataSourceStoreTest extends IntegrationTestCase
         self::assertEquals($connection, $this->store->findConnection('antrag-api'));
         self::assertCount(1, $this->store->allConnections());
 
-        $raw = $this->pdo()->query('SELECT * FROM wf_rest_connection');
-        self::assertNotFalse($raw);
-        self::assertStringNotContainsString('klartext-geheim', (string) json_encode($raw->fetchAll(\PDO::FETCH_ASSOC)));
+        $raw = $this->connection()->table('wf_rest_connection')->get();
+        self::assertStringNotContainsString('klartext-geheim', (string) json_encode($raw));
 
         $this->store->deleteConnection('antrag-api');
         self::assertNull($this->store->findConnection('antrag-api'));

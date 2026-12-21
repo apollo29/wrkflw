@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Tests\Integration\Persistence;
 
+use Illuminate\Database\Schema\Blueprint;
 use WorkflowEngine\Model\ChangeOrigin;
 use WorkflowEngine\Model\Condition;
 use WorkflowEngine\Model\ConditionOperator;
@@ -14,16 +15,17 @@ use WorkflowEngine\Model\Field;
 use WorkflowEngine\Model\FieldType;
 use WorkflowEngine\Model\Record;
 use WorkflowEngine\Model\StaticDataModelSource;
-use WorkflowEngine\Persistence\PdoTablePersistence;
+use WorkflowEngine\Persistence\DatabaseTablePersistence;
 use WorkflowEngine\Persistence\PersistenceRegistry;
+use WorkflowEngine\Persistence\Rows;
 use WorkflowEngine\Tests\Support\IntegrationTestCase;
 
 /** Datenmodelle über eine echte Tabelle der Host-App (F-129). */
-final class PdoTablePersistenceTest extends IntegrationTestCase
+final class DatabaseTablePersistenceTest extends IntegrationTestCase
 {
     private DataModel $model;
 
-    private PdoTablePersistence $persistence;
+    private DatabaseTablePersistence $persistence;
 
     private DataGateway $gateway;
 
@@ -32,25 +34,22 @@ final class PdoTablePersistenceTest extends IntegrationTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->pdo()->exec(<<<'SQL'
-            CREATE TABLE test_antrag (
-                antrag_id INT AUTO_INCREMENT PRIMARY KEY,
-                status VARCHAR(40) NOT NULL DEFAULT 'offen',
-                betrag DECIMAL(10,2) NULL,
-                kontakt_mail VARCHAR(200) NULL,
-                geprueft_am DATE NULL,
-                geaendert_um DATETIME NULL,
-                dringend TINYINT(1) NOT NULL DEFAULT 0,
-                archiviert TINYINT(1) NOT NULL DEFAULT 0,
-                iban VARCHAR(40) NULL
-            ) ENGINE=InnoDB
-            SQL);
-        $this->pdo()->exec(<<<'SQL'
-            INSERT INTO test_antrag (antrag_id, status, betrag, kontakt_mail, geprueft_am, dringend, archiviert, iban) VALUES
-                (1, 'offen', 1250.00, 'p@example.org', NULL, 1, 0, 'CH00 0000'),
-                (2, 'offen', 500.50, '', '2026-10-01', 0, 0, NULL),
-                (3, 'offen', 9000.00, 'x@example.org', NULL, 0, 1, NULL)
-            SQL);
+        $this->schema()->create('test_antrag', static function (Blueprint $t): void {
+            $t->increments('antrag_id');
+            $t->string('status', 40)->default('offen');
+            $t->decimal('betrag', 10, 2)->nullable();
+            $t->string('kontakt_mail', 200)->nullable();
+            $t->date('geprueft_am')->nullable();
+            $t->dateTime('geaendert_um')->nullable();
+            $t->boolean('dringend')->default(false);
+            $t->boolean('archiviert')->default(false);
+            $t->string('iban', 40)->nullable();
+        });
+        $this->connection()->table('test_antrag')->insert([
+            ['antrag_id' => 1, 'status' => 'offen', 'betrag' => '1250.00', 'kontakt_mail' => 'p@example.org', 'geprueft_am' => null, 'dringend' => 1, 'archiviert' => 0, 'iban' => 'CH00 0000'],
+            ['antrag_id' => 2, 'status' => 'offen', 'betrag' => '500.50', 'kontakt_mail' => '', 'geprueft_am' => '2026-10-01', 'dringend' => 0, 'archiviert' => 0, 'iban' => null],
+            ['antrag_id' => 3, 'status' => 'offen', 'betrag' => '9000.00', 'kontakt_mail' => 'x@example.org', 'geprueft_am' => null, 'dringend' => 0, 'archiviert' => 1, 'iban' => null],
+        ]);
 
         $this->model = new DataModel(
             name: 'antrag',
@@ -70,7 +69,7 @@ final class PdoTablePersistenceTest extends IntegrationTestCase
             canUpdate: true,
             canCreate: true,
         );
-        $this->persistence = new PdoTablePersistence($this->pdo(), new \DateTimeZone('Europe/Zurich'));
+        $this->persistence = new DatabaseTablePersistence($this->connection(), new \DateTimeZone('Europe/Zurich'));
         $this->gateway = new DataGateway(
             new DataModelRegistry([new StaticDataModelSource([$this->model])]),
             new PersistenceRegistry(['db' => $this->persistence]),
@@ -169,11 +168,9 @@ final class PdoTablePersistenceTest extends IntegrationTestCase
      */
     private function row(int $id): array
     {
-        $statement = $this->pdo()->prepare('SELECT * FROM test_antrag WHERE antrag_id = ?');
-        $statement->execute([$id]);
-        $row = $statement->fetch(\PDO::FETCH_ASSOC);
-        self::assertIsArray($row);
+        $row = $this->connection()->table('test_antrag')->where('antrag_id', $id)->first();
+        self::assertNotNull($row);
 
-        return $row;
+        return Rows::of($row);
     }
 }

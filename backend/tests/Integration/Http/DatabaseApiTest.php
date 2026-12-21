@@ -14,20 +14,20 @@ use WorkflowEngine\Http\ApiServices;
 use WorkflowEngine\Http\OpenAccessResolver;
 use WorkflowEngine\Model\DataCatalog;
 use WorkflowEngine\Model\DataModelRegistry;
-use WorkflowEngine\Persistence\PdoTemplateRepository;
-use WorkflowEngine\Persistence\PdoWorkflowRepository;
+use WorkflowEngine\Persistence\DatabaseTemplateRepository;
+use WorkflowEngine\Persistence\DatabaseWorkflowRepository;
 use WorkflowEngine\Tests\Support\ApiDefinitions;
 use WorkflowEngine\Tests\Support\ApiHarness;
 use WorkflowEngine\Tests\Support\FrozenClock;
 use WorkflowEngine\Tests\Support\IntegrationTestCase;
 
 /** Die API auf der echten Ablage: speichern, starten, weiterführen, auflisten. */
-final class PdoApiTest extends IntegrationTestCase
+final class DatabaseApiTest extends IntegrationTestCase
 {
     public function testFullRoundTrip(): void
     {
         $clock = new FrozenClock();
-        $repo = new PdoWorkflowRepository($this->pdo(), $clock);
+        $repo = new DatabaseWorkflowRepository($this->connection(), $clock);
         $actions = new ActionRegistry();
         $expressions = new SymfonyExpressionEvaluator($clock);
         $app = ApiFactory::create(new ApiServices(
@@ -35,7 +35,7 @@ final class PdoApiTest extends IntegrationTestCase
             workflows: $repo,
             definitions: $repo,
             instances: $repo,
-            templates: new PdoTemplateRepository($this->pdo()),
+            templates: new DatabaseTemplateRepository($this->connection()),
             validator: new DefinitionValidator($expressions),
             actions: $actions,
             catalog: new DataCatalog(new DataModelRegistry([])),
