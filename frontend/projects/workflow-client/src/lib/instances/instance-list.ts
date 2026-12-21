@@ -32,6 +32,7 @@ const STATUSES: readonly InstanceStatus[] = [
   'completed',
   'failed',
   'cancelled',
+  'rejected',
 ];
 
 const STRUCTURE_KIND: Record<string, string> = {
@@ -280,7 +281,7 @@ export class WfInstanceList {
   }
 
   protected finished(i: InstanceSummary): boolean {
-    return i.status === 'completed' || i.status === 'failed' || i.status === 'cancelled';
+    return ['completed', 'failed', 'cancelled', 'rejected'].includes(i.status);
   }
 
   protected setStatus(status: InstanceStatus | null): void {

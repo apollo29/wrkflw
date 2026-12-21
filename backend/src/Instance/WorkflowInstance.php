@@ -68,4 +68,24 @@ final class WorkflowInstance
 
         return is_string($id) && $id !== '' ? $id : null;
     }
+
+    /**
+     * Actor-IDs aller, die Angaben eingereicht haben; sie dürfen nicht freigeben (ADR 18).
+     *
+     * @return list<string>
+     */
+    public function submitters(): array
+    {
+        $ids = $this->context[ContextKeys::SUBMITTED_BY] ?? [];
+
+        return is_array($ids) ? array_values(array_filter($ids, is_string(...))) : [];
+    }
+
+    public function addSubmitters(string ...$actorIds): void
+    {
+        $all = array_values(array_unique([...$this->submitters(), ...array_values($actorIds)]));
+        if ($all !== []) {
+            $this->context[ContextKeys::SUBMITTED_BY] = $all;
+        }
+    }
 }

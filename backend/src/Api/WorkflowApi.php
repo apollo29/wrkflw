@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Api;
 
+use WorkflowEngine\Api\Handler\ApprovalHandler;
 use WorkflowEngine\Api\Handler\CatalogHandler;
 use WorkflowEngine\Api\Handler\DataSourceHandler;
 use WorkflowEngine\Api\Handler\DefinitionHandler;
@@ -46,6 +47,9 @@ final class WorkflowApi
         if ($services->publications !== null) {
             $this->add(Routes::PUBLICATION, Routes::PUBLICATION_PREFIX, new PublicationHandler($services->publications), 'Für Veröffentlichungen ist das Admin-Recht nötig.');
         }
+        if ($services->engine->approvals() !== null) {
+            $this->add(Routes::APPROVAL, '', new ApprovalHandler($services, $services->engine->approvals()), null);
+        }
     }
 
     public function services(): ApiServices
@@ -55,7 +59,8 @@ final class WorkflowApi
 
     /**
      * Die Routen, die mit diesen Diensten bestehen: ohne Datenquellen fehlen
-     * `/data-sources/*`, ohne Veröffentlichungen `/publications/*`.
+     * `/data-sources/*`, ohne Veröffentlichungen `/publications/*`, ohne Freigaben in der
+     * Engine `/approvals*`.
      *
      * @return list<Route>
      */

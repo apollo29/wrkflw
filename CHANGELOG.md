@@ -36,8 +36,28 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 - **Entfallen (#43):** `backend/schema.sql` und `backend/migrations/*.sql`. Schema und
   Migrationen stehen im Schema-Builder (`Persistence\Schema\{Tables,Migrations}`);
   `bin/migrate.php` legt an bzw. hebt 2.x- und 3.x-Datenbanken (3.x: nichts zu tun).
+- **Neue Enum-Fälle (#50):** `InstanceStatus::Rejected`, `StepType::Approval` und drei Fälle in
+  `HistoryKind`; ein `match` ohne `default` in der Host-App muss sie kennen.
+- **REST-API (#50):** `POST /workflows/{def}/instances` entfernt Schlüssel mit `__` aus
+  `context`; sie gehören der Engine.
 
 ### Neu
+
+- **Freigaben (#50, ADR 18):** Schrittart `approval` mit Rolle und Frist, in höchstens zwei
+  Stufen (einstellbar am `DefinitionValidator`). `WorkflowEngine::approve()` und `reject()`
+  sperren den Durchlauf, sind bei Doppelklick ohne Wirkung und setzen Rolle und
+  Vier-Augen-Prinzip durch: Wer eingereicht oder eine andere Stufe entschieden hat, darf nicht.
+  Rollen liefert die Host-App (`ApproverResolverInterface`). Ablehnen beendet den Durchlauf mit
+  dem neuen Status `rejected`. Entscheide stehen in Verlauf und Protokoll.
+- **Freigaben, API (#50):** `GET /approvals`, `GET /approvals/{id}`,
+  `POST /approvals/{id}/approve` und `/reject`; Fehlercode `approval_denied`; `approvals` in
+  `/capabilities`. Die Routen gibt es nur, wenn die Engine ein `ApprovalGate` hat.
+- **Freigaben, Schema (#50):** Tabelle `wf_approval` (Migration `4.0.0-001-approval`).
+- **Freigaben, Muster und Erweiterung (#50):** `FormWithApproval` erzeugt «Formular mit
+  Freigabe»; `ApprovalListenerInterface` meldet Anfrage und Entscheid (für Mails).
+- **Client (#50):** kennt den Status `rejected` und die Verlaufseinträge der Freigaben; die
+  Oberfläche dazu folgt mit #45.
+- **Doku (#50):** `docs/freigaben.md`, ADR 18, Migrationsleitfaden Kapitel 4.
 
 - **API (#42):** `WorkflowApi` (Routen, `handle()`), Eingabe-DTO `ApiRequest`,
   Ergebnis-DTO `ApiResult`, Fehlerobjekt `ApiError` (mit `fromThrowable()`), Routentabelle

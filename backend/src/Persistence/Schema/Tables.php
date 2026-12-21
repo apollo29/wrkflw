@@ -27,6 +27,7 @@ final readonly class Tables
         'wf_definition',
         'wf_instance',
         'wf_history',
+        'wf_approval',
         'wf_template',
         'wf_trigger_lock',
         'wf_otp_throttle',
@@ -98,6 +99,7 @@ final readonly class Tables
             'wf_definition' => $this->definition($t),
             'wf_instance' => $this->instance($t),
             'wf_history' => $this->history($t),
+            'wf_approval' => $this->approval($t),
             'wf_template' => $this->template($t),
             'wf_trigger_lock' => $this->triggerLock($t),
             'wf_otp_throttle' => $this->otpThrottle($t),
@@ -138,7 +140,7 @@ final readonly class Tables
         $t->string('definition_id', 64);
         $t->integer('definition_ver');
         $t->string('current_step', 128);
-        // running | waiting_event | waiting_timer | completed | failed | cancelled
+        // running | waiting_event | waiting_timer | completed | failed | cancelled | rejected
         $t->string('status', 32);
         $t->json('context');
         $t->dateTime('wake_at')->nullable();
@@ -165,6 +167,46 @@ final readonly class Tables
         $t->dateTime('created_at')->useCurrent();
         $this->index($t, 'idx_instance', 'instance_id', 'id');
         $t->foreign('instance_id', 'fk_hist_instance')->references('id')->on('wf_instance')->cascadeOnDelete();
+    }
+
+    /** Freigaben (ADR 18): je Anfrage eine Zeile, höchstens einmal entschieden. */
+    private function approval(Blueprint $t): void
+    {
+        $t->bigInteger('id', autoIncrement: true); // signed wie die übrigen
+        $this->instanceReference($t);
+        $t->string('step', 128);
+        $t->string('title', 255);
+        // Rollen vergleicht die Engine genau; die Liste soll dieselben Zeilen finden.
+        $role = $t->string('role', 64);
+        if (!$this->sqlite) {
+            $role->collation('utf8mb4_bin');
+        }
+        $t->integer('level')->default(1);
+        // open | approved | rejected | skipped
+        $t->string('state', 16);
+        $t->dateTime('requested_at');
+        $t->dateTime('due_at')->nullable();
+        $t->dateTime('decided_at')->nullable();
+        $t->string('actor_id', 255)->nullable();
+        $t->string('actor_name', 255)->nullable();
+        $t->text('comment')->nullable();
+        $this->index($t, 'idx_open', 'state', 'role', 'due_at');
+        $this->index($t, 'idx_instance', 'instance_id', 'id');
+        $t->foreign('instance_id', 'fk_approval_instance')->references('id')->on('wf_instance')->cascadeOnDelete();
+    }
+
+    /**
+     * `instance_id` für einen Fremdschlüssel auf eine schon bestehende `wf_instance`: Die
+     * Sortierung muss dieselbe sein, und eine Datenbank aus 2.x hat die ihres Servers.
+     */
+    private function instanceReference(Blueprint $t): void
+    {
+        $column = $t->char('instance_id', 36);
+        foreach ($this->schema->getColumns('wf_instance') as $existing) {
+            if (!$this->sqlite && $existing['name'] === 'id' && $existing['collation'] !== null) {
+                $column->collation($existing['collation']);
+            }
+        }
     }
 
     private function template(Blueprint $t): void

@@ -72,4 +72,18 @@ describe('describeHistory (F-90, F-91)', () => {
     ]);
     expect(result[5]?.text).toContain('"keys":"bemerkung"');
   });
+
+  it('names role and person of an approval, but not the comment', () => {
+    expect(
+      lines([
+        t('wait_approval', 'freigabe_1', { approvalId: 7, role: 'leitung', level: 1 }),
+        t('approved', 'freigabe_1', { actorId: 'u-1', actorName: 'Lea', comment: 'geheim' }),
+        t('rejected', 'freigabe_2', { actorId: 'u-2' }),
+      ]),
+    ).toEqual([
+      'history.wait_approval|{"step":"freigabe_1","role":"leitung"}',
+      'history.approved|{"step":"freigabe_1","actor":"Lea"}',
+      'history.rejected|{"step":"freigabe_2","actor":"u-2"}',
+    ]);
+  });
 });

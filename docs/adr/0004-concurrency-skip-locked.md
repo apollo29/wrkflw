@@ -42,3 +42,6 @@ Die Ablage läuft über den Query-Builder von `illuminate/database` (ADR 17); de
 - Lease-Timeout und Reihenfolge (`wake_at`, leere zuletzt, dann `updated_at`) bleiben.
 - `ClaimDueInstancesTest` startet für beide Wege vier Prozesse gleichzeitig und prüft, dass
   jede von 120 fälligen Instanzen genau einmal belegt wird.
+- Ein Entscheid zu einer Freigabe (ADR 18, #50) sperrt den Durchlauf und stellt ihn in
+  derselben Transaktion auf den nächsten Schritt; stürzt der Prozess danach ab, holt ihn der
+  Runner über die Lease.

@@ -1,0 +1,203 @@
+<?php
+
+declare(strict_types=1);
+
+namespace WorkflowEngine\Persistence;
+
+use Illuminate\Database\Connection;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Query\JoinClause;
+use Psr\Clock\ClockInterface;
+use WorkflowEngine\Approval\Approval;
+use WorkflowEngine\Approval\ApprovalState;
+use WorkflowEngine\Approval\OpenApproval;
+use WorkflowEngine\Contracts\ApprovalRepositoryInterface;
+use WorkflowEngine\Engine\SystemClock;
+use WorkflowEngine\Exception\WorkflowException;
+use WorkflowEngine\Rest\Actor;
+
+/**
+ * Ablage der Freigaben (ADR 18) über den Query-Builder (ADR 17).
+ *
+ * Braucht **dieselbe** `Connection` wie {@see DatabaseWorkflowRepository} (und die Ablage
+ * des Protokolls): {@see exclusively()} hält deren Schreibzugriffe in einer Transaktion.
+ */
+final readonly class DatabaseApprovalRepository implements ApprovalRepositoryInterface
+{
+    private const string FORMAT = 'Y-m-d H:i:s';
+
+    /** Versuche bei Deadlock; `$work` liest seinen Stand jedes Mal neu. */
+    private const int ATTEMPTS = 3;
+
+    public function __construct(
+        private Connection $db,
+        private ClockInterface $clock = new SystemClock(),
+    ) {
+    }
+
+    public function exclusively(string $instanceId, \Closure $work): mixed
+    {
+        return $this->db->transaction(function () use ($instanceId, $work): mixed {
+            // Schreiben statt `lockForUpdate()`: sperrt auf InnoDB die Zeile und nimmt auf
+            // SQLite die Schreibsperre gleich zu Beginn (dort sperrt ein SELECT nichts).
+            $this->db->table('wf_instance')->where('id', $instanceId)->update(['id' => $instanceId]);
+
+            return $work();
+        }, self::ATTEMPTS);
+    }
+
+    public function request(Approval $approval): Approval
+    {
+        return $approval->withId($this->approvals()->insertGetId([
+            'instance_id' => $approval->instanceId,
+            'step' => $approval->step,
+            'title' => $approval->title,
+            'role' => $approval->role,
+            'level' => $approval->level,
+            'state' => $approval->state->value,
+            'requested_at' => $this->format($approval->requestedAt),
+            'due_at' => $this->format($approval->dueAt),
+        ]));
+    }
+
+    public function decide(Approval $decided): bool
+    {
+        return $this->approvals()
+            ->where('id', $decided->id)
+            ->where('state', ApprovalState::Open->value)
+            ->update([
+                'state' => $decided->state->value,
+                'decided_at' => $this->format($decided->decidedAt),
+                'actor_id' => $decided->actor?->id,
+                'actor_name' => $decided->actor === null ? null : mb_substr($decided->actor->name, 0, 255),
+                'comment' => $decided->comment,
+            ]) === 1;
+    }
+
+    public function skipOpen(string $instanceId): void
+    {
+        $this->approvals()
+            ->where('instance_id', $instanceId)
+            ->where('state', ApprovalState::Open->value)
+            ->update(['state' => ApprovalState::Skipped->value]);
+    }
+
+    public function findApproval(int $id): ?Approval
+    {
+        $row = $this->approvals()->where('id', $id)->first();
+
+        return $row === null ? null : $this->hydrate(Rows::of($row));
+    }
+
+    public function approvalsOf(string $instanceId): array
+    {
+        return array_map($this->hydrate(...), Rows::all($this->approvals()->where('instance_id', $instanceId)->orderBy('id')->get()));
+    }
+
+    public function openFor(array $roles, int $limit = 50, int $offset = 0): array
+    {
+        if ($roles === [] || $limit < 1) {
+            return [];
+        }
+        $offset = max(0, $offset);
+
+        // Zuerst die mit Frist, dann die ohne: die Reihenfolge von NULL ist je Datenbank
+        // verschieden, und der Builder kennt dafür nichts ohne SQL.
+        $rows = Rows::all($this->openWithInstance($roles)->whereNotNull('a.due_at')->orderBy('a.due_at')->orderBy('a.id')->offset($offset)->limit($limit)->get());
+        $missing = $limit - count($rows);
+        if ($missing > 0) {
+            $withDue = $offset === 0 ? 0 : $this->open($roles)->whereNotNull('a.due_at')->count();
+            array_push($rows, ...Rows::all(
+                $this->openWithInstance($roles)->whereNull('a.due_at')->orderBy('a.id')->offset(max(0, $offset - $withDue))->limit($missing)->get(),
+            ));
+        }
+
+        return array_map(fn (array $row): OpenApproval => new OpenApproval(
+            $this->hydrate($row),
+            Rows::str($row, 'definition_id'),
+            Rows::int($row, 'definition_ver'),
+            Rows::nullableText($row, 'definition_name') ?? Rows::str($row, 'definition_id'),
+            Rows::nullableText($row, 'subject_type'),
+            Rows::nullableText($row, 'subject_id'),
+        ), $rows);
+    }
+
+    public function countOpenFor(array $roles): int
+    {
+        return $roles === [] ? 0 : $this->open($roles)->count();
+    }
+
+    private function approvals(): Builder
+    {
+        return $this->db->table('wf_approval');
+    }
+
+    /**
+     * @param list<string> $roles
+     */
+    private function open(array $roles): Builder
+    {
+        return $this->db->table('wf_approval as a')->where('a.state', ApprovalState::Open->value)->whereIn('a.role', $roles);
+    }
+
+    /**
+     * @param list<string> $roles
+     */
+    private function openWithInstance(array $roles): Builder
+    {
+        return $this->open($roles)
+            ->join('wf_instance as i', 'i.id', '=', 'a.instance_id')
+            ->leftJoin('wf_definition as d', static function (JoinClause $join): void {
+                $join->on('d.id', '=', 'i.definition_id')->on('d.version', '=', 'i.definition_ver');
+            })
+            ->select(['a.*', 'i.definition_id', 'i.definition_ver', 'i.subject_type', 'i.subject_id', 'd.name as definition_name']);
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private function hydrate(array $row): Approval
+    {
+        $state = Rows::str($row, 'state');
+        $actorId = Rows::nullableText($row, 'actor_id');
+
+        return new Approval(
+            id: Rows::int($row, 'id'),
+            instanceId: Rows::str($row, 'instance_id'),
+            step: Rows::str($row, 'step'),
+            title: Rows::str($row, 'title'),
+            role: Rows::str($row, 'role'),
+            level: Rows::int($row, 'level'),
+            state: ApprovalState::tryFrom($state)
+                ?? throw new WorkflowException("Eine Freigabe hat den unbekannten Zustand '{$state}'."),
+            requestedAt: $this->time(Rows::str($row, 'requested_at')),
+            dueAt: $this->nullableTime($row, 'due_at'),
+            actor: $actorId === null ? null : new Actor($actorId, Rows::text($row, 'actor_name')),
+            comment: Rows::nullableText($row, 'comment'),
+            decidedAt: $this->nullableTime($row, 'decided_at'),
+        );
+    }
+
+    /**
+     * @return ($at is null ? null : string)
+     */
+    private function format(?\DateTimeImmutable $at): ?string
+    {
+        return $at?->setTimezone($this->clock->now()->getTimezone())->format(self::FORMAT);
+    }
+
+    private function time(string $value): \DateTimeImmutable
+    {
+        return new \DateTimeImmutable($value, $this->clock->now()->getTimezone());
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private function nullableTime(array $row, string $key): ?\DateTimeImmutable
+    {
+        $value = Rows::nullableText($row, $key);
+
+        return $value === null ? null : $this->time($value);
+    }
+}

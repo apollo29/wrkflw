@@ -73,6 +73,13 @@ export function describeHistory(entries: readonly HistoryEntry[], t: Translate):
       case 'cancelled':
         line(d['reason'] === 'parent_cancelled' ? 'history.cancelled_parent' : 'history.cancelled');
         break;
+      case 'wait_approval':
+        line('history.wait_approval', { role: text(d['role']) });
+        break;
+      case 'approved':
+      case 'rejected':
+        line(`history.${e.kind}`, { actor: text(d['actorName']) || text(d['actorId']) });
+        break;
       case 'wait_event':
       case 'wait_timer':
       case 'wait_subworkflow':

@@ -8,6 +8,10 @@ describe('status and step kinds', () => {
       label: 'status.instance.failed',
     });
     expect(instanceStatusPill('cancelled').kind).toBe('neutral');
+    expect(instanceStatusPill('rejected')).toEqual({
+      kind: 'error',
+      label: 'status.instance.rejected',
+    });
     expect(definitionStatusPill('active').kind).toBe('ok');
     expect(definitionStatusPill('draft').dashed).toBe(true);
   });

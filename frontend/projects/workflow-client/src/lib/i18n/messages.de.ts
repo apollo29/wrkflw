@@ -45,6 +45,7 @@ export const MESSAGES_DE = {
   'status.instance.completed': 'Abgeschlossen',
   'status.instance.failed': 'Fehlgeschlagen',
   'status.instance.cancelled': 'Abgebrochen',
+  'status.instance.rejected': 'Abgelehnt',
   'status.instance.waitingText.running': 'Läuft im Hintergrund …',
   'status.instance.waitingText.cancelled': 'Der Ablauf wurde abgebrochen.',
   'status.instance.waitingText.waiting_event':
@@ -54,6 +55,7 @@ export const MESSAGES_DE = {
   'status.instance.finishedText.completed': 'Der Ablauf ist abgeschlossen.',
   'status.instance.finishedText.failed': 'Der Ablauf ist abgebrochen.',
   'status.instance.finishedText.cancelled': 'Der Ablauf wurde abgebrochen.',
+  'status.instance.finishedText.rejected': 'Die Freigabe wurde abgelehnt.',
 
   // Status einer Definition
   'status.definition.active': 'Aktiv',
@@ -837,6 +839,9 @@ export const MESSAGES_DE = {
   'history.transition': '{step} → {to}',
   'history.wait_event': 'Wartet in {step} auf eine Rückmeldung',
   'history.wait_timer': 'Wartet in {step} auf den nächsten Termin',
+  'history.wait_approval': 'Wartet in {step} auf die Freigabe durch {role}',
+  'history.approved': '{step} freigegeben von {actor}',
+  'history.rejected': '{step} abgelehnt von {actor}',
   'history.wait_subworkflow': 'Wartet in {step} auf einen Unter-Ablauf',
   'history.subworkflow_done': 'Unter-Ablauf beendet: {status}',
   'history.event': 'Ereignis {event} in {step} · Felder: {keys}',

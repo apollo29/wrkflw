@@ -6,15 +6,21 @@ namespace WorkflowEngine\Engine;
 
 use Psr\Clock\ClockInterface;
 use WorkflowEngine\Action\ActionRegistry;
+use WorkflowEngine\Approval\Approval;
+use WorkflowEngine\Approval\ApprovalDenial;
+use WorkflowEngine\Approval\ApprovalGate;
+use WorkflowEngine\Approval\ApprovalState;
 use WorkflowEngine\Contracts\ActionResult;
 use WorkflowEngine\Contracts\ExpressionEvaluatorInterface;
 use WorkflowEngine\Contracts\PermanentFailureInterface;
 use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
 use WorkflowEngine\Contracts\WorkflowStarterInterface;
+use WorkflowEngine\Definition\ApprovalChain;
 use WorkflowEngine\Definition\Step;
 use WorkflowEngine\Definition\Transition;
 use WorkflowEngine\Definition\WorkflowDefinition;
 use WorkflowEngine\Exception\ActionFailedException;
+use WorkflowEngine\Exception\ApprovalDeniedException;
 use WorkflowEngine\Exception\InputRejectedException;
 use WorkflowEngine\Exception\InvalidStateException;
 use WorkflowEngine\Exception\MissingInputException;
@@ -23,6 +29,8 @@ use WorkflowEngine\Instance\ContextKeys;
 use WorkflowEngine\Instance\HistoryKind;
 use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Instance\WorkflowInstance;
+use WorkflowEngine\Rest\Actor;
+use WorkflowEngine\Rest\AuditEntry;
 
 /**
  * Die Engine. Operationen:
@@ -32,8 +40,9 @@ use WorkflowEngine\Instance\WorkflowInstance;
  * - `handleEvent()` ein Ereignis (Knopfdruck) auf einen wartenden Durchlauf anwenden
  * - `goBack()`      «Ein Schritt zurück» (F-56)
  * - `cancel()`      Durchlauf von Hand abbrechen (offener Punkt 4)
+ * - `approve()`, `reject()`  eine Freigabe entscheiden (ADR 18)
  *
- * Ein Halt ist ein interaktiver Schritt, ein Warteschritt, das Warten auf einen
+ * Ein Halt ist ein interaktiver Schritt, ein Warteschritt, eine Freigabe, das Warten auf einen
  * Kind-Ablauf oder ein Endzustand.
  */
 final class WorkflowEngine implements WorkflowStarterInterface
@@ -56,6 +65,7 @@ final class WorkflowEngine implements WorkflowStarterInterface
         ExpressionEvaluatorInterface $expressions,
         private readonly ClockInterface $clock = new SystemClock(),
         private readonly EngineOptions $options = new EngineOptions(),
+        private readonly ?ApprovalGate $approvals = null,
     ) {
         $this->transitions = new TransitionSelector($expressions, $clock);
         $this->payloadFilter = new EventPayloadFilter($options->payloadPolicy);
@@ -63,6 +73,22 @@ final class WorkflowEngine implements WorkflowStarterInterface
         $this->idempotency = new IdempotencyGuard();
         $this->wakeTimes = new WakeTimeCalculator($expressions, $clock);
         $this->backTargets = new BackTargetFinder($repo);
+    }
+
+    /** Freigaben dieser Engine; null, wenn die Host-App keine eingerichtet hat. */
+    public function approvals(): ?ApprovalGate
+    {
+        return $this->approvals;
+    }
+
+    /**
+     * Der Zeitpunkt nach der Uhr der Engine, etwa für «überfällig».
+     *
+     * @internal
+     */
+    public function now(): \DateTimeImmutable
+    {
+        return $this->clock->now();
     }
 
     /**
@@ -131,6 +157,12 @@ final class WorkflowEngine implements WorkflowStarterInterface
                 return;
             }
 
+            if ($step->isApproval()) {
+                $this->requestApproval($instance, $def, $step);
+
+                return;
+            }
+
             if ($step->isTimer() && $instance->wakeAt === null) {
                 try {
                     $wakeAt = $this->wakeTimes->wakeAt($step, $instance);
@@ -166,8 +198,10 @@ final class WorkflowEngine implements WorkflowStarterInterface
      * Die Eingaben werden gefiltert (ADR 6) und in den Kontext übernommen.
      *
      * @param array<array-key, mixed> $payload
+     * @param Actor|null              $actor   wer einreicht. Nur so greift das Vier-Augen-Prinzip
+     *                                         der Freigaben (ADR 18); null = unbekannt
      */
-    public function handleEvent(string $instanceId, string $event, array $payload = [], ?string $eventId = null): WorkflowInstance
+    public function handleEvent(string $instanceId, string $event, array $payload = [], ?string $eventId = null, ?Actor $actor = null): WorkflowInstance
     {
         $instance = $this->load($instanceId);
 
@@ -202,6 +236,10 @@ final class WorkflowEngine implements WorkflowStarterInterface
         }
 
         $instance->mergeContext($filtered->payload);
+        if ($actor !== null) {
+            // Auch bei einer Ablehnung weiter unten: die Eingaben bleiben im Kontext.
+            $instance->addSubmitters($actor->id);
+        }
 
         // Pflichtfelder (ADR 15): vor der Aktion, damit sie nie mit fehlenden Angaben läuft.
         // Abgelehnt ist nicht angewendet: kein Idempotenz-Eintrag, derselbe Schlüssel darf
@@ -279,6 +317,9 @@ final class WorkflowEngine implements WorkflowStarterInterface
             return true;
         }
 
+        if ($this->backTargets->hasPassedApproval($instance)) {
+            return false; // ein Kind mit Freigabe wird nicht mehr verworfen (ADR 18)
+        }
         $parent = $this->parentOf($instance);
 
         return $parent !== null && $this->backTargets->find($parent, $this->definitionOf($parent)) !== null;
@@ -305,15 +346,196 @@ final class WorkflowEngine implements WorkflowStarterInterface
      */
     public function cancel(string $instanceId): WorkflowInstance
     {
-        $instance = $this->load($instanceId);
-        if ($instance->isFinished()) {
-            throw new InvalidStateException('Der Durchlauf ist bereits beendet.');
-        }
+        $cancel = function () use ($instanceId): WorkflowInstance {
+            $instance = $this->load($instanceId);
+            if ($instance->isFinished()) {
+                throw new InvalidStateException('Der Durchlauf ist bereits beendet.');
+            }
+            $this->cancelInstance($instance, 'manual');
 
-        $this->cancelInstance($instance, 'manual');
+            return $instance;
+        };
+        // Mit derselben Sperre wie ein Entscheid: es gilt, wer zuerst kommt (ADR 18).
+        $instance = $this->approvals === null ? $cancel() : $this->approvals->repository->exclusively($instanceId, $cancel);
         $this->notifyParent($instance);
 
         return $instance;
+    }
+
+    /**
+     * Gibt eine Freigabe frei; der Durchlauf geht zur nächsten Stufe oder zum nächsten Schritt.
+     * Entscheiden darf nur, wer die Rolle des Schritts hat, nichts eingereicht und keine
+     * andere Stufe freigegeben hat (ADR 18). Derselbe Entscheid derselben Person ein zweites
+     * Mal (Doppelklick) hat keine Wirkung.
+     *
+     * @throws NotFoundException       unbekannte Freigabe
+     * @throws ApprovalDeniedException Rolle fehlt oder Vier-Augen-Prinzip
+     * @throws InvalidStateException   schon entschieden oder nicht mehr offen
+     * @throws InputRejectedException  Kommentar zu lang
+     */
+    public function approve(int $approvalId, Actor $actor, ?string $comment = null): WorkflowInstance
+    {
+        return $this->decide($approvalId, ApprovalState::Approved, $actor, $comment);
+    }
+
+    /**
+     * Lehnt eine Freigabe ab: der Durchlauf endet mit dem Status «abgelehnt», die restlichen
+     * Schritte laufen nicht. Sonst wie {@see approve()}.
+     *
+     * @throws NotFoundException|ApprovalDeniedException|InvalidStateException|InputRejectedException
+     */
+    public function reject(int $approvalId, Actor $actor, ?string $comment = null): WorkflowInstance
+    {
+        return $this->decide($approvalId, ApprovalState::Rejected, $actor, $comment);
+    }
+
+    private function decide(int $approvalId, ApprovalState $decision, Actor $actor, ?string $comment): WorkflowInstance
+    {
+        $gate = $this->approvals ?? throw new InvalidStateException('Freigaben sind in dieser Anwendung nicht eingerichtet.');
+        $comment = trim($comment ?? '');
+        if (mb_strlen($comment) > Approval::COMMENT_MAX) {
+            throw new InputRejectedException(['comment' => sprintf('Höchstens %d Zeichen.', Approval::COMMENT_MAX)]);
+        }
+        $instanceId = self::approval($gate, $approvalId)->instanceId;
+
+        // Entscheid und Übergang unter der Sperre des Durchlaufs: danach steht er schon am
+        // nächsten Schritt, und nach einem Absturz macht der Hintergrundlauf dort weiter
+        // (ADR 4). Aktionen, Mails und der Eltern-Ablauf folgen erst nach der Transaktion.
+        [$instance, $decided] = $gate->repository->exclusively(
+            $instanceId,
+            /** @return array{WorkflowInstance, ?Approval} */
+            function () use ($gate, $instanceId, $approvalId, $decision, $actor, $comment): array {
+                $approval = self::approval($gate, $approvalId);
+                $instance = $this->load($instanceId);
+                if ($approval->state === $decision && $approval->actor?->id === $actor->id) {
+                    return [$instance, null];
+                }
+                if (!$gate->hasRole($approval, $actor)) {
+                    throw new ApprovalDeniedException(ApprovalDenial::Role);
+                }
+                if (!$approval->isOpen() || $instance->status !== InstanceStatus::WaitingEvent || $instance->currentStep !== $approval->step) {
+                    throw new InvalidStateException('Diese Freigabe ist nicht mehr offen.');
+                }
+                $denial = $gate->denial($approval, $instance, $actor);
+                if ($denial !== null) {
+                    throw new ApprovalDeniedException($denial);
+                }
+
+                $decided = $approval->decided($decision, $actor, $comment === '' ? null : $comment, $this->clock->now());
+                if (!$gate->repository->decide($decided)) {
+                    throw new InvalidStateException('Diese Freigabe ist nicht mehr offen.');
+                }
+                $this->applyDecision($gate, $instance, $decided, $actor);
+
+                return [$instance, $decided];
+            },
+        );
+
+        if ($decided === null) {
+            return $instance;
+        }
+        $this->tellListener($instance, $decided);
+        if ($instance->isFinished()) {
+            $this->notifyParent($instance);
+        } else {
+            $this->advance($instance);
+        }
+
+        return $instance;
+    }
+
+    private function applyDecision(ApprovalGate $gate, WorkflowInstance $instance, Approval $decided, Actor $actor): void
+    {
+        $approved = $decided->state === ApprovalState::Approved;
+
+        // Im Verlauf nur die ID der Person; Name und Kommentar stehen an der Freigabe (F-91).
+        $detail = ['role' => $decided->role, 'level' => $decided->level];
+        $this->repo->logHistory(
+            $instance->id,
+            $approved ? HistoryKind::Approved : HistoryKind::Rejected,
+            $decided->step,
+            ['approvalId' => $decided->id] + $detail + ['actorId' => $actor->id],
+        );
+        $gate->audit?->record(new AuditEntry(
+            $this->clock->now(),
+            $actor,
+            $decided->state->value,
+            'approval',
+            (string) $decided->id,
+            ['instanceId' => $instance->id, 'step' => $decided->step] + $detail + ($decided->comment === null ? [] : ['comment' => $decided->comment]),
+        ));
+
+        if (!$approved) {
+            $instance->status = InstanceStatus::Rejected;
+            $this->repo->saveInstance($instance);
+
+            return;
+        }
+        $step = $this->definitionOf($instance)->step($decided->step);
+        $next = $this->transitions->select($step, $instance, null);
+        $next === null ? $this->complete($instance, $step) : $this->moveTo($instance, $step, $next);
+    }
+
+    /** Hält am Freigabeschritt an; eine frühere, noch offene Anfrage gilt nicht mehr. */
+    private function requestApproval(WorkflowInstance $instance, WorkflowDefinition $def, Step $step): void
+    {
+        $gate = $this->approvals;
+        if ($gate === null) {
+            $this->fail($instance, "Schritt '{$step->name}': Freigaben sind in dieser Anwendung nicht eingerichtet.");
+
+            return;
+        }
+
+        $title = $step->ui['title'] ?? null;
+        $now = $this->clock->now();
+        $new = new Approval(
+            id: 0,
+            instanceId: $instance->id,
+            step: $step->name,
+            title: is_string($title) && trim($title) !== '' ? mb_substr(trim($title), 0, 255) : $step->name,
+            role: (string) $step->role,
+            level: ApprovalChain::levels($def)[$step->name],
+            state: ApprovalState::Open,
+            requestedAt: $now,
+            dueAt: $step->dueDays === null ? null : $now->modify("+{$step->dueDays} days"),
+        );
+        $approval = $gate->repository->exclusively($instance->id, function () use ($gate, $instance, $new): ?Approval {
+            $saved = $this->load($instance->id);
+            if ($saved->isFinished()) {
+                // Unterdessen abgebrochen: nichts mehr anfragen.
+                $instance->status = $saved->status;
+
+                return null;
+            }
+            $gate->repository->skipOpen($instance->id);
+            $approval = $gate->repository->request($new);
+            $this->halt($instance, InstanceStatus::WaitingEvent, null, HistoryKind::WaitApproval, $approval->step, [
+                'approvalId' => $approval->id,
+                'role' => $approval->role,
+                'level' => $approval->level,
+            ]);
+
+            return $approval;
+        });
+        if ($approval !== null) {
+            $this->tellListener($instance, $approval);
+        }
+    }
+
+    /** Ein Fehler beim Benachrichtigen hält den Ablauf nicht auf; sein Text könnte Daten enthalten. */
+    private function tellListener(WorkflowInstance $instance, Approval $approval): void
+    {
+        $listener = $this->approvals?->listener;
+        try {
+            $approval->isOpen() ? $listener?->requested($approval, $instance) : $listener?->decided($approval, $instance);
+        } catch (\Throwable) {
+            $this->repo->logHistory($instance->id, HistoryKind::Error, $approval->step, ['message' => 'Benachrichtigung zur Freigabe fehlgeschlagen.']);
+        }
+    }
+
+    private static function approval(ApprovalGate $gate, int $id): Approval
+    {
+        return $gate->repository->findApproval($id) ?? throw NotFoundException::approval($id);
     }
 
     /**
@@ -410,8 +632,15 @@ final class WorkflowEngine implements WorkflowStarterInterface
     /** Kein passender Übergang: entweder Ende oder eine Sackgasse. */
     private function finishStep(WorkflowInstance $instance, Step $step): void
     {
+        $this->complete($instance, $step);
+        $this->notifyParent($instance);
+    }
+
+    /** Wie {@see finishStep()}, ohne den Eltern-Ablauf zu wecken. */
+    private function complete(WorkflowInstance $instance, Step $step): void
+    {
         if (TransitionSelector::isDeadEnd($step)) {
-            $this->fail($instance, "Schritt '{$step->name}' hat keinen Ausgang ohne Ereignis: jeder Übergang verlangt einen Knopfdruck, den ein nicht-interaktiver Schritt nie bekommt.");
+            $this->markFailed($instance, "Schritt '{$step->name}' hat keinen Ausgang ohne Ereignis: jeder Übergang verlangt einen Knopfdruck, den ein nicht-interaktiver Schritt nie bekommt.");
 
             return;
         }
@@ -420,7 +649,6 @@ final class WorkflowEngine implements WorkflowStarterInterface
         $instance->wakeAt = null;
         $this->repo->saveInstance($instance);
         $this->repo->logHistory($instance->id, HistoryKind::Complete, $step->name);
-        $this->notifyParent($instance);
     }
 
     private function moveTo(WorkflowInstance $instance, Step $from, Transition $transition): void
@@ -452,12 +680,17 @@ final class WorkflowEngine implements WorkflowStarterInterface
 
     private function fail(WorkflowInstance $instance, string $message): void
     {
+        $this->markFailed($instance, $message);
+        $this->notifyParent($instance);
+    }
+
+    private function markFailed(WorkflowInstance $instance, string $message): void
+    {
         $instance->status = InstanceStatus::Failed;
         $instance->wakeAt = null;
         $instance->lastError = $message;
         $this->repo->saveInstance($instance);
         $this->repo->logHistory($instance->id, HistoryKind::Error, $instance->currentStep, ['message' => $message]);
-        $this->notifyParent($instance);
     }
 
     private function cancelInstance(WorkflowInstance $instance, string $reason): void
@@ -471,6 +704,7 @@ final class WorkflowEngine implements WorkflowStarterInterface
             unset($instance->context[ContextKeys::AWAIT_WORKFLOW]);
         }
 
+        $this->approvals?->repository->skipOpen($instance->id);
         $instance->status = InstanceStatus::Cancelled;
         $instance->wakeAt = null;
         $this->repo->saveInstance($instance);
@@ -521,6 +755,7 @@ final class WorkflowEngine implements WorkflowStarterInterface
         $step = $def->step($parent->currentStep);
 
         unset($parent->context[ContextKeys::AWAIT_WORKFLOW]);
+        $parent->addSubmitters(...$child->submitters());
         $parent->mergeContext(['subWorkflow' => [
             'id' => $child->id,
             'definitionId' => $child->definitionId,

@@ -74,6 +74,7 @@ Voraussetzungen: PHP 8.4 (mit `pdo_mysql`, `sodium`), Composer 2, Node 22.
 - [`docs/migration-v3.md`](docs/migration-v3.md) — Umstieg von 2.x
 - [`docs/migration-v4.md`](docs/migration-v4.md) — Umstieg von 3.x auf 4.0 (im Aufbau)
 - [`docs/demo.md`](docs/demo.md) — Demo mit Ersatz- oder echtem Backend
+- [`docs/freigaben.md`](docs/freigaben.md) — Freigaben einrichten, Beispiel «Formular mit Freigabe»
 - [`docs/openapi.yaml`](docs/openapi.yaml) — HTTP-API
 - [`PLAN.md`](PLAN.md) — Phasen des Neubaus
 - [`CLAUDE.md`](CLAUDE.md) — Konventionen

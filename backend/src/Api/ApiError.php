@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace WorkflowEngine\Api;
 
 use WorkflowEngine\Exception\ActionFailedException;
+use WorkflowEngine\Exception\ApprovalDeniedException;
 use WorkflowEngine\Exception\ExpressionException;
 use WorkflowEngine\Exception\InputRejectedException;
 use WorkflowEngine\Exception\InvalidDefinitionException;
@@ -67,6 +68,7 @@ final readonly class ApiError
             $e instanceof InputRejectedException => new self(422, 'input_rejected', $e->getMessage(), [
                 'fields' => array_map(static fn (string $m): array => [$m], $e->fields),
             ]),
+            $e instanceof ApprovalDeniedException => new self(403, 'approval_denied', $e->getMessage(), ['reason' => $e->reason->value]),
             $e instanceof ActionFailedException => new self(503, 'action_failed', $e->getMessage()),
             $e instanceof MissingInputException => new self(422, 'missing_input', $e->getMessage(), ['missing' => $e->missing]),
             $e instanceof InvalidDefinitionException => new self(422, 'invalid_definition', $e->getMessage(), [

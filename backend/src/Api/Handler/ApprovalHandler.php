@@ -1,0 +1,169 @@
+<?php
+
+declare(strict_types=1);
+
+namespace WorkflowEngine\Api\Handler;
+
+use WorkflowEngine\Api\ApiRequest;
+use WorkflowEngine\Api\ApiResult;
+use WorkflowEngine\Api\ApiServices;
+use WorkflowEngine\Api\RequestValidationException;
+use WorkflowEngine\Approval\Approval;
+use WorkflowEngine\Approval\ApprovalDenial;
+use WorkflowEngine\Approval\ApprovalGate;
+use WorkflowEngine\Approval\OpenApproval;
+use WorkflowEngine\Exception\ApprovalDeniedException;
+use WorkflowEngine\Exception\NotFoundException;
+use WorkflowEngine\Instance\InstanceStatus;
+use WorkflowEngine\Instance\WorkflowInstance;
+
+/**
+ * «Meine Freigaben» auflisten, ansehen und entscheiden (ADR 18). Sichtbar ist, was zu den
+ * Rollen der anfragenden Person gehört; wer entscheiden darf, prüft die Engine. Das
+ * Admin-Recht erlaubt nur das Ansehen.
+ *
+ * @internal Aufruf nur über {@see \WorkflowEngine\Api\WorkflowApi::handle()}: dort laufen
+ *           Zugriff, Admin-Recht, Guard und das Fehlerformat (ADR 16).
+ */
+final readonly class ApprovalHandler
+{
+    public const int MAX_LIMIT = 200;
+
+    /** Grund neben denen von {@see ApprovalDenial}: schon entschieden oder nicht mehr offen. */
+    public const string NOT_OPEN = 'not_open';
+
+    public function __construct(
+        private ApiServices $s,
+        private ApprovalGate $gate,
+    ) {
+    }
+
+    public function list(ApiRequest $request): ApiResult
+    {
+        $roles = $this->gate->approvers->rolesOf($request->access()->actor);
+        $open = $this->gate->repository->openFor(
+            $roles,
+            $request->queryInt('limit', 50, 1, self::MAX_LIMIT),
+            $request->queryInt('offset', 0, 0, PHP_INT_MAX),
+        );
+        $now = $this->s->engine->now();
+
+        return ApiResult::ok([
+            'approvals' => array_map(static fn (OpenApproval $o): array => self::item(
+                $o->approval,
+                $o->definitionId,
+                $o->definitionName,
+                $o->subjectType,
+                $o->subjectId,
+                $now,
+            ), $open),
+            'total' => $this->gate->repository->countOpenFor($roles),
+        ]);
+    }
+
+    public function show(ApiRequest $request): ApiResult
+    {
+        $approval = $this->gate->repository->findApproval($request->intArg('id'))
+            ?? throw NotFoundException::approval($request->intArg('id'));
+        $access = $request->access();
+        if (!$access->admin && !$this->gate->hasRole($approval, $access->actor)) {
+            throw new ApprovalDeniedException(ApprovalDenial::Role);
+        }
+        $instance = $this->s->workflows->findInstance($approval->instanceId) ?? throw NotFoundException::instance($approval->instanceId);
+        $definition = $this->s->workflows->findDefinition($instance->definitionId, $instance->definitionVersion);
+
+        $open = $approval->isOpen() && $instance->status === InstanceStatus::WaitingEvent && $instance->currentStep === $approval->step;
+        $blocked = $open ? $this->gate->denial($approval, $instance, $access->actor)?->value : self::NOT_OPEN;
+        $earlier = array_filter(
+            $this->gate->repository->approvalsOf($instance->id),
+            static fn (Approval $a): bool => $a->id < $approval->id && $a->actor !== null,
+        );
+
+        return ApiResult::ok(self::item(
+            $approval,
+            $instance->definitionId,
+            $definition->name,
+            $instance->subjectType,
+            $instance->subjectId,
+            $this->s->engine->now(),
+        ) + self::decision($approval) + [
+            'instanceStatus' => $instance->status->value,
+            'canDecide' => $blocked === null,
+            'blockedReason' => $blocked,
+            'fields' => SubmittedFields::of($definition, $instance, $this->s->workflows->findHistory($instance->id)),
+            'previous' => array_values(array_map(static fn (Approval $a): array => [
+                'id' => $a->id,
+                'step' => $a->step,
+                'title' => $a->title,
+                'role' => $a->role,
+                'level' => $a->level,
+            ] + self::decision($a), $earlier)),
+        ]);
+    }
+
+    public function approve(ApiRequest $request): ApiResult
+    {
+        return self::brief($this->s->engine->approve($request->intArg('id'), $request->access()->actor, self::comment($request)));
+    }
+
+    public function reject(ApiRequest $request): ApiResult
+    {
+        return self::brief($this->s->engine->reject($request->intArg('id'), $request->access()->actor, self::comment($request)));
+    }
+
+    private static function comment(ApiRequest $request): ?string
+    {
+        $comment = $request->body['comment'] ?? null;
+        if ($comment !== null && !is_string($comment)) {
+            throw RequestValidationException::field('comment', "'comment' muss ein Text sein.");
+        }
+
+        return $comment;
+    }
+
+    private static function brief(WorkflowInstance $instance): ApiResult
+    {
+        return ApiResult::ok(['id' => $instance->id, 'status' => $instance->status->value, 'currentStep' => $instance->currentStep]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function item(
+        Approval $a,
+        string $definitionId,
+        string $definitionName,
+        ?string $subjectType,
+        ?string $subjectId,
+        \DateTimeImmutable $now,
+    ): array {
+        return [
+            'id' => $a->id,
+            'instanceId' => $a->instanceId,
+            'definitionId' => $definitionId,
+            'definitionName' => $definitionName,
+            'step' => $a->step,
+            'title' => $a->title,
+            'role' => $a->role,
+            'level' => $a->level,
+            'subjectType' => $subjectType,
+            'subjectId' => $subjectId,
+            'requestedAt' => ApiResult::time($a->requestedAt),
+            'dueAt' => ApiResult::time($a->dueAt),
+            'overdue' => $a->isOverdue($now),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function decision(Approval $a): array
+    {
+        return [
+            'state' => $a->state->value,
+            'decidedAt' => ApiResult::time($a->decidedAt),
+            'decidedBy' => $a->actor === null ? null : ['id' => $a->actor->id, 'name' => $a->actor->name],
+            'comment' => $a->comment,
+        ];
+    }
+}

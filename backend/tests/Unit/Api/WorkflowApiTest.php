@@ -173,8 +173,8 @@ final class WorkflowApiTest extends TestCase
         $keys = static fn (WorkflowApi $api): array => array_map(static fn ($r): string => $r->key, $api->routes());
 
         self::assertSame(Routes::routeList(), $keys(new WorkflowApi($this->api->services)));
-        $without = new CoreApiHarness(withDataSources: false, withPublications: false);
-        self::assertSame(Routes::routeList(false, false), $keys(new WorkflowApi($without->services)));
+        $without = new CoreApiHarness(withDataSources: false, withPublications: false, withApprovals: false);
+        self::assertSame(Routes::routeList(false, false, false), $keys(new WorkflowApi($without->services)));
     }
 
     public function testRoutesCarryMethodPathAndAdminArea(): void

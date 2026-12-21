@@ -24,6 +24,9 @@ final class ContextKeys
     /** Bereits angewendete Ereignis-IDs (Idempotenz, Q-04). */
     public const string APPLIED_EVENTS = '__appliedEventIds';
 
+    /** Actor-IDs aller, die in diesem Durchlauf Angaben eingereicht haben (Vier-Augen, ADR 18). */
+    public const string SUBMITTED_BY = '__submittedBy';
+
     private function __construct()
     {
     }

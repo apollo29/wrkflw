@@ -11,6 +11,7 @@ use WorkflowEngine\Api\RequestValidationException;
 use WorkflowEngine\Exception\NotFoundException;
 use WorkflowEngine\Instance\ContextKeys;
 use WorkflowEngine\Instance\HistoryEntry;
+use WorkflowEngine\Instance\HistoryKind;
 use WorkflowEngine\Instance\InstanceFilter;
 use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Instance\InstanceSummary;
@@ -34,7 +35,8 @@ final readonly class InstanceHandler
     {
         $instance = $this->s->engine->start(
             $request->arg('def'),
-            $request->object('context'),
+            // Interne Schlüssel (`__…`) setzt nur die Engine (ADR 6, ADR 18).
+            ContextKeys::stripInternal($request->object('context')),
             $request->string('subjectType'),
             $request->string('subjectId'),
         );
@@ -82,13 +84,22 @@ final readonly class InstanceHandler
     public function currentStep(ApiRequest $request): ApiResult
     {
         $instance = $this->find($request);
-        $step = $this->s->workflows->findDefinition($instance->definitionId, $instance->definitionVersion)->step($instance->currentStep);
+        $definition = $this->s->workflows->findDefinition($instance->definitionId, $instance->definitionVersion);
+        $step = $definition->step($instance->currentStep);
 
         $events = [];
         foreach ($step->transitions as $transition) {
             if ($transition->event !== null && !isset($events[$transition->event])) {
                 $events[$transition->event] = ['event' => $transition->event, 'label' => $transition->label ?? $transition->event];
             }
+        }
+
+        $context = ContextKeys::stripInternal($instance->context);
+        $approval = null;
+        if ($step->isApproval()) {
+            // Hier schaut eine andere Person zu als am Formular (ADR 18).
+            $context = array_diff_key($context, SubmittedFields::sensitive($definition));
+            $approval = $this->openApproval($instance);
         }
 
         return ApiResult::ok([
@@ -102,8 +113,8 @@ final readonly class InstanceHandler
             'events' => array_values($events),
             // Nur anbieten, was die Engine danach nicht mit 409 abweist.
             'canGoBack' => $this->s->engine->canGoBack($instance),
-            'context' => (object) ContextKeys::stripInternal($instance->context),
-        ]);
+            'context' => (object) $context,
+        ] + ($approval === null ? [] : ['approval' => $approval]));
     }
 
     public function postEvent(ApiRequest $request): ApiResult
@@ -113,6 +124,7 @@ final readonly class InstanceHandler
             $request->required('event'),
             $request->object('payload'),
             $request->idempotencyKey,
+            $request->access()->actor,
         );
 
         return ApiResult::ok(self::brief($instance));
@@ -132,15 +144,44 @@ final readonly class InstanceHandler
     {
         $instance = $this->find($request);
 
+        $decisions = [];
+        foreach ($this->s->engine->approvals()?->repository->approvalsOf($instance->id) ?? [] as $approval) {
+            $decisions[$approval->id] = ['actorName' => $approval->actor?->name, 'comment' => $approval->comment];
+        }
+
         return ApiResult::ok([
             'instanceId' => $instance->id,
             'history' => array_map(static fn (HistoryEntry $e): array => [
                 'kind' => $e->kind->value,
                 'step' => $e->step,
-                'detail' => (object) $e->detail,
+                // Name und Kommentar stehen an der Freigabe, nicht im Verlauf (F-91).
+                'detail' => (object) ($e->detail + (
+                    in_array($e->kind, [HistoryKind::Approved, HistoryKind::Rejected], true) && is_int($e->detail['approvalId'] ?? null)
+                        ? $decisions[$e->detail['approvalId']] ?? []
+                        : []
+                )),
                 'at' => ApiResult::time($e->at),
             ], $this->s->workflows->findHistory($instance->id)),
         ]);
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function openApproval(WorkflowInstance $instance): ?array
+    {
+        foreach ($this->s->engine->approvals()?->repository->approvalsOf($instance->id) ?? [] as $approval) {
+            if ($approval->isOpen()) {
+                return [
+                    'id' => $approval->id,
+                    'role' => $approval->role,
+                    'level' => $approval->level,
+                    'dueAt' => ApiResult::time($approval->dueAt),
+                ];
+            }
+        }
+
+        return null;
     }
 
     private function find(ApiRequest $request): WorkflowInstance

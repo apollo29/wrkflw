@@ -71,7 +71,7 @@ if (!str_contains($database, 'demo') && getenv('WF_DEMO_SEED_FORCE') !== '1') {
 (new SchemaMigrator($db))->migrate();
 $schema = $db->getSchemaBuilder();
 $schema->disableForeignKeyConstraints();
-foreach (['wf_history', 'wf_instance', 'wf_definition', 'wf_template', 'wf_trigger_lock', 'wf_rest_connection', 'wf_rest_model', 'wf_trigger', 'wf_audit', 'wf_rest_endpoint', 'wf_publication'] as $table) {
+foreach (['wf_approval', 'wf_history', 'wf_instance', 'wf_definition', 'wf_template', 'wf_trigger_lock', 'wf_rest_connection', 'wf_rest_model', 'wf_trigger', 'wf_audit', 'wf_rest_endpoint', 'wf_publication'] as $table) {
     $db->table($table)->truncate();
 }
 $schema->enableForeignKeyConstraints();

@@ -132,7 +132,8 @@ final class SchemaMigratorTest extends IntegrationTestCase
         }
         $this->insertData();
 
-        self::assertSame([], $this->migrator()->migrate(), '3.x ist auf dem Stand von 4.0');
+        self::assertSame(['4.0.0-001-approval'], $this->migrator()->migrate(), 'nur, was seit 4.0 dazukam');
+        self::assertSame([], $this->migrator()->migrate());
         self::assertSame(Migrations::names(), $this->migrator()->appliedMigrations());
         self::assertSame($fresh, $this->columns());
         $this->assertRunsContinue();

@@ -4,7 +4,7 @@ Dieser Leitfaden beschreibt, was eine Host-App beim Umstieg auf Engine `v4.0.0` 
 und was unverändert bleibt. 4.0 bündelt die Teil-Issues aus #47 (Paketschnitt, Ablage über
 einen Query-Builder, Migrationen, Laravel-Integration, Web Components, Freigaben), damit
 Hosts nur einmal migrieren. Die Kapitel kommen mit den Teil-Issues dazu; dieser Stand
-enthält Kapitel 1 (#42) und 2 (#43).
+enthält Kapitel 1 (#42), 2 (#43) und 4 (#50).
 
 ## 1. Kern ohne Slim, REST-API als Adapter (#42, ADR 16)
 
@@ -117,8 +117,8 @@ mit, ohne `laravel/framework`.
 php vendor/apollo29/workflow-engine/backend/bin/migrate.php   # WF_DB_DSN oder DB_* wie bisher
 ```
 
-- **3.x-Datenbank:** Es gibt nichts zu ändern; der Lauf meldet «bereits auf dem neuesten
-  Stand». Die Buchführung in `wf_schema_version` (Namen mit `.sql`) gilt weiter.
+- **3.x-Datenbank:** Der Lauf legt nur an, was seit 4.0 dazukam (Kapitel 4); bestehende
+  Tabellen ändern sich nicht. Die Buchführung in `wf_schema_version` (Namen mit `.sql`) gilt weiter.
 - **2.x-Datenbank:** Alle Migrationen seit 2.x laufen wie in 3.x, jetzt über den
   Schema-Builder und auch unter MySQL 8.4 (keine MariaDB-Syntax mehr).
 - **Leere Datenbank:** Alle Tabellen werden angelegt.
@@ -186,3 +186,20 @@ $repo = new DatabaseWorkflowRepository($db, $clock);
 Wer die Tabellen der Engine selbst liest, findet sie unverändert (gleiche Namen, Spalten und
 Indizes). JSON-Spalten sind auf MariaDB weiterhin `LONGTEXT` mit Prüfung.
 
+## 4. Freigaben (#50, ADR 18)
+
+Neu und freiwillig: Schritte der Art `approval`, die eine Person mit einer Rolle freigibt oder
+ablehnt. Einrichten und Beispiel: [`docs/freigaben.md`](freigaben.md). Auch ohne Freigaben zu
+beachten:
+
+- **Schema:** Die Migration `4.0.0-001-approval` legt die Tabelle `wf_approval` an; bestehende
+  Tabellen bleiben unverändert. Auf einer 3.x-Datenbank ist das die einzige,
+  die der Lauf aus Kapitel 2 einspielt.
+- **Neuer Status `rejected`:** `InstanceStatus`, `HistoryKind` und `StepType` haben neue Fälle.
+  Ein `match` ohne `default` und eigene Oberflächen müssen sie kennen; `countByStatus()` und
+  `counts` in `GET /instances` enthalten `rejected`. Der Angular-Client dieser Version kennt ihn.
+- **`handleEvent()`** hat ein letztes, optionales Argument `?Actor $actor`. Hosts mit Freigaben
+  geben es mit; die REST-API tut das selbst.
+- **`POST /workflows/{def}/instances`** entfernt Schlüssel mit `__` aus `context`; die gehören
+  der Engine (ADR 6).
+- **`GET /capabilities`** enthält zusätzlich `approvals`.

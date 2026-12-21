@@ -55,6 +55,7 @@ final readonly class CatalogHandler
             'dataSources' => $this->s->dataSources !== null,
             'apiEndpoints' => $this->s->dataSources?->endpoints !== null,
             'publications' => $this->s->publications !== null,
+            'approvals' => $this->s->engine->approvals() !== null,
         ]);
     }
 

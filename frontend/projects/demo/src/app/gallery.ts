@@ -40,6 +40,7 @@ export class Gallery {
     'completed',
     'failed',
     'cancelled',
+    'rejected',
   ];
   protected readonly instancePill = instanceStatusPill;
   protected readonly definitionPills = (['active', 'draft', 'inactive'] as const).map(
