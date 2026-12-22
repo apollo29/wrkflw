@@ -1,5 +1,9 @@
 import { inject } from '@angular/core';
-import type { WfInstancesApi, WfPublicationsApi } from '@apollo29/workflow-elements/admin';
+import type {
+  WfDataSourcesApi,
+  WfInstancesApi,
+  WfPublicationsApi,
+} from '@apollo29/workflow-elements/admin';
 import type { WfEditorApi } from '@apollo29/workflow-elements/editor';
 import type {
   WfApprovalApi,
@@ -69,7 +73,8 @@ export function elementsConfig(): WfElementsConfig {
     WfTemplatesApi &
     WfEditorApi &
     WfInstancesApi &
-    WfPublicationsApi = {
+    WfPublicationsApi &
+    WfDataSourcesApi = {
     currentStep: (id, signal) => request(() => api.instances.currentStep(id), signal),
     sendEvent: (id, event, payload, key) =>
       request(() => api.instances.sendEvent(id, event, payload, key)),
@@ -109,6 +114,21 @@ export function elementsConfig(): WfElementsConfig {
     createPublication: (body) => request(() => api.publications.create(body)),
     updatePublication: (name, body) => request(() => api.publications.update(name, body)),
     deletePublication: (name) => request(() => api.publications.delete(name)),
+    connections: (signal) => request(() => api.dataSources.connections(), signal),
+    connection: (id, signal) => request(() => api.dataSources.connection(id), signal),
+    createConnection: (body) => request(() => api.dataSources.createConnection(body)),
+    updateConnection: (id, body) => request(() => api.dataSources.updateConnection(id, body)),
+    replaceSecret: (id, secret) => request(() => api.dataSources.replaceSecret(id, secret)),
+    deleteConnection: (id) => request(() => api.dataSources.deleteConnection(id)),
+    testConnection: (id) => request(() => api.dataSources.testConnection(id)),
+    connectionUsage: (id, signal) => request(() => api.dataSources.connectionUsage(id), signal),
+    endpoints: (signal) => request(() => api.dataSources.endpoints(), signal),
+    endpoint: (name, signal) => request(() => api.dataSources.endpoint(name), signal),
+    createEndpoint: (body) => request(() => api.dataSources.createEndpoint(body)),
+    updateEndpoint: (name, body) => request(() => api.dataSources.updateEndpoint(name, body)),
+    deleteEndpoint: (name) => request(() => api.dataSources.deleteEndpoint(name)),
+    sourceAudit: (type, id, limit, signal) =>
+      request(() => api.dataSources.audit({ type, id, limit }), signal),
   };
   return {
     api: access,

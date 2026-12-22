@@ -75,6 +75,16 @@ describe('elementsConfig', () => {
       fixedInputs: {},
       urlInputs: [],
     };
+    const connection = { id: 'a b', name: 'A', baseUrl: 'https://a', authType: 'none' } as const;
+    const endpoint = {
+      name: 'k',
+      label: 'K',
+      connection: 'a',
+      method: 'GET',
+      path: '/',
+      requestSchema: null,
+      responseFields: [],
+    };
     const calls: [Promise<unknown>, string, string][] = [
       [api.definitions!(signal), 'GET', '/api/workflows'],
       [api.versions!('a b', signal), 'GET', '/api/workflows/a%20b/versions'],
@@ -107,6 +117,24 @@ describe('elementsConfig', () => {
       [api.createPublication!(publication), 'POST', '/api/publications'],
       [api.updatePublication!('a b', publication), 'PUT', '/api/publications/a%20b'],
       [api.deletePublication!('a b'), 'DELETE', '/api/publications/a%20b'],
+      [api.connections!(signal), 'GET', '/api/data-sources/connections'],
+      [api.connection!('a b', signal), 'GET', '/api/data-sources/connections/a%20b'],
+      [api.createConnection!(connection), 'POST', '/api/data-sources/connections'],
+      [api.updateConnection!('a b', connection), 'PUT', '/api/data-sources/connections/a%20b'],
+      [api.replaceSecret!('a b', 's'), 'PUT', '/api/data-sources/connections/a%20b/secret'],
+      [api.deleteConnection!('a b'), 'DELETE', '/api/data-sources/connections/a%20b'],
+      [api.testConnection!('a b'), 'POST', '/api/data-sources/connections/a%20b/test'],
+      [api.connectionUsage!('a b', signal), 'GET', '/api/data-sources/connections/a%20b/usage'],
+      [api.endpoints!(signal), 'GET', '/api/data-sources/endpoints'],
+      [api.endpoint!('k', signal), 'GET', '/api/data-sources/endpoints/k'],
+      [api.createEndpoint!(endpoint), 'POST', '/api/data-sources/endpoints'],
+      [api.updateEndpoint!('k', endpoint), 'PUT', '/api/data-sources/endpoints/k'],
+      [api.deleteEndpoint!('k'), 'DELETE', '/api/data-sources/endpoints/k'],
+      [
+        api.sourceAudit!('connection', 'a', 5, signal),
+        'GET',
+        '/api/data-sources/audit?type=connection&id=a&limit=5',
+      ],
     ];
     for (const [answer, method, url] of calls) {
       http.expectOne((q) => q.method === method && q.urlWithParams === url).flush({ url });

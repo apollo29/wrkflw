@@ -127,6 +127,9 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 - **Veröffentlichungen ohne Angular (#76, ADR 19):** `<wf-publication-manager>` in `wf-admin.js`: anlegen,
   Startangaben festlegen, Adresse kopieren, löschen, mit Schutz vor ungespeicherten Änderungen. Ereignis
   `wf-publication-change`.
+- **Datenquellen ohne Angular (#76, ADR 19):** `<wf-source-manager>` in `wf-admin.js`, vorerst mit Verbindungen
+  und Endpunkten: Verbindung testen, Zugangsdaten ersetzen, Verwendung und Protokoll. Zugangsdaten zeigt es nie,
+  nur ob welche hinterlegt sind. Ereignis `wf-source-change`. Die Seite im Angular-Client bleibt noch dieselbe.
 - **Composer-Paket (#45):** ohne `backend/demo`; die Demo startet nur im Repository.
 - **Demo ohne Framework (#45):** `backend/demo/host`, eine kleine Host-App mit allen Web Components,
   CSRF-Schutz, strenger Content-Security-Policy und Rechten je Route. Der Seed bringt den Ablauf `spesen`

@@ -2,7 +2,11 @@ import type {
   ActionInfo,
   ApiEndpointInfo,
   ApiErrorBody,
+  AuditEntry,
   Capabilities,
+  Connection,
+  ConnectionInput,
+  ConnectionTest,
   CurrentStep,
   DefinitionSummary,
   DefinitionVersion,
@@ -13,6 +17,7 @@ import type {
   ModelInfo,
   Publication,
   PublicationInput,
+  RestEndpoint,
   SavedDefinition,
   SaveDefinitionRequest,
   Template,
@@ -134,6 +139,39 @@ export interface WfPublicationsApi extends Pick<
   deletePublication(name: string): Promise<unknown>;
 }
 
+/** Was die Datenquellen brauchen; Antworten wie in `docs/openapi.yaml`. Alles verlangt das Admin-Recht. */
+export interface WfDataSourcesApi extends Pick<WfPublicationsApi, 'capabilities'> {
+  connections(signal: AbortSignal): Promise<{ readonly connections: readonly Connection[] }>;
+  /** Zugangsdaten stehen nie in einer Antwort, nur `secretStored`. */
+  connection(id: string, signal: AbortSignal): Promise<Connection>;
+  /** 409, wenn es die ID schon gibt. */
+  createConnection(connection: ConnectionInput & { readonly id: string }): Promise<Connection>;
+  /** Ohne Zugangsdaten; die ersetzt nur {@link replaceSecret}. */
+  updateConnection(id: string, connection: ConnectionInput): Promise<Connection>;
+  replaceSecret(id: string, secret: string): Promise<Connection>;
+  /** 422, solange etwas die Verbindung verwendet. */
+  deleteConnection(id: string): Promise<unknown>;
+  testConnection(id: string): Promise<ConnectionTest>;
+  connectionUsage(id: string, signal: AbortSignal): Promise<ConnectionUsage>;
+  endpoints(signal: AbortSignal): Promise<{ readonly endpoints: readonly RestEndpoint[] }>;
+  endpoint(name: string, signal: AbortSignal): Promise<RestEndpoint>;
+  createEndpoint(endpoint: RestEndpoint): Promise<RestEndpoint>;
+  updateEndpoint(name: string, endpoint: RestEndpoint): Promise<RestEndpoint>;
+  deleteEndpoint(name: string): Promise<unknown>;
+  /** Die neusten Einträge des Protokolls zu einem Objekt. */
+  sourceAudit(
+    type: string,
+    id: string,
+    limit: number,
+    signal: AbortSignal,
+  ): Promise<{ readonly entries: readonly AuditEntry[] }>;
+}
+
+export interface ConnectionUsage {
+  readonly models: readonly string[];
+  readonly endpoints?: readonly string[];
+}
+
 /** Zugang zur API für alle Elemente. */
 export interface WfElementsApi
   extends
@@ -143,7 +181,8 @@ export interface WfElementsApi
     WfTemplatesApi,
     WfEditorApi,
     WfInstancesApi,
-    WfPublicationsApi {}
+    WfPublicationsApi,
+    WfDataSourcesApi {}
 
 /**
  * Ein Fehler der Engine-API (ADR 11). `code` ist `network`, wenn der Server nicht
@@ -296,5 +335,28 @@ export function fetchApi(
     updatePublication: (name, body) =>
       send('PUT', path('publications', name), { body: { ...body } }),
     deletePublication: (name) => send('DELETE', path('publications', name)),
+    connections: (signal) => send('GET', '/data-sources/connections', { signal }),
+    connection: (id, signal) => send('GET', path('data-sources', 'connections', id), { signal }),
+    createConnection: (body) => send('POST', '/data-sources/connections', { body: { ...body } }),
+    updateConnection: (id, body) =>
+      send('PUT', path('data-sources', 'connections', id), { body: { ...body } }),
+    replaceSecret: (id, secret) =>
+      send('PUT', path('data-sources', 'connections', id, 'secret'), { body: { secret } }),
+    deleteConnection: (id) => send('DELETE', path('data-sources', 'connections', id)),
+    testConnection: (id) => send('POST', path('data-sources', 'connections', id, 'test')),
+    connectionUsage: (id, signal) =>
+      send('GET', path('data-sources', 'connections', id, 'usage'), { signal }),
+    endpoints: (signal) => send('GET', '/data-sources/endpoints', { signal }),
+    endpoint: (name, signal) => send('GET', path('data-sources', 'endpoints', name), { signal }),
+    createEndpoint: (body) => send('POST', '/data-sources/endpoints', { body: { ...body } }),
+    updateEndpoint: (name, body) =>
+      send('PUT', path('data-sources', 'endpoints', name), { body: { ...body } }),
+    deleteEndpoint: (name) => send('DELETE', path('data-sources', 'endpoints', name)),
+    sourceAudit: (type, id, limit, signal) =>
+      send(
+        'GET',
+        `/data-sources/audit?type=${encodeURIComponent(type)}&id=${encodeURIComponent(id)}&limit=${limit}`,
+        { signal },
+      ),
   };
 }

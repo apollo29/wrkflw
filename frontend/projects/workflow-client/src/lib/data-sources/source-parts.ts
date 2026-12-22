@@ -21,6 +21,7 @@ import { wfConfirmDiscard } from '../shell/unsaved-changes';
 import { WfButton } from '../ui/button';
 import { WfDialogService } from '../ui/dialog';
 import { WfSegment, WfSegmentOption } from '../ui/segment';
+import { auditText } from './audit-text';
 import type { FormErrors } from './data-source-forms';
 
 export type SourceArea = 'verbindungen' | 'modelle' | 'endpunkte' | 'trigger';
@@ -117,42 +118,6 @@ export class WfDsList {
   ]);
 }
 
-/** «vor 2 Tagen» und Ähnliches für das Protokoll. */
-export function relativeWhen(i18n: WfI18n, at: string, now = Date.now()): string {
-  const minutes = Math.floor((now - new Date(at).getTime()) / 60_000);
-  if (!(minutes >= 1)) {
-    return i18n.t('sources.when.now');
-  }
-  if (minutes < 60) {
-    return i18n.t('sources.when.minutes', { n: minutes });
-  }
-  const hours = Math.floor(minutes / 60);
-  return hours < 24
-    ? i18n.t('sources.when.hours', { n: hours })
-    : i18n.t('sources.when.days', { n: Math.floor(hours / 24) });
-}
-
-/** Klartext einer Protokollzeile, ohne Geheimnisse (die stehen nie im Protokoll). */
-export function auditText(i18n: WfI18n, e: AuditEntry, now = Date.now()): string {
-  const verb = e.action.split('.').at(-1) ?? e.action;
-  const key = `sources.audit.${verb}`;
-  const action =
-    i18n.tDynamic(key) !== key
-      ? i18n.tDynamic(key)
-      : i18n.t('sources.audit.other', { action: e.action });
-  const changed = Array.isArray(e.detail['changed'])
-    ? (e.detail['changed'] as unknown[]).filter((c) => typeof c === 'string')
-    : [];
-  const text = i18n.t('sources.audit.entry', {
-    action,
-    actor: e.actor.name || e.actor.id,
-    when: relativeWhen(i18n, e.at, now),
-  });
-  return changed.length > 0
-    ? text + i18n.t('sources.audit.changed', { fields: changed.join(', ') })
-    : text;
-}
-
 /** Aufklappbares Protokoll mit den letzten 5 Einträgen zu einem Objekt. */
 @Component({
   selector: 'wf-ds-audit',
@@ -200,7 +165,7 @@ export class WfDsAudit {
   }
 
   protected text(e: AuditEntry): string {
-    return auditText(this.i18n, e);
+    return auditText((key, params) => this.i18n.tDynamic(key, params), e);
   }
 
   protected time(at: string): string {

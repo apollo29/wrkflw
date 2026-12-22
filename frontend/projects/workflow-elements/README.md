@@ -10,7 +10,7 @@ Angular). Fertige ESM-Bundles, der Host baut nichts. Hintergrund:
 | `wf-elements.js` | `@apollo29/workflow-elements` | `<wf-runner>`, `<wf-approvals>`, `<wf-approval>`, `<wf-overview>` |
 | `wf-templates.js` | `@apollo29/workflow-elements/templates` | `<wf-templates>` mit HTML-Editor (TipTap), fünfmal so gross |
 | `wf-editor.js` | `@apollo29/workflow-elements/editor` | `<wf-editor>`; lädt bei Bedarf `wf-templates.js` nach |
-| `wf-admin.js` | `@apollo29/workflow-elements/admin` | `<wf-instances>`, `<wf-publication-manager>`; nur für die Verwaltung |
+| `wf-admin.js` | `@apollo29/workflow-elements/admin` | `<wf-instances>`, `<wf-publication-manager>`, `<wf-source-manager>`; nur für die Verwaltung |
 
 ## Einbinden
 
@@ -236,6 +236,37 @@ erklärt das Element, was fehlt; es fragt dafür `GET /capabilities`. Workflows 
 | Methoden | `save(): Promise<boolean>`; `refresh()`, offene Eingaben bleiben |
 | Ereignis | `wf-publication-change`; `detail`: `{publication}`, `null` ohne Auswahl und beim Anlegen |
 | `::part` | `card`, `title`, `layout`, `list`, `item`, `link`, `pill`, `hint`, `button`, `button-new`, `button-primary`, `button-danger`, `form`, `subtitle`, `field`, `field-label`, `input`, `checkbox`, `error`, `inputs`, `group`, `note`, `text`, `notice`, `actions`, `dialog`, `dialog-title`, `banner` |
+
+Ungespeicherte Änderungen schützt es wie `<wf-templates>`.
+
+## `<wf-source-manager>`
+
+```html
+<script type="module" src="/vendor/wrkflw/wf-admin.js" nonce="{{ $nonce }}"></script>
+<wf-source-manager api-base="/api/wrkflw" area="connections" source-id="kurs-api"></wf-source-manager>
+```
+
+Datenquellen: Verbindungen zu fremden Diensten samt Test, Endpunkte für den Schritt «API-Aufruf», dazu
+Verwendung und Protokoll je Eintrag. Solange etwas einen Eintrag verwendet, ist Löschen gesperrt.
+Datenmodelle und Trigger folgen; bis dahin nennt die Verwendung Modelle ohne Link.
+
+**Zugangsdaten** zeigt das Element nie. Die API nennt nur, ob welche hinterlegt sind (`secretStored`).
+Eingegebene gehen einmal an die API, beim Anlegen oder über «Ersetzen». Danach sind sie auch aus dem Feld
+verschwunden, ebenso beim Abbrechen, beim Wechsel des Eintrags oder der Anmeldung und wenn das Element die
+Seite verlässt. In Attributen, Ereignissen und Meldungen stehen sie nie. Ein eigener `config.api` oder
+Protokolle im Host sehen den Körper dieser beiden Anfragen; dort nichts mitschreiben.
+
+`/data-sources` verlangt das Admin-Recht der Engine-API; ohne es steht statt der Seite eine Meldung mit
+«Erneut versuchen». Hat der Host keine Datenquellen eingerichtet (`dataSources` in `ApiServices`), erklärt
+das Element, was fehlt; es fragt dafür `GET /capabilities`.
+
+| | |
+| --- | --- |
+| Attribute | `api-base`, `area` (`connections`, `endpoints`; leer = `connections`), `source-id` (ID oder Name, leer = nur die Liste); das Element führt beide nach |
+| Property | `dirty`: Es gibt ungespeicherte Änderungen |
+| Methoden | `save(): Promise<boolean>`; `refresh()`, offene Eingaben bleiben |
+| Ereignis | `wf-source-change`; `detail`: `{area, sourceId}`, `sourceId` ist `null` ohne Auswahl und beim Anlegen |
+| `::part` | `card`, `title`, `areas`, `button-area`, `layout`, `list`, `item`, `link`, `pill`, `hint`, `button`, `button-new`, `button-primary`, `button-danger`, `button-remove`, `form`, `subtitle`, `field`, `field-label`, `input`, `error`, `group`, `row`, `text`, `notice`, `actions`, `audit`, `audit-title`, `dialog`, `dialog-title`, `banner` |
 
 Ungespeicherte Änderungen schützt es wie `<wf-templates>`.
 

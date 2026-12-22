@@ -25,7 +25,10 @@ interface TextControl extends Control {
   readonly value: string;
   readonly set: (value: string) => void;
   readonly mono?: boolean;
-  readonly type?: 'number' | 'date';
+  /** `password`: Der Browser soll weder ausfüllen noch speichern. */
+  readonly type?: 'number' | 'date' | 'password';
+  readonly inputMode?: 'url';
+  readonly rows?: number;
   readonly min?: number;
   readonly max?: number;
   readonly placeholder?: string;
@@ -70,7 +73,8 @@ export class Fields {
         list=${c.list ?? nothing}
         maxlength=${c.maxLength ?? nothing}
         placeholder=${c.placeholder ?? nothing}
-        autocomplete="off"
+        inputmode=${c.inputMode ?? nothing}
+        autocomplete=${c.type === 'password' ? 'new-password' : 'off'}
         ?readonly=${this.readOnly || c.readOnly}
         aria-invalid=${c.error ? 'true' : nothing}
         aria-describedby=${describedBy(c)}
@@ -88,6 +92,8 @@ export class Fields {
         part="input"
         class=${c.mono ? 'mono' : nothing}
         maxlength=${c.maxLength ?? nothing}
+        rows=${c.rows ?? nothing}
+        spellcheck=${c.mono ? 'false' : nothing}
         ?readonly=${this.readOnly}
         aria-invalid=${c.error ? 'true' : nothing}
         aria-describedby=${describedBy(c)}

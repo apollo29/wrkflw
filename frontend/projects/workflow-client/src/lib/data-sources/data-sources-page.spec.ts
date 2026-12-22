@@ -10,7 +10,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { provideWorkflowAdmin } from '../config/config';
 import { WfDialogService } from '../ui/dialog';
 import { WfDataSourcesPage } from './data-sources-page';
-import { auditText } from './source-parts';
+import { type AuditTranslate, auditText } from './audit-text';
 import { WfI18n } from '../i18n/i18n';
 
 const CONNECTION = {
@@ -494,6 +494,7 @@ describe('WfDataSourcesPage', () => {
   it('writes audit lines in plain text', () => {
     TestBed.configureTestingModule({});
     const i18n = TestBed.inject(WfI18n);
+    const t: AuditTranslate = (key, params) => i18n.tDynamic(key, params);
     const now = Date.parse('2026-11-05T12:00:00Z');
     const entry = (action: string, at: string, detail = {}) => ({
       at,
@@ -503,13 +504,13 @@ describe('WfDataSourcesPage', () => {
       objectId: 'a',
       detail,
     });
-    expect(auditText(i18n, entry('connection.secret_replaced', '2026-11-03T11:00:00Z'), now)).toBe(
+    expect(auditText(t, entry('connection.secret_replaced', '2026-11-03T11:00:00Z'), now)).toBe(
       'Zugangsdaten ersetzt von Ben · vor 2 Tag(en)',
     );
-    expect(auditText(i18n, entry('trigger.created', '2026-11-05T09:30:00Z'), now)).toBe(
+    expect(auditText(t, entry('trigger.created', '2026-11-05T09:30:00Z'), now)).toBe(
       'Angelegt von Ben · vor 2 Std.',
     );
-    expect(auditText(i18n, entry('model.checked', '2026-11-05T11:50:00Z'), now)).toBe(
+    expect(auditText(t, entry('model.checked', '2026-11-05T11:50:00Z'), now)).toBe(
       'Aktion «model.checked» von Ben · vor 10 Min.',
     );
   });
