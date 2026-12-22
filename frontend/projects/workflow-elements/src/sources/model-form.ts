@@ -49,12 +49,14 @@ export class ModelForm extends SourceForm<ModelDraft, RestModel> {
 
   /** Verwendete Felder mit Ort: «antrag-pruefung v3 · daten_laden». */
   #used: ReadonlyMap<string, string> = new Map();
+  #idIndex = -1;
   #sampleId = '';
   #sample: Sample | null = null;
   #sampling: AbortController | null = null;
 
   constructor(host: SourceHost, model: RestModel | null) {
     super(host, model === null ? newModel() : modelDraft(model), model?.name ?? null);
+    this.#idIndex = this.draft.fields.findIndex((f) => f.name === this.draft.idField);
   }
 
   title(): string {
@@ -146,9 +148,16 @@ export class ModelForm extends SourceForm<ModelDraft, RestModel> {
     return this.host.t('sources.model.usage.none');
   }
 
-  /** Wer in ein weiteres Feld «id2» tippt, schreibt zwischendurch «id»; das ID-Feld bleibt das erste. */
+  /**
+   * Zeile des ID-Felds. Der Name allein genügt nicht: Wer in ein anderes Feld «id2» tippt, schreibt
+   * zwischendurch «id».
+   */
   get #idRow(): number {
-    return this.draft.fields.findIndex((f) => f.name === this.draft.idField);
+    const { fields, idField } = this.draft;
+    if (fields[this.#idIndex]?.name !== idField) {
+      this.#idIndex = fields.findIndex((f) => f.name === idField);
+    }
+    return this.#idIndex;
   }
 
   #lockReason(f: FieldDraft, i: number): string | null {

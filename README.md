@@ -14,7 +14,7 @@ was passiert ist. Hintergrundausführung über Cron + DB-Polling.
 | --- | --- | --- |
 | `apollo29/workflow-engine` (Composer) | Engine, REST-API (Kern ohne Framework, Slim-Adapter über `suggest`), Ablage, Datenmodelle | Tag `vX.Y.Z` |
 | `@apollo29/workflow-client` (npm, GitHub Packages) | Angular: Übersicht, Editor, Runner, Vorlagen, Datenquellen | Tag `client-vX.Y.Z` |
-| `@apollo29/workflow-elements` (npm, GitHub Packages; Bundle am Release) | Web Components ohne Framework, ab 4.0: `<wf-runner>`, `<wf-approvals>`, `<wf-approval>`, `<wf-overview>`, `<wf-templates>`, `<wf-editor>`, `<wf-instances>`, `<wf-publication-manager>`, `<wf-source-manager>` | mit dem Client |
+| `@apollo29/workflow-elements` (npm, GitHub Packages; Bundle am Release) | Web Components ohne Framework, ab 4.0: `<wf-runner>`, `<wf-approvals>`, `<wf-approval>`, `<wf-overview>`, `<wf-templates>`, `<wf-editor>`, `<wf-instances>`, `<wf-publication-manager>`, `<wf-source-manager>`, `<wf-admin-nav>` | mit dem Client |
 
 ## Installieren
 

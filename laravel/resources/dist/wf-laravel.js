@@ -12,9 +12,9 @@ function configureWorkflowElements(config) {
 // projects/workflow-elements/src/laravel/index.ts
 var BUNDLES = [
   ["wf-runner wf-approvals wf-approval wf-overview", () => import("./wf-elements.js?v=0bff6ff8c438")],
-  ["wf-templates", () => import("./wf-templates.js?v=58ef36dd55a8")],
-  ["wf-editor", () => import("./wf-editor.js?v=c3f659efb414")],
-  ["wf-instances wf-publication-manager wf-source-manager", () => import("./wf-admin.js?v=4fa55ffd3450")]
+  ["wf-templates", () => import("./wf-templates.js?v=512d2dc3cf7a")],
+  ["wf-editor", () => import("./wf-editor.js?v=5c1b4f0c1462")],
+  ["wf-admin-nav wf-instances wf-publication-manager wf-source-manager", () => import("./wf-admin.js?v=bb0c399ac2d3")]
 ];
 function page2() {
   const content = document.querySelector('meta[name="wrkflw-config"]')?.content;
@@ -91,10 +91,32 @@ for (const [name, values] of Object.entries(EVENTS)) {
     }
     const next = new URL(fill(url, { ...detail }), location.href);
     if (next.origin === location.origin && next.href !== location.href) {
-      history.replaceState(history.state, "", next);
+      if (name === "wf-source-change") {
+        followSource(event.target, detail, next);
+      } else {
+        history.replaceState(history.state, "", next);
+      }
     }
   });
 }
+var entry = (source) => ({ ...history.state, wrkflw: source });
+function followSource(el, source, url) {
+  const area = el.getAttribute("area") || "connections";
+  if (area === source.area) {
+    history.replaceState(entry(source), "", url);
+  } else {
+    history.replaceState(entry({ area, id: el.getAttribute("source-id") }), "");
+    history.pushState(entry(source), "", url);
+  }
+}
+window.addEventListener("popstate", ({ state }) => {
+  const { wrkflw, turbo } = state ?? {};
+  const el = document.querySelector("wf-source-manager[data-url]");
+  if (el && wrkflw && !turbo) {
+    el.setAttribute("area", wrkflw.area);
+    el.setAttribute("source-id", wrkflw.id ?? "");
+  }
+});
 new MutationObserver(scan).observe(document.documentElement, { childList: true, subtree: true });
 document.addEventListener("turbo:load", () => configureWorkflowElements(settings()));
 configureWorkflowElements(settings());

@@ -62,6 +62,9 @@ test.describe('Datenquellen (9.16)', () => {
     await page.locator('[data-usage]').getByRole('button', { name: 'antrag' }).click();
     await expect(page).toHaveURL(/bereich=modelle&id=antrag/);
     await expect(page.locator('#model-label')).toHaveValue('Anträge');
+    await page.goBack();
+    await expect(page).toHaveURL(/bereich=verbindungen&id=antrag-api/);
+    await expect(page.locator('#connection-id')).toHaveValue('antrag-api');
   });
 
   test('Datenmodell: Beispiel abrufen, Feld übernehmen, gesperrtes «×»', async ({ page }) => {

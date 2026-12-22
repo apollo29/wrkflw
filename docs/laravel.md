@@ -228,13 +228,25 @@ Fehler, sonst höchstens einmal am Tag eine Warnung im Log. Node und Vite brauch
 | `<x-wrkflw::instances>` | alle Durchläufe | `status`, `instance-url` |
 | `<x-wrkflw::publication-manager>` | Veröffentlichungen | `publication` |
 | `<x-wrkflw::source-manager>` | Datenquellen | `area`, `source-id` |
+| `<x-wrkflw::admin-nav>` | Reiter der Verwaltung | `current`, je Seite eine Adresse |
 
-Jede schreibt das gleichnamige Element (`<wf-runner>` …) und reicht alle Attribute weiter, auch `class`. Ereignisse,
+Die Verwaltung läuft damit ganz ohne Angular und ohne eigenes Bundle. Die Reiter zwischen ihren Seiten:
+
+```blade
+<x-wrkflw::admin-nav current="instances" overview-url="/workflows" instances-url="/durchlaeufe"
+    templates-url="/vorlagen" publications-url="/oeffentlich" data-sources-url="/datenquellen" />
+```
+
+`current` ist `overview`, `instances`, `templates`, `publications` oder `data-sources`. Ohne Adresse fehlt der Reiter. Die
+Komponente erscheint nur mit dem Recht `wrkflw.admin`.
+
+Jede Komponente schreibt das gleichnamige Element (`<wf-runner>` …) und reicht alle Attribute weiter, auch `class`. Ereignisse,
 Farben und `::part` stehen im [README der Elemente](../frontend/projects/workflow-elements/README.md).
 
 - **Seiten der Verwaltung** schützt die App selbst, etwa mit `->can('wrkflw.admin')`. Die Daten schützt die API.
 - **Eigene Gruppe der API:** `api-base="/t/{{ $tenant }}/wrkflw"` angeben.
-- **`data-url`** hält die Adresse der Seite aktuell, wenn sich im Element etwas öffnet:
+- **`data-url`** hält die Adresse der Seite aktuell, wenn sich im Element etwas öffnet. Bei den Datenquellen ist ein
+  anderer Bereich ein eigener Eintrag im Verlauf; «Zurück» führt also vom Modell zur Verbindung:
 
 ```blade
 <x-wrkflw::runner :instance-id="$id" data-url="/antraege/{id}" />
@@ -327,6 +339,9 @@ Mit Trusted Types zusätzlich `trusted-types lit-html dompurify`, in Vorlagen un
 lädt das Skript selbst nach, auch aus einem Turbo-Frame. Nach einem Update des Pakets lädt die nächste Navigation die ganze
 Seite neu (`data-turbo-track`, `data-navigate-track`). Automatisch getestet ist das mit Turbo; `wire:navigate` ist mit
 Livewire 4.4 von Hand ausprobiert, samt Zurück und Upload.
+
+Mit Turbo geht eine ungespeicherte Eingabe beim Zurück-Knopf des Browsers ohne Rückfrage verloren, denn Turbo lässt ihn
+nicht aufhalten. Bei Links fragen die Elemente nach.
 
 ## Hintergrundlauf und Queue
 

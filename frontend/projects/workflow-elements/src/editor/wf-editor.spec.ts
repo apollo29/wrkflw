@@ -663,4 +663,41 @@ describe('<wf-editor>', () => {
     expect(el.definitionId).toBe('alles');
     expect(api.definition).toHaveBeenLastCalledWith('alles', expect.anything());
   });
+
+  it('schliesst eine offene Rückfrage, wenn die API wechselt', async () => {
+    await mount();
+    await set('definition-name', 'Geändert');
+    el.definitionId = 'frisch';
+    await settle();
+    expect(has('dialog')).toBe(true);
+    el.config = { api: fakeApi() as unknown as WfElementsApi };
+    await settle();
+    expect(has('dialog')).toBe(false);
+    expect(api.saveDefinition).not.toHaveBeenCalled();
+  });
+
+  it('schliesst die Rückfrage, wenn der Host zum offenen Workflow zurückkehrt', async () => {
+    await mount();
+    await set('definition-name', 'Geändert');
+    el.definitionId = 'frisch';
+    await settle();
+    expect(has('dialog')).toBe(true);
+    el.definitionId = 'alles';
+    await settle();
+    expect(has('dialog')).toBe(false);
+    expect(el.dirty).toBe(true);
+  });
+
+  it('lässt eine Rückfrage offen, die nicht vom Host kommt', async () => {
+    await mount();
+    await set('definition-name', 'Geändert');
+    document.dispatchEvent(
+      new CustomEvent('turbo:before-visit', { cancelable: true, detail: { url: '/weg' } }),
+    );
+    await settle();
+    expect(has('dialog')).toBe(true);
+    el.requestUpdate();
+    await settle();
+    expect(has('dialog')).toBe(true);
+  });
 });

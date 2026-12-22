@@ -455,9 +455,10 @@ nicht geben.
 
 ## 7. Angular-Client auf Web Components (#45, ADR 19)
 
-`@apollo29/workflow-client` zeigt Teile der Oberfläche über `@apollo29/workflow-elements` an, bisher
-Runner, Übersicht, Vorlagen, Editor und Instanzen. Selektoren, Eingaben, Ausgaben, `provideWorkflowAdmin()`, Routen, CSS-Variablen und
-Exporte bleiben; Anfragen gehen weiter über den `HttpClient` mit den Interceptors der Host-App. Das Paket der
+`@apollo29/workflow-client` zeigt die Oberfläche über `@apollo29/workflow-elements` an: Runner, Freigaben und
+die ganze Verwaltung. Angular bleibt der Rahmen (`<wf-admin-shell>`) mit den Reitern. Selektoren, Eingaben, Ausgaben,
+`provideWorkflowAdmin()`, Routen, CSS-Variablen und Exporte bleiben; Anfragen gehen weiter über den `HttpClient`
+mit den Interceptors der Host-App. Das Paket der
 Web Components kommt als Abhängigkeit in derselben Version mit, aus derselben Registry. Es bringt
 `lit` für seine Typen mit; im Browser läuft das Lit im Bundle.
 
@@ -508,8 +509,8 @@ gelten eigenes CSS, eigene Tests und Server-Rendering ebenso. Dazu:
   entfallen; `data-workflow`, `data-version` und `data-template` bleiben.
 - **Trusted Types:** TipTap kommt dazu, und beide Bundles laden auf derselben Seite:
   `trusted-types angular lit-html dompurify wrkflw-html ProseMirrorClipboard 'allow-duplicates'`. Das
-  gilt auch für den Editor; die Instanzen und Veröffentlichungen allein brauchen davon nur
-  `angular lit-html`. Die Datenquellen sind nicht geprüft.
+  gilt auch für den Editor; Instanzen, Veröffentlichungen und Datenquellen allein brauchen davon nur
+  `angular lit-html`.
 
   Das kostet Schutz: Mit `'allow-duplicates'` kann jedes Skript der Seite eine weitere Policy unter einem
   erlaubten Namen anlegen, die Namensliste hält dann kaum noch etwas auf. `wrkflw-html` und
@@ -595,6 +596,7 @@ Für die **Datenquellen** (`<wf-data-sources>`) gilt dasselbe für CSS, Tests, R
 - **Texte:** neu `sources.title`, `sources.id.taken`, `sources.name.taken`, `sources.connection.newTitle`,
   `sources.connection.secretPending`, `sources.endpoint.newTitle`, `sources.model.newTitle`,
   `sources.trigger.newTitle` und `sources.trigger.inputs.failed`; eigene vollständige Kataloge ergänzen sie.
+- **Texte ohne Wirkung:** `sources.model.opOff`, `sources.model.fieldWritableFor` und `sources.trigger.status`.
 
 Neu für **Freigaben**, ohne Folgen für bestehende Hosts: `workflowApprovalRoutes`, `<wf-my-approvals>`,
 `<wf-approval-detail>`, `WorkflowApi.approvals` und die Einstellungen `fileUrl` und `fileOrigins`

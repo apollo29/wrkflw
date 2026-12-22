@@ -78,7 +78,8 @@ export class WfDataSourcesPage implements WfUnsavedChanges {
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: { bereich, id: sourceId },
-      replaceUrl: true,
+      // Ein anderer Bereich ist ein eigener Eintrag im Verlauf: «Zurück» führt vom Modell zur Verbindung.
+      replaceUrl: area === this.area(),
     });
   }
 }

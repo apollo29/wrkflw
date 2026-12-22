@@ -12,6 +12,8 @@ interface UnsavedOptions {
  */
 export class UnsavedController implements ReactiveController {
   #saving: Promise<boolean> | null = null;
+  /** Steht die Rückfrage nach {@link mayDiscard} da? */
+  asking = false;
   readonly #running = new Set<Promise<unknown>>();
 
   constructor(
@@ -68,7 +70,15 @@ export class UnsavedController implements ReactiveController {
         return false;
       }
     }
-    return !this.host.dirty || this.options.ask();
+    if (!this.host.dirty) {
+      return true;
+    }
+    this.asking = true;
+    try {
+      return await this.options.ask();
+    } finally {
+      this.asking = false;
+    }
   }
 
   readonly #onVisit = (event: Event): void => {

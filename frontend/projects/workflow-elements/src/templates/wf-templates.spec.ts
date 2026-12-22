@@ -570,4 +570,28 @@ describe('<wf-templates>', () => {
     expect($('dialog')).toBeNull();
     expect(api.deleteTemplate).not.toHaveBeenCalled();
   });
+
+  it('schliesst die Rückfrage, wenn der Host zur offenen Vorlage zurückkehrt', async () => {
+    const api = fakeApi();
+    await mount(api, { 'template-id': 'info' });
+    type('#template-name', 'Meine');
+    el.templateId = 'antrag-ok';
+    await settle();
+    expect($('dialog')).not.toBeNull();
+    el.templateId = 'info';
+    await settle();
+    expect($('dialog')).toBeNull();
+    expect(el.dirty).toBe(true);
+
+    // Die Frage nach der fremden Änderung gehört zum Speichern und bleibt.
+    api.saveTemplate.mockRejectedValueOnce(new WfApiError(409, 'stale', 'Inzwischen geändert.'));
+    const saving = el.save();
+    el.templateId = 'antrag-ok';
+    await settle();
+    el.templateId = 'info';
+    await settle();
+    expect($('dialog').textContent).toContain('inzwischen');
+    $('[data-cancel]').click();
+    expect(await saving).toBe(false);
+  });
 });
