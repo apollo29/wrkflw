@@ -79,6 +79,7 @@ export function elementsConfig(): WfElementsConfig {
   return {
     api: access,
     messages: inject(WF_MESSAGES),
+    locale: 'de-CH', // Wie `format.ts` auf den übrigen Seiten.
     ...(uploadFile ? { uploadFile } : {}),
     ...(uploadImage ? { uploadImage } : {}),
   };

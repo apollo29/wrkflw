@@ -189,7 +189,7 @@ export class WfEditor extends WfElement {
       !this.#switching &&
       ((this.definitionId || null) !== this.#id || (this.version || null) !== this.#version)
     ) {
-      void this.#go(this.definitionId || null, this.version || null);
+      void this.#go();
     }
   }
 
@@ -208,13 +208,14 @@ export class WfEditor extends WfElement {
   }
 
   /** Der Host hat einen anderen Workflow gewählt. */
-  async #go(id: string | null, version: string | null): Promise<void> {
+  async #go(): Promise<void> {
     this.#switching = true;
     const ok = await this.#mayDiscard();
     this.#switching = false;
     if (ok) {
-      this.#id = id;
-      this.#version = version;
+      // Erst jetzt gelesen: Während der Rückfrage kann der Host weitergewechselt haben.
+      this.#id = this.definitionId || null;
+      this.#version = this.version || null;
       void this.#loadDefinition();
     }
     this.#reflect();

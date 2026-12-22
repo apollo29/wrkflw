@@ -221,6 +221,11 @@ export class WfTemplates extends WfElement {
       }
       return;
     }
+    if (!byUser) {
+      // Während der Rückfrage kann der Host weitergewechselt haben, z. B. über «Vorwärts».
+      type = asType(this.type);
+      id = this.templateId || null;
+    }
     const typeChanged = type !== this.#type;
     this.#type = type;
     this.#id = id;

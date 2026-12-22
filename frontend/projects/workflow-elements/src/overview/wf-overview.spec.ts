@@ -103,6 +103,31 @@ describe('<wf-overview>', () => {
     expect(el.renderRoot.querySelector('a, img')).toBeNull();
   });
 
+  it('zeigt das Datum in der Sprache der Texte, nicht in der der Seite', async () => {
+    document.documentElement.lang = 'en';
+    try {
+      await mount(fakeApi([summary('a')]));
+      expect(text()).toContain('geändert 02.01.2026');
+      el.config = { ...el.config, locale: 'en-US' };
+      await settle();
+      expect(text()).toContain('geändert Jan 2, 2026');
+      el.config = { ...el.config, locale: 'gibt_es_nicht' };
+      await settle();
+      expect(text()).toContain('geändert 02.01.2026');
+    } finally {
+      document.documentElement.lang = '';
+    }
+  });
+
+  it('verknüpft ältere Versionen auch bei einer ID mit Leerzeichen gültig', async () => {
+    await mount(fakeApi([summary('a b', { olderVersions: 1 })], [version(1)]));
+    $('[data-toggle]').click();
+    await settle();
+    const id = $('[data-toggle]').getAttribute('aria-controls')!;
+    expect(id).not.toContain(' ');
+    expect($('.older').id).toBe(id);
+  });
+
   it('verlinkt Editor, Version und «Neu»; ein Klick auf die Zeile folgt dem Link', async () => {
     await mount(fakeApi([summary('a/b', { olderVersions: 1 })], [version(1)]), {
       'editor-url': '/w/{id}',

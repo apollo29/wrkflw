@@ -380,6 +380,12 @@ gelten eigenes CSS, eigene Tests und Server-Rendering ebenso. Dazu:
   `trusted-types angular lit-html dompurify wrkflw-html ProseMirrorClipboard 'allow-duplicates'`. Der
   Angular-Editor läuft damit noch nicht (Angulars `innerHTML`); Instanzen, Datenquellen und
   Veröffentlichungen sind nicht geprüft.
+
+  Das kostet Schutz: Mit `'allow-duplicates'` kann jedes Skript der Seite eine weitere Policy unter einem
+  erlaubten Namen anlegen, die Namensliste hält dann kaum noch etwas auf. `wrkflw-html` und
+  `ProseMirrorClipboard` prüfen zudem nichts. Sie lesen nur in Dokumente, die nichts ausführen, und
+  `wrkflw-html` ist für andere Skripte nicht erreichbar. Diese Angaben darum nur auf den Admin-Seiten setzen,
+  öffentliche Seiten mit dem Runner bei der kurzen Liste oben lassen.
 - **Übersicht:** eine Liste statt der Spalten; der Statusfilter ist ein Auswahlfeld. Eine gesperrte ältere
   Version nennt den Grund, statt einen deaktivierten Knopf zu zeigen.
 - **Links:** bleiben echte Adressen und laufen über den Angular-Router, auch mit Basisadresse und

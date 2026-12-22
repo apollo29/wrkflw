@@ -42,6 +42,7 @@ describe('WfWorkflowOverview', () => {
   let http: HttpTestingController;
 
   beforeAll(stubDialog);
+  afterEach(() => (document.documentElement.lang = ''));
 
   async function setup(
     component: unknown = WfWorkflowOverview,
@@ -79,6 +80,14 @@ describe('WfWorkflowOverview', () => {
       await new Promise((resolve) => setTimeout(resolve));
     }
   }
+
+  it('zeigt das Datum wie die übrigen Seiten, auch mit dem lang="en" von ng new', async () => {
+    document.documentElement.lang = 'en';
+    const { harness, root } = await setup();
+    http.expectOne('/api/workflows').flush({ definitions: [DEF] });
+    await settle(harness);
+    expect(root.textContent).toContain('geändert 28.10.2026');
+  });
 
   it('zeigt die Abläufe und öffnet sie über den Router (E-60 bis E-64)', async () => {
     const { harness, root } = await setup();

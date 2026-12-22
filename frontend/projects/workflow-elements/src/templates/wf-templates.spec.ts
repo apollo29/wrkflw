@@ -199,6 +199,21 @@ describe('<wf-templates>', () => {
     expect(events).toEqual([{ templateId: 'antrag-ok', type: 'email' }]);
   });
 
+  it('öffnet nach «Verwerfen», was der Host inzwischen gewählt hat', async () => {
+    await mount(fakeApi(), { 'template-id': 'antrag-ok' });
+    const name = $<HTMLInputElement>('#template-name');
+    name.value = 'Neu';
+    name.dispatchEvent(new Event('input'));
+    el.templateId = null; // «Zurück» …
+    await settle();
+    el.templateId = 'info'; // … und «Vorwärts», während die Rückfrage offen ist.
+    await settle();
+    $('[data-confirm]').click();
+    await settle();
+    expect(el.templateId).toBe('info');
+    expect($<HTMLInputElement>('#template-name').value).toBe('Info');
+  });
+
   it('formatiert über die Werkzeuge und fügt Platzhalter ein', async () => {
     await mount(fakeApi(), { 'template-id': 'antrag-ok' });
     const right = inField('[data-command=right]');
