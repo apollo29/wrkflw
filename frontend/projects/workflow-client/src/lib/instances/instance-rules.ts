@@ -24,6 +24,11 @@ export function isFinished({ status }: InstanceSummary): boolean {
   return !['running', 'waiting_event', 'waiting_timer'].includes(status);
 }
 
+/** Fehlgeschlagene lassen sich fortsetzen oder endgültig abbrechen, solange ihr Inhalt da ist. */
+export function canResume(i: InstanceSummary): boolean {
+  return i.status === 'failed' && i.resumable === true;
+}
+
 /** Schritt-Arten der Kurzform (`structure`) auf die Farben der Oberfläche. */
 const STEP_COLORS: Readonly<Record<string, string>> = {
   interactive: 'interactive',

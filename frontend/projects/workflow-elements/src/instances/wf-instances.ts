@@ -8,6 +8,7 @@ import type {
 import { describeHistory } from '../../../workflow-client/src/lib/instances/history-text';
 import {
   asInstanceStatus,
+  canResume,
   INSTANCE_PAGE_SIZE,
   INSTANCE_STATUSES,
   isFinished,
@@ -49,8 +50,8 @@ interface OpenHistory {
 }
 
 /**
- * `<wf-instances api-base="/api/wrkflw">`: alle Durchläufe mit Status, Verlauf und Abbrechen (F-90 bis
- * F-92).
+ * `<wf-instances api-base="/api/wrkflw">`: alle Durchläufe mit Status, Verlauf, Abbrechen und
+ * Fortsetzen (F-90 bis F-92).
  *
  * **Nur für die Verwaltung:** Die API verlangt für Liste, Verlauf und Abbrechen das Admin-Recht. Setzt
  * der Host einen Guard, entscheidet allein er.
@@ -88,9 +89,11 @@ export class WfInstances extends WfElement {
   /** Farbe je `ablauf|schritt`. */
   #colors: ReadonlyMap<string, string> = new Map();
   #loadError: { readonly text: string; readonly append: boolean } | null = null;
-  #cancelError: { readonly text: string; readonly retry: string | null } | null = null;
+  #actionError: { readonly text: string; readonly retry: (() => Promise<void>) | null } | null =
+    null;
   #notice: string | null = null;
-  readonly #cancelling = new Set<string>();
+  /** Durchläufe, die gerade abgebrochen oder fortgesetzt werden. */
+  readonly #busy = new Set<string>();
 
   constructor() {
     super();
@@ -108,7 +111,7 @@ export class WfInstances extends WfElement {
 
   /** Holt die Liste neu, ab dem Anfang; ein offener Verlauf bleibt offen. */
   async refresh(): Promise<void> {
-    this.#cancelError = null;
+    this.#actionError = null;
     void this.#loadColors();
     await this.#loadPage(false);
   }
@@ -129,7 +132,7 @@ export class WfInstances extends WfElement {
     this.#life = new AbortController();
     this.#api = this.connect();
     this.#loadError = null;
-    this.#cancelError = null;
+    this.#actionError = null;
     this.#notice = null;
     this.#setStatus(asInstanceStatus(this.status));
     void this.refresh();
@@ -160,7 +163,7 @@ export class WfInstances extends WfElement {
       this.#list = null;
       this.#hasMore = false;
       this.#open = null;
-      this.#cancelError = null;
+      this.#actionError = null;
       this.#notice = null;
     }
   }
@@ -275,50 +278,76 @@ export class WfInstances extends WfElement {
     this.requestUpdate();
   }
 
-  // ------------------------------------------------------------ Abbrechen
+  // ------------------------------------------------------------ Abbrechen und Fortsetzen
 
   /** Mit Rückfrage; rückgängig machen lässt es sich nicht. */
   async #askCancel(i: InstanceSummary): Promise<void> {
-    if (this.#cancelling.has(i.id)) {
+    await this.#ask('cancel', i, () =>
+      this.#act(i.id, async (api) => {
+        await api.cancelInstance(i.id);
+        return 'instances.cancelled';
+      }),
+    );
+  }
+
+  /** Mit Rückfrage: Die gescheiterte Aktion läuft nochmals und kann schon etwas bewirkt haben. */
+  async #askResume(i: InstanceSummary): Promise<void> {
+    await this.#ask('resume', i, () =>
+      this.#act(i.id, async (api) => {
+        const brief = await api.resumeInstance?.(i.id);
+        return brief?.status === 'failed' ? 'instances.resumed.failed' : 'instances.resumed';
+      }),
+    );
+  }
+
+  async #ask(what: string, i: InstanceSummary, act: () => Promise<void>): Promise<void> {
+    if (this.#busy.has(i.id)) {
       return;
     }
     const { signal } = this.#life;
     const ok = await this.#confirm.ask({
-      title: this.t('instances.cancel.title'),
-      text: this.t('instances.cancel.text', { id: i.subjectId ?? i.id }),
-      confirm: this.t('instances.cancel.confirm'),
-      cancel: this.t('instances.cancel.keep'),
+      title: this.t(`instances.${what}.title`),
+      text: this.t(`instances.${what}.text`, { id: i.subjectId ?? i.id, step: i.currentStep }),
+      confirm: this.t(`instances.${what}.confirm`),
+      // Ein fehlgeschlagener läuft nicht mehr weiter.
+      cancel: this.t(
+        what === 'cancel' && i.status === 'failed'
+          ? 'instances.cancel.keepFailed'
+          : `instances.${what}.keep`,
+      ),
     });
     if (ok && !signal.aborted) {
-      await this.#cancel(i.id);
+      await act();
     }
   }
 
-  async #cancel(id: string): Promise<void> {
+  /** `send` nennt die Meldung nach dem Erfolg. */
+  async #act(id: string, send: (api: WfInstancesApi) => Promise<string>): Promise<void> {
     const api = this.#api;
     const { signal } = this.#life;
-    if (api === null || this.#cancelling.has(id)) {
+    if (api === null || this.#busy.has(id)) {
       return;
     }
-    this.#cancelling.add(id);
-    this.#cancelError = null;
+    this.#busy.add(id);
+    this.#actionError = null;
     this.#notice = null;
     this.requestUpdate();
     let error: WfApiError | null = null;
+    let notice = '';
     try {
-      await api.cancelInstance(id);
+      notice = await send(api);
     } catch (e) {
       error = WfApiError.from(e);
     }
-    this.#cancelling.delete(id);
+    this.#busy.delete(id);
     if (!signal.aborted) {
       if (error === null) {
-        this.#notice = this.t('instances.cancelled');
+        this.#notice = this.t(notice);
       } else {
-        // Bei 409 ist der Durchlauf schon beendet; nochmals abbrechen hilft nicht.
-        this.#cancelError = {
+        // Bei 409 steht der Durchlauf schon anders da; nochmals versuchen hilft nicht.
+        this.#actionError = {
           text: this.errorText(error),
-          retry: error.status === 409 ? null : id,
+          retry: error.status === 409 ? null : () => this.#act(id, send),
         };
       }
       this.requestUpdate();
@@ -338,14 +367,11 @@ export class WfInstances extends WfElement {
   protected override render(): TemplateResult {
     const loading = this.#load !== null;
     const loadError = this.#loadError;
-    const cancelError = this.#cancelError;
-    const retry = cancelError?.retry ?? null;
+    const actionError = this.#actionError;
+    const retry = actionError?.retry ?? null;
     return html`
       ${this.renderBanner(loadError?.text ?? null, () => this.#loadPage(loadError?.append ?? false))}
-      ${this.renderBanner(
-        cancelError?.text ?? null,
-        retry === null ? null : () => this.#cancel(retry),
-      )}
+      ${this.renderBanner(actionError?.text ?? null, retry)}
       ${this.#notice === null ? nothing : html`<p part="notice" role="status">${this.#notice}</p>`}
       <section
         class="card"
@@ -472,6 +498,13 @@ export class WfInstances extends WfElement {
               i.status === 'failed' && i.lastError
                 ? html`<span class="error" part="error" data-error>${i.lastError}</span>`
                 : nothing
+            }
+            ${
+              i.blockedSince
+                ? html`<span class="error" part="error" data-blocked
+                    >${this.t('instances.blocked', { since: this.dateTime(i.blockedSince) })}</span
+                  >`
+                : nothing
             }`,
         )}
         ${this.#cell('next', html`${i.wakeAt ? this.dateTime(i.wakeAt) : '—'}`)}
@@ -512,25 +545,44 @@ export class WfInstances extends WfElement {
               <td role="cell" colspan="7">
                 <div class="history" part="history">
                   <h3 part="subtitle">${this.t('instances.history.title')}</h3>
-                  ${this.#renderHistory(open)}
-                  ${
-                    isFinished(i)
-                      ? nothing
-                      : html`<button
-                          type="button"
-                          class="danger"
-                          part="button button-danger"
-                          data-cancel-instance
-                          aria-disabled=${this.#cancelling.has(i.id) ? 'true' : nothing}
-                          @click=${() => void this.#askCancel(i)}
-                        >
-                          ${this.t('instances.cancel')}
-                        </button>`
-                  }
+                  ${this.#renderHistory(open)} ${this.#renderActions(i)}
                 </div>
               </td>
             </tr>`
       }`;
+  }
+
+  #renderActions(i: InstanceSummary): TemplateResult | typeof nothing {
+    const resumable = canResume(i);
+    if (isFinished(i) && !resumable) {
+      return nothing;
+    }
+    const busy = this.#busy.has(i.id) ? 'true' : nothing;
+    return html`<div class="row-actions" part="actions">
+      ${
+        resumable && this.#api?.resumeInstance !== undefined
+          ? html`<button
+              type="button"
+              part="button button-resume"
+              data-resume-instance
+              aria-disabled=${busy}
+              @click=${() => void this.#askResume(i)}
+            >
+              ${this.t('instances.resume')}
+            </button>`
+          : nothing
+      }
+      <button
+        type="button"
+        class="danger"
+        part="button button-danger"
+        data-cancel-instance
+        aria-disabled=${busy}
+        @click=${() => void this.#askCancel(i)}
+      >
+        ${this.t('instances.cancel')}
+      </button>
+    </div>`;
   }
 
   #cell(column: string, value: TemplateResult): TemplateResult {

@@ -107,6 +107,9 @@ export class WorkflowApi {
       ),
     cancel: (id: string): Observable<InstanceBrief> =>
       this.send('POST', apiPath('instances', id, 'cancel')),
+    /** Setzt einen fehlgeschlagenen Durchlauf fort; die gescheiterte Aktion läuft nochmals (Engine ab 4.1). */
+    resume: (id: string): Observable<InstanceBrief> =>
+      this.send('POST', apiPath('instances', id, 'resume')),
     history: (id: string): Observable<{ instanceId: string; history: HistoryEntry[] }> =>
       this.send('GET', apiPath('instances', id, 'history')),
   };

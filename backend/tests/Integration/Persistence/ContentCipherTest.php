@@ -15,6 +15,7 @@ use WorkflowEngine\Definition\WorkflowDefinition;
 use WorkflowEngine\Engine\WorkflowRunner;
 use WorkflowEngine\Exception\ContentCipherException;
 use WorkflowEngine\Exception\InputRejectedException;
+use WorkflowEngine\Instance\ContextKeys;
 use WorkflowEngine\Instance\HistoryEntry;
 use WorkflowEngine\Instance\HistoryKind;
 use WorkflowEngine\Instance\InstanceFilter;
@@ -193,13 +194,18 @@ final class ContentCipherTest extends IntegrationTestCase
             self::assertStringNotContainsString('GEHEIM', serialize($logger->records));
             self::assertSame([$broken], $logger->records[0]['context']['instanceIds'] ?? null);
             self::assertSame(InstanceStatus::Completed, $h->workflows->findInstance($fine)?->status);
-            self::assertSame($context, $this->connection()->table('wf_instance')->where('id', $broken)->value('context'));
+            $marked = Rows::json($this->row($broken), 'context');
+            self::assertIsString($marked[ContextKeys::BLOCKED] ?? null);
+            unset($marked[ContextKeys::BLOCKED]);
+            self::assertEquals(json_decode((string) (is_string($context) ? $context : ''), true), $marked);
+            $marked = $this->row($broken)['context'];
 
             // Auch viele Läufe mit dem falschen Schlüssel verbrauchen keinen Versuch.
             for ($i = 0; $i < 5; ++$i) {
                 $h->clock->advance('+1 hour');
                 self::assertSame(1, (new WorkflowRunner($h->engine, $repo, new InMemoryTriggerLock(), $h->clock))->tick()->errors);
             }
+            self::assertSame($marked, $this->row($broken)['context'], 'Das Zeichen steht seit dem ersten Mal.');
             self::assertSame(0, Rows::int($this->row($broken), 'attempts'));
             self::assertNotSame('failed', Rows::text($this->row($broken), 'status'));
 

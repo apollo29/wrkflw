@@ -139,6 +139,11 @@ final readonly class InstanceHandler
         return ApiResult::ok(self::brief($this->s->engine->cancel($request->arg('id'))));
     }
 
+    public function resume(ApiRequest $request): ApiResult
+    {
+        return ApiResult::ok(self::brief($this->s->engine->resume($request->arg('id'), $request->access()->actor)));
+    }
+
     public function history(ApiRequest $request): ApiResult
     {
         $instance = $this->find($request);
@@ -254,6 +259,8 @@ final readonly class InstanceHandler
             'lastError' => $i->lastError,
             'createdAt' => ApiResult::time($i->createdAt),
             'updatedAt' => ApiResult::time($i->updatedAt),
+            'resumable' => $i->resumable,
+            'blockedSince' => ApiResult::time($i->blockedSince),
         ];
     }
 }

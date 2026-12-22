@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace WorkflowEngine\Tests\Unit\Http;
 
 use PHPUnit\Framework\TestCase;
+use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Tests\Support\ApiDefinitions;
 use WorkflowEngine\Tests\Support\ApiHarness;
 
@@ -122,6 +123,25 @@ final class InstanceApiTest extends TestCase
         self::assertSame('cancelled', ApiHarness::at($cancel, 'status'));
         self::assertSame(409, $this->api->send('POST', "/instances/{$id}/cancel")->getStatusCode());
         self::assertSame(409, $this->api->send('POST', "/instances/{$id}/events", ['event' => 'weiter'])->getStatusCode());
+    }
+
+    public function testOnlyAFailedInstanceCanBeResumed(): void
+    {
+        $id = $this->start();
+        self::assertFalse(ApiHarness::at($this->api->send('GET', '/instances'), 'instances.0.resumable'));
+        self::assertNull(ApiHarness::at($this->api->send('GET', '/instances'), 'instances.0.blockedSince'));
+        $refused = $this->api->send('POST', "/instances/{$id}/resume");
+        self::assertSame([409, 'invalid_state'], [$refused->getStatusCode(), ApiHarness::at($refused, 'error.code')]);
+        self::assertSame(404, $this->api->send('POST', '/instances/fehlt/resume')->getStatusCode());
+
+        $failed = $this->api->h->reload($id);
+        $failed->status = InstanceStatus::Failed;
+        $this->api->h->repo->saveInstance($failed);
+        self::assertTrue(ApiHarness::at($this->api->send('GET', '/instances'), 'instances.0.resumable'));
+
+        $resumed = $this->api->send('POST', "/instances/{$id}/resume");
+        self::assertSame([200, 'waiting_event'], [$resumed->getStatusCode(), ApiHarness::at($resumed, 'status')]);
+        self::assertContains('resumed', ApiHarness::column($this->api->send('GET', "/instances/{$id}/history"), 'history', 'kind'));
     }
 
     public function testHistoryHasKindsAndTimes(): void

@@ -266,6 +266,7 @@ final class InMemoryWorkflowRepository implements
             lastError: $i->lastError,
             createdAt: $this->createdAt[$i->id],
             updatedAt: $this->updatedAt[$i->id],
+            resumable: $i->status === InstanceStatus::Failed && !$i->isErased(),
         ), $rows);
     }
 

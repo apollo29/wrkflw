@@ -25,4 +25,7 @@ enum HistoryKind: string
     case Cancelled = 'cancelled';
     case Approved = 'approved';
     case Rejected = 'rejected';
+
+    /** Nach einem Fehlschlag fortgesetzt (ADR 25). */
+    case Resumed = 'resumed';
 }

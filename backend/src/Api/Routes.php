@@ -20,6 +20,7 @@ final class Routes
         ['POST', '/instances/{id}/events', 'postEvent'],
         ['POST', '/instances/{id}/back', 'back'],
         ['POST', '/instances/{id}/cancel', 'cancel'],
+        ['POST', '/instances/{id}/resume', 'resume'],
         ['GET', '/instances/{id}/history', 'history'],
     ];
 
