@@ -53,13 +53,25 @@ jobs:
         run: npm run build:elements
 
       - name: Publish (npm / GitHub Packages)
-        run: npm publish
+        # Ein neuer Lauf nach einem Abbruch: Was schon veroeffentlicht ist, bleibt stehen.
+        run: |
+          if npm view "@apollo29/workflow-client@$CLIENT_VERSION" version > /dev/null 2>&1; then
+            echo "@apollo29/workflow-client@$CLIENT_VERSION ist schon veroeffentlicht."
+          else
+            npm publish
+          fi
         working-directory: frontend/dist/workflow-client
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish Elemente
-        run: npm publish
+        # Ein neuer Lauf nach einem Abbruch: Was schon veroeffentlicht ist, bleibt stehen.
+        run: |
+          if npm view "@apollo29/workflow-elements@$CLIENT_VERSION" version > /dev/null 2>&1; then
+            echo "@apollo29/workflow-elements@$CLIENT_VERSION ist schon veroeffentlicht."
+          else
+            npm publish
+          fi
         working-directory: frontend/dist/workflow-elements
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
