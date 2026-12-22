@@ -78,6 +78,40 @@ export const adminStyles = css`
   .row > .remove {
     margin-block-start: 1.6em;
   }
+  .row > .full {
+    grid-column: 1 / -1;
+  }
+  .row.fields {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  }
+  .row.fields,
+  .row.condition {
+    padding-block-end: var(--wfb-space-3, 0.75rem);
+    border-block-end: 1px solid var(--wfb-border, ButtonBorder);
+  }
+  .row.condition {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  }
+  .tree li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--wfb-space-2, 0.5rem);
+    padding-block-start: 0;
+    border: 0;
+  }
+  .tree [data-depth='1'] {
+    padding-inline-start: 1rem;
+  }
+  .tree [data-depth='2'] {
+    padding-inline-start: 2rem;
+  }
+  .tree li:not([data-depth='0'], [data-depth='1'], [data-depth='2']) {
+    padding-inline-start: 3rem;
+  }
+  .tree button {
+    text-align: start;
+  }
   .remove {
     min-width: 2.75rem;
     padding: 0.5rem;
@@ -111,7 +145,9 @@ export const adminStyles = css`
   @container (max-width: 48rem) {
     .layout,
     .columns,
-    .row {
+    .row,
+    .row.fields,
+    .row.condition {
       grid-template-columns: minmax(0, 1fr);
     }
     .row {

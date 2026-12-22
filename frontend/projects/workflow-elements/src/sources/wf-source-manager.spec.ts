@@ -3,7 +3,14 @@ import type {
   AuditEntry,
   Connection,
   ConnectionInput,
+  DefinitionSummary,
+  DefinitionVersion,
+  FieldType,
+  ModelInfo,
+  ModelUsage,
   RestEndpoint,
+  RestModel,
+  Trigger,
 } from '../../../workflow-client/src/lib/api/models';
 import { fetchApi, WfApiError, type WfDataSourcesApi } from '../api';
 import type { WfSourceManager } from './wf-source-manager';
@@ -32,6 +39,60 @@ const KONTAKT: RestEndpoint = {
   requestSchema: '{"type":"object"}',
   responseFields: [{ name: 'id', path: 'data.id' }],
 };
+const ANTRAG: RestModel = {
+  name: 'antrag',
+  label: 'Anträge <b>',
+  connection: 'antrag-api',
+  idField: 'id',
+  listPath: 'data',
+  subset: { mandant: '1' },
+  operations: {
+    load: { method: 'GET', path: '/antraege/{id}' },
+    find: { method: 'GET', path: '/a' },
+  },
+  fields: [
+    { name: 'id', label: 'ID', type: 'text', path: 'data.id' },
+    { name: 'status', label: 'Status', type: 'text', path: 'data.status' },
+    { name: 'betrag', label: 'Betrag', type: 'number', path: 'data.betrag' },
+  ],
+};
+const INFO = (name: string, find: boolean): ModelInfo => ({
+  name,
+  label: name,
+  idField: 'id',
+  fields: (['id:text', 'betrag:number', 'neu:bool'] as const).map((f) => {
+    const [field, type] = f.split(':') as [string, FieldType];
+    return { name: field, label: field, type, writable: false };
+  }),
+  operations: { load: true, find, update: false, create: false },
+});
+const OFFENE: Trigger = {
+  id: 'offene',
+  name: 'Offene',
+  model: 'antrag',
+  conditions: [{ field: 'betrag', operator: '>', value: 1000 }],
+  definitionId: 'pruefung',
+  inputs: { antrag_id: 'id' },
+  intervalMinutes: 120,
+  lockDays: 7,
+  active: true,
+};
+const WORKFLOWS = [
+  { id: 'pruefung', name: 'Prüfung', version: 3, status: 'active' },
+  { id: 'alt', name: 'Alt', version: 1, status: 'inactive' },
+] as DefinitionSummary[];
+const VERSION = {
+  id: 'pruefung',
+  version: 3,
+  definition: {
+    startStep: 'a',
+    inputs: [
+      { name: 'antrag_id', label: 'Antrag <i>', required: true },
+      { name: 'notiz', label: 'Notiz' },
+    ],
+    steps: {},
+  },
+} as unknown as DefinitionVersion;
 const LOG: AuditEntry = {
   at: '2026-11-03T11:00:00Z',
   action: 'connection.secret_replaced',
@@ -67,7 +128,53 @@ function fakeApi() {
     endpoints.set(e.name, e);
     return Promise.resolve(e);
   };
+  const models = new Map([[ANTRAG.name, ANTRAG]]);
+  const triggers = new Map([[OFFENE.id, OFFENE]]);
+  const store =
+    <T>(map: Map<string, T>) =>
+    (key: string, value: T): Promise<T> => {
+      map.set(key, value);
+      return Promise.resolve(value);
+    };
+  const from =
+    <T>(map: Map<string, T>) =>
+    (key: string): Promise<T> =>
+      map.has(key) ? Promise.resolve(map.get(key)!) : missing();
   return {
+    restModels: vi.fn<WfDataSourcesApi['restModels']>(() =>
+      Promise.resolve({ models: [...models.values()] }),
+    ),
+    restModel: vi.fn<WfDataSourcesApi['restModel']>(from(models)),
+    createModel: vi.fn<WfDataSourcesApi['createModel']>((m) => store(models)(m.name, m)),
+    updateModel: vi.fn<WfDataSourcesApi['updateModel']>(store(models)),
+    deleteModel: vi.fn<WfDataSourcesApi['deleteModel']>(() => Promise.resolve()),
+    modelUsage: vi.fn<WfDataSourcesApi['modelUsage']>((name) =>
+      Promise.resolve({ name, definitions: [], triggers: [] } as ModelUsage),
+    ),
+    sampleModel: vi.fn<WfDataSourcesApi['sampleModel']>(() =>
+      Promise.resolve({
+        status: 200,
+        tree: { data: { id: 'A-1', kontakt: { mail: '<img src=x>' }, posten: [1, 2] } },
+        paths: [{ path: 'data.kontakt.mail', type: 'text', sample: '<img src=x>' }],
+      }),
+    ),
+    triggers: vi.fn<WfDataSourcesApi['triggers']>(() =>
+      Promise.resolve({ triggers: [...triggers.values()] }),
+    ),
+    trigger: vi.fn<WfDataSourcesApi['trigger']>(from(triggers)),
+    createTrigger: vi.fn<WfDataSourcesApi['createTrigger']>((t) => store(triggers)(t.id, t)),
+    updateTrigger: vi.fn<WfDataSourcesApi['updateTrigger']>((id, t) =>
+      store(triggers)(id, { ...t, id }),
+    ),
+    deleteTrigger: vi.fn<WfDataSourcesApi['deleteTrigger']>(() => Promise.resolve()),
+    checkTrigger: vi.fn<WfDataSourcesApi['checkTrigger']>(() => Promise.resolve({ matches: 3 })),
+    dataModels: vi.fn<WfDataSourcesApi['dataModels']>(() =>
+      Promise.resolve({ models: [INFO('antrag', true), INFO('ohne', false)] }),
+    ),
+    definitions: vi.fn<WfDataSourcesApi['definitions']>(() =>
+      Promise.resolve({ definitions: WORKFLOWS }),
+    ),
+    definitionVersion: vi.fn<WfDataSourcesApi['definitionVersion']>(() => Promise.resolve(VERSION)),
     capabilities: vi.fn<WfDataSourcesApi['capabilities']>(() =>
       Promise.resolve({ dataSources: true }),
     ),
@@ -355,7 +462,7 @@ describe('<wf-source-manager>', () => {
     expect($('[data-delete]').getAttribute('aria-disabled')).toBe('true');
     await click('[data-delete]');
     expect($('dialog[open]')).toBeNull();
-    await click('[data-usage] button');
+    await click('[data-usage] p:last-child button');
     expect(input('endpoint-name').value).toBe('kontakt');
     expect(events).toEqual([{ area: 'endpoints', sourceId: 'kontakt' }]);
     expect(el.getAttribute('area')).toBe('endpoints');
@@ -459,6 +566,243 @@ describe('<wf-source-manager>', () => {
     expect(el.dirty).toBe(true);
   });
 
+  describe('Datenmodelle', () => {
+    const model = { area: 'models', 'source-id': 'antrag' };
+    const usage: ModelUsage = {
+      name: 'antrag',
+      definitions: [
+        { definitionId: 'pruefung', version: 3, step: 'laden', fields: ['status'] },
+        { definitionId: 'pruefung', version: 3, step: 'pruefen', fields: ['status'] },
+      ],
+      triggers: ['offene'],
+    };
+
+    it('sperrt verwendete Felder und das ID-Feld mit Begründung und führt zum Trigger', async () => {
+      const api = fakeApi();
+      api.modelUsage.mockResolvedValue(usage);
+      await mount(api, model);
+      const remove = (name: string): HTMLElement => $(`[data-field="${name}"] .remove`);
+      expect(remove('id').title).toBe('Das ID-Feld lässt sich nicht entfernen.');
+      expect(remove('status').title).toBe('Verwendet in pruefung v3 · laden, pruefen');
+      expect(text($('[data-field="status"]'))).toContain('Verwendet in pruefung v3');
+      expect(remove('status').getAttribute('aria-label')).toBe('status entfernen – gesperrt');
+      remove('status').click();
+      await settle();
+      expect($('[data-field="status"]')).not.toBeNull();
+      expect(el.dirty).toBe(false);
+      remove('betrag').click();
+      await settle();
+      expect($('[data-field="betrag"]')).toBeNull();
+      expect(text($('[data-usage]'))).toContain('Verwendet in 2 Schritt(en): pruefung v3');
+      expect($('[data-delete]').getAttribute('aria-disabled')).toBe('true');
+      await click('[data-usage] button');
+      await click('dialog [data-confirm]');
+      expect(events).toEqual([{ area: 'triggers', sourceId: 'offene' }]);
+      expect(input('trigger-id').value).toBe('offene');
+    });
+
+    it('«schreibbar» braucht «Ändern» oder «Anlegen»; Pfad und ID-Feld folgen dem Namen', async () => {
+      const api = fakeApi();
+      await mount(api, { area: 'models' });
+      await click('[data-new]');
+      expect(input('field-0-writable').disabled).toBe(true);
+      await type('model-name', 'kurs');
+      await type('model-label', 'Kurse');
+      await type('model-connection', 'antrag-api');
+      await type('op-update-path', '/kurse');
+      await type('field-0-name', 'nr');
+      expect(input('field-0-path').value).toBe('nr');
+      await click('#field-add');
+      await type('field-1-name', 'nr');
+      await click('#subset-add');
+      await type('subset-0-key', 'mandant');
+      await type('subset-0-value', '7');
+      await save();
+      expect(api.createModel).not.toHaveBeenCalled();
+      expect(below('op-update-path')).toContain('braucht den Platzhalter {id}');
+      expect(below('field-1-name')).toContain('Diesen Namen gibt es schon.');
+      await type('op-update-path', '/kurse/{id}');
+      await type('field-1-name', 'titel');
+      await click('#field-1-writable');
+      await save();
+      expect(api.createModel).toHaveBeenCalledExactlyOnceWith({
+        name: 'kurs',
+        label: 'Kurse',
+        connection: 'antrag-api',
+        idField: 'nr',
+        listPath: '',
+        subset: { mandant: '7' },
+        operations: { update: { method: 'PATCH', path: '/kurse/{id}' } },
+        fields: [
+          { name: 'nr', label: 'ID', type: 'text', path: 'nr', writable: false },
+          { name: 'titel', label: 'titel', type: 'text', path: 'titel', writable: true },
+        ],
+      });
+      expect(events.at(-1)).toEqual({ area: 'models', sourceId: 'kurs' });
+    });
+
+    it('ordnet Meldungen des Servers dem Feld zu, auch einem entfernten', async () => {
+      const api = fakeApi();
+      await mount(api, model);
+      api.updateModel.mockRejectedValueOnce(
+        new WfApiError(422, 'invalid', '', {
+          'fields.betrag': ['Noch verwendet.'],
+          'fields.weg': ['Das Feld wird noch verwendet in a v1 (s).'],
+          model: ['Passt nicht.'],
+        }),
+      );
+      await save();
+      expect(below('field-2-name')).toContain('Noch verwendet.');
+      expect(text($('[data-fields] > .error'))).toContain('Das Feld wird noch verwendet');
+      expect(alert()).toBe('Bitte die markierten Angaben prüfen. Passt nicht.');
+    });
+
+    it('zeigt das Beispiel als Text, übernimmt einen Wert und vergisst es beim Wechsel', async () => {
+      const api = fakeApi();
+      await mount(api, model);
+      expect($<HTMLButtonElement>('[data-sample-fetch]').disabled).toBe(true);
+      await type('sample-id', 'A-1');
+      input('sample-id').dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      );
+      await settle();
+      expect(api.sampleModel.mock.calls[0]!.slice(0, 2)).toEqual([
+        expect.objectContaining({ name: 'antrag' }),
+        'A-1',
+      ]);
+      expect(api.updateModel).not.toHaveBeenCalled();
+      expect(text($('[data-sample-result]'))).toMatch(/^200 · \d+ ms$/);
+      expect(text($('[data-tree]'))).toContain('mail: "<img src=x>"');
+      expect(text($('[data-tree]'))).toContain('Liste mit 2 Einträgen');
+      expect($('[data-path="data.id"]').getAttribute('aria-disabled')).toBe('true');
+      await click('[data-path="data.id"]');
+      expect(el.dirty).toBe(false);
+      await click('[data-path="data.kontakt.mail"]');
+      expect(input('field-3-name').value).toBe('mail');
+      expect(input('field-3-path').value).toBe('data.kontakt.mail');
+      expect($('[data-path="data.kontakt.mail"]').getAttribute('aria-disabled')).toBe('true');
+      expect(JSON.stringify(events)).not.toContain('img');
+
+      // Umhängen: offene Eingaben bleiben, das Beispiel nicht.
+      el.remove();
+      document.body.append(el);
+      await settle();
+      expect(input('field-3-name').value).toBe('mail');
+      expect($('[data-tree]')).toBeNull();
+      expect(input('sample-id').value).toBe('');
+    });
+
+    it('bricht ein offenes Beispiel ab und verwirft eine späte Antwort', async () => {
+      const api = fakeApi();
+      let late!: (v: Awaited<ReturnType<WfDataSourcesApi['sampleModel']>>) => void;
+      api.sampleModel.mockReturnValueOnce(new Promise((resolve) => (late = resolve)));
+      await mount(api, model);
+      await type('sample-id', 'A-1');
+      await click('[data-sample-fetch]');
+      el.remove();
+      expect(api.sampleModel.mock.calls[0]![2].aborted).toBe(true);
+      document.body.append(el);
+      late({ status: 200, tree: { a: 'fremd' }, paths: [] });
+      await settle();
+      expect(text()).not.toContain('fremd');
+      api.sampleModel.mockRejectedValueOnce(new WfApiError(0, 'canceled'));
+      await type('sample-id', 'A-1');
+      await click('[data-sample-fetch]');
+      expect(alert()).not.toBe('');
+      expect($('[data-sample-fetch]').getAttribute('aria-disabled')).toBeNull();
+    });
+  });
+
+  describe('Trigger', () => {
+    it('legt an: suchbare Modelle, aktive Abläufe, Startkontext und Bedingungen', async () => {
+      const api = fakeApi();
+      await mount(api, { area: 'triggers' });
+      expect(text($('ul'))).toContain('antrag → pruefung');
+      await click('[data-new]');
+      const values = (id: string): string[] =>
+        [...$<HTMLSelectElement>(`#${id}`).options].map((o) => o.value);
+      expect(values('trigger-model')).toEqual(['', 'antrag']);
+      expect(values('trigger-workflow')).toEqual(['', 'pruefung']);
+      expect($('#condition-add')).toBeNull();
+      await type('trigger-id', 'neu');
+      await type('trigger-model', 'antrag');
+      await type('trigger-workflow', 'pruefung');
+      expect(below('input-0')).toContain('Antrag <i> (Pflicht)');
+      await click('#condition-add');
+      await type('condition-0-field', 'betrag');
+      await type('condition-0-operator', '>=');
+      expect(input('condition-0-value').type).toBe('number');
+      await type('condition-0-value', '10.5');
+      await click('#condition-add');
+      await type('condition-1-field', 'neu');
+      await type('condition-1-value', 'true');
+      await click('#condition-add');
+      await type('condition-2-operator', 'empty');
+      expect(input('condition-2-value')).toBeNull();
+      // Ein geleertes Feld bleibt leer, statt zu 0 zu werden.
+      await type('trigger-every', '');
+      expect(input('trigger-every').value).toBe('');
+      await save();
+      expect(below('trigger-every')).toContain('Mindestens 5 Minuten.');
+      expect(below('input-0')).toContain('Die Pflichtangabe braucht ein Feld.');
+      await type('trigger-every', '2');
+      await type('trigger-unit', 'h');
+      await type('input-0', 'id');
+      await save();
+      expect(api.createTrigger).toHaveBeenCalledExactlyOnceWith({
+        id: 'neu',
+        name: 'neu',
+        model: 'antrag',
+        conditions: [
+          { field: 'betrag', operator: '>=', value: 10.5 },
+          { field: 'neu', operator: '=', value: true },
+          { field: 'id', operator: 'empty', value: null },
+        ],
+        definitionId: 'pruefung',
+        inputs: { antrag_id: 'id' },
+        intervalMinutes: 120,
+        lockDays: 7,
+        active: false,
+      });
+    });
+
+    it('zählt auf Wunsch, startet nichts und verwirft das Ergebnis bei einer Änderung', async () => {
+      const api = fakeApi();
+      await mount(api, { area: 'triggers', 'source-id': 'offene' });
+      await click('[data-check]');
+      expect(text($('[data-check-result]'))).toBe(
+        '3 Datensätze treffen aktuell zu. Gestartet wird nichts.',
+      );
+      await type('trigger-model', '');
+      expect(text($('[data-check-result]'))).toBe('');
+      expect($('[data-condition]')).toBeNull();
+      api.checkTrigger.mockRejectedValueOnce(new WfApiError(0, 'canceled'));
+      await click('[data-check]');
+      expect(alert()).not.toBe('');
+      expect($('[data-check]').getAttribute('aria-disabled')).toBeNull();
+    });
+
+    it('meldet einen fehlenden Startkontext und versucht es erneut', async () => {
+      const api = fakeApi();
+      api.definitionVersion.mockRejectedValueOnce(new WfApiError(500, 'internal'));
+      await mount(api, { area: 'triggers', 'source-id': 'offene' });
+      expect(text($('[data-inputs]'))).toContain('liess sich nicht laden');
+      expect(text($('[data-inputs]'))).not.toContain('keine Eingaben');
+      await click('[data-inputs] button');
+      expect($<HTMLSelectElement>('#input-0').value).toBe('id');
+    });
+
+    it('lässt Bedingungen ohne geladene Modelle, wie sie waren', async () => {
+      const api = fakeApi();
+      api.dataModels.mockRejectedValue(new WfApiError(500, 'internal'));
+      await mount(api, { area: 'triggers', 'source-id': 'offene' });
+      await type('trigger-name', 'Neu');
+      await save();
+      const { id: _, ...rest } = OFFENE;
+      expect(api.updateTrigger).toHaveBeenCalledExactlyOnceWith('offene', { ...rest, name: 'Neu' });
+    });
+  });
+
   it('ordnet späte Antworten dem offenen Eintrag zu', async () => {
     const api = fakeApi();
     let late!: (c: Connection) => void;
@@ -553,6 +897,19 @@ describe('<wf-source-manager>', () => {
     await api.updateEndpoint('k/1', KONTAKT);
     await api.deleteEndpoint('k/1');
     await api.sourceAudit('connection', 'a&b', 5, signal);
+    await api.restModels(signal);
+    await api.restModel('m/1', signal);
+    await api.createModel(ANTRAG);
+    await api.updateModel('m/1', ANTRAG);
+    await api.deleteModel('m/1');
+    await api.modelUsage('m/1', signal);
+    await api.sampleModel(ANTRAG, 'A 1', signal);
+    await api.triggers(signal);
+    await api.trigger('t', signal);
+    await api.createTrigger(OFFENE);
+    await api.updateTrigger('t', OFFENE);
+    await api.deleteTrigger('t');
+    await api.checkTrigger('t');
     expect(sent.map(([method, url]) => `${method} ${url}`)).toEqual([
       'GET /api/data-sources/connections',
       'GET /api/data-sources/connections/a%20b',
@@ -568,6 +925,19 @@ describe('<wf-source-manager>', () => {
       'PUT /api/data-sources/endpoints/k%2F1',
       'DELETE /api/data-sources/endpoints/k%2F1',
       'GET /api/data-sources/audit?type=connection&id=a%26b&limit=5',
+      'GET /api/data-sources/models',
+      'GET /api/data-sources/models/m%2F1',
+      'POST /api/data-sources/models',
+      'PUT /api/data-sources/models/m%2F1',
+      'DELETE /api/data-sources/models/m%2F1',
+      'GET /api/data-sources/models/m%2F1/usage',
+      'POST /api/data-sources/models/sample',
+      'GET /api/data-sources/triggers',
+      'GET /api/data-sources/triggers/t',
+      'POST /api/data-sources/triggers',
+      'PUT /api/data-sources/triggers/t',
+      'DELETE /api/data-sources/triggers/t',
+      'POST /api/data-sources/triggers/t/check-now',
     ]);
     expect(sent.filter(([, , b]) => b.includes(SECRET)).map(([, url]) => url)).toEqual([
       '/api/data-sources/connections',

@@ -126,7 +126,12 @@ export class Fields {
   }
 
   check(
-    c: Control & { checked: boolean; set: (on: boolean) => void; role?: 'switch' },
+    c: Control & {
+      checked: boolean;
+      set: (on: boolean) => void;
+      role?: 'switch';
+      disabled?: boolean;
+    },
   ): TemplateResult {
     return html`<div class="field ${c.wide ? 'wide' : ''}" part="field">
       <label class="check">
@@ -135,7 +140,7 @@ export class Fields {
           type="checkbox"
           role=${c.role ?? nothing}
           part="checkbox"
-          ?disabled=${this.readOnly}
+          ?disabled=${this.readOnly || c.disabled}
           aria-describedby=${describedBy(c)}
           .checked=${live(c.checked)}
           @change=${(e: Event) => c.set((e.target as HTMLInputElement).checked)}
@@ -206,8 +211,11 @@ export class Fields {
       : html`${button('up', index - 1)} ${button('down', index + 1)}`;
   }
 
-  /** Knopf mit ×; `label` nennt, was er entfernt, `then` bekommt danach den Fokus. */
-  remove(label: string, click: () => void, then: string): Html {
+  /**
+   * Knopf mit ×; `label` nennt, was er entfernt, `then` bekommt danach den Fokus. `locked`: warum es
+   * nicht geht.
+   */
+  remove(label: string, click: () => void, then: string, locked: string | null = null): Html {
     return this.readOnly
       ? nothing
       : html`<button
@@ -215,8 +223,13 @@ export class Fields {
           class="remove"
           part="button button-remove"
           aria-label=${label}
-          title=${label}
+          title=${locked ?? label}
+          ?data-locked=${locked !== null}
+          aria-disabled=${locked === null ? nothing : 'true'}
           @click=${() => {
+            if (locked !== null) {
+              return;
+            }
             click();
             this.focus(byIdSelector(then));
           }}

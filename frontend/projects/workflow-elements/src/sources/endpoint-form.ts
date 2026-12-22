@@ -83,7 +83,7 @@ export class EndpointForm extends SourceForm<EndpointDraft, RestEndpoint> {
   }
 
   protected renderFields(): TemplateResult {
-    const { t, fields: f, connections } = this.host;
+    const { t, fields: f, lists } = this.host;
     const { draft, errors } = this;
     const params = [...draft.path.matchAll(/\{([A-Za-z_]\w*)\}/g)].map((m) => m[1]);
     return html`<div class="columns">
@@ -110,7 +110,10 @@ export class EndpointForm extends SourceForm<EndpointDraft, RestEndpoint> {
           error: errors['connection'],
           value: draft.connection,
           none: t('sources.model.connectionChoose'),
-          options: connections.map((c) => ({ value: c.id, label: `${c.name} (${c.id})` })),
+          options: (lists.connections ?? []).map((c) => ({
+            value: c.id,
+            label: `${c.name} (${c.id})`,
+          })),
           set: (connection) => this.patch({ connection }),
         })}
         ${f.select({

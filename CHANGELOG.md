@@ -139,9 +139,13 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 - **Veröffentlichungen ohne Angular (#76, ADR 19):** `<wf-publication-manager>` in `wf-admin.js`: anlegen,
   Startangaben festlegen, Adresse kopieren, löschen, mit Schutz vor ungespeicherten Änderungen. Ereignis
   `wf-publication-change`.
-- **Datenquellen ohne Angular (#76, ADR 19):** `<wf-source-manager>` in `wf-admin.js`, vorerst mit Verbindungen
-  und Endpunkten: Verbindung testen, Zugangsdaten ersetzen, Verwendung und Protokoll. Zugangsdaten zeigt es nie,
-  nur ob welche hinterlegt sind. Ereignis `wf-source-change`. Die Seite im Angular-Client bleibt noch dieselbe.
+- **Datenquellen ohne Angular (#76, ADR 19):** `<wf-source-manager>` in `wf-admin.js` mit Verbindungen,
+  Datenmodellen, Endpunkten und Triggern: Verbindung testen, Zugangsdaten ersetzen, Beispiel abrufen, Trigger
+  prüfen, Verwendung und Protokoll. Zugangsdaten zeigt es nie, nur ob welche hinterlegt sind. Ereignis
+  `wf-source-change`. Die Seite im Angular-Client nutzt es; öffentliche API und Adressen bleiben.
+- **Datenquellen, Fehler behoben (#76):** Wer in ein neues Feld «id2» tippte, verschob damit das ID-Feld des
+  Modells. Lassen sich die Modelle nicht laden, macht Speichern aus Zahlen in Trigger-Bedingungen keinen Text
+  mehr. Fehlt der Startkontext, steht das da, statt «erwartet keine Eingaben».
 - **Composer-Paket (#45):** ohne `backend/demo`; die Demo startet nur im Repository.
 - **Demo ohne Framework (#45):** `backend/demo/host`, eine kleine Host-App mit allen Web Components,
   CSRF-Schutz, strenger Content-Security-Policy und Rechten je Route. Der Seed bringt den Ablauf `spesen`

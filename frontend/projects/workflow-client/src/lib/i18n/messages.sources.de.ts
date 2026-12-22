@@ -91,6 +91,7 @@ export const MESSAGES_SOURCES_DE = {
 
   'sources.model.label': 'Datenmodell {id}',
   'sources.model.new': '+ Datenmodell',
+  'sources.model.newTitle': 'Neues Datenmodell',
   'sources.model.empty': 'Noch keine Datenmodelle.',
   'sources.model.hostHint':
     'Datenmodelle der Host-App erscheinen im Editor ebenfalls, lassen sich hier aber nicht ändern.',
@@ -145,7 +146,7 @@ export const MESSAGES_SOURCES_DE = {
   'sources.model.idFieldLocked': 'Das ID-Feld lässt sich nicht entfernen.',
   'sources.model.fieldUsed': 'Verwendet in {where}',
   'sources.model.fields.hint':
-    '«schreibbar» ist nur aktiv, wenn «Ändern» oder «Anlegen» gesetzt ist, und startet leer. Bei verwendeten Feldern ist «×» gesperrt; der Grund steht im Tooltip.',
+    '«schreibbar» ist nur aktiv, wenn «Ändern» oder «Anlegen» gesetzt ist, und startet leer. Bei verwendeten Feldern ist «×» gesperrt; der Grund steht dabei.',
   'sources.model.usage': 'Verwendet in {n} Schritt(en):',
   'sources.model.usageTriggers': 'Trigger:',
   'sources.model.usage.none': 'Wird derzeit von keinem Ablauf und keinem Trigger verwendet.',
@@ -157,6 +158,7 @@ export const MESSAGES_SOURCES_DE = {
 
   'sources.trigger.label': 'Trigger {id}',
   'sources.trigger.new': '+ Trigger',
+  'sources.trigger.newTitle': 'Neuer Trigger',
   'sources.trigger.empty': 'Noch keine Trigger.',
   'sources.trigger.via': '{model} → {workflow}',
   'sources.trigger.modelLabel': 'Datenmodell',
@@ -179,6 +181,7 @@ export const MESSAGES_SOURCES_DE = {
   'sources.trigger.inputs': 'Startkontext',
   'sources.trigger.inputs.none': 'Der Ablauf erwartet keine Eingaben.',
   'sources.trigger.inputs.choose': 'Ablauf wählen, um den Startkontext zuzuordnen.',
+  'sources.trigger.inputs.failed': 'Der Startkontext liess sich nicht laden.',
   'sources.trigger.required': '(Pflicht)',
   'sources.trigger.inputField': 'Feld für {name}',
   'sources.trigger.inputNone': '– nicht übergeben –',

@@ -277,26 +277,28 @@ test.describe('Echtes Backend (Beispieldaten 9.13)', () => {
       }
     });
     await page.goto('/admin/datenquellen');
-    await expect(page.locator('[data-item="antrag-api"]')).toBeVisible();
-    await page.getByTestId('ds-new').click();
-    await page.getByTestId('conn-id').fill('intern');
-    await page.getByTestId('conn-name').fill('Intern');
-    await page.getByTestId('conn-url').fill('https://127.0.0.1');
-    await page.getByTestId('conn-auth').selectOption('bearer');
-    await page.getByTestId('conn-secret').fill('geheim-echt-1');
-    await page.getByTestId('ds-save').click();
-    await expect(page.locator('wf-field').filter({ hasText: 'Basis-URL' })).toContainText(
+    await expect(page.locator('[data-source="antrag-api"]')).toBeVisible();
+    await page.locator('[data-new]').click();
+    await page.locator('#connection-id').fill('intern');
+    await page.locator('#connection-name').fill('Intern');
+    await page.locator('#connection-url').fill('https://127.0.0.1');
+    await page.locator('#connection-auth').selectOption('bearer');
+    await page.locator('#connection-secret').fill('geheim-echt-1');
+    await page.locator('[data-save]').click();
+    await expect(page.locator('.field').filter({ hasText: 'Basis-URL' })).toContainText(
       /127\.0\.0\.1|intern|gesperrt|nicht erlaubt/i,
     );
 
     await page.goto('/admin/datenquellen?bereich=verbindungen&id=antrag-api');
-    await expect(page.getByTestId('conn-stored')).toHaveText('Hinterlegt');
-    await page.getByTestId('conn-replace').click();
-    await page.getByTestId('conn-secret').fill('geheim-echt-2');
-    await page.getByTestId('conn-replace-apply').click();
-    await expect(page.getByTestId('ds-message')).toContainText('Zugangsdaten ersetzt.');
-    await page.getByTestId('ds-audit').locator('summary').click();
-    await expect(page.getByTestId('ds-audit')).toContainText('Zugangsdaten ersetzt');
+    await expect(page.locator('[data-stored]')).toHaveText('Hinterlegt');
+    await page.locator('[data-replace]').click();
+    await page.locator('#connection-secret').fill('geheim-echt-2');
+    await page.locator('[data-replace-apply]').click();
+    await expect(page.locator('[part=notice], [part=banner]')).toContainText(
+      'Zugangsdaten ersetzt.',
+    );
+    await page.locator('[data-audit]').locator('summary').click();
+    await expect(page.locator('[data-audit]')).toContainText('Zugangsdaten ersetzt');
     for (const body of responses) {
       expect(body).not.toContain('geheim-echt');
     }
@@ -304,15 +306,15 @@ test.describe('Echtes Backend (Beispieldaten 9.13)', () => {
 
   test('Trigger: Takt unter 5 Minuten wird abgewiesen, «Jetzt prüfen» zählt', async ({ page }) => {
     await page.goto('/admin/datenquellen?bereich=trigger&id=offene-antraege');
-    await expect(page.getByTestId('trigger-model')).toHaveValue('antrag');
-    await page.getByTestId('trigger-check').click();
-    await expect(page.getByTestId('trigger-check-result')).toContainText(
+    await expect(page.locator('#trigger-model')).toHaveValue('antrag');
+    await page.locator('[data-check]').click();
+    await expect(page.locator('[data-check-result]')).toContainText(
       'Datensätze treffen aktuell zu.',
     );
-    await page.getByTestId('trigger-every').fill('3');
-    await page.getByTestId('ds-save').click();
+    await page.locator('#trigger-every').fill('3');
+    await page.locator('[data-save]').click();
     await expect(page.getByText('Mindestens 5 Minuten.').first()).toBeVisible();
-    await expect(page.getByTestId('ds-message')).toContainText(
+    await expect(page.locator('[part=notice], [part=banner]')).toContainText(
       'Bitte die markierten Angaben prüfen.',
     );
   });
@@ -328,17 +330,19 @@ test.describe('Echtes Backend (Beispieldaten 9.13)', () => {
     expect(actions.map((a) => a.key)).toContain('api_call');
 
     await page.goto('/admin/datenquellen?bereich=endpunkte');
-    await page.getByTestId('ds-new').click();
-    await page.getByTestId('endpoint-name').fill('antrag_melden');
-    await page.getByTestId('endpoint-label').fill('Antrag melden');
-    await page.getByTestId('endpoint-connection').selectOption('antrag-api');
-    await page.getByTestId('endpoint-method').selectOption('POST');
-    await page.getByTestId('endpoint-path').fill('/antraege/{antragId}/meldungen');
+    await page.locator('[data-new]').click();
+    await page.locator('#endpoint-name').fill('antrag_melden');
+    await page.locator('#endpoint-label').fill('Antrag melden');
+    await page.locator('#endpoint-connection').selectOption('antrag-api');
+    await page.locator('#endpoint-method').selectOption('POST');
+    await page.locator('#endpoint-path').fill('/antraege/{antragId}/meldungen');
     await page
-      .getByTestId('endpoint-schema')
+      .locator('#endpoint-schema')
       .fill('{"type":"object","required":["text"],"properties":{"text":{"type":"string"}}}');
-    await page.getByTestId('ds-save').click();
-    await expect(page.getByTestId('ds-message')).toContainText('Gespeichert: antrag_melden.');
+    await page.locator('[data-save]').click();
+    await expect(page.locator('[part=notice], [part=banner]')).toContainText(
+      'Gespeichert: antrag_melden.',
+    );
     const { endpoints } = (await (await page.request.get('/api/api-endpoints')).json()) as {
       endpoints: { name: string }[];
     };
