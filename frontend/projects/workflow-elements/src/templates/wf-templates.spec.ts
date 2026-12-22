@@ -350,6 +350,60 @@ describe('<wf-templates>', () => {
     expect(text()).toContain('Noch keine Vorlagen.');
   });
 
+  it('sagt, wenn die Verwendung nicht lädt, auch in der Rückfrage beim Löschen', async () => {
+    const api = fakeApi();
+    api.templateUsage.mockRejectedValueOnce(new WfApiError(500, 'internal_error'));
+    await mount(api, { 'template-id': 'antrag-ok' });
+    expect(text()).not.toContain('von keinem Workflow verwendet');
+    expect($('.usage').textContent).toContain('liess sich nicht laden');
+    $('[data-delete]').click();
+    await settle();
+    expect($('dialog').textContent).toContain('ist nicht bekannt');
+    $('[data-cancel]').click();
+    await settle();
+    $('[data-usage-retry]').click();
+    await settle();
+    expect($('.usage').textContent).toContain('Verwendet in 2 Schritt(en)');
+  });
+
+  it('zeigt die Verwendung auch ohne die Namen der Abläufe', async () => {
+    const api = fakeApi();
+    api.definitions.mockRejectedValueOnce(new WfApiError(500, 'internal_error'));
+    await mount(api, { 'template-id': 'antrag-ok' });
+    expect($('.usage').textContent.replace(/\s+/g, ' ')).toContain('antrag · v2 · mail');
+  });
+
+  it('lädt die Verwendung nach, wenn das Element vorher umgehängt wurde', async () => {
+    const api = fakeApi();
+    api.templateUsage.mockImplementationOnce(
+      (_, signal) =>
+        new Promise((_resolve, reject) =>
+          signal?.addEventListener('abort', () => reject(new WfApiError(0, 'aborted'))),
+        ),
+    );
+    await mount(api, { 'template-id': 'antrag-ok' });
+    type('#template-name', 'Offen');
+    document.body.appendChild(document.createElement('div')).append(el);
+    await settle();
+    expect(el.dirty).toBe(true);
+    expect($('.usage').textContent).toContain('Verwendet in 2 Schritt(en)');
+  });
+
+  it('schliesst eine neue Rückfrage nicht mit dem späten Ereignis der alten', async () => {
+    await mount(fakeApi(), { 'template-id': 'antrag-ok' });
+    type('#template-name', 'Offen');
+    el.templateId = 'info';
+    await settle();
+    $('[data-cancel]').click();
+    await settle();
+    el.templateId = 'info';
+    await settle();
+    // Browser melden `close` verspätet, jsdom sofort; hier kommt es darum von Hand.
+    $('dialog').dispatchEvent(new Event('close'));
+    await settle();
+    expect($<HTMLDialogElement>('dialog')?.open).toBe(true);
+  });
+
   it('behält offene Änderungen, wenn das Element auf der Seite verschoben wird', async () => {
     await mount(fakeApi(), { 'template-id': 'info' });
     await source('<p>Offen</p>');

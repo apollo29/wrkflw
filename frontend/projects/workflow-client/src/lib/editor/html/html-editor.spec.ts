@@ -172,6 +172,20 @@ describe('Baustein «Button»', () => {
     expect(second.saved()).toContain(`href="${address}"`);
   });
 
+  it.each(['javascript:alert(1)', 'java&#10;script:alert(1)', 'data:text/html,x'])(
+    'lässt auch Links und Bilder mit %j weg',
+    (address) => {
+      const html = `<p><a href="${address}">Link</a></p><img src="${address}"><p>Ende</p>`;
+      const loaded = editorWith(html);
+      expect(loaded.element.innerHTML).toContain('Link');
+      expect(loaded.element.innerHTML).not.toMatch(/script:|data:text/i);
+      const pasted = editorWith('<p>Text</p>');
+      pasted.editor.view.pasteHTML(html);
+      expect(pasted.saved()).toContain('Link');
+      expect(pasted.saved()).not.toMatch(/script:|data:text/i);
+    },
+  );
+
   it('gilt am Ende des Inhalts nicht schon beim Fokus als geändert', () => {
     const { editor, saved } = editorWith(button('https://example.org'));
     editor.view.dispatch(editor.state.tr.setMeta('focus', true));

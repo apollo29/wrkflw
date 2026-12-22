@@ -218,6 +218,31 @@ describe('WfTemplateManager', () => {
     expect(q(el, 'templates-message')?.textContent).toContain('verwendet');
   });
 
+  it('says so when the usage cannot be loaded, also before deleting', async () => {
+    const { harness, el } = await setup('/vorlagen?id=antrag-ok');
+    http.expectOne('/api/templates/antrag-ok').flush(TEMPLATE);
+    await settle(harness);
+    http
+      .expectOne('/api/templates/antrag-ok/usage')
+      .flush(null, { status: 500, statusText: 'Error' });
+    http.expectOne('/api/workflows').flush({ definitions: [] });
+    await settle(harness);
+    const usage = q(el, 'templates-usage')!;
+    expect(usage.textContent).toContain('liess sich nicht laden');
+    expect(usage.textContent).not.toContain('von keinem Workflow');
+    confirm.mockResolvedValueOnce(false);
+    q<HTMLButtonElement>(el, 'templates-delete')!.click();
+    await settle(harness);
+    expect(confirm.mock.calls[0]?.[0].text).toContain('ist nicht bekannt');
+
+    usage.querySelector('button')!.click();
+    await settle(harness);
+    http.expectOne('/api/templates/antrag-ok/usage').flush({ templateId: 'antrag-ok', usage: [] });
+    http.expectOne('/api/workflows').flush({ definitions: [] });
+    await settle(harness);
+    expect(usage.textContent).toContain('von keinem Workflow');
+  });
+
   it('deletes an unused template after confirmation', async () => {
     const { harness, el } = await setup('/vorlagen?id=antrag-ok');
     await openTemplate(harness, []);
