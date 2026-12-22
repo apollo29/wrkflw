@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Form;
 
+use WorkflowEngine\Engine\FieldValueCheck;
+
 /**
  * Mitgelieferte Vorlage: schlichtes HTML mit Klassen `wf-…`, ohne Stile und Skripte. Zum
  * Anpassen einzelne Teile überschreiben; Texte dort immer durch {@see e()} schicken.
@@ -92,6 +94,10 @@ class FormTemplate implements FormTemplateInterface
         $attributes = ['id' => $id, 'name' => $field->input] + match ($field->type) {
             'boolean' => ['type' => 'checkbox', 'value' => '1'] + ($field->checked ? ['checked' => 'checked'] : []),
             'file' => ['type' => 'file'],
+            // Einen ungültigen Wert zeigte ein Datumsfeld nicht. Ältere Browser ohne Datumsfeld zeigen das Format.
+            'date' => ['type' => $field->value === '' || FieldValueCheck::isDate($field->value) ? 'date' : 'text', 'value' => $field->value, 'placeholder' => $this->messages->get('runner.date.format')],
+            'number' => ['type' => 'text', 'inputmode' => 'decimal', 'value' => $field->value],
+            'select' => [],
             default => ['type' => 'text', 'value' => $field->value],
         };
         if ($field->name === StepForms::OTP_CODE) {
@@ -103,7 +109,25 @@ class FormTemplate implements FormTemplateInterface
             'aria-describedby' => $describedBy,
         ]);
 
-        return '<input' . self::attributes($attributes) . '>';
+        return $field->type === 'select' ? $this->select($field, $attributes) : '<input' . self::attributes($attributes) . '>';
+    }
+
+    /**
+     * @param array<string, string> $attributes
+     */
+    protected function select(FieldView $field, array $attributes): string
+    {
+        $choices = [new FieldChoice('', $this->messages->get('runner.select.none')), ...$field->choices];
+        if (!array_any($choices, static fn (FieldChoice $c): bool => $c->value === $field->value)) {
+            // Nicht mehr angeboten: sichtbar lassen, der Server lehnt ihn ab.
+            $choices[] = new FieldChoice($field->value, $field->value);
+        }
+        $options = '';
+        foreach ($choices as $choice) {
+            $options .= '<option' . self::attributes(['value' => $choice->value] + ($choice->value === $field->value ? ['selected' => 'selected'] : [])) . '>' . self::e($choice->label) . '</option>';
+        }
+
+        return '<select' . self::attributes($attributes) . ">{$options}</select>";
     }
 
     protected function actions(FormView $view): string

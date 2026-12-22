@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace WorkflowEngine\Engine;
 
 use Psr\Clock\ClockInterface;
+use WorkflowEngine\Form\FieldOptions;
 use WorkflowEngine\Instance\ContextKeys;
 
 /**
@@ -104,7 +105,7 @@ final readonly class PlaceholderRenderer
             return $value ? '1' : '';
         }
         if (is_scalar($value) || $value instanceof \Stringable) {
-            return (string) $value;
+            return is_float($value) ? (string) FieldOptions::text($value) : (string) $value;
         }
 
         return '';

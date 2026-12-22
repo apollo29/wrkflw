@@ -611,14 +611,48 @@ describe('<wf-editor>', () => {
     await mount();
     expect($('#field-0-sensitive')).toHaveProperty('checked', true);
     const notes = [...el.renderRoot.querySelectorAll('[data-options]')].map((n) => n.textContent);
-    expect(notes).toHaveLength(2);
-    expect(notes[0]).toContain('0 → Neu, 1 → Alt');
-    expect(notes[0]).toContain('Position');
-    expect(notes[1]).toContain('a → A');
-    expect(notes[1]).not.toContain('Position');
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toContain('a → A');
+    expect(notes[0]).not.toContain('Position');
+    await set('field-1-type', 'display');
+    const [list] = [...el.renderRoot.querySelectorAll('[data-options]')].map((n) => n.textContent);
+    expect(list).toContain('0 → Neu, 1 → Alt');
+    expect(list).toContain('Position');
     await click('#field-0-sensitive');
     const { ui } = (await savedStep('formular')) as { ui: { fields: object[] } };
     expect(ui.fields[0]).not.toHaveProperty('sensitive');
+  });
+
+  it('Auswahl: Optionen anlegen, ändern, sortieren und entfernen (#106)', async () => {
+    const options = async (): Promise<unknown> =>
+      ((await savedStep('formular')) as { ui: { fields: { options?: unknown }[] } }).ui.fields[1]!
+        .options;
+    await mount();
+    expect($('[data-choices]').textContent).toContain('einfache Texte');
+    expect(await options()).toEqual(['Neu', 'Alt']);
+
+    await set('field-1-option-1-value', 'alt');
+    await click('#field-1-option-1-up');
+    await click('#field-1-option-add');
+    expect(el.shadowRoot!.activeElement!.id).toBe('field-1-option-2-value');
+    expect($('#field-1-option-2-value-error').textContent).toContain('Ohne Wert');
+    await set('field-1-option-2-value', 'Neu');
+    expect($('#field-1-option-2-value-error').textContent).toContain('gibt es schon');
+    expect(text()).toContain('denselben Wert mehrmals');
+    await set('field-1-option-2-value', 'weg');
+    await set('field-1-option-2-label', 'Weg');
+    expect(el.renderRoot.querySelector('[data-choices] .error')).toBeNull();
+    expect(await options()).toEqual([
+      { value: 'alt', label: 'Alt' },
+      { value: 'Neu', label: 'Neu' },
+      { value: 'weg', label: 'Weg' },
+    ]);
+
+    await click('[data-option="0"] .remove');
+    await click('[data-option="0"] .remove');
+    await click('[data-option="0"] .remove');
+    expect(text()).toContain('bleibt das Feld ein Textfeld');
+    expect(await options()).toEqual([]);
   });
 
   it('Timer mit Ausdruck: erst eine Wartezeit ersetzt ihn', async () => {

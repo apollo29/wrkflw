@@ -13,10 +13,11 @@ use WorkflowEngine\Instance\ContextKeys;
  */
 final readonly class FormField
 {
-    private const array TYPES = ['text', 'number', 'boolean', 'file', 'display'];
+    private const array TYPES = ['text', 'number', 'date', 'select', 'boolean', 'file', 'display'];
 
     /**
-     * @param array<mixed> $options
+     * @param array<mixed>      $options
+     * @param list<FieldChoice> $choices was eine Auswahl anbietet
      */
     private function __construct(
         public string $name,
@@ -25,6 +26,7 @@ final readonly class FormField
         public bool $required,
         public ?string $handler,
         public array $options,
+        public array $choices,
     ) {
     }
 
@@ -41,6 +43,10 @@ final readonly class FormField
             }
             $label = is_string($field['label'] ?? null) ? trim($field['label']) : '';
             $type = in_array($field['type'] ?? null, self::TYPES, true) ? $field['type'] : 'text';
+            $choices = $type === 'select' ? FieldOptions::choices($field['options'] ?? null) : [];
+            if (($type === 'select' && $choices === []) || ($name === StepForms::OTP_CODE && in_array($type, ['number', 'date', 'select'], true))) {
+                $type = 'text';
+            }
             $handler = $field['handler'] ?? null;
             $out[] = new self(
                 $name,
@@ -49,6 +55,7 @@ final readonly class FormField
                 ($field['required'] ?? null) === true && $type !== 'display',
                 is_string($handler) && $handler !== '' ? $handler : null,
                 is_array($field['options'] ?? null) ? $field['options'] : [],
+                array_map(static fn (array $c): FieldChoice => new FieldChoice($c['text'], $c['label']), $choices),
             );
         }
 

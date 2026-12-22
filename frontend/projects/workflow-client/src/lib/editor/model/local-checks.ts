@@ -1,3 +1,4 @@
+import { optionProblem, optionRows } from './field-options';
 import type { ApiEndpointInfo, StructureInput } from '../../api/models';
 import { contextVariables } from './context-vars';
 import { EditorModel } from './definition-mapping';
@@ -19,7 +20,10 @@ export type CheckCode =
   | 'api_required_unmapped'
   | 'api_unknown_field'
   | 'action_unknown'
-  | 'file_without_handler';
+  | 'file_without_handler'
+  | 'options_missing'
+  | 'option_empty'
+  | 'option_duplicate';
 
 export interface LocalCheck {
   readonly code: CheckCode;
@@ -156,6 +160,17 @@ export function localChecks(model: EditorModel, ctx: CheckContext): LocalCheck[]
             field: index,
             severity: 'hint',
           });
+        }
+        if (field.type === 'select') {
+          // Nur Hinweise: Bestehende Abläufe liessen sich sonst nicht mehr aktiv speichern.
+          const rows = optionRows(field.options);
+          const problems = rows.map((_, n) => optionProblem(rows, n));
+          const codes = new Set<CheckCode>(problems.filter((p) => p !== null));
+          for (const code of problems.includes(null)
+            ? codes
+            : [...codes, 'options_missing' as const]) {
+            out.push({ code, step: step.name, field: index, severity: 'hint' });
+          }
         }
       });
     } else if (step.type === 'automatic') {

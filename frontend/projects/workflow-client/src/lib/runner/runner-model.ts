@@ -1,6 +1,7 @@
 import type { CurrentStep, JsonObject } from '../api/models';
 
-export type RunnerFieldType = 'text' | 'boolean' | 'file' | 'display';
+export type RunnerFieldType =
+  'text' | 'number' | 'date' | 'select' | 'boolean' | 'file' | 'display';
 
 export interface RunnerField {
   readonly name: string;
@@ -10,7 +11,7 @@ export interface RunnerField {
   readonly handler: string | null;
   /** Pflichtfeld (ADR 15); die Engine prüft, hier nur die Markierung. */
   readonly required: boolean;
-  /** Beschriftungen zu Werten; fehlt, wenn das Feld keine hat. */
+  /** Bei `select` die Auswahl, sonst Beschriftungen zu Werten; fehlt, wenn das Feld keine hat. */
   readonly options?: readonly FieldOption[];
 }
 
@@ -35,7 +36,18 @@ export type RunnerValues = Readonly<Record<string, string | boolean>>;
 
 export type RunnerState = 'loading' | 'interactive' | 'running' | 'waiting' | 'finished';
 
-const TYPES: readonly RunnerFieldType[] = ['text', 'boolean', 'file', 'display'];
+const TYPES: readonly RunnerFieldType[] = [
+  'text',
+  'number',
+  'date',
+  'select',
+  'boolean',
+  'file',
+  'display',
+];
+
+/** Ein Bestätigungscode darf mit 0 beginnen und bleibt darum immer Text. */
+const OTP_CODE = 'otpCode';
 
 const str = (value: unknown): string => (typeof value === 'string' ? value : '');
 
@@ -64,6 +76,30 @@ export function parseOptions(raw: unknown): readonly FieldOption[] {
     : [];
 }
 
+/**
+ * Was eine Auswahl (`type: select`) anbietet. Anders als bei {@link parseOptions} ist ein einfacher
+ * Text in einer Liste hier selbst der Wert. Leere und doppelte Werte entfallen; ohne brauchbare
+ * Einträge ist das Feld ein Textfeld.
+ */
+export function parseChoices(raw: unknown): readonly FieldOption[] {
+  const all = parseOptions(
+    Array.isArray(raw)
+      ? (raw as unknown[]).map((o) => (typeof o === 'string' ? { value: o, label: o } : o))
+      : raw,
+  );
+  const seen = new Set(['']);
+  return all.flatMap(({ value, label }) => {
+    const key = value.trim() === '' ? '' : value;
+    return seen.has(key) ? [] : (seen.add(key), [{ value, label: label || value }]);
+  });
+}
+
+/** `JJJJ-MM-TT` und ein Tag, den es gibt? */
+export function isDate(value: string): boolean {
+  const time = /^\d{4}-\d{2}-\d{2}$/.test(value) ? Date.parse(`${value}T00:00:00Z`) : NaN;
+  return !Number.isNaN(time) && new Date(time).toISOString().startsWith(value);
+}
+
 /** Beschriftung eines Werts oder `null`, wenn es keine gibt. */
 export function optionLabel(
   options: readonly FieldOption[] | undefined,
@@ -89,10 +125,16 @@ export function parseStepUi(ui: JsonObject | null | undefined): StepUi {
     if (name === '' || name.startsWith('__')) {
       continue;
     }
-    const type = TYPES.includes(f['type'] as RunnerFieldType)
+    const known = TYPES.includes(f['type'] as RunnerFieldType)
       ? (f['type'] as RunnerFieldType)
       : 'text';
-    const options = parseOptions(f['options']);
+    const choices = known === 'select' ? parseChoices(f['options']) : [];
+    const type =
+      (known === 'select' && choices.length === 0) ||
+      (name === OTP_CODE && ['number', 'date', 'select'].includes(known))
+        ? 'text'
+        : known;
+    const options = type === 'select' ? choices : parseOptions(f['options']);
     fields.push({
       name,
       label: str(f['label']).trim() || name,
@@ -130,7 +172,11 @@ export function initialValues(
     }
     if (f.type === 'boolean') {
       out[f.name] = truthy(value);
-    } else if (typeof value === 'string' || typeof value === 'number') {
+    } else if (typeof value === 'number') {
+      // 1e-7 nähme ein Zahlenfeld nicht wieder an.
+      const text = String(value);
+      out[f.name] = text.includes('e-') ? value.toFixed(15).replace(/0+$/, '') : text;
+    } else if (typeof value === 'string' || (f.type === 'select' && typeof value === 'boolean')) {
       out[f.name] = String(value);
     }
   }

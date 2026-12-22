@@ -146,6 +146,26 @@ export const editorStyles = css`
   .columns > .remove {
     grid-column: 1 / -1;
   }
+  .options {
+    display: grid;
+    justify-items: start;
+    gap: var(--wfb-space-3, 0.75rem);
+    min-width: 0;
+  }
+  .options h5 {
+    margin: 0;
+    font-size: 1em;
+  }
+  .option {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+    align-items: start;
+    gap: var(--wfb-space-3, 0.75rem);
+    width: 100%;
+  }
+  .option .tools {
+    padding-top: 1.75rem;
+  }
   .tools {
     display: flex;
     justify-content: end;
@@ -334,8 +354,12 @@ export const editorStyles = css`
   }
   @container (max-width: 47.99rem) {
     .layout,
-    .columns {
+    .columns,
+    .option {
       grid-template-columns: minmax(0, 1fr);
+    }
+    .option .tools {
+      padding-top: 0;
     }
     .layout > div:first-child,
     .detail {

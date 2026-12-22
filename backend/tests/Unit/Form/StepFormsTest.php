@@ -72,7 +72,7 @@ final class StepFormsTest extends TestCase
         self::assertSame($id, $result->instanceId);
         $instance = $this->api->h->reload($id);
         self::assertSame('freigabe1', $instance->currentStep);
-        self::assertSame('120', $instance->context['betrag']);
+        self::assertSame(120, $instance->context['betrag'], 'eine Zahl, kein Text (#106)');
         self::assertSame(['max'], $instance->submitters());
 
         $waiting = $this->dom($this->forms()->show($id, CoreApiHarness::access('max'), self::URL));
@@ -92,6 +92,66 @@ final class StepFormsTest extends TestCase
         self::assertSame('checked', self::attr($dom, '//input[@name="wf_f1"]', 'checked'));
         self::assertSame('#wf-f0', self::attr($dom, '//div[@role="alert"]//a', 'href'));
         self::assertSame(str_repeat('a', 32), self::attr($dom, '//input[@name="wf_key"]', 'value'));
+    }
+
+    public function testDateNumberAndSelect(): void
+    {
+        $id = $this->startWithTypes(['geburt' => '1990-02-03', 'betrag' => 12.5, 'art' => 7]);
+        $dom = $this->dom($this->forms()->show($id, CoreApiHarness::access('max'), self::URL));
+
+        self::assertSame(['date', '1990-02-03', 'JJJJ-MM-TT'], array_map(static fn (string $a): ?string => self::attr($dom, '//input[@name="wf_f0"]', $a), ['type', 'value', 'placeholder']));
+        self::assertSame(['text', 'decimal', '12.5'], array_map(static fn (string $a): ?string => self::attr($dom, '//input[@name="wf_f1"]', $a), ['type', 'inputmode', 'value']));
+        self::assertSame(['— Bitte wählen —', 'Reise', 'A "B" <i>'], self::texts($dom, '//select[@name="wf_f2"]/option'));
+        self::assertSame('7', self::attr($dom, '//select[@name="wf_f2"]/option[@selected]', 'value'));
+        self::assertSame('wf-f2', self::attr($dom, '//label[starts-with(., "Art")]', 'for'));
+        self::assertSame('true', self::attr($dom, '//select', 'aria-required'));
+        self::assertSame('text', self::attr($dom, '//input[@name="wf_f3"]', 'type'), 'eine Auswahl ohne Optionen bleibt ein Textfeld');
+
+        $result = $this->submit($id, ['wf_f0' => '2000-01-31', 'wf_f1' => '1250,50', 'wf_f2' => 'reise', 'wf_f3' => 'x', 'wf_event' => 'senden']);
+        self::assertInstanceOf(FormResult::class, $result);
+        self::assertTrue($result->accepted);
+        $context = $this->api->h->reload($id)->context;
+        self::assertSame(['2000-01-31', 1250.5, 'reise'], [$context['geburt'], $context['betrag'], $context['art']]);
+    }
+
+    /** Ein Datumsfeld mit einem ungültigen Wert bliebe im Browser leer. */
+    public function testInvalidInputStaysVisible(): void
+    {
+        $id = $this->startWithTypes(['geburt' => '1990-02-03']);
+        $dom = $this->dom($this->submit($id, ['wf_f0' => '1990-02-30', 'wf_f1' => "1'000", 'wf_f2' => 'hotel', 'wf_event' => 'senden']), 422);
+
+        self::assertSame(['text', '1990-02-30'], [self::attr($dom, '//input[@name="wf_f0"]', 'type'), self::attr($dom, '//input[@name="wf_f0"]', 'value')]);
+        self::assertSame("1'000", self::attr($dom, '//input[@name="wf_f1"]', 'value'));
+        self::assertSame('hotel', self::attr($dom, '//select/option[@selected]', 'value'));
+        self::assertSame('wf-f2-error', self::attr($dom, '//select', 'aria-describedby'));
+        self::assertCount(3, self::texts($dom, '//div[@role="alert"]//li'));
+        self::assertSame('1990-02-03', $this->api->h->reload($id)->context['geburt']);
+    }
+
+    public function testNothingChosenShowsTheEmptyLine(): void
+    {
+        $dom = $this->dom($this->submit($this->startWithTypes(), ['wf_f2' => '', 'wf_event' => 'senden']), 422);
+
+        self::assertSame('', self::attr($dom, '//select/option[@selected]', 'value'));
+        self::assertSame(['Bitte ausfüllen.'], self::texts($dom, '//*[@id="wf-f2-error"]'));
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     */
+    private function startWithTypes(array $context = []): string
+    {
+        $this->api->h->define(['id' => 'arten', 'name' => 'Arten', 'startStep' => 'formular', 'steps' => [
+            'formular' => ['type' => 'interactive', 'ui' => ['fields' => [
+                ['name' => 'geburt', 'label' => 'Geburtsdatum', 'type' => 'date'],
+                ['name' => 'betrag', 'label' => 'Betrag', 'type' => 'number'],
+                ['name' => 'art', 'label' => 'Art', 'type' => 'select', 'required' => true, 'options' => [['value' => 'reise', 'label' => 'Reise'], ['value' => 7, 'label' => 'A "B" <i>']]],
+                ['name' => 'leer', 'label' => 'Leer', 'type' => 'select'],
+            ]], 'transitions' => [['to' => 'ende', 'event' => 'senden', 'label' => 'Senden']]],
+            'ende' => [],
+        ]]);
+
+        return $this->api->h->engine->start('arten', $context)->id;
     }
 
     #[DataProvider('badTokens')]

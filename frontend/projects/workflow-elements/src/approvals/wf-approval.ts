@@ -1,7 +1,12 @@
 import { html, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
 import type { InstanceStatus } from '../../../workflow-client/src/lib/api/models';
-import { optionLabel, parseOptions } from '../../../workflow-client/src/lib/runner/runner-model';
+import {
+  isDate,
+  optionLabel,
+  parseChoices,
+  parseOptions,
+} from '../../../workflow-client/src/lib/runner/runner-model';
 import { WfApiError, type WfApprovalApi } from '../api';
 import { WfElement } from '../element';
 import { baseStyles, listStyles } from '../styles';
@@ -339,7 +344,10 @@ export class WfApproval extends WfElement {
     if (field.type === 'file') {
       return this.#file(a, field, value);
     }
-    const options = parseOptions(field.options);
+    if (field.type === 'date' && typeof value === 'string' && isDate(value)) {
+      return this.calendarDay(value);
+    }
+    const options = (field.type === 'select' ? parseChoices : parseOptions)(field.options);
     const texts = (Array.isArray(value) ? (value as unknown[]) : [value]).map((v) => {
       const label = optionLabel(options, v);
       if (label !== null) {

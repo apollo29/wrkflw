@@ -9,10 +9,11 @@ final readonly class FieldView
 {
     /**
      * @param string      $input     Name im Formular (`wf_f0`), auch Grundlage der `id`
-     * @param string      $type      `text`, `number`, `boolean`, `file` oder `display`
+     * @param string      $type      `text`, `number`, `date`, `select`, `boolean`, `file` oder `display`; eine unbekannte wie `text`
      * @param string      $value     Eingabe bzw. angezeigter Text; bei Dateien immer leer
      * @param string|null $hint      Hinweis, z. B. «Bereits hochgeladen.»
      * @param bool        $available `false` bei einem Datei-Feld ohne Upload der Host-App
+     * @param list<FieldChoice> $choices Einträge einer Auswahl, ohne die leere Zeile
      */
     public function __construct(
         public string $input,
@@ -25,6 +26,7 @@ final readonly class FieldView
         public ?string $hint = null,
         public ?string $error = null,
         public bool $available = true,
+        public array $choices = [],
     ) {
     }
 }
