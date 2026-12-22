@@ -11,9 +11,8 @@ import {
 import type { WfRunner } from '@apollo29/workflow-elements';
 import type { CurrentStep } from '../api/models';
 import { elementsConfig } from '../elements/elements-api';
+import { WfElementLoading } from '../elements/element-loading';
 import { loadElement } from '../elements/load-element';
-import { WfTranslatePipe } from '../i18n/i18n';
-import { WfBanner } from '../ui/banner';
 
 /**
  * Generische Darstellung eines Durchlaufs (F-50, F-85): der interaktive Schritt mit
@@ -22,27 +21,21 @@ import { WfBanner } from '../ui/banner';
  */
 @Component({
   selector: 'wf-workflow-runner',
-  imports: [WfBanner, WfTranslatePipe],
+  imports: [WfElementLoading],
   changeDetection: ChangeDetectionStrategy.OnPush,
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   host: { class: 'wf-run' },
   template: `
-    @switch (state()) {
-      @case ('ready') {
-        <wf-runner
-          #runner
-          [config]="config"
-          [instanceId]="current()"
-          (wf-step-change)="onStep()"
-          (wf-finished)="onFinished()"
-        />
-      }
-      @case ('failed') {
-        <wf-banner tone="error">{{ 'elements.loadFailed' | wfT }}</wf-banner>
-      }
-      @default {
-        <p class="wf-muted" aria-busy="true">{{ 'runner.loading' | wfT }}</p>
-      }
+    @if (state() === 'ready') {
+      <wf-runner
+        #runner
+        [config]="config"
+        [instanceId]="current()"
+        (wf-step-change)="onStep()"
+        (wf-finished)="onFinished()"
+      />
+    } @else {
+      <wf-element-loading [failed]="state() === 'failed'" />
     }
   `,
 })

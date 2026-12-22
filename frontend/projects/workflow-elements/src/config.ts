@@ -50,6 +50,11 @@ export interface WfElementsConfig {
   /** Ersetzt einzelne Texte des deutschen Katalogs oder alle. */
   readonly messages?: Partial<WfElementMessages>;
   /**
+   * Sprache für Datum und Zeit, z. B. `fr-CH`; Standard `de-CH` wie die Texte. Wer `messages`
+   * übersetzt, setzt sie dazu. Das `lang` der Seite zählt nicht: Es sagt nichts über die Texte.
+   */
+  readonly locale?: string;
+  /**
    * Eigener Zugang zur API statt `fetch`; `apiBase`, `headers` und `credentials` gelten dann
    * nicht. Es genügt, was die Elemente der Seite brauchen.
    */

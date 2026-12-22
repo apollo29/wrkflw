@@ -1,3 +1,4 @@
+import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
 test.describe('Shell der Admin-Oberfläche', () => {
@@ -22,7 +23,7 @@ test.describe('Shell der Admin-Oberfläche', () => {
       'aria-current',
       'page',
     );
-    await expect(page.getByRole('complementary', { name: 'Vorlagen' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Vorlagen' })).toBeVisible();
   });
 
   test('Reiter per Tastatur erreichbar', async ({ page }) => {
@@ -31,5 +32,61 @@ test.describe('Shell der Admin-Oberfläche', () => {
     await instances.focus();
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/\/admin\/instanzen$/);
+  });
+
+  test('Trusted Types: Übersicht und Vorlagen brauchen nur die Policies aus dem Leitfaden', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    // Nicht die Konsole: Der Entwicklungsserver meldet dort seine eigene Verbindung.
+    await page.addInitScript(() => {
+      const violations: string[] = [];
+      Object.assign(window, { violations });
+      document.addEventListener('securitypolicyviolation', (e) =>
+        violations.push(`${e.violatedDirective}: ${e.sample}`),
+      );
+    });
+    await page.route(/\/admin/, async (route) => {
+      const response = await route.fetch();
+      const headers = {
+        ...response.headers(),
+        'content-security-policy':
+          "require-trusted-types-for 'script'; trusted-types angular lit-html dompurify wrkflw-html ProseMirrorClipboard 'allow-duplicates'",
+      };
+      await route.fulfill({ response, headers });
+    });
+    await page.goto('/admin');
+    await expect(page.locator('[data-workflow="antrag-pruefung"]')).toBeVisible();
+    await page.getByRole('link', { name: 'Vorlagen' }).click();
+    await page.locator('[data-template="antrag-ok"]').click();
+    await page.locator('[data-toggle=preview]').click();
+    await expect(page.frameLocator('wf-html-field iframe').locator('table')).toBeVisible();
+    const content = page.locator('wf-html-field .ProseMirror');
+    await content.click();
+    await content.evaluate((el) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/html', '<p><strong>Eingefügt</strong></p>');
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true }));
+    });
+    await expect(content.locator('strong', { hasText: 'Eingefügt' })).toBeVisible();
+    expect(await page.evaluate('window.violations')).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  test('Übersicht und Vorlagen sind barrierefrei (WCAG 2.1 AA)', async ({ page }) => {
+    for (const [url, ready] of [
+      ['/admin', '[data-workflow]'],
+      ['/admin/vorlagen?id=antrag-ok', '.usage a'],
+    ] as const) {
+      await page.goto(url);
+      await expect(page.locator(ready).first()).toBeVisible();
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .analyze();
+      expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(' | ')}`)).toEqual(
+        [],
+      );
+    }
   });
 });

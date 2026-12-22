@@ -37,7 +37,7 @@ describe('Seitenvorlage', () => {
 
   it('behält Text, Tabellen, Bilder und Links', () => {
     const markup =
-      '<table><tbody><tr><td colspan="2"><strong>a</strong></td></tr></tbody></table><img src="https://x.test/a.png" alt="b"><a href="/c">c</a>';
+      '<table><tbody><tr><td colspan="2"><strong>a</strong></td></tr></tbody></table><img src="https://x.test/a.png" alt="b"><a href="/c" rel="noopener">c</a>';
     expect(sanitizePage(markup)).toBe(markup);
   });
 
@@ -46,9 +46,16 @@ describe('Seitenvorlage', () => {
       '<section><dl><dt>T</dt><dd>D</dd></dl></section>',
       '<details open=""><summary>Mehr</summary><mark>a</mark> <del>b</del></details>',
       '<table align="center" bgcolor="#eeeeee"><tbody><tr><td valign="top">a</td></tr></tbody></table>',
-      '<a href="/c" target="_blank" rel="noopener">c</a>',
     ]) {
       expect(sanitizePage(markup)).toBe(markup);
+    }
+  });
+
+  it('setzt an Links immer rel="noopener"', () => {
+    for (const rel of ['', ' rel="opener"', ' rel="noopener external"']) {
+      expect(sanitizePage(`<a href="/c" target="_blank"${rel}>c</a>`)).toBe(
+        '<a href="/c" target="_blank" rel="noopener">c</a>',
+      );
     }
   });
 

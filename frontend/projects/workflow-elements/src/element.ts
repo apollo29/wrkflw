@@ -153,7 +153,7 @@ export abstract class WfElement extends LitElement {
     this.dispatchEvent(new CustomEvent<T>(name, { detail, bubbles: true, composed: true }));
   }
 
-  /** Zeitpunkt in der Sprache der Seite. */
+  /** Zeitpunkt in der Sprache der Texte (`locale`). */
   protected dateTime(iso: string | null): string {
     return this.#format(iso, { dateStyle: 'medium', timeStyle: 'short' });
   }
@@ -168,9 +168,8 @@ export abstract class WfElement extends LitElement {
     if (date === null || Number.isNaN(date.getTime())) {
       return iso ?? '';
     }
-    const language = this.closest('[lang]')?.getAttribute('lang') || document.documentElement.lang;
     try {
-      return new Intl.DateTimeFormat(language || 'de-CH', format).format(date);
+      return new Intl.DateTimeFormat(this.settings.locale ?? 'de-CH', format).format(date);
     } catch {
       return new Intl.DateTimeFormat('de-CH', format).format(date);
     }

@@ -7,7 +7,8 @@ namespace WorkflowEngine\Form;
 /**
  * Bereinigt das HTML einer Seitenvorlage (`ui.template`), bevor es ins Formular kommt. Muss
  * Skripte, Ereignis-Attribute, `javascript:`-Adressen, Stile und Formularelemente entfernen,
- * z. B. mit `symfony/html-sanitizer` und den beiden Listen. Die Werte der Platzhalter sind schon escapt.
+ * z. B. mit `symfony/html-sanitizer`. Die beiden Listen wirken nicht von selbst: Die Umsetzung muss
+ * sie anwenden. Die Werte der Platzhalter sind schon escapt.
  */
 interface HtmlSanitizerInterface
 {
@@ -21,10 +22,13 @@ interface HtmlSanitizerInterface
         'var',
     ];
 
-    /** Attribute dazu. Kein `class`: Vorlagen sollen die Bedienung nicht nachahmen können. */
+    /**
+     * Attribute dazu. Kein `class`: Vorlagen sollen die Bedienung nicht nachahmen können. Links
+     * bekommen fest `rel="noopener"`, was auch immer in der Vorlage steht.
+     */
     public const array ALLOWED_ATTRIBUTES = [
         'href', 'src', 'alt', 'title', 'width', 'height', 'colspan', 'rowspan', 'scope', 'lang', 'dir',
-        'start', 'target', 'rel', 'align', 'valign', 'bgcolor', 'border', 'cellpadding', 'cellspacing',
+        'start', 'target', 'align', 'valign', 'bgcolor', 'border', 'cellpadding', 'cellspacing',
         'datetime', 'open',
     ];
 

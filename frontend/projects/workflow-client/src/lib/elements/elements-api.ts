@@ -1,5 +1,10 @@
 import { inject } from '@angular/core';
-import type { WfElementsApi, WfElementsConfig } from '@apollo29/workflow-elements';
+import type {
+  WfElementsConfig,
+  WfOverviewApi,
+  WfRunnerApi,
+  WfTemplatesApi,
+} from '@apollo29/workflow-elements';
 import type { Observable } from 'rxjs';
 import { WfApiError } from '../api/api-error';
 import { WorkflowApi } from '../api/workflow-api';
@@ -53,13 +58,29 @@ function request<T>(run: () => Observable<T>, signal?: AbortSignal): Promise<T> 
  */
 export function elementsConfig(): WfElementsConfig {
   const api = inject(WorkflowApi);
-  const uploadFile = inject(WF_CONFIG, { optional: true })?.uploadFile;
-  const access: Pick<WfElementsApi, 'currentStep' | 'sendEvent' | 'back' | 'template'> = {
+  const { uploadFile, uploadImage } = inject(WF_CONFIG, { optional: true }) ?? {};
+  const access: WfRunnerApi & WfOverviewApi & WfTemplatesApi = {
     currentStep: (id, signal) => request(() => api.instances.currentStep(id), signal),
     sendEvent: (id, event, payload, key) =>
       request(() => api.instances.sendEvent(id, event, payload, key)),
     back: (id, key) => request(() => api.instances.back(id, key)),
     template: (id, signal) => request(() => api.templates.get(id), signal),
+    definitions: (signal) => request(() => api.definitions.list(), signal),
+    versions: (id, signal) => request(() => api.definitions.versions(id), signal),
+    definitionVersion: (id, version, signal) =>
+      request(() => api.definitions.version(id, version), signal),
+    deleteVersion: (id, version) => request(() => api.definitions.deleteVersion(id, version)),
+    templates: (type, signal) => request(() => api.templates.list(type), signal),
+    loadTemplate: (id, signal) => request(() => api.templates.get(id), signal),
+    saveTemplate: (id, template) => request(() => api.templates.save(id, template)),
+    deleteTemplate: (id) => request(() => api.templates.delete(id)),
+    templateUsage: (id, signal) => request(() => api.templates.usage(id), signal),
   };
-  return { api: access, messages: inject(WF_MESSAGES), ...(uploadFile ? { uploadFile } : {}) };
+  return {
+    api: access,
+    messages: inject(WF_MESSAGES),
+    locale: 'de-CH', // Wie `format.ts` auf den übrigen Seiten.
+    ...(uploadFile ? { uploadFile } : {}),
+    ...(uploadImage ? { uploadImage } : {}),
+  };
 }

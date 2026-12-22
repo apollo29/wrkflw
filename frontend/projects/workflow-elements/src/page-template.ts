@@ -16,9 +16,16 @@ export const ALLOWED_TAGS =
     ' ',
   );
 export const ALLOWED_ATTR =
-  'href src alt title width height colspan rowspan scope lang dir start target rel align valign bgcolor border cellpadding cellspacing datetime open'.split(
+  'href src alt title width height colspan rowspan scope lang dir start target align valign bgcolor border cellpadding cellspacing datetime open'.split(
     ' ',
   );
+
+// Eine Seite, die ein Link öffnet, soll nie an die Host-App kommen, was auch immer in der Vorlage steht.
+DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+  if (node.nodeName === 'A') {
+    node.setAttribute('rel', 'noopener');
+  }
+});
 
 export function sanitizePage(markup: string): string {
   return DOMPurify.sanitize(markup, {
