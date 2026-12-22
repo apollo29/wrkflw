@@ -9,6 +9,7 @@ use WorkflowEngine\Api\ApiResult;
 use WorkflowEngine\Api\ApiServices;
 use WorkflowEngine\Api\ConflictException;
 use WorkflowEngine\Api\RequestValidationException;
+use WorkflowEngine\Api\SaveCondition;
 use WorkflowEngine\Contracts\Template;
 use WorkflowEngine\Contracts\TemplateType;
 use WorkflowEngine\Contracts\TemplateUsage;
@@ -22,7 +23,10 @@ use WorkflowEngine\Exception\NotFoundException;
  */
 final readonly class TemplateHandler
 {
-    private const string ID_PATTERN = '/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/';
+    /** Grenzen wie die Spalten von `wf_template`; bestehende Vorlagen bleiben lesbar. */
+    private const string ID_PATTERN = '/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/D';
+    private const int NAME_MAX = 255;
+    private const int SUBJECT_MAX = 1024;
 
     public function __construct(private ApiServices $s)
     {
@@ -52,28 +56,24 @@ final readonly class TemplateHandler
     {
         $id = $request->arg('id');
         if (preg_match(self::ID_PATTERN, $id) !== 1) {
-            throw RequestValidationException::field('id', 'Die ID besteht aus Buchstaben, Ziffern, _, . und - (höchstens 100 Zeichen).');
+            throw RequestValidationException::field('id', 'Die ID besteht aus Buchstaben, Ziffern, _, . und - (höchstens 64 Zeichen).');
         }
         $body = $request->body;
         $name = trim(ApiRequest::stringOf($body, 'name') ?? '');
         $template = new Template(
             $id,
-            $name !== '' ? $name : $id,
+            $name !== '' ? self::limited('name', $name, self::NAME_MAX) : $id,
             self::type(ApiRequest::stringOf($body, 'type') ?? TemplateType::Email->value),
-            ApiRequest::stringOf($body, 'subject') ?? '',
+            self::limited('subject', ApiRequest::stringOf($body, 'subject') ?? '', self::SUBJECT_MAX),
             ApiRequest::stringOf($body, 'body') ?? '',
         );
-        $create = self::createOnly($body);
-        $revision = self::revisionOf($body);
-        if ($create && $revision !== null) {
-            throw RequestValidationException::field('revision', 'Eine neue Vorlage hat noch keinen Stand.');
-        }
-        if ($create) {
+        $condition = SaveCondition::fromBody($body);
+        if ($condition->create) {
             if (!$this->s->templates->createTemplate($template) && !$this->isStored($template)) {
                 throw new ConflictException("Eine Vorlage '{$id}' gibt es bereits.", 'exists');
             }
-        } elseif ($revision !== null) {
-            if (!$this->s->templates->replaceTemplate($template, $revision) && !$this->isStored($template)) {
+        } elseif ($condition->revision !== null) {
+            if (!$this->s->templates->replaceTemplate($template, $condition->revision) && !$this->isStored($template)) {
                 throw new ConflictException('Die Vorlage wurde inzwischen geändert oder gelöscht.', 'stale');
             }
         } else {
@@ -87,30 +87,6 @@ final readonly class TemplateHandler
     private function isStored(Template $template): bool
     {
         return $this->s->templates->findTemplate($template->id)?->revision() === $template->revision();
-    }
-
-    /**
-     * Falsche Typen lehnt die API ab: Still übergangen, überschriebe die Anfrage doch.
-     *
-     * @param array<string, mixed> $body
-     */
-    private static function createOnly(array $body): bool
-    {
-        $create = $body['create'] ?? false;
-
-        return is_bool($create) ? $create : throw RequestValidationException::field('create', "'create' muss true oder false sein.");
-    }
-
-    /**
-     * @param array<string, mixed> $body
-     */
-    private static function revisionOf(array $body): ?string
-    {
-        $revision = $body['revision'] ?? null;
-
-        return $revision === null || (is_string($revision) && $revision !== '')
-            ? $revision
-            : throw RequestValidationException::field('revision', "'revision' muss der Stand aus der gelesenen Vorlage sein.");
     }
 
     /**
@@ -143,6 +119,13 @@ final readonly class TemplateHandler
                 $this->s->definitions->templateUsage($id),
             ),
         ]);
+    }
+
+    private static function limited(string $field, string $value, int $max): string
+    {
+        return mb_strlen($value, 'UTF-8') <= $max
+            ? $value
+            : throw RequestValidationException::field($field, "Höchstens {$max} Zeichen.");
     }
 
     private static function type(string $raw): TemplateType

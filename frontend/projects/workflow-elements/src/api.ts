@@ -1,15 +1,23 @@
 import type {
+  ActionInfo,
+  ApiEndpointInfo,
   ApiErrorBody,
   CurrentStep,
   DefinitionSummary,
   DefinitionVersion,
   InstanceStatus,
   JsonObject,
+  ModelInfo,
+  SavedDefinition,
+  SaveDefinitionRequest,
   Template,
   TemplateInput,
   TemplateSummary,
   TemplateType,
+  UploadHandler,
   Usage,
+  ValidationError,
+  ValidationResult,
   VersionSummary,
 } from '../../workflow-client/src/lib/api/models';
 import type { Approval, ApprovalList, Decision } from './approvals/model';
@@ -70,8 +78,28 @@ export interface WfTemplatesApi extends Pick<WfOverviewApi, 'definitions'> {
   ): Promise<DefinitionVersion>;
 }
 
+/** Was der Editor braucht; Antworten wie in `docs/openapi.yaml`. */
+export interface WfEditorApi extends Pick<
+  WfTemplatesApi,
+  'definitions' | 'definitionVersion' | 'templates'
+> {
+  definition(id: string, signal: AbortSignal): Promise<DefinitionVersion>;
+  /** Abgelehnt als {@link WfApiError} mit `errors`, wenn eine aktive Fassung Fehler hat. */
+  saveDefinition(id: string, request: SaveDefinitionRequest): Promise<SavedDefinition>;
+  /** Prüft nur. */
+  validateDefinition(definition: JsonObject): Promise<ValidationResult>;
+  actions(signal: AbortSignal): Promise<{ readonly actions: readonly ActionInfo[] }>;
+  dataModels(
+    writable: boolean,
+    signal: AbortSignal,
+  ): Promise<{ readonly models: readonly ModelInfo[] }>;
+  uploadHandlers(signal: AbortSignal): Promise<{ readonly handlers: readonly UploadHandler[] }>;
+  apiEndpoints(signal: AbortSignal): Promise<{ readonly endpoints: readonly ApiEndpointInfo[] }>;
+}
+
 /** Zugang zur API für alle Elemente. */
-export interface WfElementsApi extends WfRunnerApi, WfApprovalApi, WfOverviewApi, WfTemplatesApi {}
+export interface WfElementsApi
+  extends WfRunnerApi, WfApprovalApi, WfOverviewApi, WfTemplatesApi, WfEditorApi {}
 
 /**
  * Ein Fehler der Engine-API (ADR 11). `code` ist `network`, wenn der Server nicht
@@ -83,6 +111,8 @@ export class WfApiError extends Error {
     readonly code: string,
     message = '',
     readonly fields: Readonly<Record<string, readonly string[]>> = {},
+    /** Prüfbericht einer abgelehnten Definition. */
+    readonly errors: readonly ValidationError[] = [],
   ) {
     super(message);
     this.name = 'WfApiError';
@@ -99,6 +129,7 @@ export class WfApiError extends Error {
       typeof e.code === 'string' ? e.code : 'unknown',
       typeof e.message === 'string' ? e.message : '',
       e.fields ?? {},
+      e.errors ?? [],
     );
   }
 }
@@ -122,7 +153,13 @@ async function errorOf(response: Response): Promise<WfApiError> {
   }
   const error = body?.error;
   return typeof error?.code === 'string'
-    ? new WfApiError(response.status, error.code, error.message, error.details?.fields ?? {})
+    ? new WfApiError(
+        response.status,
+        error.code,
+        error.message,
+        error.details?.fields ?? {},
+        error.details?.errors ?? [],
+      )
     : new WfApiError(response.status, codeOf(response.status));
 }
 
@@ -185,6 +222,15 @@ export function fetchApi(
       send('GET', path('workflows', id, 'versions', String(version)), { signal }),
     deleteVersion: (id, version) =>
       send('DELETE', path('workflows', id, 'versions', String(version))),
+    definition: (id, signal) => send('GET', path('workflows', id), { signal }),
+    saveDefinition: (id, request) => send('POST', path('workflows', id), { body: { ...request } }),
+    validateDefinition: (definition) =>
+      send('POST', '/workflows/validate', { body: { definition } }),
+    actions: (signal) => send('GET', '/actions', { signal }),
+    dataModels: (writable, signal) =>
+      send('GET', `/data-models${writable ? '?writable=1' : ''}`, { signal }),
+    uploadHandlers: (signal) => send('GET', '/upload-handlers', { signal }),
+    apiEndpoints: (signal) => send('GET', '/api-endpoints', { signal }),
     templates: (type, signal) => send('GET', `/templates?type=${type}`, { signal }),
     loadTemplate: (id, signal) => send('GET', path('templates', id), { signal }),
     saveTemplate: (id, template) => send('POST', path('templates', id), { body: { ...template } }),

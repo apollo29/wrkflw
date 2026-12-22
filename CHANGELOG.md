@@ -43,6 +43,8 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 
 - **Eigene Ablage der Vorlagen (#45):** `TemplateRepositoryInterface` verlangt `createTemplate()` und
   `replaceTemplate()` (Migrationsleitfaden Kapitel 6).
+- **Eigene Ablage der Definitionen (#45):** `DefinitionRepositoryInterface` verlangt `saveIf()`
+  (Kapitel 6).
 
 ### Neu
 
@@ -85,6 +87,15 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   (eingereichte Angaben, frühere Entscheide, Entscheid mit Rückfrage und Kommentar). Wer
   entscheiden darf und was verborgen bleibt, bestimmt der Server. Ereignis `wf-approval-decided`;
   Adressen eingereichter Dateien liefert die Host-App mit `fileUrl`.
+- **Editor ohne Angular (#45, ADR 19):** `<wf-editor>` mit eigenem Einstieg `wf-editor.js`: Ablauf,
+  Schritte aller Arten, Felder, Übergänge, JSON-Ansicht und Schreibschutz für ältere Versionen.
+  Neu gegenüber dem Angular-Editor: Freigaben anlegen (Rolle, Frist), heikle Felder markieren,
+  Beschriftungen (`options`) ansehen. Eine vergebene ID überschreibt er nicht,
+  und vor dem Ersetzen einer fremden Änderung fragt er.
+- **Kontrast (#45):** `--wfb-primary` ist im dunklen Thema neu `#6a60ee` statt `#6d63f0`, damit weisse
+  Schrift darauf 4,5:1 erreicht.
+- **Abläufe gleichzeitig bearbeiten (#45):** `POST /workflows/{id}` nimmt freiwillig `create` und
+  `revision` wie die Vorlagen (409 `exists` bzw. `stale`); Definitionen nennen ihre `revision`.
 - **Übersicht und Vorlagen (#45):** `<wf-overview>` (Suche, Status, ältere Versionen ansehen und
   entfernen) und `<wf-templates>` (Vorlagen mit HTML-Editor, Vorschau und Verwendung). Letzteres hat
   einen eigenen Einstieg `wf-templates.js`, weil der Editor gross ist. Beide laufen unter strenger
@@ -155,6 +166,10 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 
 ### Behoben
 
+- **Vorlagen (#45):** Zu lange ID (über 64 Zeichen), Name (255) oder Betreff (1024) ergibt 422 mit
+  Meldung am Feld statt eines Datenbankfehlers. Bestehende Vorlagen bleiben lesbar.
+- **HTML-Editor, Baustein «2 Spalten» (#45):** Bleibt beim nächsten Öffnen zweispaltig, statt zur
+  gewöhnlichen Tabelle mit Rahmen zu werden.
 - **Editor (#45):** Beim Speichern gingen `role`, `dueDays` und `ui` einer Freigabe sowie
   `sensitive` und `options` an Feldern verloren. Ohne `sensitive` hätte die API den Wert danach
   ausgegeben. Ebenso verschwanden `until` an Timern, `ui` an Hintergrundschritten ohne `public`

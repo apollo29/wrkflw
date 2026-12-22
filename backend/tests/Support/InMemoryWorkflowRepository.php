@@ -12,6 +12,7 @@ use WorkflowEngine\Contracts\ModelUsageQueryInterface;
 use WorkflowEngine\Contracts\TemplateUsage;
 use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
 use WorkflowEngine\Definition\DefinitionParser;
+use WorkflowEngine\Definition\DefinitionRevision;
 use WorkflowEngine\Definition\DefinitionStatus;
 use WorkflowEngine\Definition\DefinitionStructure;
 use WorkflowEngine\Definition\DefinitionSummary;
@@ -102,6 +103,16 @@ final class InMemoryWorkflowRepository implements
         $this->put(DefinitionParser::fromArray($definition->toArray(), $version), $status);
 
         return new SavedVersion($definition->id, $version, $status, true);
+    }
+
+    public function saveIf(WorkflowDefinition $definition, DefinitionStatus $status, ?string $revision): ?SavedVersion
+    {
+        $current = array_key_last($this->definitions[$definition->id] ?? []);
+        $found = $current === null
+            ? null
+            : DefinitionRevision::of($current, $this->meta[$definition->id][$current]['status'], (string) $this->findJson($definition->id));
+
+        return $found === $revision ? $this->save($definition, $status) : null;
     }
 
     public function listDefinitions(): array

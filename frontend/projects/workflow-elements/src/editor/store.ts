@@ -1,0 +1,602 @@
+import type {
+  ActionInfo,
+  ApiEndpointInfo,
+  DefinitionStatus,
+  DefinitionSummary,
+  DefinitionVersion,
+  JsonObject,
+  ModelInfo,
+  SavedDefinition,
+  TemplateSummary,
+  UploadHandler,
+  ValidationError,
+} from '../../../workflow-client/src/lib/api/models';
+import type { WfMessageParams } from '../../../workflow-client/src/lib/i18n/format-message';
+import {
+  contextVariables,
+  type ContextVariable,
+} from '../../../workflow-client/src/lib/editor/model/context-vars';
+import {
+  type EditorModel,
+  type EditorStep,
+  emptyModel,
+  emptyStep,
+  fromDefinition,
+  orderedStepNames,
+  removeStep,
+  toDefinition,
+} from '../../../workflow-client/src/lib/editor/model/definition-mapping';
+import { flowSections } from '../../../workflow-client/src/lib/editor/model/flow';
+import { localChecks } from '../../../workflow-client/src/lib/editor/model/local-checks';
+import {
+  addStep,
+  nameError,
+  nextStepName,
+  renameStep,
+  setKind,
+  stepKind,
+  updateStep,
+} from '../../../workflow-client/src/lib/editor/model/operations';
+import type { StepKind } from '../../../workflow-client/src/lib/ui/step-kinds';
+import { WfApiError, type WfEditorApi } from '../api';
+
+/** Prüfung beim Server, nach der letzten Änderung (ms). */
+export const VALIDATE_DEBOUNCE_MS = 400;
+
+/** Der Angular-Client kennt die Freigabe nicht als Art. */
+export type EditorKind = StepKind | 'approval';
+
+export const kindOf = (step: EditorStep): EditorKind =>
+  step.type === 'approval' ? 'approval' : stepKind(step);
+
+export type Translate = (key: string, params?: WfMessageParams) => string;
+
+export interface EditorIssue {
+  readonly code: string;
+  readonly step: string | null;
+  readonly message: string;
+  readonly severity: 'error' | 'hint';
+}
+
+export interface EditorMessage {
+  readonly ok: boolean;
+  readonly text: string;
+  /** Macht rückgängig, was die Meldung nennt; bis zur nächsten Änderung. */
+  readonly undo?: () => void;
+}
+
+/** Auswahllisten; `complete: false`, solange eine fehlt. Dann entfällt, was sie voraussetzt. */
+export interface EditorCatalogs {
+  readonly complete: boolean;
+  readonly actions: readonly ActionInfo[];
+  readonly models: readonly ModelInfo[];
+  readonly writableModels: readonly ModelInfo[];
+  readonly uploadHandlers: readonly UploadHandler[];
+  readonly templates: readonly TemplateSummary[];
+  readonly definitions: readonly DefinitionSummary[];
+  readonly endpoints: readonly ApiEndpointInfo[];
+}
+
+export const EMPTY_CATALOGS: EditorCatalogs = {
+  complete: false,
+  actions: [],
+  models: [],
+  writableModels: [],
+  uploadHandlers: [],
+  templates: [],
+  definitions: [],
+  endpoints: [],
+};
+
+/** Lädt alle Listen; eine fehlende bleibt leer. */
+export async function loadCatalogs(api: WfEditorApi, signal: AbortSignal): Promise<EditorCatalogs> {
+  let complete = true;
+  const list = async <T>(load: () => Promise<readonly T[]>): Promise<readonly T[]> => {
+    try {
+      return await load();
+    } catch {
+      complete = false;
+      return [];
+    }
+  };
+  const [actions, models, writableModels, uploadHandlers, email, page, definitions, endpoints] =
+    await Promise.all([
+      list(async () => (await api.actions(signal)).actions),
+      list(async () => (await api.dataModels(false, signal)).models),
+      list(async () => (await api.dataModels(true, signal)).models),
+      list(async () => (await api.uploadHandlers(signal)).handlers),
+      list(async () => (await api.templates('email', signal)).templates),
+      list(async () => (await api.templates('page', signal)).templates),
+      list(async () => (await api.definitions(signal)).definitions),
+      list(async () => (await api.apiEndpoints(signal)).endpoints),
+    ]);
+  return {
+    complete,
+    actions,
+    models,
+    writableModels,
+    uploadHandlers,
+    templates: [...email, ...page],
+    definitions,
+    endpoints,
+  };
+}
+
+/** Rechnet erst neu, wenn sich eine Angabe geändert hat. */
+function memo<D extends readonly unknown[], R>(compute: (...deps: D) => R): (...deps: D) => R {
+  let last: { readonly deps: D; readonly result: R } | null = null;
+  return (...deps) => {
+    if (last === null || deps.some((d, i) => d !== last!.deps[i])) {
+      last = { deps, result: compute(...deps) };
+    }
+    return last.result;
+  };
+}
+
+const canonical = (definition: JsonObject, status: DefinitionStatus): string =>
+  JSON.stringify({ definition, status });
+
+/**
+ * Ein geöffneter Workflow mit allem, was daran noch nicht gespeichert ist. Jede Öffnung bekommt
+ * ihren eigenen Zustand: Späte Antworten treffen so nie den nächsten Workflow.
+ */
+export class EditorStore {
+  model: EditorModel;
+  status: DefinitionStatus;
+  #selected: string | null;
+  /** Steigt mit jeder Auswahl, nicht beim Umbenennen: Dabei bleibt die Anzeige samt Fokus stehen. */
+  selection = 0;
+  view: 'visual' | 'json' = 'visual';
+  jsonText = '';
+  message: EditorMessage | null = null;
+  saving = false;
+  /** ID und Fassung auf dem Server; `null` bei einem neuen Workflow. */
+  savedId: string | null;
+  version: number | null;
+  #revision: string | undefined;
+  readonly readOnly: boolean;
+
+  #catalogs = EMPTY_CATALOGS;
+  #api: WfEditorApi | null = null;
+  #serverErrors: readonly ValidationError[] = [];
+  #snapshot: string;
+  #timer: ReturnType<typeof setTimeout> | undefined;
+  /** Was nur die Anzeige betrifft, etwa ein geöffneter, noch leerer «eigener Wert». */
+  readonly #choices = new Map<string, string>();
+
+  constructor(
+    loaded: DefinitionVersion | null,
+    private readonly t: Translate,
+    private readonly errorText: (error: WfApiError) => string,
+    private readonly changed: () => void,
+  ) {
+    this.model =
+      loaded === null ? emptyModel() : fromDefinition({ ...loaded.definition, id: loaded.id });
+    this.status = loaded?.status ?? 'active';
+    this.savedId = loaded?.id ?? null;
+    this.version = loaded?.version ?? null;
+    this.#revision = loaded?.revision;
+    this.readOnly = loaded?.readOnly ?? false;
+    this.#selected = orderedStepNames(this.model)[0] ?? null;
+    this.#snapshot = canonical(toDefinition(this.model), this.status);
+  }
+
+  /** Verbindet mit der API; `null` beendet die laufende Prüfung. */
+  connect(api: WfEditorApi | null): void {
+    this.#api = api;
+    this.#scheduleValidation();
+  }
+
+  get catalogs(): EditorCatalogs {
+    return this.#catalogs;
+  }
+
+  set catalogs(catalogs: EditorCatalogs) {
+    this.#catalogs = catalogs;
+    this.changed();
+  }
+
+  // ------------------------------------------------------------ Abgeleitet
+
+  get isNew(): boolean {
+    return this.savedId === null;
+  }
+
+  get selected(): string | null {
+    return this.#selected;
+  }
+
+  set selected(name: string | null) {
+    this.#selected = name;
+    this.selection++;
+  }
+
+  get step(): EditorStep | null {
+    return this.model.steps.find((s) => s.name === this.selected) ?? null;
+  }
+
+  endpoint(name: string): ApiEndpointInfo | undefined {
+    return this.catalogs.endpoints.find((e) => e.name === name);
+  }
+
+  readonly #order = memo((model: EditorModel) => orderedStepNames(model));
+  get order(): readonly string[] {
+    return this.#order(this.model);
+  }
+
+  readonly #sections = memo((model: EditorModel) => flowSections(model));
+  get sections(): ReturnType<typeof flowSections> {
+    return this.#sections(this.model);
+  }
+
+  get unreachable(): readonly string[] {
+    const last = this.sections.at(-1);
+    return last?.kind === 'unreachable' ? last.steps : [];
+  }
+
+  readonly #variables = memo((model: EditorModel, _catalogs: EditorCatalogs) =>
+    contextVariables(model, (name) => this.endpoint(name)),
+  );
+  get variables(): readonly ContextVariable[] {
+    return this.#variables(this.model, this.catalogs);
+  }
+
+  /** Ohne die, die der Schritt selbst erst setzt. */
+  variablesBefore(step: EditorStep): readonly string[] {
+    return this.variables
+      .filter((v) => v.origin.kind === 'input' || v.origin.step !== step.name)
+      .map((v) => v.name);
+  }
+
+  readonly #issues = memo(
+    (
+      model: EditorModel,
+      catalogs: EditorCatalogs,
+      serverErrors: readonly ValidationError[],
+    ): readonly EditorIssue[] => {
+      const { complete, actions, definitions } = catalogs;
+      const local = localChecks(model, {
+        hasAction: (key) => !complete || actions.some((a) => a.key === key),
+        ...(complete
+          ? {
+              startInputs: (id: string) =>
+                definitions.find((d) => d.id === id)?.structure?.inputs ?? [],
+              endpoint: (name: string) => this.endpoint(name),
+            }
+          : {}),
+      });
+      const key = (e: { code: string; step: string | null; transition?: number | null }): string =>
+        `${e.code}|${e.step}|${e.transition ?? ''}`;
+      const seen = new Set(local.map(key));
+      return [
+        ...local.map((c) => ({ ...c, message: this.t(`validation.${c.code}`) })),
+        ...serverErrors
+          .filter((e) => !seen.has(key(e)))
+          .map((e) => ({ ...e, severity: 'error' as const })),
+      ];
+    },
+  );
+  get issues(): readonly EditorIssue[] {
+    return this.#issues(this.model, this.catalogs, this.#serverErrors);
+  }
+
+  get errors(): readonly EditorIssue[] {
+    return this.issues.filter((i) => i.severity === 'error');
+  }
+
+  /** Der JSON-Text oder das Formular; `null`, wenn der Text kein JSON-Objekt ist. */
+  readonly #current = memo(
+    (model: EditorModel, status: DefinitionStatus, json: string | null): string | null => {
+      const definition = json === null ? toDefinition(model) : parseObject(json);
+      return definition === null ? null : canonical(definition, status);
+    },
+  );
+  get dirty(): boolean {
+    const json = this.view === 'json' ? this.jsonText : null;
+    return !this.readOnly && this.#current(this.model, this.status, json) !== this.#snapshot;
+  }
+
+  // ------------------------------------------------------------ Ändern
+
+  /** Jede Änderung blendet Meldungen aus (E-38). */
+  update(change: (model: EditorModel) => EditorModel): void {
+    if (this.readOnly) {
+      return;
+    }
+    this.message = null;
+    this.model = change(this.model);
+    this.#scheduleValidation();
+    this.changed();
+  }
+
+  updateStep(name: string, change: (step: EditorStep) => EditorStep): void {
+    this.update((m) => updateStep(m, name, change));
+  }
+
+  /** Leeres, `false` und leere Listen stehen nicht in `config`. */
+  setConfig(step: EditorStep, key: string, value: unknown): void {
+    this.updateStep(step.name, (s) => {
+      const { [key]: _, ...config } = s.config;
+      const empty =
+        value === '' ||
+        value === false ||
+        value === undefined ||
+        (Array.isArray(value) && value.length === 0);
+      return { ...s, config: empty ? config : { ...config, [key]: value } };
+    });
+  }
+
+  select(name: string): void {
+    this.message = null;
+    this.selected = name;
+    this.changed();
+  }
+
+  setStatus(status: DefinitionStatus): void {
+    this.message = null;
+    this.status = status;
+    this.changed();
+  }
+
+  add(kind: EditorKind): void {
+    if (this.readOnly) {
+      return;
+    }
+    if (kind === 'approval') {
+      const name = nextStepName(this.model);
+      this.update((m) => ({
+        ...m,
+        steps: [...m.steps, { ...emptyStep(name, 'approval'), role: '' }],
+        startStep: m.steps.some((s) => s.name === m.startStep) ? m.startStep : name,
+      }));
+      this.selected = name;
+    } else {
+      const text = (key: string): string => this.t(`otp.default.${key}`);
+      const { model, name } = addStep(this.model, kind, {
+        requestTitle: text('requestTitle'),
+        requestDescription: text('requestDescription'),
+        identifierLabel: text('identifierLabel'),
+        sendLabel: text('sendLabel'),
+        verifyTitle: text('verifyTitle'),
+        verifyDescription: text('verifyDescription'),
+        codeLabel: text('codeLabel'),
+        confirmLabel: text('confirmLabel'),
+        renewLabel: text('renewLabel'),
+      });
+      this.update(() => model);
+      this.selected = name;
+    }
+    this.changed();
+  }
+
+  setKind(name: string, kind: StepKind): void {
+    this.update((m) => setKind(m, name, kind));
+  }
+
+  /** @returns Meldung für das Feld oder `null`, wenn umbenannt. */
+  rename(from: string, to: string): string | null {
+    const error = nameError(this.model, from, to);
+    if (error !== null) {
+      return this.t(`editor.step.nameError.${error}`);
+    }
+    this.update((m) => renameStep(m, from, to));
+    if (this.selected === from) {
+      this.#selected = to.trim();
+      this.changed();
+    }
+    return null;
+  }
+
+  /** Löschen mit «Rückgängig» (9.14). */
+  remove(name: string): void {
+    const { model, selected } = this;
+    this.update((m) =>
+      removeStep(
+        m,
+        m.steps.findIndex((s) => s.name === name),
+      ),
+    );
+    if (this.model === model) {
+      return;
+    }
+    if (selected === name) {
+      this.selected = this.order[0] ?? null;
+    }
+    this.message = {
+      ok: true,
+      text: this.t('editor.step.deleted', { name }),
+      undo: () => {
+        this.update(() => model);
+        this.selected = selected;
+        this.changed();
+      },
+    };
+    this.changed();
+  }
+
+  choice(key: string): string | undefined {
+    return this.#choices.get(key);
+  }
+
+  setChoice(key: string, value: string | undefined): void {
+    if (value === undefined) {
+      this.#choices.delete(key);
+    } else {
+      this.#choices.set(key, value);
+    }
+    this.changed();
+  }
+
+  // ------------------------------------------------------------ JSON
+
+  setView(view: 'visual' | 'json'): void {
+    if (view === this.view) {
+      return;
+    }
+    if (view === 'json') {
+      this.jsonText = JSON.stringify(toDefinition(this.model), null, 2);
+      this.message = null;
+      this.view = 'json';
+      this.changed();
+    } else {
+      this.#applyJson();
+    }
+  }
+
+  setJson(text: string): void {
+    this.message = null;
+    this.jsonText = text;
+    this.changed();
+  }
+
+  /** Ungültiges JSON bleibt stehen (E-36). */
+  #applyJson(): void {
+    const definition = parseObject(this.jsonText);
+    if (definition === null) {
+      this.#fail(this.t('editor.message.jsonInvalidSwitch'));
+      return;
+    }
+    if (!this.readOnly) {
+      this.model = fromDefinition(definition);
+    }
+    if (this.step === null) {
+      this.selected = this.order[0] ?? null;
+    }
+    this.message = null;
+    this.view = 'visual';
+    this.#scheduleValidation();
+    this.changed();
+  }
+
+  // ------------------------------------------------------------ Prüfen und Speichern
+
+  #scheduleValidation(): void {
+    clearTimeout(this.#timer);
+    const { model } = this;
+    if (this.#api === null || this.readOnly || model.steps.length === 0) {
+      return;
+    }
+    this.#timer = setTimeout(() => {
+      const definition = toDefinition({ ...model, id: model.id.trim() || 'neu' });
+      this.#api?.validateDefinition(definition).then(
+        ({ errors }) => {
+          if (this.model === model) {
+            this.#serverErrors = errors;
+            this.changed();
+          }
+        },
+        () => undefined, // Eine Hilfe; ohne Server bleibt die lokale Prüfung.
+      );
+    }, VALIDATE_DEBOUNCE_MS);
+  }
+
+  #fail(text: string): null {
+    this.message = { ok: false, text };
+    this.changed();
+    return null;
+  }
+
+  /**
+   * Speichert, was die offene Ansicht zeigt (E-37). `null`, wenn es nicht geklappt hat, `'stale'`,
+   * wenn jemand anders den Workflow inzwischen geändert hat; `overwrite` ersetzt ihn dann.
+   */
+  async save(overwrite = false): Promise<SavedDefinition | 'stale' | null> {
+    const api = this.#api;
+    if (api === null || this.readOnly || this.saving) {
+      return null;
+    }
+    const { model, status, view, jsonText } = this;
+    const definition = view === 'json' ? parseObject(jsonText) : toDefinition(model);
+    if (definition === null) {
+      return this.#fail(this.t('editor.message.jsonInvalid'));
+    }
+    const text = (key: string): string =>
+      typeof definition[key] === 'string' ? definition[key].trim() : '';
+    const id = text('id');
+    const name = text('name') || id;
+    if (id === '') {
+      return this.#fail(this.t('editor.message.idMissing'));
+    }
+    if (view === 'visual' && status === 'active' && this.errors.length > 0) {
+      return this.#fail(this.t('editor.issues.activeBlocked'));
+    }
+
+    this.saving = true;
+    this.message = null;
+    this.changed();
+    try {
+      const saved = await api.saveDefinition(id, {
+        definition,
+        name,
+        status,
+        ...(id !== this.savedId
+          ? { create: true }
+          : overwrite || this.#revision === undefined
+            ? {}
+            : { revision: this.#revision }),
+      });
+      const stored =
+        view === 'json' ? fromDefinition({ ...definition, id, name }) : { ...model, id, name };
+      this.#snapshot = canonical(toDefinition(stored), saved.status);
+      // Was inzwischen dazukam, bleibt stehen und gilt als ungespeichert.
+      if (view === 'json' && this.view === 'json' && this.jsonText === jsonText) {
+        this.model = stored;
+        this.jsonText = JSON.stringify(toDefinition(stored), null, 2);
+      } else if (view === 'visual') {
+        this.model = {
+          ...this.model,
+          id,
+          name: this.model.name === model.name ? name : this.model.name,
+        };
+      }
+      if (this.status === status) {
+        this.status = saved.status;
+      }
+      this.savedId = saved.id;
+      this.version = saved.version;
+      this.#revision = saved.revision;
+      if (this.model.steps === model.steps || view === 'json') {
+        this.#serverErrors = saved.validation;
+      }
+      this.message = {
+        ok: true,
+        text: this.t('editor.message.saved', {
+          id,
+          version: saved.version,
+          status: this.t(`status.definition.${saved.status}`).toLocaleLowerCase('de'),
+        }),
+      };
+      return saved;
+    } catch (e) {
+      const error = WfApiError.from(e);
+      if (error.code === 'exists') {
+        return this.#fail(this.t('editor.message.idTaken', { id }));
+      }
+      if (error.code === 'stale') {
+        this.#fail(this.t('editor.message.stale'));
+        return 'stale';
+      }
+      if (error.errors.length === 0) {
+        return this.#fail(this.errorText(error));
+      }
+      if (this.model === model) {
+        this.#serverErrors = error.errors;
+      }
+      return this.#fail(error.errors.map((x) => x.message).join('; '));
+    } finally {
+      this.saving = false;
+      this.changed();
+    }
+  }
+}
+
+function parseObject(text: string): JsonObject | null {
+  try {
+    const value: unknown = JSON.parse(text);
+    return value !== null && typeof value === 'object' && !Array.isArray(value)
+      ? (value as JsonObject)
+      : null;
+  } catch {
+    return null;
+  }
+}

@@ -10,9 +10,12 @@ use WorkflowEngine\Api\ApiResult;
 use WorkflowEngine\Api\ApiServices;
 use WorkflowEngine\Api\ConflictException;
 use WorkflowEngine\Api\RequestValidationException;
+use WorkflowEngine\Api\SaveCondition;
 use WorkflowEngine\Definition\DefinitionParser;
+use WorkflowEngine\Definition\DefinitionRevision;
 use WorkflowEngine\Definition\DefinitionStatus;
 use WorkflowEngine\Definition\DefinitionSummary;
+use WorkflowEngine\Definition\SavedVersion;
 use WorkflowEngine\Definition\VersionDeleteBlock;
 use WorkflowEngine\Definition\VersionSummary;
 use WorkflowEngine\Definition\WorkflowDefinition;
@@ -95,21 +98,44 @@ final readonly class DefinitionHandler
         $id = $request->arg('def');
         $body = $request->body;
         $status = self::status($body);
+        $condition = SaveCondition::fromBody($body);
         $definition = $this->parse($body, $id);
 
         $report = $this->s->validator->check($definition);
         if ($status === DefinitionStatus::Active && !$report->isValid()) {
             throw InvalidDefinitionException::fromReport($report);
         }
-        $saved = $this->s->definitions->save($definition, $status);
+        $saved = $condition->isSet()
+            ? $this->saveIf($definition, $status, $condition)
+            : $this->s->definitions->save($definition, $status);
 
         return ApiResult::created([
             'id' => $saved->id,
             'version' => $saved->version,
             'status' => $saved->status->value,
             'newVersion' => $saved->newVersion,
+            'revision' => DefinitionRevision::of($saved->version, $saved->status, DefinitionRevision::json($definition)),
             'validation' => $report->toArray(),
         ]);
+    }
+
+    private function saveIf(WorkflowDefinition $definition, DefinitionStatus $status, SaveCondition $condition): SavedVersion
+    {
+        $saved = $this->s->definitions->saveIf($definition, $status, $condition->revision);
+        if ($saved !== null) {
+            return $saved;
+        }
+        // Wiederholt der Client nach einer verlorenen Antwort, steht der gewünschte Inhalt schon da.
+        $current = $this->s->definitions->versions($definition->id)[0] ?? null;
+        $json = $current === null ? null : $this->s->definitions->findJson($definition->id, $current->version);
+        if ($current !== null && $json !== null
+            && DefinitionRevision::content($current->status, $json) === DefinitionRevision::content($status, DefinitionRevision::json($definition))) {
+            return new SavedVersion($definition->id, $current->version, $status, false);
+        }
+
+        throw $condition->create
+            ? new ConflictException("Einen Workflow '{$definition->id}' gibt es bereits.", 'exists')
+            : new ConflictException('Der Workflow wurde inzwischen geändert.', 'stale');
     }
 
     /** Nur prüfen, nichts speichern (Live-Prüfung im Editor). */
@@ -188,6 +214,7 @@ final readonly class DefinitionHandler
             // Ältere Versionen sind schreibgeschützt (E-65).
             'readOnly' => !$latest,
             'updatedAt' => ApiResult::time($version->updatedAt),
+            'revision' => DefinitionRevision::of($version->version, $version->status, $json),
             'definition' => json_decode($json, false, 512, JSON_THROW_ON_ERROR),
         ]);
     }

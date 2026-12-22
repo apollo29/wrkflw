@@ -65,6 +65,21 @@ final class CatalogAndTemplateApiTest extends TestCase
         self::assertSame(422, $this->api->send('POST', '/templates/a%20b', ['body' => 'x'])->getStatusCode());
     }
 
+    /** Die Grenzen der Spalten; Umlaute zählen als ein Zeichen. */
+    public function testTooLongValuesAreRejectedAtTheField(): void
+    {
+        $max = ['name' => str_repeat('ä', 255), 'subject' => str_repeat('ü', 1024), 'body' => 'x'];
+        self::assertSame(201, $this->api->send('POST', '/templates/' . str_repeat('a', 64), $max)->getStatusCode());
+
+        foreach (['name' => 256, 'subject' => 1025] as $field => $length) {
+            $response = $this->api->send('POST', '/templates/lang', [$field => str_repeat('ä', $length)] + $max);
+            self::assertSame(422, $response->getStatusCode(), $field);
+            self::assertStringContainsString(sprintf('"%s":["Höchstens %d Zeichen', $field, $length - 1), (string) json_encode(ApiHarness::json($response), JSON_UNESCAPED_UNICODE));
+        }
+        self::assertSame(422, $this->api->send('POST', '/templates/' . str_repeat('a', 65), $max)->getStatusCode());
+        self::assertSame(404, $this->api->send('GET', '/templates/lang')->getStatusCode());
+    }
+
     public function testCreateNeverReplacesAnExistingTemplate(): void
     {
         $new = ['name' => 'Eingang', 'body' => 'A', 'create' => true];

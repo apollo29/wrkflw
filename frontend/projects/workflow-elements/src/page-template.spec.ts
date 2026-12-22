@@ -55,10 +55,10 @@ describe('Seitenvorlage', () => {
 describe('Regeln der Oberfläche', () => {
   it('nutzt keine festen Farben und keine eigene Schrift', () => {
     const styles = sources().filter(([f]) => f.endsWith('styles.ts'));
-    expect(styles.length).toBe(5);
+    expect(styles.length).toBe(6);
     expect(styles.map(([, code]) => code).join()).toContain('--wfb-primary');
     expect(styles.map(([, code]) => code).join()).not.toMatch(
-      /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|font-family/i,
+      /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|font-family(?!: var\(--wfb-font-mono, inherit\))/i,
     );
   });
 

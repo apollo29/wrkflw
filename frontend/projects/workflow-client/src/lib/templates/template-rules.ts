@@ -3,7 +3,7 @@ import { contextVariables } from '../editor/model/context-vars';
 import { fromDefinition } from '../editor/model/definition-mapping';
 
 /** Wie im Backend (`TemplateHandler`). */
-export const TEMPLATE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
+export const TEMPLATE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
 
 /** Platzhalter und Beispielwerte aus den Abläufen, die eine Vorlage verwenden (9.14). */
 export interface TemplateSuggestions {
