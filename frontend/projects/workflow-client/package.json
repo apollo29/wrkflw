@@ -8,7 +8,7 @@
     "@angular/router": "^22.2.0"
   },
   "dependencies": {
-    "@apollo29/workflow-elements": "3.6.0",
+    "@apollo29/workflow-elements": "3.7.0",
     "@tiptap/core": "^3.32.2",
     "@tiptap/pm": "^3.32.2",
     "@tiptap/starter-kit": "^3.32.2",
