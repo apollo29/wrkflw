@@ -1914,6 +1914,7 @@ type WfButtonVariant = 'danger' | 'default' | 'icon' | 'primary' | 'text';
 class WfCapabilities
   constructor();
   readonly dataSources: import("@angular/core").Signal<boolean>;
+  readonly error: import("@angular/core").Signal<WfApiError | null>;
   readonly publications: import("@angular/core").Signal<boolean>;
   readonly settled: import("@angular/core").Signal<boolean>;
 

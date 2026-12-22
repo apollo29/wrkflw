@@ -56,7 +56,7 @@ describe('WfDataSourcesPage', () => {
   let el: HTMLElement;
 
   /** `dataSources`: was die Engine unter `/capabilities` meldet. */
-  async function setup(url: string, dataSources = true): Promise<void> {
+  async function setup(url: string, dataSources = true, status = 200): Promise<void> {
     confirm = vi.fn().mockResolvedValue(true);
     TestBed.configureTestingModule({
       providers: [
@@ -71,7 +71,12 @@ describe('WfDataSourcesPage', () => {
     harness = await RouterTestingHarness.create(url);
     el = harness.routeNativeElement as HTMLElement;
     await settle();
-    await reply('/api/capabilities', { dataSources });
+    await reply(
+      '/api/capabilities',
+      status === 200 ? { dataSources } : { error: { code: 'forbidden', message: 'x' } },
+      'GET',
+      status,
+    );
   }
 
   async function settle(): Promise<void> {
@@ -134,6 +139,14 @@ describe('WfDataSourcesPage', () => {
       expect(http.match((r) => r.url.startsWith('/api/data-sources')).length).toBe(0);
       expect(el.querySelector('wf-connection-editor')).toBeNull();
     });
+  });
+
+  it('ohne Admin-Recht steht da, dass es fehlt, nicht dass der Host nichts eingerichtet hat', async () => {
+    await setup('/ds', true, 403);
+
+    expect(q('sources-error')?.textContent).toContain('Dafür fehlt das Recht.');
+    expect(q('sources-unavailable')).toBeNull();
+    expect(http.match((r) => r.url.startsWith('/api/data-sources')).length).toBe(0);
   });
 
   describe('connections', () => {

@@ -188,6 +188,7 @@ describe('<wf-source-manager>', () => {
     api.capabilities.mockRejectedValueOnce(new WfApiError(403, 'forbidden'));
     await mount(api);
     expect(alert()).toContain('Dafür fehlt das Recht.');
+    expect(text()).not.toContain('nicht eingeschaltet');
     await click('[role=alert] button');
     expect($('[role=alert]')).toBeNull();
     expect(text($('[data-source="antrag-api"]'))).toBe('Antrag <b>API</b>');
