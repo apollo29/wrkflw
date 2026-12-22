@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Tests\Integration\Persistence;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use WorkflowEngine\Definition\DefinitionParser;
+use WorkflowEngine\Definition\DefinitionRevision;
 use WorkflowEngine\Definition\DefinitionStatus;
 use WorkflowEngine\Definition\VersionDeleteBlock;
 use WorkflowEngine\Definition\WorkflowDefinition;
@@ -71,6 +73,77 @@ final class DatabaseWorkflowRepositoryTest extends IntegrationTestCase
         self::assertSame(2, $this->repo->findDefinition('antrag')->version);
         self::assertTrue($this->repo->findDefinition('antrag', 1)->hasStep('ende'));
         self::assertTrue($this->repo->findDefinition('antrag')->hasStep('fertig'));
+    }
+
+    private function revision(): string
+    {
+        $latest = $this->repo->versions('antrag')[0];
+
+        return DefinitionRevision::of($latest->version, $latest->status, (string) $this->repo->findJson('antrag'));
+    }
+
+    public function testSaveIfComparesTheStoredState(): void
+    {
+        self::assertNull($this->repo->saveIf(self::def(), DefinitionStatus::Draft, 'x'), 'gibt es noch nicht');
+        $first = $this->repo->saveIf(self::def(), DefinitionStatus::Draft, null);
+        self::assertSame(1, $first?->version);
+        self::assertNull($this->repo->saveIf(self::def('fertig'), DefinitionStatus::Draft, null), 'gibt es schon');
+
+        // Was die API aus der Eingabe berechnet, stimmt mit dem Gespeicherten überein.
+        $revision = $this->revision();
+        self::assertSame($revision, DefinitionRevision::of(1, DefinitionStatus::Draft, DefinitionRevision::json(self::def())));
+
+        self::assertSame(1, $this->repo->saveIf(self::def('fertig'), DefinitionStatus::Draft, $revision)?->version);
+        self::assertNull($this->repo->saveIf(self::def('drei'), DefinitionStatus::Active, $revision));
+        self::assertStringContainsString('fertig', (string) $this->repo->findJson('antrag'));
+        self::assertSame(2, $this->repo->saveIf(self::def('drei'), DefinitionStatus::Active, $this->revision())?->version);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function races(): iterable
+    {
+        yield 'neu anlegen' => ['create'];
+        yield 'denselben Stand ändern' => ['replace'];
+    }
+
+    /** Fünf Prozesse zugleich: je Ablauf gewinnt genau einer. */
+    #[DataProvider('races')]
+    public function testOnlyOneOfSeveralWritersWins(string $command): void
+    {
+        $ids = array_map(static fn (int $i): string => "w{$i}", range(1, 25));
+        if ($command === 'replace') {
+            foreach ($ids as $id) {
+                $this->repo->save(DefinitionParser::fromArray(['id' => $id, 'name' => 'Alt', 'startStep' => 'a', 'steps' => ['a' => ['type' => 'interactive']]]), DefinitionStatus::Active);
+            }
+        }
+        $start = (string) (microtime(true) + 0.5);
+        $workers = [];
+        for ($n = 0; $n < 5; ++$n) {
+            $process = proc_open(
+                [PHP_BINARY, dirname(__DIR__, 2) . '/Support/definition-worker.php', $command, "P{$n}", $start, implode(',', $ids)],
+                [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                $pipes,
+            );
+            self::assertIsResource($process);
+            $workers["P{$n}"] = [$process, $pipes[1], $pipes[2]];
+        }
+        $winners = [];
+        foreach ($workers as $name => [$process, $stdout, $stderr]) {
+            $output = (string) stream_get_contents($stdout);
+            $errors = (string) stream_get_contents($stderr);
+            self::assertSame(0, proc_close($process), $output . $errors);
+            foreach (array_filter(explode(',', trim($output))) as $id) {
+                $winners[$id][] = $name;
+            }
+        }
+        foreach ($ids as $id) {
+            self::assertCount(1, $winners[$id] ?? [], $id);
+            $versions = $this->repo->versions($id);
+            self::assertCount($command === 'create' ? 1 : 2, $versions);
+            self::assertSame($winners[$id][0], $versions[0]->name);
+        }
     }
 
     public function testDraftOverwritesTheCurrentVersionWithoutRuns(): void

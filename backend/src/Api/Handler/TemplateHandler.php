@@ -9,6 +9,7 @@ use WorkflowEngine\Api\ApiResult;
 use WorkflowEngine\Api\ApiServices;
 use WorkflowEngine\Api\ConflictException;
 use WorkflowEngine\Api\RequestValidationException;
+use WorkflowEngine\Api\SaveCondition;
 use WorkflowEngine\Contracts\Template;
 use WorkflowEngine\Contracts\TemplateType;
 use WorkflowEngine\Contracts\TemplateUsage;
@@ -66,17 +67,13 @@ final readonly class TemplateHandler
             self::limited('subject', ApiRequest::stringOf($body, 'subject') ?? '', self::SUBJECT_MAX),
             ApiRequest::stringOf($body, 'body') ?? '',
         );
-        $create = self::createOnly($body);
-        $revision = self::revisionOf($body);
-        if ($create && $revision !== null) {
-            throw RequestValidationException::field('revision', 'Eine neue Vorlage hat noch keinen Stand.');
-        }
-        if ($create) {
+        $condition = SaveCondition::fromBody($body);
+        if ($condition->create) {
             if (!$this->s->templates->createTemplate($template) && !$this->isStored($template)) {
                 throw new ConflictException("Eine Vorlage '{$id}' gibt es bereits.", 'exists');
             }
-        } elseif ($revision !== null) {
-            if (!$this->s->templates->replaceTemplate($template, $revision) && !$this->isStored($template)) {
+        } elseif ($condition->revision !== null) {
+            if (!$this->s->templates->replaceTemplate($template, $condition->revision) && !$this->isStored($template)) {
                 throw new ConflictException('Die Vorlage wurde inzwischen geändert oder gelöscht.', 'stale');
             }
         } else {
@@ -90,30 +87,6 @@ final readonly class TemplateHandler
     private function isStored(Template $template): bool
     {
         return $this->s->templates->findTemplate($template->id)?->revision() === $template->revision();
-    }
-
-    /**
-     * Falsche Typen lehnt die API ab: Still übergangen, überschriebe die Anfrage doch.
-     *
-     * @param array<string, mixed> $body
-     */
-    private static function createOnly(array $body): bool
-    {
-        $create = $body['create'] ?? false;
-
-        return is_bool($create) ? $create : throw RequestValidationException::field('create', "'create' muss true oder false sein.");
-    }
-
-    /**
-     * @param array<string, mixed> $body
-     */
-    private static function revisionOf(array $body): ?string
-    {
-        $revision = $body['revision'] ?? null;
-
-        return $revision === null || (is_string($revision) && $revision !== '')
-            ? $revision
-            : throw RequestValidationException::field('revision', "'revision' muss der Stand aus der gelesenen Vorlage sein.");
     }
 
     /**

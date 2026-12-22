@@ -215,6 +215,11 @@ paths:
         «active» erzeugt eine neue Version und verlangt eine fehlerfreie Definition.
         «draft»/«inactive» überschreibt, solange kein Durchlauf auf die aktuelle Version
         verweist, und darf Prüffehler enthalten (`validation`).
+
+        Ohne `create` und `revision` gilt die letzte Speicherung. `create: true` legt nur neu an. Mit
+        `revision` aus der gelesenen Fassung gilt die Anfrage nur, solange niemand sonst den Workflow
+        geändert hat. Beides zusammen ergibt 422. Steht der gewünschte Inhalt schon genau so da, gilt
+        die Anfrage als erfolgreich; Wiederholen ist gefahrlos.
       parameters: [{ $ref: '#/components/parameters/DefinitionId' }]
       requestBody:
         required: true
@@ -227,6 +232,8 @@ paths:
                 definition: { type: object }
                 name: { type: string }
                 status: { $ref: '#/components/schemas/DefinitionStatus' }
+                create: { type: boolean, default: false, description: Nur neu anlegen (seit 4.0) }
+                revision: { type: [string, 'null'], description: Erwarteter Stand (seit 4.0) }
       responses:
         '201':
           description: Gespeichert
@@ -239,7 +246,9 @@ paths:
                   version: { type: integer }
                   status: { $ref: '#/components/schemas/DefinitionStatus' }
                   newVersion: { type: boolean }
+                  revision: { type: string, description: 'Kennzeichen des Stands, nur zum Zurückschicken (seit 4.0)' }
                   validation: { type: array, items: { $ref: '#/components/schemas/ValidationError' } }
+        '409': { description: '`exists` (ID vergeben, mit `create`) oder `stale` (geändert, mit `revision`)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { description: '`invalid_definition` mit `details.errors` oder `validation_error`', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 
   /workflows/{def}/versions:
@@ -929,6 +938,7 @@ components:
         status: { $ref: '#/components/schemas/DefinitionStatus' }
         readOnly: { type: boolean }
         updatedAt: { type: string, format: date-time }
+        revision: { type: string, readOnly: true, description: 'Kennzeichen des Stands, nur zum Zurückschicken (seit 4.0)' }
         definition: { type: object }
     VersionSummary:
       type: object
