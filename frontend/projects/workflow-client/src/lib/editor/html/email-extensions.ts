@@ -1,4 +1,5 @@
 import { Extension, mergeAttributes, Node } from '@tiptap/core';
+import Image from '@tiptap/extension-image';
 import { Plugin } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 
@@ -46,16 +47,32 @@ export const EMAIL_BUTTON_STYLE =
   'display:inline-block;padding:12px 22px;background:#4338ca;color:#ffffff;border-radius:6px;text-decoration:none;font-weight:600;';
 
 /**
- * Adresse eines gespeicherten oder eingefügten Knopfs. Erlaubt sind die üblichen Schemas und
- * Adressen ohne Schema (relativ, Platzhalter); `javascript:` und Ähnliches werden zu `#`. Browser
- * übergehen Leer- und Steuerzeichen im Schema, darum zählt die Adresse ohne sie.
+ * Prüft gespeicherte und eingefügte Adressen: erlaubt sind die genannten Schemas und Adressen ohne
+ * Schema (relativ, Platzhalter), nicht aber `javascript:` und Ähnliches. Browser übergehen Leer-
+ * und Steuerzeichen im Schema, darum zählt die Adresse ohne sie.
  */
-function buttonHref(raw: unknown): string {
-  const href = typeof raw === 'string' ? raw : '#';
+function hasScheme(address: string, allowed: RegExp): boolean {
   // eslint-disable-next-line no-control-regex
-  const scheme = /^([^/?#{]*?):/.exec(href.replace(/[\u0000-\u0020]/g, ''))?.[1];
-  return scheme === undefined || /^(https?|mailto|tel|sms)$/i.test(scheme) ? href : '#';
+  const scheme = /^([^/?#{]*?):/.exec(address.replace(/[\u0000-\u0020]/g, ''))?.[1];
+  return scheme === undefined || allowed.test(scheme);
 }
+
+function buttonHref(raw: unknown): string {
+  return typeof raw === 'string' && hasScheme(raw, /^(https?|mailto|tel|sms)$/i) ? raw : '#';
+}
+
+/** Bilder ohne Daten-URLs und andere Schemas, die in E-Mails nichts verloren haben. */
+export const EmailImage = Image.extend({
+  parseHTML() {
+    return [
+      {
+        tag: 'img[src]',
+        getAttrs: (el) =>
+          hasScheme(el.getAttribute('src') ?? '', /^(https?|cid)$/i) ? null : false,
+      },
+    ];
+  },
+});
 
 /**
  * E-Mail-tauglicher Knopf (atomarer Block). `getHTML()` liefert einen inline gestylten Link,

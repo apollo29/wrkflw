@@ -66,9 +66,9 @@ async function serve(
     ],
   ]);
   page.on('console', (m) => {
-    // 404 sagt hier nur, dass eine neue ID frei ist; der Browser meldet es selbst. Blockierte
-    // Skripte im Rahmen der Vorschau stammen vom Trace von Playwright, der in der CI läuft.
-    if (m.type() === 'error' && !/404|Blocked script execution in 'about:srcdoc'/.test(m.text())) {
+    // 409 meldet der Browser selbst; hier ist nur die ID vergeben. Blockierte Skripte im Rahmen der
+    // Vorschau stammen vom Trace von Playwright, der in der CI läuft.
+    if (m.type() === 'error' && !/409|Blocked script execution in 'about:srcdoc'/.test(m.text())) {
       errors.push(m.text());
     }
   });
@@ -163,7 +163,16 @@ async function serve(
       });
     }
     if (method === 'POST') {
-      templates.set(id, { id, ...(request.postDataJSON() as Omit<Stored, 'id'>) });
+      const { create, ...sent } = request.postDataJSON() as Omit<Stored, 'id'> & {
+        create?: boolean;
+      };
+      if (create && templates.has(id)) {
+        return route.fulfill({
+          status: 409,
+          json: { error: { code: 'exists', message: 'Gibt es.' } },
+        });
+      }
+      templates.set(id, { id, ...sent });
     } else if (method === 'DELETE') {
       templates.delete(id);
       return route.fulfill({ status: 204 });
@@ -327,6 +336,30 @@ test.describe('Vorlagen ohne Framework', () => {
     const saved = templates.get('antrag-ok')!.body;
     expect(saved).not.toContain('javascript:');
     expect(saved).toMatch(/<a (?=[^>]*data-email-button)(?=[^>]*href="https:\/\/example\.org\/")/);
+    expect(errors).toEqual([]);
+  });
+
+  test('eine Rückfrage direkt nach der vorigen bleibt offen', async ({ page }) => {
+    const { errors } = await serve(page, TEMPLATES);
+    await page.getByRole('button', { name: 'Antrag geprüft' }).click();
+    await page.getByRole('textbox', { name: 'Name' }).fill('Offen');
+    const dialog = page.getByRole('dialog');
+    await page.evaluate("document.querySelector('wf-templates').templateId = 'a'");
+    await expect(dialog).toBeVisible();
+    // Der Host wechselt erneut, bevor der Browser das Schliessen des ersten Dialogs meldet.
+    await page.evaluate(`(async () => {
+      const el = document.querySelector('wf-templates');
+      el.shadowRoot.querySelector('[data-cancel]').click();
+      while (el.templateId === 'a') await Promise.resolve();
+      el.templateId = 'b';
+    })()`);
+    await page.waitForTimeout(200);
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    expect(await page.evaluate("document.querySelector('wf-templates').templateId")).toBe(
+      'antrag-ok',
+    );
     expect(errors).toEqual([]);
   });
 

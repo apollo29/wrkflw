@@ -401,7 +401,7 @@ type Bar = 'link' | 'button' | 'image' | null;
           }
         </form>
       }
-      <div #host class="wf-html__content" [hidden]="source()" [attr.aria-label]="label()"></div>
+      <div #host class="wf-html__content" [hidden]="source()"></div>
       @if (source()) {
         <textarea
           class="wf-inp wf-mono wf-html__source"
@@ -440,6 +440,11 @@ export class WfHtmlEditor {
   private readonly i18n = inject(WfI18n);
   protected readonly uploadImage = inject(WF_CONFIG, { optional: true })?.uploadImage ?? null;
 
+  private readonly attributes = computed(() => ({
+    role: 'textbox',
+    'aria-multiline': 'true',
+    'aria-label': this.label(),
+  }));
   protected readonly bar = signal<Bar>(null);
   protected readonly barText = signal('');
   protected readonly barUrl = signal('');
@@ -469,6 +474,7 @@ export class WfHtmlEditor {
     });
     afterNextRender(() => {
       this.editor = createHtmlEditor({
+        attributes: this.attributes(),
         element: this.host().nativeElement,
         editable: !this.disabled(),
         html: this.value(),
@@ -492,6 +498,11 @@ export class WfHtmlEditor {
       }
     });
     effect(() => this.editor?.setEditable(!this.disabled()));
+    effect(() => {
+      const attributes = this.attributes();
+      const { editor } = this;
+      editor?.setOptions({ editorProps: { ...editor.options.editorProps, attributes } });
+    });
     inject(DestroyRef).onDestroy(() => this.editor?.destroy());
   }
 

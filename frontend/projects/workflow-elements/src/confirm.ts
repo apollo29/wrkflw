@@ -49,7 +49,7 @@ export class ConfirmController implements ReactiveController {
       data-confirm-dialog
       aria-labelledby="confirm-title"
       aria-describedby="confirm-text"
-      @close=${() => this.#settle(false)}
+      @close=${(e: Event) => this.#closed(e.target as HTMLDialogElement)}
     >
       <form
         @submit=${(e: SubmitEvent) => {
@@ -73,6 +73,16 @@ export class ConfirmController implements ReactiveController {
 
   #dialog(): HTMLDialogElement | null {
     return this.host.renderRoot.querySelector('dialog[data-confirm-dialog]');
+  }
+
+  /**
+   * `close` kommt verspätet. Steht inzwischen die nächste Rückfrage da, im selben oder in einem
+   * neuen Dialog, gehört es zur vorigen.
+   */
+  #closed(dialog: HTMLDialogElement): void {
+    if (dialog === this.#dialog() && !dialog.open) {
+      this.#settle(false);
+    }
   }
 
   #settle(ok: boolean): void {

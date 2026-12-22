@@ -41,13 +41,14 @@ for (const proto of [
 @Component({
   imports: [WfHtmlEditor],
   template: `<wf-html-editor
-    label="Inhalt"
+    [label]="label()"
     [(value)]="html"
     [placeholders]="['antrag_id']"
     [sampleValues]="{ antrag_id: 'A-1024' }"
   />`,
 })
 class Host {
+  readonly label = signal('Inhalt');
   readonly html = signal('<p>Hallo {{name}}</p>');
   readonly editor = viewChild.required(WfHtmlEditor);
 }
@@ -172,6 +173,20 @@ describe('Baustein «Button»', () => {
     expect(second.saved()).toContain(`href="${address}"`);
   });
 
+  it.each(['javascript:alert(1)', 'java&#10;script:alert(1)', 'data:text/html,x'])(
+    'lässt auch Links und Bilder mit %j weg',
+    (address) => {
+      const html = `<p><a href="${address}">Link</a></p><img src="${address}"><p>Ende</p>`;
+      const loaded = editorWith(html);
+      expect(loaded.element.innerHTML).toContain('Link');
+      expect(loaded.element.innerHTML).not.toMatch(/script:|data:text/i);
+      const pasted = editorWith('<p>Text</p>');
+      pasted.editor.view.pasteHTML(html);
+      expect(pasted.saved()).toContain('Link');
+      expect(pasted.saved()).not.toMatch(/script:|data:text/i);
+    },
+  );
+
   it('gilt am Ende des Inhalts nicht schon beim Fokus als geändert', () => {
     const { editor, saved } = editorWith(button('https://example.org'));
     editor.view.dispatch(editor.state.tr.setMeta('focus', true));
@@ -183,6 +198,21 @@ describe('Baustein «Button»', () => {
     const click = new MouseEvent('click', { bubbles: true, cancelable: true });
     element.querySelector('a[data-email-button]')!.dispatchEvent(click);
     expect(click.defaultPrevented).toBe(true);
+  });
+});
+
+describe('Beschriftung', () => {
+  it('steht am Eingabefeld selbst, nicht an der Hülle, und wechselt mit', async () => {
+    const { fixture, el } = setup();
+    await fixture.whenStable();
+    const field = el.querySelector('.ProseMirror')!;
+    expect(field.getAttribute('aria-label')).toBe('Inhalt');
+    expect(field.getAttribute('aria-multiline')).toBe('true');
+    fixture.componentInstance.label.set('Seite');
+    await fixture.whenStable();
+    expect(field.getAttribute('aria-label')).toBe('Seite');
+    expect(field.getAttribute('role')).toBe('textbox');
+    expect(el.querySelector('.wf-html__content')!.hasAttribute('aria-label')).toBe(false);
   });
 });
 

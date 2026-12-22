@@ -63,9 +63,54 @@ final readonly class TemplateHandler
             ApiRequest::stringOf($body, 'subject') ?? '',
             ApiRequest::stringOf($body, 'body') ?? '',
         );
-        $this->s->templates->saveTemplate($template);
+        $create = self::createOnly($body);
+        $revision = self::revisionOf($body);
+        if ($create && $revision !== null) {
+            throw RequestValidationException::field('revision', 'Eine neue Vorlage hat noch keinen Stand.');
+        }
+        if ($create) {
+            if (!$this->s->templates->createTemplate($template) && !$this->isStored($template)) {
+                throw new ConflictException("Eine Vorlage '{$id}' gibt es bereits.", 'exists');
+            }
+        } elseif ($revision !== null) {
+            if (!$this->s->templates->replaceTemplate($template, $revision) && !$this->isStored($template)) {
+                throw new ConflictException('Die Vorlage wurde inzwischen geändert oder gelöscht.', 'stale');
+            }
+        } else {
+            $this->s->templates->saveTemplate($template);
+        }
 
         return ApiResult::created(self::full($template));
+    }
+
+    /** Wiederholt der Client nach einer verlorenen Antwort, steht der gewünschte Inhalt schon da. */
+    private function isStored(Template $template): bool
+    {
+        return $this->s->templates->findTemplate($template->id)?->revision() === $template->revision();
+    }
+
+    /**
+     * Falsche Typen lehnt die API ab: Still übergangen, überschriebe die Anfrage doch.
+     *
+     * @param array<string, mixed> $body
+     */
+    private static function createOnly(array $body): bool
+    {
+        $create = $body['create'] ?? false;
+
+        return is_bool($create) ? $create : throw RequestValidationException::field('create', "'create' muss true oder false sein.");
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     */
+    private static function revisionOf(array $body): ?string
+    {
+        $revision = $body['revision'] ?? null;
+
+        return $revision === null || (is_string($revision) && $revision !== '')
+            ? $revision
+            : throw RequestValidationException::field('revision', "'revision' muss der Stand aus der gelesenen Vorlage sein.");
     }
 
     /**
@@ -106,10 +151,10 @@ final readonly class TemplateHandler
     }
 
     /**
-     * @return array{id: string, name: string, type: string, subject: string, body: string}
+     * @return array{id: string, name: string, type: string, subject: string, body: string, revision: string}
      */
     private static function full(Template $t): array
     {
-        return ['id' => $t->id, 'name' => $t->name, 'type' => $t->type->value, 'subject' => $t->subject, 'body' => $t->body];
+        return ['id' => $t->id, 'name' => $t->name, 'type' => $t->type->value, 'subject' => $t->subject, 'body' => $t->body, 'revision' => $t->revision()];
     }
 }

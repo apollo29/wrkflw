@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Tests\Integration\Persistence;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use WorkflowEngine\Contracts\Template;
 use WorkflowEngine\Contracts\TemplateType;
 use WorkflowEngine\Model\DataModel;
@@ -38,6 +39,128 @@ final class DatabaseTemplateAndLockTest extends IntegrationTestCase
 
         $repo->deleteTemplate('antrag-ok');
         self::assertNull($repo->findTemplate('antrag-ok'));
+    }
+
+    public function testCreateAndReplaceRespectWhatIsStored(): void
+    {
+        $repo = new DatabaseTemplateRepository($this->connection());
+        $a = new Template('t', 'Ä', TemplateType::Email, 'Betreff', "<p>A</p>\n");
+        self::assertFalse($repo->replaceTemplate($a, $a->revision()), 'gibt es noch nicht');
+        self::assertTrue($repo->createTemplate($a));
+        self::assertSame($a->revision(), $repo->findTemplate('t')?->revision());
+        self::assertFalse($repo->createTemplate(new Template('t', 'B', TemplateType::Page, '', 'B')));
+        self::assertEquals($a, $repo->findTemplate('t'));
+
+        // Nur die Gross-/Kleinschreibung ist anders: auch das ist ein anderer Stand.
+        $b = new Template('t', 'ä', TemplateType::Email, 'Betreff', "<p>A</p>\n");
+        self::assertTrue($repo->replaceTemplate($b, $a->revision()));
+        self::assertFalse($repo->replaceTemplate($a, $a->revision()));
+        self::assertEquals($b, $repo->findTemplate('t'));
+        self::assertTrue($repo->replaceTemplate($b, $b->revision()), 'unverändert speichern geht');
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function races(): iterable
+    {
+        yield 'neu anlegen' => ['create'];
+        yield 'denselben Stand ändern' => ['replace'];
+    }
+
+    /** Fünf Prozesse zugleich: je Vorlage gewinnt genau einer, und seine Fassung steht da. */
+    #[DataProvider('races')]
+    public function testOnlyOneOfSeveralWritersWins(string $command): void
+    {
+        $repo = new DatabaseTemplateRepository($this->connection());
+        $ids = array_map(static fn (int $i): string => "t{$i}", range(1, 25));
+        if ($command === 'replace') {
+            foreach ($ids as $id) {
+                $repo->saveTemplate(new Template($id, 'Alt', TemplateType::Email, '', ''));
+            }
+        }
+        $winners = $this->finish($this->startWorkers($command, $ids, microtime(true) + 0.5));
+        foreach ($ids as $id) {
+            self::assertCount(1, $winners[$id] ?? [], $id);
+            self::assertSame($winners[$id][0], $repo->findTemplate($id)?->name);
+        }
+    }
+
+    /** Wartende Einfügungen auf dieselbe gelöschte Zeile sperren sich gegenseitig aus (1213). */
+    public function testCreatingWhileTheSameTemplateIsBeingDeletedHasOneWinner(): void
+    {
+        $this->requireMySqlFamily('SQLite sperrt die ganze Datei');
+        $db = $this->connection();
+        $repo = new DatabaseTemplateRepository($db);
+        $repo->saveTemplate(new Template('t', 'Alt', TemplateType::Email, '', ''));
+
+        $db->beginTransaction();
+        $repo->deleteTemplate('t');
+        $workers = $this->startWorkers('create', ['t'], microtime(true) + 0.3);
+        usleep(1_000_000);
+        $db->commit();
+
+        $winners = $this->finish($workers);
+        self::assertCount(1, $winners['t'] ?? []);
+        self::assertSame($winners['t'][0], $repo->findTemplate('t')?->name);
+    }
+
+    /** Die Transaktion des Hosts hat die Vorlage schon gelesen; ihr Schnappschuss ist veraltet. */
+    public function testReplaceSeesForeignChangesInsideAHostTransaction(): void
+    {
+        $this->requireMySqlFamily('SQLite lässt nach fremden Änderungen gar nicht mehr schreiben');
+        $db = $this->connection();
+        $repo = new DatabaseTemplateRepository($db);
+        $old = new Template('t', 'Alt', TemplateType::Email, '', '');
+        $repo->saveTemplate($old);
+
+        $db->beginTransaction();
+        self::assertSame('Alt', $repo->findTemplate('t')?->name);
+        self::assertSame(['t' => ['P0']], $this->finish($this->startWorkers('replace', ['t'], 0.0, 1)));
+        self::assertFalse($repo->replaceTemplate(new Template('t', 'Host', TemplateType::Email, '', ''), $old->revision()));
+        $db->commit();
+        self::assertSame('P0', $repo->findTemplate('t')->name);
+    }
+
+    /**
+     * @param list<string> $ids
+     *
+     * @return array<string, array{resource, resource, resource}>
+     */
+    private function startWorkers(string $command, array $ids, float $start, int $count = 5): array
+    {
+        $workers = [];
+        for ($n = 0; $n < $count; ++$n) {
+            $process = proc_open(
+                [PHP_BINARY, dirname(__DIR__, 2) . '/Support/template-worker.php', $command, "P{$n}", (string) $start, implode(',', $ids)],
+                [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                $pipes,
+            );
+            self::assertIsResource($process);
+            $workers["P{$n}"] = [$process, $pipes[1], $pipes[2]];
+        }
+
+        return $workers;
+    }
+
+    /**
+     * @param array<string, array{resource, resource, resource}> $workers
+     *
+     * @return array<string, list<string>> Gewinner je Vorlage
+     */
+    private function finish(array $workers): array
+    {
+        $winners = [];
+        foreach ($workers as $name => [$process, $stdout, $stderr]) {
+            $output = (string) stream_get_contents($stdout);
+            $errors = (string) stream_get_contents($stderr);
+            self::assertSame(0, proc_close($process), $output . $errors);
+            foreach (array_filter(explode(',', trim($output))) as $id) {
+                $winners[$id][] = $name;
+            }
+        }
+
+        return $winners;
     }
 
     public function testTriggerLockAllowsOneStartPerSubjectUntilItExpires(): void

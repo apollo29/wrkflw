@@ -70,14 +70,22 @@ export const MESSAGES_TEMPLATES_DE = {
   'templates.usage': 'Verwendet in {n} Schritt(en):',
   'templates.usage.none': 'Wird derzeit von keinem Workflow verwendet.',
   'templates.usage.loading': 'Verwendung wird geladen …',
+  'templates.usage.failed': 'Wo die Vorlage verwendet wird, liess sich nicht laden.',
   'templates.saved': 'Gespeichert: {id}.',
   'templates.deleted': 'Gelöscht: {id}.',
   'templates.idMissing': 'Bitte eine ID angeben.',
+  'templates.idTaken': 'Diese ID gibt es schon.',
   'templates.idInvalid':
     'Die ID besteht aus Buchstaben, Ziffern, _, . und - (höchstens 100 Zeichen).',
   'templates.delete.title': 'Vorlage {id} löschen?',
   'templates.delete.text': 'Die Vorlage wird endgültig gelöscht.',
   'templates.delete.textUsed':
     'Die Vorlage wird noch von {n} Schritt(en) verwendet; das Löschen wird deshalb abgelehnt.',
+  'templates.delete.textUnknown':
+    'Wo die Vorlage verwendet wird, ist nicht bekannt. Verwendet sie noch ein Schritt, wird das Löschen abgelehnt; sonst wird sie endgültig gelöscht.',
+  'templates.stale.title': 'Vorlage inzwischen geändert',
+  'templates.stale.text':
+    'Jemand hat diese Vorlage geändert oder gelöscht, seit du sie geöffnet hast. Speicherst du trotzdem, ersetzt deine Fassung die andere. Um die andere zu sehen, brich ab und wähle die Vorlage in der Liste nochmals.',
+  'templates.stale.overwrite': 'Trotzdem speichern',
   'templates.switch.text': 'Die Änderungen an dieser Vorlage sind noch nicht gespeichert.',
 } as const;

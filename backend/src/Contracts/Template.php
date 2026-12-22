@@ -15,4 +15,13 @@ final readonly class Template
         public string $body,
     ) {
     }
+
+    /**
+     * Kennzeichen des Stands: Zwei Vorlagen mit gleichem Inhalt haben dasselbe. Wer es beim
+     * Speichern mitgibt, überschreibt keine fremde Änderung ({@see TemplateRepositoryInterface::replaceTemplate()}).
+     */
+    public function revision(): string
+    {
+        return hash('sha256', serialize([$this->name, $this->type->value, $this->subject, $this->body]));
+    }
 }

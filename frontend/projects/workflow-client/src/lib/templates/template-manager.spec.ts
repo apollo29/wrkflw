@@ -13,6 +13,7 @@ const TEMPLATE = {
   type: 'email',
   subject: 'Antrag {{antrag_id}}',
   body: '<p>Hallo {{name}}</p>',
+  revision: 'r1',
 };
 
 const DEFINITION = {
@@ -156,7 +157,13 @@ describe('WfTemplateManager', () => {
     await settle(harness);
     const req = http.expectOne('/api/templates/neu');
     expect(req.request.method).toBe('POST');
-    expect(req.request.body).toMatchObject({ name: 'Neue Vorlage', type: 'email', subject: '' });
+    expect(req.request.body).toEqual({
+      name: 'Neue Vorlage',
+      type: 'email',
+      subject: '',
+      body: '',
+      create: true,
+    });
     req.flush(
       { id: 'neu', name: 'Neue Vorlage', type: 'email', subject: '', body: '' },
       { status: 201, statusText: 'Created' },
@@ -202,6 +209,143 @@ describe('WfTemplateManager', () => {
     expect(el.textContent).toContain('ID schon vergeben.');
   });
 
+  it('does not replace an existing template when creating one', async () => {
+    const { harness, el } = await setup('/vorlagen', []);
+    q<HTMLButtonElement>(el, 'templates-new')!.click();
+    await settle(harness);
+    type(q<HTMLInputElement>(el, 'templates-id')!, 'antrag-ok');
+    q<HTMLButtonElement>(el, 'templates-save')!.click();
+    await settle(harness);
+    http
+      .expectOne('/api/templates/antrag-ok')
+      .flush(
+        { error: { code: 'exists', message: 'Gibt es.' } },
+        { status: 409, statusText: 'Conflict' },
+      );
+    await settle(harness);
+    expect(el.textContent).toContain('Diese ID gibt es schon.');
+  });
+
+  it('asks before overwriting what someone else changed', async () => {
+    const { harness, el } = await setup('/vorlagen?id=antrag-ok');
+    await openTemplate(harness);
+    const save = async () => {
+      q<HTMLButtonElement>(el, 'templates-save')!.click();
+      await settle(harness);
+      return http.expectOne('/api/templates/antrag-ok');
+    };
+    const stale = {
+      error: { code: 'stale', message: 'Die Vorlage wurde inzwischen geändert oder gelöscht.' },
+    };
+    type(q<HTMLInputElement>(el, 'templates-name')!, 'Meine');
+    confirm.mockResolvedValueOnce(false);
+    let req = await save();
+    expect(req.request.body).toMatchObject({ name: 'Meine', revision: 'r1' });
+    req.flush(stale, { status: 409, statusText: 'Conflict' });
+    await settle(harness);
+    expect(confirm.mock.calls[0]?.[0].text).toContain('ersetzt deine Fassung die andere');
+    expect(q<HTMLInputElement>(el, 'templates-name')!.value).toBe('Meine');
+    expect(q(el, 'templates-message')?.textContent).toContain('inzwischen geändert');
+
+    req = await save();
+    req.flush(stale, { status: 409, statusText: 'Conflict' });
+    await settle(harness);
+    req = http.expectOne('/api/templates/antrag-ok');
+    expect(req.request.body).not.toHaveProperty('revision');
+    req.flush({ ...TEMPLATE, name: 'Meine', revision: 'r3' });
+    await settle(harness);
+    http.expectOne((r) => r.url === '/api/templates').flush({ templates: [] });
+    await settle(harness);
+    req = await save();
+    expect(req.request.body).toMatchObject({ revision: 'r3' });
+    req.flush({ ...TEMPLATE, name: 'Meine', revision: 'r3' });
+    await settle(harness);
+    http.expectOne((r) => r.url === '/api/templates').flush({ templates: [] });
+    await settle(harness);
+  });
+
+  describe('late answers', () => {
+    const B = { ...TEMPLATE, id: 'b', name: 'B', revision: 'b1' };
+
+    /** Speichert A, wechselt zu B, solange die Anfrage läuft, und gibt die Anfrage für A zurück. */
+    async function switchWhileSaving() {
+      const { harness, el } = await setup('/vorlagen?id=antrag-ok', [
+        { id: 'antrag-ok', name: 'Antrag bestätigt', type: 'email' },
+        { id: 'b', name: 'B', type: 'email' },
+      ]);
+      await openTemplate(harness, []);
+      type(q<HTMLInputElement>(el, 'templates-name')!, 'Meine');
+      q<HTMLButtonElement>(el, 'templates-save')!.click();
+      await settle(harness);
+      const saveA = http.expectOne({ method: 'POST', url: '/api/templates/antrag-ok' });
+      el.querySelector<HTMLButtonElement>('[data-template="b"]')!.click();
+      await settle(harness);
+      expect(confirm).toHaveBeenCalledTimes(1);
+      const loadB = http.expectOne({ method: 'GET', url: '/api/templates/b' });
+      const openB = async () => {
+        loadB.flush(B);
+        await settle(harness);
+        http.expectOne('/api/templates/b/usage').flush({ templateId: 'b', usage: [] });
+        await settle(harness);
+      };
+      return { harness, el, saveA, openB };
+    }
+
+    const STALE = { error: { code: 'stale', message: 'Inzwischen geändert.' } };
+    const CONFLICT = { status: 409, statusText: 'Conflict' };
+
+    it.each([true, false])(
+      'never overwrites the template opened meanwhile (loaded: %s)',
+      async (loaded) => {
+        const { harness, el, saveA, openB } = await switchWhileSaving();
+        if (loaded) {
+          await openB();
+        }
+        saveA.flush(STALE, CONFLICT);
+        await settle(harness);
+        expect(confirm).toHaveBeenCalledTimes(1);
+        http.expectNone({ method: 'POST', url: '/api/templates/b' });
+        http.expectNone({ method: 'POST', url: '/api/templates/antrag-ok' });
+        if (!loaded) {
+          await openB();
+        }
+        expect(q<HTMLInputElement>(el, 'templates-id')!.value).toBe('b');
+        expect(q(el, 'templates-message')).toBeNull();
+      },
+    );
+
+    it('keeps the template opened meanwhile when saving succeeds', async () => {
+      const { harness, el, saveA, openB } = await switchWhileSaving();
+      await openB();
+      saveA.flush({ ...TEMPLATE, name: 'Meine', revision: 'r2' });
+      await settle(harness);
+      http.expectOne((r) => r.url === '/api/templates').flush({ templates: [] });
+      await settle(harness);
+      expect(q<HTMLInputElement>(el, 'templates-id')!.value).toBe('b');
+      expect(q(el, 'templates-dirty')).toBeNull();
+      q<HTMLButtonElement>(el, 'templates-save')!.click();
+      await settle(harness);
+      const req = http.expectOne({ method: 'POST', url: '/api/templates/b' });
+      expect(req.request.body).toMatchObject({ name: 'B', revision: 'b1' });
+    });
+  });
+
+  it('loads the current version when the open template is chosen again', async () => {
+    const { harness, el } = await setup('/vorlagen?id=antrag-ok');
+    await openTemplate(harness, []);
+    type(q<HTMLInputElement>(el, 'templates-name')!, 'Meine');
+    el.querySelector<HTMLButtonElement>('[data-template="antrag-ok"]')!.click();
+    await settle(harness);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    http.expectOne('/api/templates/antrag-ok').flush({ ...TEMPLATE, name: 'Fremd' });
+    http.expectOne((r) => r.url === '/api/templates').flush({ templates: [] });
+    await settle(harness);
+    http.expectOne('/api/templates/antrag-ok/usage').flush({ templateId: 'antrag-ok', usage: [] });
+    await settle(harness);
+    expect(q<HTMLInputElement>(el, 'templates-name')!.value).toBe('Fremd');
+    expect(q(el, 'templates-dirty')).toBeNull();
+  });
+
   it('asks before deleting, names the usage and shows a 409 reason', async () => {
     const { harness, el } = await setup('/vorlagen?id=antrag-ok');
     await openTemplate(harness);
@@ -216,6 +360,31 @@ describe('WfTemplateManager', () => {
     );
     await settle(harness);
     expect(q(el, 'templates-message')?.textContent).toContain('verwendet');
+  });
+
+  it('says so when the usage cannot be loaded, also before deleting', async () => {
+    const { harness, el } = await setup('/vorlagen?id=antrag-ok');
+    http.expectOne('/api/templates/antrag-ok').flush(TEMPLATE);
+    await settle(harness);
+    http
+      .expectOne('/api/templates/antrag-ok/usage')
+      .flush(null, { status: 500, statusText: 'Error' });
+    http.expectOne('/api/workflows').flush({ definitions: [] });
+    await settle(harness);
+    const usage = q(el, 'templates-usage')!;
+    expect(usage.textContent).toContain('liess sich nicht laden');
+    expect(usage.textContent).not.toContain('von keinem Workflow');
+    confirm.mockResolvedValueOnce(false);
+    q<HTMLButtonElement>(el, 'templates-delete')!.click();
+    await settle(harness);
+    expect(confirm.mock.calls[0]?.[0].text).toContain('ist nicht bekannt');
+
+    usage.querySelector('button')!.click();
+    await settle(harness);
+    http.expectOne('/api/templates/antrag-ok/usage').flush({ templateId: 'antrag-ok', usage: [] });
+    http.expectOne('/api/workflows').flush({ definitions: [] });
+    await settle(harness);
+    expect(usage.textContent).toContain('von keinem Workflow');
   });
 
   it('deletes an unused template after confirmation', async () => {

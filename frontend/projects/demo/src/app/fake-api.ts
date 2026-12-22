@@ -765,6 +765,9 @@ function publications(db: Db, req: HttpRequest<unknown>, path: string[]) {
   }
 }
 
+/** Wie die Engine: gleicher Inhalt, gleiches Kennzeichen. */
+const revision = (t: StoredTemplate): string => JSON.stringify([t.name, t.type, t.subject, t.body]);
+
 function templates(db: Db, url: URL, req: HttpRequest<unknown>, path: string[]) {
   const id = path[1];
   if (!id) {
@@ -784,14 +787,19 @@ function templates(db: Db, url: URL, req: HttpRequest<unknown>, path: string[]) 
   }
   switch (req.method) {
     case 'GET':
-      return found ? ok(found) : fail(404, 'not_found', 'Diese Vorlage gibt es nicht.');
+      return found
+        ? ok({ ...found, revision: revision(found) })
+        : fail(404, 'not_found', 'Diese Vorlage gibt es nicht.');
     case 'POST': {
       if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(id)) {
         return fail(422, 'validation_failed', 'Die Vorlage ist ungültig.', {
           fields: { id: ['Die ID besteht aus Buchstaben, Ziffern, _, . und -.'] },
         });
       }
-      const body = (req.body ?? {}) as Partial<StoredTemplate>;
+      const body = (req.body ?? {}) as Partial<StoredTemplate> & {
+        create?: boolean;
+        revision?: string;
+      };
       const template: StoredTemplate = {
         id,
         name: String(body.name ?? id),
@@ -799,9 +807,18 @@ function templates(db: Db, url: URL, req: HttpRequest<unknown>, path: string[]) 
         subject: String(body.subject ?? ''),
         body: String(body.body ?? ''),
       };
+      const stored = found && revision(found);
+      if (stored !== revision(template)) {
+        if (body.create && found) {
+          return fail(409, 'exists', `Eine Vorlage '${id}' gibt es bereits.`);
+        }
+        if (body.revision && body.revision !== stored) {
+          return fail(409, 'stale', 'Die Vorlage wurde inzwischen geändert oder gelöscht.');
+        }
+      }
       db.templates = [...db.templates.filter((t) => t.id !== id), template];
       persist(db);
-      return ok(template, found ? 200 : 201);
+      return ok({ ...template, revision: revision(template) }, found ? 200 : 201);
     }
     case 'DELETE': {
       if (!found) return fail(404, 'not_found', 'Diese Vorlage gibt es nicht.');

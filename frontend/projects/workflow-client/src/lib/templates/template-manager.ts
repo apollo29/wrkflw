@@ -173,6 +173,17 @@ const EMPTY: Draft = { id: '', name: '', subject: '', body: '' };
         <div class="wf-tpl__usage" data-testid="templates-usage">
           @if (usageLoading()) {
             <span class="wf-hint">{{ 'templates.usage.loading' | wfT }}</span>
+          } @else if (usageFailed()) {
+            <span role="alert">{{ 'templates.usage.failed' | wfT }}</span>
+            <button
+              type="button"
+              wfButton
+              variant="text"
+              size="sm"
+              (click)="loadUsage(saved()!.id)"
+            >
+              {{ 'action.retry' | wfT }}
+            </button>
           } @else if (usage().length > 0) {
             <span>{{ 'templates.usage' | wfT: { n: usage().length } }}</span>
             <ul>
@@ -240,6 +251,10 @@ export class WfTemplateManager implements WfUnsavedChanges {
   protected readonly templates = signal<readonly TemplateSummary[]>([]);
   protected readonly draft = signal<Draft>(EMPTY);
   private readonly saved = signal<Draft | null>(null);
+  /** Stand der gelesenen Vorlage; die API lehnt damit ein Überschreiben fremder Änderungen ab. */
+  private revision: string | undefined;
+  /** Wechselt mit der offenen Vorlage; verspätete Antworten gelten nur für die damals offene. */
+  private opened = {};
   protected readonly editing = signal(false);
   protected readonly isNew = signal(false);
   protected readonly busy = signal(false);
@@ -247,6 +262,7 @@ export class WfTemplateManager implements WfUnsavedChanges {
   protected readonly idError = signal<string | null>(null);
   protected readonly usage = signal<readonly UsageRow[]>([]);
   protected readonly usageLoading = signal(false);
+  protected readonly usageFailed = signal(false);
   protected readonly placeholders = signal<readonly string[]>([]);
   protected readonly samples = signal<Readonly<Record<string, string>>>({});
   private definitions: readonly DefinitionSummary[] | null = null;
@@ -309,22 +325,31 @@ export class WfTemplateManager implements WfUnsavedChanges {
     if (id !== this.draft().id) {
       this.message.set(null);
     }
+    const opened = (this.opened = {});
     try {
       const t = await firstValueFrom(this.api.templates.get(id));
+      if (this.opened !== opened) {
+        return;
+      }
       const draft = { id: t.id, name: t.name, subject: t.subject, body: t.body };
       this.draft.set(draft);
       this.saved.set(draft);
+      this.revision = t.revision;
       this.isNew.set(false);
       this.editing.set(true);
       void this.loadUsage(t.id);
     } catch (error) {
+      if (this.opened !== opened) {
+        return;
+      }
       this.message.set({ tone: 'error', text: this.errorText(error) });
     }
   }
 
   /** Verwendung mit Ablaufnamen; Platzhalter-Vorschläge aus den verwendenden Abläufen (9.14). */
-  private async loadUsage(id: string): Promise<void> {
+  protected async loadUsage(id: string): Promise<void> {
     this.usageLoading.set(true);
+    this.usageFailed.set(false);
     try {
       const [usage, definitions] = await Promise.all([
         firstValueFrom(this.api.templates.usage(id)).then((r) => r.usage),
@@ -365,6 +390,7 @@ export class WfTemplateManager implements WfUnsavedChanges {
       this.samples.set(samples);
     } catch {
       this.usage.set([]);
+      this.usageFailed.set(true);
     } finally {
       this.usageLoading.set(false);
     }
@@ -387,10 +413,15 @@ export class WfTemplateManager implements WfUnsavedChanges {
   }
 
   protected async open(id: string): Promise<void> {
-    if (id === this.selectedId() && !this.isNew()) {
-      return;
-    }
     if (await this.confirmLeave()) {
+      this.opened = {};
+      if (id === this.selectedId() && !this.isNew()) {
+        // Nochmals gewählt: zeigt, was inzwischen auf dem Server steht.
+        this.message.set(null);
+        void this.load(id);
+        void this.loadList(this.type());
+        return;
+      }
       this.isNew.set(false);
       void this.router.navigate([], {
         relativeTo: this.route,
@@ -406,6 +437,7 @@ export class WfTemplateManager implements WfUnsavedChanges {
       this.typeReset.update((n) => n + 1);
       return;
     }
+    this.opened = {};
     this.isNew.set(false);
     this.editing.set(false);
     this.saved.set(null);
@@ -416,11 +448,13 @@ export class WfTemplateManager implements WfUnsavedChanges {
     if (!(await this.confirmLeave())) {
       return;
     }
+    this.opened = {};
     this.isNew.set(true);
     this.editing.set(true);
     this.draft.set(EMPTY);
     this.saved.set(EMPTY);
     this.usage.set([]);
+    this.usageFailed.set(false);
     this.placeholders.set([]);
     this.samples.set({});
     this.message.set(null);
@@ -431,7 +465,12 @@ export class WfTemplateManager implements WfUnsavedChanges {
     });
   }
 
-  async save(): Promise<boolean> {
+  save(): Promise<boolean> {
+    return this.store(false);
+  }
+
+  /** `overwrite`: auch wenn jemand die Vorlage inzwischen geändert hat. */
+  private async store(overwrite: boolean): Promise<boolean> {
     const d = this.draft();
     const id = d.id.trim();
     if (id === '') {
@@ -442,6 +481,7 @@ export class WfTemplateManager implements WfUnsavedChanges {
       this.idError.set(this.i18n.t('templates.idInvalid'));
       return false;
     }
+    const opened = this.opened;
     this.busy.set(true);
     try {
       const saved = await firstValueFrom(
@@ -450,11 +490,21 @@ export class WfTemplateManager implements WfUnsavedChanges {
           type: this.type(),
           subject: this.type() === 'email' ? d.subject : '',
           body: d.body,
+          ...(this.isNew()
+            ? { create: true }
+            : !overwrite && this.revision !== undefined
+              ? { revision: this.revision }
+              : {}),
         }),
       );
+      if (this.opened !== opened) {
+        await this.loadList(this.type());
+        return true;
+      }
       const draft = { id: saved.id, name: saved.name, subject: saved.subject, body: saved.body };
       this.draft.set(draft);
       this.saved.set(draft);
+      this.revision = saved.revision;
       const wasNew = this.isNew();
       this.isNew.set(false);
       await this.loadList(this.type());
@@ -468,17 +518,37 @@ export class WfTemplateManager implements WfUnsavedChanges {
       }
       return true;
     } catch (error) {
+      if (this.opened !== opened) {
+        return false;
+      }
       const e = WfApiError.from(error);
       const field = e.fieldErrors()['id']?.[0];
       if (field) {
         this.idError.set(field);
+      } else if (e.code === 'exists') {
+        this.idError.set(this.i18n.t('templates.idTaken'));
       } else {
         this.message.set({ tone: 'error', text: this.errorText(e) });
       }
-      return false;
+      if (e.code !== 'stale') {
+        return false;
+      }
     } finally {
       this.busy.set(false);
     }
+    return (await this.confirmOverwrite()) && this.opened === opened && this.store(true);
+  }
+
+  private confirmOverwrite(): Promise<boolean> {
+    return this.dialogs.confirm({
+      title: this.i18n.t('templates.stale.title'),
+      text: this.i18n.t('templates.stale.text'),
+      cancelValue: false,
+      actions: [
+        { value: false, label: this.i18n.t('action.cancel') },
+        { value: true, label: this.i18n.t('templates.stale.overwrite'), variant: 'danger' },
+      ],
+    });
   }
 
   /** Löschen mit Rückfrage, die die Anzahl Verwendungen nennt (E-43). */
@@ -490,7 +560,11 @@ export class WfTemplateManager implements WfUnsavedChanges {
       text:
         n > 0
           ? this.i18n.t('templates.delete.textUsed', { n })
-          : this.i18n.t('templates.delete.text'),
+          : this.i18n.t(
+              this.usageLoading() || this.usageFailed()
+                ? 'templates.delete.textUnknown'
+                : 'templates.delete.text',
+            ),
       cancelValue: false,
       actions: [
         { value: false, label: this.i18n.t('action.cancel') },
