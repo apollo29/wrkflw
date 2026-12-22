@@ -80,6 +80,10 @@ export class WfRunner extends WfElement {
   #error: string | null = null;
   #sending: string | null = null;
   #stillRunning = false;
+  /** Gesendet, der Stand danach steht noch aus. */
+  #sent = false;
+  /** Gesendet, und den Durchlauf darf die Person nicht mehr sehen: Jetzt ist jemand anderes dran. */
+  #confirmed = false;
   /** Schlüssel des noch nicht bestätigten Ereignisses (Wiederholung nach Netzfehler, Q-04). */
   #pending: { instanceId: string; step: string; event: string; key: string } | null = null;
   /** Nach einer Handlung im Element wandert der Fokus auf den neuen Schritt, sonst nie. */
@@ -117,13 +121,28 @@ export class WfRunner extends WfElement {
       const step = await session.api.currentStep(session.instanceId, load.signal);
       if (!load.signal.aborted) {
         this.#error = null;
+        this.#confirmed = false;
+        this.#sent &&= step.status === 'running';
         this.#apply(session, step);
       }
     } catch (error) {
-      if (!load.signal.aborted) {
-        this.#error = this.errorText(WfApiError.from(error));
-        this.requestUpdate();
+      if (load.signal.aborted) {
+        return;
       }
+      const e = WfApiError.from(error);
+      this.#confirmed = this.#sent && (e.status === 403 || e.status === 404);
+      if (this.#confirmed) {
+        this.#sent = false;
+        this.#clearStep();
+        this.requestUpdate();
+        if (this.#moveFocus) {
+          this.#moveFocus = false;
+          this.moveFocus('h2');
+        }
+      } else {
+        this.#error = this.errorText(e);
+      }
+      this.requestUpdate();
     }
   }
 
@@ -136,6 +155,7 @@ export class WfRunner extends WfElement {
 
   protected override forget(): void {
     this.#clearStep();
+    this.#confirmed = false;
   }
 
   protected override start(): void {
@@ -146,6 +166,8 @@ export class WfRunner extends WfElement {
     }
     this.#error = null;
     this.#sending = null;
+    this.#sent = false;
+    this.#confirmed = false;
     const api = this.connect();
     if (id === '' || api === null) {
       return; // Der Host setzt Attribut oder Einstellung noch.
@@ -335,6 +357,7 @@ export class WfRunner extends WfElement {
     }
     // Der Schritt ist erledigt. Schlägt das Laden fehl, darf sein Formular nicht mehr dastehen.
     this.#moveFocus = true;
+    this.#sent = true;
     const done = this.#step;
     await this.refresh();
     if (this.#session === session) {
@@ -429,13 +452,17 @@ export class WfRunner extends WfElement {
     const step = this.#step;
     const announcement = step
       ? `${this.#ui.title || step.step}: ${this.t(`status.instance.${step.status}`)}`
-      : '';
+      : this.#confirmed
+        ? this.t('runner.sent.title')
+        : '';
     return html`
       <div class="sr-only" aria-live="polite">${announcement}</div>
       ${this.#error === null ? nothing : this.#renderError(this.#error)}
       ${
         step === null
-          ? this.#renderLoading()
+          ? this.#confirmed
+            ? this.#renderSent()
+            : this.#renderLoading()
           : runnerState(step) === 'interactive'
             ? this.#renderForm(step)
             : this.#renderState(step)
@@ -450,6 +477,15 @@ export class WfRunner extends WfElement {
         ${this.t('runner.retry')}
       </button>
     </div>`;
+  }
+
+  #renderSent(): TemplateResult {
+    return html`<section class="card" part="card" data-state="sent">
+      <header part="head">
+        <h2 id="title" part="title" tabindex="-1">${this.t('runner.sent.title')}</h2>
+      </header>
+      <p part="text">${this.t('runner.sent.text')}</p>
+    </section>`;
   }
 
   #renderLoading(): TemplateResult | typeof nothing {

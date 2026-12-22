@@ -19,6 +19,7 @@ use Symfony\Component\HttpFoundation\Response;
 use WorkflowEngine\Contracts\Template;
 use WorkflowEngine\Contracts\TemplateRepositoryInterface;
 use WorkflowEngine\Contracts\TemplateType;
+use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Laravel\Form\PageSanitizer;
 use WorkflowEngine\Laravel\Http\FormRoutes;
 use WorkflowEngine\Laravel\Tests\Support\DiskUploads;
@@ -57,7 +58,7 @@ final class FormTest extends TestCase
     {
         $id = $this->start();
         $page = $this->get("/wrkflw/formular/{$id}")->assertOk()->assertHeader('Cache-Control', 'no-store, private');
-        $page->assertSee('<h1>Meine App</h1>', false)->assertSee('action="http://localhost/wrkflw/formular/' . $id . '"', false);
+        $page->assertSee('<h1>Meine App</h1>', false)->assertSee('action="/wrkflw/formular/' . $id . '"', false);
 
         $this->send($id, $page, ['wf_f0' => '12', 'wf_f1' => UploadedFile::fake()->create('b.exe'), 'wf_event' => 'weiter'])
             ->assertStatus(422)->assertSee('Nur PDF.')->assertSee('value="12"', false);
@@ -102,6 +103,37 @@ final class FormTest extends TestCase
         $this->upload($id)->assertForbidden();
         self::assertSame('eingabe', $this->saved($id)?->currentStep);
         self::assertSame([], DiskUploads::$seen);
+    }
+
+    /** Danach ist jemand anderes dran: eine Bestätigung statt «Nicht gefunden», ohne Angaben zum Durchlauf. */
+    public function testWhoMayNotSeeTheNextStepGetsAConfirmation(): void
+    {
+        Gate::define('wrkflw.view', static fn (Person $p, WorkflowInstance $i): bool => $i->currentStep === 'eingabe');
+        Gate::define('wrkflw.continue', static fn (Person $p, WorkflowInstance $i): bool => $i->currentStep === 'eingabe');
+        $id = $this->start();
+        $url = "/wrkflw/formular/{$id}";
+        $page = $this->get($url)->assertOk();
+        $this->send($id, $page, ['wf_f0' => '12', 'wf_event' => 'weiter'])->assertStatus(303)->assertRedirect($url);
+        self::assertSame('zwei', $this->saved($id)?->currentStep);
+
+        $done = $this->get($url)->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertSee('Meine App')->assertSee('Gespeichert');
+        foreach (['Prüfen', 'zwei', '<form', 'Antrag'] as $secret) {
+            $done->assertDontSee($secret, false);
+        }
+        $this->get($url)->assertNotFound(); // nur direkt danach
+
+        // Der zweite Klick eines Doppelklicks.
+        $this->send($id, $page, ['wf_f0' => '99', 'wf_event' => 'weiter'])->assertStatus(303);
+        $this->get($url)->assertOk()->assertSee('Gespeichert');
+        self::assertSame('12', $this->saved($id)->context['betrag'] ?? null);
+
+        // Ein anderes Formular oder ein fremder Durchlauf bekommt nichts bestätigt.
+        $this->send($id, $page, ['wf_key' => str_repeat('0', 32), 'wf_event' => 'weiter'])->assertNotFound();
+        $this->get($url)->assertNotFound();
+        $other = $this->start();
+        $first = $this->get("/wrkflw/formular/{$other}");
+        $this->send($other, $first, ['wf_event' => 'weiter'])->assertStatus(303);
+        $this->get($url)->assertNotFound();
     }
 
     public function testWithoutLogin(): void
@@ -155,12 +187,45 @@ final class FormTest extends TestCase
         self::assertSame([], DiskUploads::$seen);
     }
 
+    /** Hinter einem Proxy, den Laravel nicht kennt, stünde sonst `http://` im Formular. */
+    public function testTheAddressNamesNoHost(): void
+    {
+        $id = $this->start();
+        $page = $this->get("/wrkflw/formular/{$id}");
+        self::assertSame("/wrkflw/formular/{$id}", $this->send($id, $page, ['wf_event' => 'weiter'])->headers->get('Location'));
+
+        // Liegt die App in einem Unterordner, gehört er dazu.
+        $this->withServerVariables(['SCRIPT_NAME' => '/app/index.php', 'SCRIPT_FILENAME' => '/srv/app/index.php'])
+            ->get("http://localhost/app/wrkflw/formular/{$id}")->assertOk()->assertSee("action=\"/app/wrkflw/formular/{$id}\"", false);
+    }
+
+    /** «Zurück» aus einem Unter-Ablauf bricht ihn ab; weiter geht es im oberen. */
+    public function testBackOutOfASubWorkflowLeadsToTheParent(): void
+    {
+        $form = static fn (string $to, array $ui = []): array => ['type' => 'interactive', 'ui' => $ui + ['fields' => []], 'transitions' => [['to' => $to, 'event' => 'weiter']]];
+        $this->define('unter', ['frage' => $form('ende', ['title' => 'Unter', 'back' => true]), 'ende' => []]);
+        $this->define('haupt', [
+            'a' => $form('b', ['title' => 'Haupt']),
+            'b' => ['action' => 'start_workflow', 'config' => ['workflowId' => 'unter', 'waitForCompletion' => true], 'transitions' => [['to' => 'ende']]],
+            'ende' => [],
+        ]);
+        $alex = new Actor('user:7', 'Alex');
+        $parent = $this->engine()->start('haupt', startedBy: $alex)->id;
+        $this->engine()->handleEvent($parent, 'weiter', actor: $alex);
+        $started = $this->saved($parent)->context['startedWorkflow'] ?? null;
+        $child = is_array($started) ? $started['id'] ?? null : null;
+        self::assertIsString($child);
+
+        $page = $this->get("/wrkflw/formular/{$child}")->assertOk()->assertSee('Unter');
+        $this->send($child, $page, ['wf_back' => '1'])->assertRedirect("/wrkflw/formular/{$parent}");
+    }
+
     /** Eine eigene Gruppe, etwa mit Mandant: Ziel und Umleitung bleiben darin. */
     public function testAnOwnGroupKeepsItsParameters(): void
     {
         Route::middleware(['web', 'auth'])->prefix('t/{tenant}/formular')->group(static fn (Registrar $router) => FormRoutes::register($router));
         $id = $this->start();
-        $page = $this->get("/t/a/formular/{$id}")->assertSee("action=\"http://localhost/t/a/formular/{$id}\"", false);
+        $page = $this->get("/t/a/formular/{$id}")->assertSee("action=\"/t/a/formular/{$id}\"", false);
         $this->send($id, $page, ['wf_event' => 'weiter'], '/t/a/formular/')->assertRedirect("/t/a/formular/{$id}");
     }
 

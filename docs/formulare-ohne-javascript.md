@@ -149,8 +149,15 @@ Knöpfe, die Pflichtfelder überspringen dürfen (`skipRequired`).
 | Lage | Antwort |
 | --- | --- |
 | Angenommen, auch der zweite Klick eines Doppelklicks (Absenden oder «Zurück») | `accepted`, 303 |
+| Angenommen, aber die Person darf den Durchlauf danach nicht mehr sehen | Sache der Host-App, siehe unten |
 | Angabe fehlt oder abgelehnt | 422, Meldung am Feld, Eingaben bleiben (ausser Dateien und Bestätigungscode) |
 | Durchlauf ist inzwischen weiter | 409 mit dem aktuellen Schritt; nichts übernommen |
 | Token fehlt oder ist abgelaufen | 403 mit neuem Formular; nichts übernommen |
 | Aktion am Schritt scheitert (z. B. Mailserver) | 503, Eingaben bleiben, nochmals senden ist möglich |
 | Schritt läuft im Hintergrund oder wartet | Text mit Link «Aktualisieren» |
+
+**Ist danach jemand anderes dran,** ergäbe die Seite nach dem Umleiten 404, obwohl alles gespeichert ist. Prüft die
+Host-App das Recht am Durchlauf, merkt sie sich beim Umleiten die ID für genau eine Anfrage in der Sitzung und zeigt dann
+`$forms->sent($url)`: «Gespeichert», ohne Angaben zum Durchlauf. Weist sie ein Absenden ab, fragt sie vorher
+`$forms->wasSent($instanceId, $_POST)`; `true` heisst zweiter Klick eines Doppelklicks, also ebenfalls umleiten. Das
+Laravel-Paket macht beides selbst.

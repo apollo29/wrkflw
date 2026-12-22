@@ -18,6 +18,8 @@ php artisan migrate
 - Die Tabellen liegen auf der Standardverbindung der App. Eine andere nennt `WF_DB_CONNECTION`.
 - `migrate:rollback` lässt die Tabellen mit den Durchläufen stehen.
 
+Eine ganze App mit Formular, Wartezeit und Mail steht in [`laravel/example`](../laravel/example/README.md).
+
 Danach liefert der Container die Engine:
 
 ```php
@@ -96,6 +98,10 @@ Gate::define('wrkflw.continue', $rule);
 ```
 
 - **Beide Regeln setzen.** `wrkflw.view` verbirgt das Formular, `wrkflw.continue` lässt die Buchhaltung absenden.
+- Nach dem Absenden darf die Buchhaltung den Durchlauf nicht mehr sehen. Runner und Formular ohne JavaScript zeigen ihr
+  dann einmal «Gespeichert» (`runner.sent.title`, `runner.sent.text`), ohne Angaben zum Durchlauf; danach gilt wieder 404.
+  Bekannte Grenze: Bricht die Verbindung genau beim Absenden ab und die Person versucht es im Runner nochmals, steht dort
+  «Nicht gefunden», obwohl die Angaben gespeichert sind.
 - Danach sieht Alex den Durchlauf wieder, samt den Angaben der Buchhaltung. Was Alex nie sehen darf, im Feld als
   `sensitive` kennzeichnen.
 - Der Durchlauf ist immer der oberste. Steht das interne Formular in einem Unter-Ablauf, steht in `currentStep` der
@@ -222,14 +228,17 @@ Fehler, sonst höchstens einmal am Tag eine Warnung im Log. Node und Vite brauch
 | `<x-wrkflw::instances>` | alle Durchläufe | `status`, `instance-url` |
 | `<x-wrkflw::publication-manager>` | Veröffentlichungen | `publication` |
 | `<x-wrkflw::source-manager>` | Datenquellen | `area`, `source-id` |
+| `<x-wrkflw::admin-nav>` | Reiter der Verwaltung | `current`, je Seite eine Adresse |
 
-Die Verwaltung läuft damit ganz ohne Angular und ohne eigenes Bundle. Für die Reiter zwischen ihren Seiten gibt es noch
-keine Blade-Komponente; das Element geht direkt, `<x-wrkflw::scripts>` lädt es mit:
+Die Verwaltung läuft damit ganz ohne Angular und ohne eigenes Bundle. Die Reiter zwischen ihren Seiten:
 
 ```blade
-<wf-admin-nav api-base="/wrkflw/api" current="instances" overview-url="/workflows" instances-url="/durchlaeufe"
-    templates-url="/vorlagen" publications-url="/oeffentlich" data-sources-url="/datenquellen"></wf-admin-nav>
+<x-wrkflw::admin-nav current="instances" overview-url="/workflows" instances-url="/durchlaeufe"
+    templates-url="/vorlagen" publications-url="/oeffentlich" data-sources-url="/datenquellen" />
 ```
+
+`current` ist `overview`, `instances`, `templates`, `publications` oder `data-sources`. Ohne Adresse fehlt der Reiter. Die
+Komponente erscheint nur mit dem Recht `wrkflw.admin`.
 
 Jede Komponente schreibt das gleichnamige Element (`<wf-runner>` …) und reicht alle Attribute weiter, auch `class`. Ereignisse,
 Farben und `::part` stehen im [README der Elemente](../frontend/projects/workflow-elements/README.md).
@@ -328,8 +337,11 @@ Mit Trusted Types zusätzlich `trusted-types lit-html dompurify`, in Vorlagen un
 
 `<x-wrkflw::scripts>` gehört in den `<head>` jeder Seite, dann stimmt das CSRF-Token nach jeder Navigation. Neue Elemente
 lädt das Skript selbst nach, auch aus einem Turbo-Frame. Nach einem Update des Pakets lädt die nächste Navigation die ganze
-Seite neu (`data-turbo-track`, `data-navigate-track`). Geprüft ist das mit Turbo; mit `wire:navigate` von Livewire ist es
-noch nicht getestet.
+Seite neu (`data-turbo-track`, `data-navigate-track`). Automatisch getestet ist das mit Turbo; `wire:navigate` ist mit
+Livewire 4.4 von Hand ausprobiert, samt Zurück und Upload.
+
+Mit Turbo geht eine ungespeicherte Eingabe beim Zurück-Knopf des Browsers ohne Rückfrage verloren, denn Turbo lässt ihn
+nicht aufhalten. Bei Links fragen die Elemente nach.
 
 ## Hintergrundlauf und Queue
 

@@ -71,17 +71,16 @@ final readonly class StepForms
     {
         $step = $this->currentStep($instanceId, $access);
         if ($step instanceof ApiError) {
-            return $step;
+            return in_array($step->status, [403, 404], true) && $this->wasSent($instanceId, $post)
+                ? new FormResult(303, '', true, $instanceId)
+                : $step;
         }
-
-        $token = $post[$this->csrf->fieldName()] ?? null;
-        if (!is_string($token) || $token === '' || !$this->csrf->isValid($token)) {
+        if (!$this->hasValidToken($post)) {
             // Ohne die Eingaben: Sie können von einer fremden Seite stammen.
             return $this->page($step, $access, $url, 403, $this->messages->get('form.expired'));
         }
 
-        $key = $post[self::KEY] ?? null;
-        $key = is_string($key) && preg_match('/^[a-f0-9]{32}$/D', $key) === 1 ? $key : self::newKey();
+        $key = self::key($post) ?? self::newKey();
         // Der zweite Klick eines Doppelklicks kommt an, wenn der Schritt schon erledigt ist. Vor
         // dem Upload prüfen, sonst bliebe seine Datei ungenutzt liegen.
         $repeated = $this->isApplied($instanceId, $key);
@@ -109,6 +108,36 @@ final readonly class StepForms
         return $input->errors !== []
             ? $this->page($step, $access, $url, 422, null, $input)
             : $this->send('POST /instances/{id}/events', $step, $access, $url, $input, ['event' => $event, 'payload' => $input->payload]);
+    }
+
+    /**
+     * Bestätigung ohne Angaben zum Durchlauf. Für die Seite nach dem Umleiten, wenn die Person ihn nicht
+     * mehr sehen darf, weil jetzt jemand anderes dran ist.
+     */
+    public function sent(string $url): FormResult
+    {
+        return new FormResult(200, $this->template->render(new FormView(
+            $url,
+            'sent',
+            '',
+            $this->messages->get('runner.sent.title'),
+            finished: true,
+            text: $this->messages->get('runner.sent.text'),
+        )));
+    }
+
+    /**
+     * Hat der Durchlauf dieses Formular schon angenommen? Den Schlüssel darin kennt nur, wer es vor sich
+     * hatte. Für Host-Apps, die das Recht vor {@see submit()} prüfen: Der zweite Klick eines Doppelklicks
+     * kommt an, wenn es schon weg sein kann.
+     *
+     * @param array<mixed> $post
+     */
+    public function wasSent(string $instanceId, array $post): bool
+    {
+        $key = self::key($post);
+
+        return $key !== null && $this->hasValidToken($post) && $this->isApplied($instanceId, $key);
     }
 
     /**
@@ -354,6 +383,26 @@ final readonly class StepForms
         $result = $this->api->handle('GET /instances/{id}/current-step', new ApiRequest($access, ['id' => $instanceId]));
 
         return $result instanceof ApiError ? $result : FormStep::fromPayload(ApiRequest::assoc($result->payload));
+    }
+
+    /**
+     * @param array<mixed> $post
+     */
+    private function hasValidToken(array $post): bool
+    {
+        $token = $post[$this->csrf->fieldName()] ?? null;
+
+        return is_string($token) && $token !== '' && $this->csrf->isValid($token);
+    }
+
+    /**
+     * @param array<mixed> $post
+     */
+    private static function key(array $post): ?string
+    {
+        $key = $post[self::KEY] ?? null;
+
+        return is_string($key) && preg_match('/^[a-f0-9]{32}$/D', $key) === 1 ? $key : null;
     }
 
     private function isApplied(string $instanceId, string $key): bool

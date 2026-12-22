@@ -687,4 +687,17 @@ describe('<wf-editor>', () => {
     expect(has('dialog')).toBe(false);
     expect(el.dirty).toBe(true);
   });
+
+  it('lässt eine Rückfrage offen, die nicht vom Host kommt', async () => {
+    await mount();
+    await set('definition-name', 'Geändert');
+    document.dispatchEvent(
+      new CustomEvent('turbo:before-visit', { cancelable: true, detail: { url: '/weg' } }),
+    );
+    await settle();
+    expect(has('dialog')).toBe(true);
+    el.requestUpdate();
+    await settle();
+    expect(has('dialog')).toBe(true);
+  });
 });

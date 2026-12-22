@@ -34,6 +34,8 @@ export const MESSAGES_RUNNER_DE = {
   'runner.error': 'Das hat nicht geklappt: {message}',
   'runner.sending': 'Wird gesendet …',
   'runner.stillRunning': 'Das dauert länger als erwartet. Später nochmals nachsehen.',
+  'runner.sent.title': 'Gespeichert',
+  'runner.sent.text': 'Hier gibt es nichts mehr zu tun.',
   'runner.yes': 'Ja',
   'runner.no': 'Nein',
   'runner.empty': '—',

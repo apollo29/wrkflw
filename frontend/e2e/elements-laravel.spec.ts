@@ -228,6 +228,13 @@ for (const turbo of [true, false]) {
     await expect(page.locator('#connection-id')).toHaveValue('antrag-api');
     await page.goBack();
     await expect(page.getByRole('heading', { name: 'Workflows' })).toBeVisible();
+
+    // Direkter Einstieg über die Adresse: Auch dieser erste Eintrag kennt seinen Stand.
+    await page.goto(`${HOST}/datenquellen?bereich=connections&id=antrag-api`);
+    await page.locator('[data-usage]').getByRole('button', { name: 'antrag' }).click();
+    await expect(page.locator('#model-name')).toHaveValue('antrag');
+    await page.goBack();
+    await expect(page.locator('#connection-id')).toHaveValue('antrag-api');
     expect(errors).toEqual([]);
   });
 }

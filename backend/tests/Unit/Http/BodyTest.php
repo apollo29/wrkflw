@@ -61,6 +61,10 @@ final class BodyTest extends TestCase
 
         self::assertSame($status, $response->getStatusCode());
         self::assertSame($status === 201 ? 'Vom Host' : null, $api->h->templates->findTemplate('info')?->name);
+        if (is_object($parsed)) {
+            // Am Content-Type liegt es nicht.
+            self::assertSame('Der Body ist kein gültiges JSON-Objekt.', ApiHarness::at($response, 'error.message'));
+        }
     }
 
     /**

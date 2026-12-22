@@ -2,6 +2,9 @@
 /backend/demo export-ignore
 # Vom Laravel-Paket (ADR 20) alles, was die App braucht, nicht dessen Entwicklungs-Setup.
 /laravel/composer.json export-ignore
+/laravel/example export-ignore
+/tools/laravel-app.sh export-ignore
+/tools/laravel-abnahme.sh export-ignore
 /laravel/phpstan.neon export-ignore
 /laravel/phpunit.xml export-ignore
 /laravel/tests export-ignore

@@ -234,17 +234,12 @@ jobs:
 
       # Abnahme #41: Die Engine lässt sich in ein frisches Laravel-13-Projekt (Symfony 8)
       # installieren und lädt dort, seit #42 ohne slim/*. Nur in der Zeile «laravel» (höchste Kombination, Symfony 8).
-      - name: Laravel 13, frisches Projekt (ausserhalb des Checkouts)
+      - name: Laravel 13, frisches Projekt mit der Engine (ausserhalb des Checkouts)
         if: matrix.laravel
         working-directory: .
-        run: composer create-project laravel/laravel "$RUNNER_TEMP/laravel-test" "^13.0" --no-interaction --no-progress --prefer-dist
-
-      - name: Laravel 13, Engine per path-Repository einbinden
-        if: matrix.laravel
-        working-directory: ${{ runner.temp }}/laravel-test
         run: |
-          composer config repositories.wrkflw "{\"type\":\"path\",\"url\":\"${GITHUB_WORKSPACE}\",\"options\":{\"symlink\":false,\"versions\":{\"apollo29/workflow-engine\":\"3.99.0\"}}}"
-          composer require apollo29/workflow-engine:3.99.0 --no-interaction --no-progress -W
+          tools/laravel-app.sh --ohne-beispiel "$RUNNER_TEMP/laravel-test"
+          cd "$RUNNER_TEMP/laravel-test"
           composer show | grep -E '^(laravel/framework|symfony/(expression-language|http-client)|apollo29/workflow-engine) '
           # #42: Der Kern kommt ohne Slim und ohne PSR-7-Implementierung.
           if composer show --name-only | grep -E '^slim/'; then echo "slim/* wurde mitinstalliert."; exit 1; fi
@@ -301,6 +296,19 @@ jobs:
           $response = $app->make(Illuminate\Contracts\Http\Kernel::class)->handle(Illuminate\Http\Request::create("/wrkflw/api/workflows"));
           echo $response->getStatusCode(), " ", $response->getContent(), "\n";
           ' | grep '^401 .*unauthorized'
+
+      # Abnahme von #46: Formular in Blade, Wartezeit über den Scheduler, Mail über die Queue, mit
+      # `php artisan optimize`. Hier ohne JavaScript; mit Browser im Frontend-Job.
+      - name: Laravel 13, Abnahme mit dem Beispiel
+        if: matrix.laravel
+        working-directory: .
+        run: |
+          # Das Skript löscht Tabellen: Eine fremde App rührt es nicht an.
+          mkdir "$RUNNER_TEMP/fremd" && touch "$RUNNER_TEMP/fremd/artisan"
+          if tools/laravel-app.sh "$RUNNER_TEMP/fremd"; then echo "Fremder Ordner angenommen."; exit 1; fi
+          [ "$(ls -A "$RUNNER_TEMP/fremd")" = artisan ]
+          tools/laravel-app.sh "$RUNNER_TEMP/laravel-test"
+          tools/laravel-abnahme.sh "$RUNNER_TEMP/laravel-test"
 
   # Ein Job für alles rund um das Frontend: eine Installation von Node und Playwright statt
   # zwei (vorher «Frontend» und «End-to-End (echtes Backend)»).
@@ -399,7 +407,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: pdo, pdo_mysql, json, sodium
+          extensions: pdo, pdo_mysql, pdo_sqlite, json, sodium
           coverage: none
           tools: composer:v2
 
@@ -412,6 +420,15 @@ jobs:
         if: needs.scope.outputs.echt == 'true'
         run: npx playwright test -c playwright.echt.config.ts
 
+      # #46: dieselbe Abnahme wie im Backend-Job, hier mit `<wf-runner>`.
+      - name: Abnahme in einer frischen Laravel-App
+        if: needs.scope.outputs.echt == 'true'
+        env:
+          WF_LARAVEL_APP: ${{ runner.temp }}/laravel-app
+        run: |
+          ../tools/laravel-app.sh "$WF_LARAVEL_APP"
+          npx playwright test -c playwright.laravel.config.ts
+
       - name: Playwright-Bericht
         if: failure() && needs.scope.outputs.tests == 'true'
         uses: actions/upload-artifact@v4
@@ -420,6 +437,7 @@ jobs:
           path: |
             frontend/playwright-report
             frontend/playwright-report-echt
+            frontend/playwright-report-laravel
           retention-days: ${{ env.RETENTION_DAYS }}
           if-no-files-found: ignore
 

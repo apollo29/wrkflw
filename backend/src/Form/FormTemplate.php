@@ -51,7 +51,7 @@ class FormTemplate implements FormTemplateInterface
 
     protected function head(FormView $view, string $status): string
     {
-        return '<p class="wf-status">' . self::e($status) . "</p>\n"
+        return ($status === '' ? '' : '<p class="wf-status">' . self::e($status) . "</p>\n")
             . '<h2 class="wf-title" id="wf-title">' . self::e($view->title) . "</h2>\n"
             . ($view->description === '' ? '' : '<p class="wf-description">' . self::e($view->description) . "</p>\n");
     }
