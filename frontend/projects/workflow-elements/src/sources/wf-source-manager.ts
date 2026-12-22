@@ -116,6 +116,16 @@ export class WfSourceManager extends WfElement {
   declare sourceId: string | null;
 
   readonly #confirm = new ConfirmController(this);
+  readonly #unsaved = new UnsavedController(this, {
+    ask: () =>
+      this.#confirm.ask({
+        title: this.t('dialog.unsaved.title'),
+        text: this.t('sources.switch.text'),
+        confirm: this.t('dialog.unsaved.discard'),
+        cancel: this.t('action.cancel'),
+      }),
+    discard: () => this.#close(),
+  });
   #api: WfDataSourcesApi | null = null;
   #listLoad: AbortController | null = null;
   #load: AbortController | null = null;
@@ -136,10 +146,6 @@ export class WfSourceManager extends WfElement {
 
   constructor() {
     super();
-    new UnsavedController(this, {
-      mayDiscard: () => this.#mayDiscard(),
-      discard: () => this.#close(),
-    });
     this.area = null;
     this.sourceId = null;
     const api = (): WfDataSourcesApi | null => this.#api;
@@ -161,6 +167,8 @@ export class WfSourceManager extends WfElement {
           this.requestUpdate();
         }
       },
+      save: () => void this.save(),
+      track: (work) => this.#unsaved.track(work),
       saved: (form, wasNew) => this.#saved(form, wasNew),
       errorText: (error) => this.errorText(error),
       dateTime: (iso) => this.dateTime(iso),
@@ -181,13 +189,13 @@ export class WfSourceManager extends WfElement {
   }
 
   /** Gibt es Änderungen, die noch nicht gespeichert sind? */
-  get dirty(): boolean {
+  override get dirty(): boolean {
     return this.#form?.dirty ?? false;
   }
 
   /** Speichert den offenen Eintrag; `false`, wenn es nicht geklappt hat. */
-  async save(): Promise<boolean> {
-    return (await this.#form?.save()) ?? false;
+  save(): Promise<boolean> {
+    return this.#unsaved.save(async () => (await this.#form?.save()) ?? false);
   }
 
   /** Holt Liste, Verwendung und Protokoll neu; offene Eingaben bleiben. */
@@ -231,6 +239,7 @@ export class WfSourceManager extends WfElement {
   // ------------------------------------------------------------ Lebenszyklus
 
   protected override forget(): void {
+    this.#close();
     this.#available = null;
     this.#lists = null;
     this.#notice = null;
@@ -284,26 +293,15 @@ export class WfSourceManager extends WfElement {
     this.#form = null;
   }
 
-  async #mayDiscard(): Promise<boolean> {
-    return (
-      !this.dirty ||
-      (await this.#confirm.ask({
-        title: this.t('dialog.unsaved.title'),
-        text: this.t('sources.switch.text'),
-        confirm: this.t('dialog.unsaved.discard'),
-        cancel: this.t('action.cancel'),
-      }))
-    );
-  }
-
   /** Öffnet einen Eintrag, einen neuen (`isNew`) oder keinen; fragt vorher nach offenen Änderungen. */
   async #go(area: SourceArea, id: string | null, isNew = false, byUser = false): Promise<void> {
+    const before = this.#id;
     this.#switching = true;
-    const ok = await this.#mayDiscard();
+    const ok = await this.#unsaved.mayDiscard();
     this.#switching = false;
     if (!ok) {
       this.#reflect();
-      if (!byUser) {
+      if (!byUser || this.#id !== before) {
         this.#changed(); // Der Host hatte gewechselt, z. B. über «Zurück»; seine Adresse stimmt nicht.
       }
       return;
@@ -338,6 +336,14 @@ export class WfSourceManager extends WfElement {
     this.area = this.#area;
     this.sourceId = this.#id;
     this.requestUpdate();
+  }
+
+  /** Neu gespeichert: Das Element bleibt dabei, ausser ein Wechsel wartet schon. */
+  #keep(): void {
+    if (!this.#switching) {
+      this.#reflect();
+      this.#changed();
+    }
   }
 
   #changed(): void {
@@ -378,8 +384,7 @@ export class WfSourceManager extends WfElement {
       this.#notice = { ok: true, text: this.t('sources.saved', { id: form.id ?? '' }) };
       if (wasNew) {
         this.#id = form.id;
-        this.#reflect();
-        this.#changed();
+        this.#keep();
       }
     }
     void this.refresh();
@@ -425,7 +430,7 @@ export class WfSourceManager extends WfElement {
 
   protected override render(): TemplateResult {
     return html`
-      ${this.renderBanner(this.#listError, () => this.refresh())}
+      ${this.renderDiscarded()} ${this.renderBanner(this.#listError, () => this.refresh())}
       <section class="card" part="card" aria-labelledby="title">
         <h2 id="title" part="title" tabindex="-1">${this.t('sources.title')}</h2>
         ${

@@ -288,6 +288,14 @@ Weitere Tokens: `--wfb-bg`, `--wfb-text`, `--wfb-text-muted`, `--wfb-primary-fg`
 der Schritt-Arten (`--wfb-auto-fg`, `--wfb-int-fg`, …), im HTML-Editor `--wfb-primary-soft`, im
 Editor `--wfb-space-6` und `--wfb-font-mono` (für Namen und Ausdrücke).
 
+## Wechsel der API
+
+Zeigen `api-base`, `apiBase` oder `api` auf eine andere API, beginnt das Element leer, auch wenn dort dieselbe ID
+existiert. Offene Eingaben und eingegebene Zugangsdaten gehen nie an die neue API: Das Element verwirft sie, und
+`<wf-templates>`, `<wf-editor>`, `<wf-publication-manager>` und `<wf-source-manager>` sagen es. Wer sie behalten
+will, fragt vorher `dirty` ab und ruft `save()` auf. Einen eigenen Zugang (`api`) deshalb einmal erstellen und nicht
+bei jedem Setzen von `config` neu.
+
 ## Abgelaufene Sitzung
 
 Antwortet der Host mit 419 (Laravel, CSRF-Token abgelaufen), bitten die Elemente, die Seite neu zu

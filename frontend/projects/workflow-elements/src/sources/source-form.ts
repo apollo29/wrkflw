@@ -18,6 +18,10 @@ export interface SourceHost {
   update(): void;
   /** Zeigt etwas an, solange dieses Formular offen ist. */
   notify(form: SourceForm, notice: { readonly ok: boolean; readonly text: string } | null): void;
+  /** Speichert den offenen Eintrag. */
+  save(): void;
+  /** Ein Wechsel wartet, bis das fertig ist. */
+  track(work: Promise<unknown>): void;
   saved(form: SourceForm, wasNew: boolean): void;
   errorText(error: WfApiError): string;
   dateTime(iso: string): string;
@@ -221,7 +225,7 @@ export abstract class SourceForm<D extends object = object, R = unknown> {
       aria-busy=${this.saving ? 'true' : nothing}
       @submit=${(e: SubmitEvent) => {
         e.preventDefault();
-        void this.save();
+        this.host.save();
       }}
     >
       <h3 id="source-title" part="subtitle" tabindex="-1">${this.title()}</h3>

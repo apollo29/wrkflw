@@ -477,7 +477,8 @@ describe('<wf-source-manager>', () => {
     el.setAttribute('area', 'endpoints');
     el.removeAttribute('source-id');
     await settle();
-    await click('dialog [data-confirm]');
+    // Was unterwegs ist, lässt sich nicht verwerfen: keine Rückfrage, der Wechsel wartet.
+    expect($('dialog')).toBeNull();
     saved({ ...OFFEN, name: 'Neu' });
     await settle();
     expect($('form')).toBeNull();
@@ -573,5 +574,75 @@ describe('<wf-source-manager>', () => {
       '/api/data-sources/connections',
       '/api/data-sources/connections/a%20b/secret',
     ]);
+  });
+
+  it('schickt offene Änderungen und Zugangsdaten nie an eine andere API', async () => {
+    const api = fakeApi();
+    const other = fakeApi();
+    await mount(api);
+    await click('[data-new]');
+    await type('connection-id', 'neu');
+    await type('connection-name', 'Neu');
+    await type('connection-url', 'https://neu.example.org');
+    await type('connection-auth', 'bearer');
+    await type('connection-secret', 'ganz-geheim');
+    el.config = { api: other };
+    await settle();
+    expect(text($('[data-discarded]'))).toContain('verworfen');
+    expect($('form')).toBeNull();
+    expect(visible()).not.toContain('ganz-geheim');
+    expect(await el.save()).toBe(false);
+
+    await click('[data-source="antrag-api"]');
+    await click('[data-replace]');
+    await type('connection-secret', 'ganz-geheim');
+    el.config = { api };
+    await settle();
+    expect($('#connection-secret')).toBeNull();
+    expect(visible()).not.toContain('ganz-geheim');
+    for (const { createConnection, updateConnection, replaceSecret } of [api, other]) {
+      expect(createConnection).not.toHaveBeenCalled();
+      expect(updateConnection).not.toHaveBeenCalled();
+      expect(replaceSecret).not.toHaveBeenCalled();
+    }
+  });
+
+  it('speichert nie doppelt und wartet mit einem Wechsel auf das Ersetzen', async () => {
+    const api = fakeApi();
+    await mount(api, open('antrag-api'));
+    let saved!: (c: Connection) => void;
+    api.updateConnection.mockReturnValueOnce(new Promise((resolve) => (saved = resolve)));
+    await type('connection-name', 'Neu');
+    await save();
+    await save();
+    expect(api.updateConnection).toHaveBeenCalledTimes(1);
+    saved({ ...API, name: 'Neu' });
+    await settle();
+    expect(el.dirty).toBe(false);
+
+    let replaced!: (r: { secretStored: boolean }) => void;
+    api.replaceSecret.mockReturnValueOnce(
+      new Promise((resolve) => (replaced = resolve as typeof replaced)),
+    );
+    await click('[data-replace]');
+    await type('connection-secret', 'ganz-geheim');
+    await click('[data-replace-apply]');
+    await click('[data-source="offen"]');
+    expect($('dialog')).toBeNull();
+    replaced({ secretStored: true });
+    await settle();
+    expect(input('connection-id').value).toBe('offen');
+    expect($('dialog')).toBeNull();
+  });
+
+  it('öffnet nach «Verwerfen», was der Host inzwischen gewählt hat', async () => {
+    await mount(fakeApi(), open('antrag-api'));
+    await type('connection-name', 'Anders');
+    el.sourceId = null;
+    await settle();
+    el.sourceId = 'offen';
+    await settle();
+    await click('dialog [data-confirm]');
+    expect(input('connection-id').value).toBe('offen');
   });
 });

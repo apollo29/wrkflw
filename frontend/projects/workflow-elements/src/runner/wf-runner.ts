@@ -134,6 +134,10 @@ export class WfRunner extends WfElement {
 
   // ------------------------------------------------------------ Lebenszyklus
 
+  protected override forget(): void {
+    this.#clearStep();
+  }
+
   protected override start(): void {
     this.stop();
     const id = this.instanceId ?? '';

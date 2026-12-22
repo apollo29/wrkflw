@@ -149,6 +149,11 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 - **Datenquellen ohne Angular (#76, ADR 19):** `<wf-source-manager>` in `wf-admin.js`, vorerst mit Verbindungen
   und Endpunkten: Verbindung testen, Zugangsdaten ersetzen, Verwendung und Protokoll. Zugangsdaten zeigt es nie,
   nur ob welche hinterlegt sind. Ereignis `wf-source-change`. Die Seite im Angular-Client bleibt noch dieselbe.
+- **Wechsel der API bei offenen Eingaben (#76):** Zeigt ein Element auf eine andere API (`api-base`, `config`),
+  verwirft es offene Eingaben mit einem Hinweis. Bisher schickte «Speichern» sie an die neue und konnte dort einen
+  gleichnamigen Eintrag ersetzen. Neuer Text `state.discarded`.
+- **Wechsel während des Speicherns (#76):** Er wartet auf das Ergebnis. Bisher bot die Rückfrage «Verwerfen» an,
+  gespeichert wurde trotzdem. `save()` während eines laufenden Speicherns liefert dessen Ergebnis.
 - **Composer-Paket (#45):** ohne `backend/demo`; die Demo startet nur im Repository.
 - **Demo ohne Framework (#45):** `backend/demo/host`, eine kleine Host-App mit allen Web Components,
   CSRF-Schutz, strenger Content-Security-Policy und Rechten je Route. Der Seed bringt den Ablauf `spesen`

@@ -12,6 +12,9 @@ export const MESSAGES_ELEMENTS_DE = {
   ...MESSAGES_OVERVIEW_DE,
   ...MESSAGES_APPROVALS_DE,
 
+  'state.discarded':
+    'Der Zugang zur API hat gewechselt. Die ungespeicherten Änderungen gehörten zum vorigen und sind verworfen.',
+
   // Übersicht
   'overview.count': '{n} Workflows.',
 } as const;
