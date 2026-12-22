@@ -178,36 +178,64 @@ class WorkflowEngine implements WorkflowStarterInterface
     }
 
     /**
-     * Legt den Durchlauf mit der Version an, die in diesem Moment startet (#113).
-     *
      * @param array<string, mixed> $context
      *
      * @return array{WorkflowInstance, WorkflowDefinition}
      */
     private function create(string $definitionId, array $context, ?string $subjectType, ?string $subjectId, ?Actor $startedBy): array
     {
-        $create = fn (WorkflowDefinition $def): array => [$this->createOn($def, $context, $subjectType, $subjectId, $startedBy), $def];
-
-        return $this->repo instanceof DefinitionLockInterface
-            ? $this->repo->withStartable($definitionId, $create)
-            : $create($this->repo->findDefinition($definitionId));
-    }
-
-    /**
-     * @param array<string, mixed> $context
-     */
-    private function createOn(WorkflowDefinition $def, array $context, ?string $subjectType, ?string $subjectId, ?Actor $startedBy): WorkflowInstance
-    {
         // Nur dieser Weg setzt die Person, nie der Kontext des Aufrufers.
         unset($context[ContextKeys::STARTED_BY]);
         if ($startedBy !== null) {
             $context[ContextKeys::STARTED_BY] = $startedBy->id;
         }
-        $missing = $def->missingInputs($context);
-        if ($missing !== []) {
-            throw new MissingInputException($def->id, $missing);
+
+        $parentId = $context[ContextKeys::STARTED_FROM] ?? null;
+        if (!is_string($parentId) || $parentId === '') {
+            return $this->insertStartable($definitionId, $context, $subjectType, $subjectId);
         }
 
+        // Eine Aktion läuft ohne Sperre. Wurde ihr Durchlauf unterdessen geleert oder gelöscht (ADR 23), brächte ein
+        // Unter-Ablauf die Inhalte zurück. Sein Subjekt ist das des gespeicherten Eltern-Ablaufs.
+        // Überall zuerst der Durchlauf, dann die Definition: So warten zwei Starts nie aufeinander.
+        return $this->exclusively($parentId, function () use ($parentId, $definitionId, $context): array {
+            $parent = $this->repo->findInstance($parentId);
+            if ($parent === null || $parent->isErased()) {
+                throw new InvalidStateException('Der Durchlauf, der diesen Unter-Ablauf starten wollte, wurde unterdessen gelöscht.');
+            }
+
+            return $this->insertStartable($definitionId, $context, $parent->subjectType, $parent->subjectId);
+        });
+    }
+
+    /**
+     * Legt den Durchlauf mit der Version an, die in diesem Moment startet (#113).
+     *
+     * @param array<string, mixed> $context
+     *
+     * @return array{WorkflowInstance, WorkflowDefinition}
+     */
+    private function insertStartable(string $definitionId, array $context, ?string $subjectType, ?string $subjectId): array
+    {
+        $insert = function (WorkflowDefinition $def) use ($context, $subjectType, $subjectId): array {
+            $missing = $def->missingInputs($context);
+            if ($missing !== []) {
+                throw new MissingInputException($def->id, $missing);
+            }
+
+            return [$this->insert($def, $context, $subjectType, $subjectId), $def];
+        };
+
+        return $this->repo instanceof DefinitionLockInterface
+            ? $this->repo->withStartable($definitionId, $insert)
+            : $insert($this->repo->findDefinition($definitionId));
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     */
+    private function insert(WorkflowDefinition $def, array $context, ?string $subjectType, ?string $subjectId): WorkflowInstance
+    {
         $instance = new WorkflowInstance(
             id: self::uuid(),
             definitionId: $def->id,
@@ -258,6 +286,11 @@ class WorkflowEngine implements WorkflowStarterInterface
 
             return;
         }
+        if ($saved === null && $instance->isStored()) {
+            $instance->status = InstanceStatus::Cancelled; // unterdessen gelöscht
+
+            return;
+        }
         $def ??= $this->definitionOf($instance);
 
         for ($steps = 1; !$instance->isFinished(); $steps++) {
@@ -296,7 +329,7 @@ class WorkflowEngine implements WorkflowStarterInterface
                 return;
             }
 
-            if ($step->isAutomatic() && $step->action !== null && !$this->runAction($instance, $step)) {
+            if ($step->isAutomatic() && $step->action !== null && !self::subWorkflowDone($instance) && !$this->runAction($instance, $step)) {
                 return;
             }
 
@@ -622,6 +655,11 @@ class WorkflowEngine implements WorkflowStarterInterface
 
                 return false;
             }
+            if ($saved === null && $instance->isStored()) {
+                $instance->status = InstanceStatus::Cancelled; // gelöscht: nichts mehr speichern, nicht weitergehen
+
+                return false;
+            }
             if ($saved !== null) {
                 $instance->followActors($saved);
             }
@@ -629,6 +667,20 @@ class WorkflowEngine implements WorkflowStarterInterface
 
             return true;
         });
+    }
+
+    /**
+     * Ist der Unter-Ablauf dieses Schritts zu Ende, geht es ohne die Aktion weiter. Nach dem Löschen über das
+     * Subjekt (ADR 23) steht sein Endzustand nur in der Marke, denn die Ablage kennt den Kontext nicht.
+     */
+    private static function subWorkflowDone(WorkflowInstance $instance): bool
+    {
+        $done = $instance->context[ContextKeys::SUB_WORKFLOW_DONE] ?? null;
+        if (is_array($done)) {
+            $instance->mergeContext(['subWorkflow' => $done + ['context' => []], ContextKeys::SUB_WORKFLOW_DONE => true]);
+        }
+
+        return $done !== null;
     }
 
     private static function startPending(WorkflowInstance $instance): bool
@@ -1011,6 +1063,7 @@ class WorkflowEngine implements WorkflowStarterInterface
         return $this->unlessFinished($instance, function () use ($instance, $step): void {
             $instance->status = InstanceStatus::Completed;
             $instance->wakeAt = null;
+            unset($instance->context[ContextKeys::SUB_WORKFLOW_DONE]);
             $this->repo->saveInstance($instance);
             $this->repo->logHistory($instance->id, HistoryKind::Complete, $step->name);
         });
@@ -1021,6 +1074,7 @@ class WorkflowEngine implements WorkflowStarterInterface
         $this->unlessFinished($instance, function () use ($instance, $from, $transition): void {
             $this->repo->logHistory($instance->id, HistoryKind::Transition, $from->name, ['to' => $transition->to]);
             $instance->currentStep = $transition->to;
+            unset($instance->context[ContextKeys::SUB_WORKFLOW_DONE]);
             $instance->status = InstanceStatus::Running;
             $instance->wakeAt = null;
             $instance->attempts = 0;
@@ -1061,6 +1115,7 @@ class WorkflowEngine implements WorkflowStarterInterface
         return $this->unlessFinished($instance, function () use ($instance, $message): void {
             $instance->status = InstanceStatus::Failed;
             $instance->wakeAt = null;
+            unset($instance->context[ContextKeys::SUB_WORKFLOW_DONE]);
             $instance->lastError = $message;
             $this->repo->saveInstance($instance);
             $this->repo->logHistory($instance->id, HistoryKind::Error, $instance->currentStep, ['message' => $message]);
@@ -1129,8 +1184,9 @@ class WorkflowEngine implements WorkflowStarterInterface
             }
 
             unset($parent->context[ContextKeys::AWAIT_WORKFLOW]);
-            // Neu lesen: Unterdessen kann jemand aus dem Kind entfernt worden sein (ADR 21).
-            $parent->addSubmitters(...($this->repo->findInstance($child->id) ?? $child)->submitters());
+            // Neu lesen: Unterdessen kann jemand aus dem Kind entfernt (ADR 21) oder das Kind gelöscht worden sein (ADR 23).
+            $child = $this->repo->findInstance($child->id) ?? new WorkflowInstance($child->id, $child->definitionId, $child->definitionVersion, $child->currentStep, InstanceStatus::Cancelled);
+            $parent->addSubmitters(...$child->submitters());
             $parent->addSensitiveFields(...$child->sensitiveFields());
             $parent->mergeContext(['subWorkflow' => [
                 'id' => $child->id,
@@ -1138,6 +1194,8 @@ class WorkflowEngine implements WorkflowStarterInterface
                 'status' => $child->status->value,
                 'context' => $child->publicContext(),
             ]]);
+            // Bricht es vor dem Übergang ab, wiederholt der Hintergrundlauf die Aktion nicht.
+            $parent->context[ContextKeys::SUB_WORKFLOW_DONE] = true;
             $parent->status = InstanceStatus::Running;
             $this->repo->saveInstance($parent);
             $this->repo->logHistory($parent->id, HistoryKind::SubWorkflowDone, $parent->currentStep, [

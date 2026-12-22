@@ -15,12 +15,15 @@ use WorkflowEngine\Contracts\ContentPurpose;
 use WorkflowEngine\Contracts\RestConnectionRepositoryInterface;
 use WorkflowEngine\Contracts\RestEndpointRepositoryInterface;
 use WorkflowEngine\Contracts\RestModelRepositoryInterface;
+use WorkflowEngine\Contracts\SubjectEraserInterface;
 use WorkflowEngine\Engine\SystemClock;
 use WorkflowEngine\Exception\ContentCipherException;
 use WorkflowEngine\Persistence\Schema\TableNames;
 use WorkflowEngine\Privacy\ActorErasure;
 use WorkflowEngine\Privacy\ErasureCheckInterface;
 use WorkflowEngine\Privacy\ErasureReport;
+use WorkflowEngine\Privacy\InstanceErasure;
+use WorkflowEngine\Privacy\SubjectErasureReport;
 use WorkflowEngine\Rest\Actor;
 use WorkflowEngine\Rest\AdminTrigger;
 use WorkflowEngine\Rest\AuditEntry;
@@ -40,7 +43,8 @@ readonly class DatabaseDataSourceStore implements
     AdminTriggerRepositoryInterface,
     AuditLogInterface,
     ActorEraserInterface,
-    ErasureCheckInterface
+    ErasureCheckInterface,
+    SubjectEraserInterface
 {
     use ErasesActors;
 
@@ -273,6 +277,32 @@ readonly class DatabaseDataSourceStore implements
             }
 
             return $report;
+        });
+    }
+
+    /** Das Protokoll hält zu jedem Entscheid eine Kopie des Kommentars. */
+    public function eraseInstance(InstanceErasure $erasure): SubjectErasureReport
+    {
+        return $this->withoutValues(function () use ($erasure): SubjectErasureReport {
+            foreach (array_chunk(array_map(strval(...), $erasure->approvalIds), self::ERASE_PORTION) as $ids) {
+                $rows = $this->table('wf_audit')->where('object_type', 'approval')->whereIn('object_id', $ids)
+                    // In einer Transaktion des Hosts sähe ein gewöhnliches Lesen einen alten Stand (#62).
+                    ->when($this->db->transactionLevel() > 0, static fn (Builder $q): Builder => $q->lockForUpdate())
+                    ->get(['id', 'object_type', 'object_id', 'detail']);
+                foreach (Rows::all($rows) as $row) {
+                    try {
+                        $detail = $this->content->openJson($row, 'detail', self::purposeOf($row));
+                    } catch (ContentCipherException) {
+                        $detail = ['instanceId' => $erasure->instanceId, 'comment' => null];
+                    }
+                    $kept = array_intersect_key($detail, array_flip(['instanceId', 'step', 'role', 'level']));
+                    if ($kept !== $detail) {
+                        $this->table('wf_audit')->where('id', $row['id'])->update(['detail' => $this->content->json($kept, [], self::purposeOf($row))]);
+                    }
+                }
+            }
+
+            return new SubjectErasureReport();
         });
     }
 

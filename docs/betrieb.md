@@ -101,12 +101,13 @@ Den alten Schlüssel weiter zum Lesen angeben, in Laravel in `APP_PREVIOUS_KEYS`
 Die Engine wirft `ContentCipherException` mit dem Ort, etwa «Durchlauf 4f1c…», ohne den Wert. Der Durchlauf bleibt,
 wie er ist: Er wird nicht `failed` und verbraucht keine Versuche. Der Hintergrundlauf meldet ihn im Log
 (`workflow.unreadable`, eine Zeile je Lauf mit Anzahl und den ersten zehn IDs), nicht im Verlauf, und arbeitet die
-übrigen ab. Listen zeigen anstelle des unlesbaren Inhalts einen Hinweis. Stimmt der Schlüssel wieder, läuft er von selbst weiter, spätestens nach Ablauf der Lease.
+übrigen ab. In der Übersicht steht er weiter als laufend; dasselbe gilt, wenn sich ein Durchlauf gerade nicht
+verschlüsseln lässt. Den Grund nennt nur das Log. Listen zeigen anstelle des unlesbaren Inhalts einen Hinweis. Stimmt der Schlüssel wieder, läuft er von selbst weiter, spätestens nach Ablauf der Lease.
 
 Was unterdessen gespeichert wurde, ist mit dem falschen Schlüssel verschlüsselt: neue Durchläufe und alte, noch
 lesbare, die weiterliefen. Er muss danach zum Lesen weiter angegeben sein (`APP_PREVIOUS_KEYS`).
 
-`forget` funktioniert auch ohne passenden Schlüssel. Nur mit `--clear-comments` bricht es ab und nennt den Eintrag,
+`erase-subject` löscht auch, was sich nicht mehr entschlüsseln lässt. `forget` funktioniert auch ohne passenden Schlüssel. Nur mit `--clear-comments` bricht es ab und nennt den Eintrag,
 bevor sich etwas ändert.
 
 Fällt der Dienst erst aus, nachdem `start()` den Durchlauf angelegt hat, wirft `start()` zwar, aber der
@@ -119,3 +120,89 @@ Ergebnis übergibt, wartet der Eltern-Ablauf weiter, ohne dass ihn jemand weckt.
 
 Dasselbe wie bei einem falschen Schlüssel passiert, wenn die Verschlüsselung wieder ausgeschaltet wird:
 Verschlüsselte Durchläufe lassen sich dann nicht mehr lesen.
+
+## Alle Inhalte eines Subjekts löschen
+
+Löscht die App ein Subjekt, etwa eine Person oder einen Vertrag, löscht sie hier mit einem Aufruf alles, was seine
+Durchläufe enthalten ([ADR 23](adr/0023-inhalte-eines-subjekts-loeschen.md)):
+
+```php
+use WorkflowEngine\Privacy\SubjectEraser;
+
+// Dieselben Ablagen wie für die Engine; in Laravel app(SubjectEraser::class)
+$eraser = new SubjectEraser($workflowRepository, $approvalRepository, $auditLog);
+$report = $eraser->erase('person', '17', 'Löschbegehren');   // nur Anzahlen
+$ids = $eraser->related('person', '17');                     // siehe «Andere Subjekte»
+```
+
+In Laravel auch `php artisan wrkflw:erase-subject person 17 --reason=Löschbegehren`. Für Durchläufe ohne Typ steht
+`null`, im Befehl `""`.
+
+| | Danach |
+| --- | --- |
+| Eingaben, Fehlertexte, Kommentare zu Freigaben samt Kopie im Protokoll | gelöscht |
+| Verlauf | bleibt mit Art, Schritt, Zeit und technischen Angaben, ohne Feldnamen und Meldungen |
+| Laufende Durchläufe, auch Unter-Abläufe | «abgebrochen», mit dem Grund im Verlauf; offene Freigaben geschlossen |
+| Beendete Durchläufe | Status und Zeiten unverändert |
+| Bezug, Definition, Version, IDs handelnder Personen | bleiben; Personen entfernt `forget` |
+
+1. **Zuerst neue Starts verhindern**, auch durch Trigger. Der Aufruf lässt sich beliebig wiederholen.
+2. **Der Grund bleibt lesbar.** Er darf keine Angaben zur Person enthalten.
+3. **In einer Transaktion der App** gilt beides zusammen oder nichts. Die Transaktion danach kurz halten: Bis zum
+   Commit warten die Durchläufe des Subjekts, auf MySQL und MariaDB vereinzelt auch jene anderer Subjekte. Bei einem
+   Deadlock wiederholt die App ihre Transaktion.
+
+Aktionen laufen keine, und Mails gehen keine hinaus. Hat ein anderer Prozess einen Durchlauf in
+diesem Moment schon geladen, kann aber noch eine Aktion mit den alten Werten laufen, auch kurz nach dem Aufruf. Es
+bleibt bei dieser einen, und ihr Ergebnis wird nicht gespeichert.
+
+**Andere Subjekte.** Ein Eltern- oder Unter-Ablauf mit einem anderen Bezug kann Kopien der Eingaben enthalten. Er behält
+seinen Inhalt. Der Bericht nennt die Anzahl (`related`), `related()` die IDs, vor und nach dem Löschen; die App entscheidet.
+Wartete ein geleerter Durchlauf auf einen solchen Unter-Ablauf, ist dieser abgebrochen. Wartet umgekehrt ein solcher
+Eltern-Ablauf, geht er mit dem nächsten Hintergrundlauf nach Ablauf der Lease weiter, wie nach einem abgebrochenen
+Unter-Ablauf. In einer Transaktion, in der die App vorher schon gelesen hat, können auf MySQL und MariaDB eben erst
+gestartete Unter-Abläufe in der Liste fehlen; nach dem Commit nennt `related()` sie. Bei Unter-Abläufen aus der Zeit vor 4.1, auf die niemand wartete, kennt die Engine nur den letzten.
+
+**Nicht betroffen** sind wartende und gescheiterte Mails in der Queue, das Log, Sicherungen und die Tabellen der App.
+
+**Eigene Ablagen** müssen `SubjectEraserInterface` erfüllen, jene der Durchläufe `SubjectInstancesInterface`,
+jene der Freigaben `SubjectApprovalsInterface`. Sonst bricht der
+Aufruf ab, bevor sich etwas ändert.
+
+## Durchläufe auf ein anderes Subjekt umhängen
+
+Führt die App doppelte Datensätze zusammen, hängt sie die Durchläufe des alten mit einem Aufruf um
+([ADR 24](adr/0024-subjekt-umhaengen.md)):
+
+```php
+use WorkflowEngine\Instance\SubjectMover;
+
+// Dieselbe Ablage wie für die Engine; in Laravel app(SubjectMover::class)
+$count = (new SubjectMover($workflowRepository))->move('person', '17', 'person', '42');
+```
+
+In Laravel auch `php artisan wrkflw:move-subject person 17 person 42`. Für Durchläufe ohne Typ steht `null`, im Befehl
+`""`.
+
+Es ändert sich nur der Bezug, bei laufenden und beendeten Durchläufen samt Unter-Abläufen mit demselben Subjekt. Laufende
+gehen normal weiter, und Übersicht, Filter und Freigaben zeigen das neue Subjekt. Löschen über das neue Subjekt erfasst
+danach auch, was vom alten kam.
+
+1. **Zuerst neue Starts mit dem alten Subjekt verhindern**, auch durch Trigger. Der Aufruf lässt sich beliebig wiederholen.
+2. **In einer Transaktion der App** gilt beides zusammen oder nichts. Die Sperren halten dann bis zum Commit; bei einem
+   Deadlock wiederholt die App ihre Transaktion.
+
+**Die App hängt selbst um**, was die Engine nicht kennt:
+
+- **IDs in den Eingaben:** Führt ein Ablauf die alte ID als Eingabe, bleibt sie dort. Lädt er damit später ein Datenmodell,
+  muss die App die alte ID noch auflösen oder den Durchlauf abbrechen und neu starten.
+- **Eigene Tabellen** mit Bezug auf das alte Subjekt, auch solche, die ein Ablauf beschrieben hat, und Regeln, die sie für
+  den Zugriff auf Durchläufe verwendet.
+- **Wartefristen von Triggern** (`wf_trigger_lock`) gelten weiter für das alte Subjekt. Ein Trigger mit Wartefrist kann für
+  das neue darum früher wieder starten, als er es für das alte getan hätte.
+- **Mails und Jobs in der Queue** und Aktionen, die in diesem Moment laufen, verwenden noch das alte.
+
+Das Protokoll der Engine nennt kein Subjekt. Der Aufruf schreibt nichts in den Verlauf; die App protokolliert ihn selbst,
+wenn sie das braucht.
+
+**Eigene Ablagen** der Durchläufe müssen `SubjectMoverInterface` erfüllen, sonst bricht der Aufruf ab, bevor sich etwas ändert.
