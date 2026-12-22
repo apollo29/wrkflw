@@ -65,8 +65,9 @@ async function serve(
     ],
   ]);
   page.on('console', (m) => {
-    // 404 sagt hier nur, dass eine neue ID frei ist; der Browser meldet es selbst.
-    if (m.type() === 'error' && !m.text().includes('404')) {
+    // 404 sagt hier nur, dass eine neue ID frei ist; der Browser meldet es selbst. Blockierte
+    // Skripte im Rahmen der Vorschau stammen vom Trace von Playwright, der in der CI läuft.
+    if (m.type() === 'error' && !/404|Blocked script execution in 'about:srcdoc'/.test(m.text())) {
       errors.push(m.text());
     }
   });
@@ -295,7 +296,8 @@ test.describe('Vorlagen ohne Framework', () => {
     await expect(page.frameLocator('iframe').locator('p')).toHaveText('Text');
     await expect(page.frameLocator('iframe').locator('img')).toHaveCount(1);
     await expect(page).toHaveTitle('Host');
-    expect(errors.filter((e) => !/sandbox|script/i.test(e))).toEqual([]);
+    // Den eingeschleusten Handler blockiert der Browser und meldet es.
+    expect(errors.filter((e) => !e.startsWith('Executing inline event handler'))).toEqual([]);
   });
 
   test('neu anlegen, ungespeichert wechseln, löschen', async ({ page }) => {

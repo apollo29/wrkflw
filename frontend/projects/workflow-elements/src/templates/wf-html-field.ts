@@ -10,12 +10,13 @@ import {
 } from 'lit';
 import { live } from 'lit/directives/live.js';
 import {
+  applyStyles,
   emailifyHtml,
+  parseHtml,
   PREVIEW_CSS,
   previewHtml,
 } from '../../../workflow-client/src/lib/editor/html/email-extensions';
 import {
-  applyInlineStyles,
   createHtmlEditor,
   type HtmlCommand,
   PLACEHOLDER_NAME,
@@ -310,9 +311,8 @@ export class WfHtmlField extends LitElement {
     const content = previewHtml(this.value, this.samples, (name) =>
       this.t('html.sample', { name }),
     );
-    const { body } = new DOMParser().parseFromString(`<body>${content}</body>`, 'text/html');
-    doc.body.replaceChildren(...body.childNodes);
-    applyInlineStyles(doc.body);
+    doc.body.replaceChildren(...parseHtml(content).childNodes);
+    applyStyles(doc.body);
     frame.style.height = `${doc.documentElement.scrollHeight + 2}px`;
   }
 

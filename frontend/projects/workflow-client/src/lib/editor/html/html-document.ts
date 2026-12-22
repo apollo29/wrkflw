@@ -5,10 +5,12 @@ import TextAlign from '@tiptap/extension-text-align';
 import { DOMParser as SchemaParser, type Schema } from '@tiptap/pm/model';
 import StarterKit from '@tiptap/starter-kit';
 import {
+  applyStyles,
   Column,
   Columns,
   EmailButton,
   emailifyHtml,
+  parseHtml,
   PlaceholderHighlight,
 } from './email-extensions';
 
@@ -61,20 +63,10 @@ export function safeImageSrc(raw: string): string | null {
 /** Erlaubte Namen für «eigener Platzhalter». */
 export const PLACEHOLDER_NAME = /^[\w.]+$/;
 
-/**
- * Setzt die Stile aus den `style`-Attributen über das CSSOM. Eine Content-Security-Policy ohne
- * `unsafe-inline` übergeht die Attribute selbst.
- */
-export function applyInlineStyles(root: ParentNode): void {
-  for (const el of Array.from(root.querySelectorAll<HTMLElement>('[style]'))) {
-    el.style.cssText = el.getAttribute('style') ?? '';
-  }
-}
-
 function contentOf(html: string, schema: Schema): JSONContent {
-  const { body } = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+  const body = parseHtml(html);
   // Die Ausrichtung liest TipTap aus `style`.
-  applyInlineStyles(body);
+  applyStyles(body);
   return SchemaParser.fromSchema(schema).parse(body).toJSON() as JSONContent;
 }
 

@@ -2,7 +2,13 @@ import { provideHttpClient } from '@angular/common/http';
 import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideWorkflowAdmin } from '../../config/config';
-import { emailifyHtml, placeholderMatches, previewHtml } from './email-extensions';
+import {
+  applyStyles,
+  emailifyHtml,
+  parseHtml,
+  placeholderMatches,
+  previewHtml,
+} from './email-extensions';
 import { safeHref, safeImageSrc } from './html-document';
 import { WfHtmlEditor } from './html-editor';
 
@@ -68,6 +74,29 @@ describe('placeholderMatches', () => {
       { index: 16, text: '{{>fuss}}' },
       { index: 40, text: '{{a.b}}' },
     ]);
+  });
+});
+
+describe('Inline-Stile unter einer strengen Content-Security-Policy', () => {
+  it('gibt dem Browser nie ein style-Attribut zu lesen, das er melden würde', () => {
+    const parse = vi.spyOn(DOMParser.prototype, 'parseFromString');
+    const set = vi.spyOn(Element.prototype, 'setAttribute');
+    const html =
+      '<p title="a > b style=c" style="text-align: right">x style="y"</p><p STYLE=\'color:red\'>z</p>' +
+      '<table style="width:100%"><tbody><tr><td><p>1</p></td></tr></tbody></table>';
+    const result = emailifyHtml(html);
+    const body = parseHtml(html);
+    applyStyles(body);
+    expect(parse.mock.calls.map(([source]) => source).join()).not.toMatch(/ style=["'](?!y)/i);
+    expect(set.mock.calls.filter(([name]) => name === 'style')).toEqual([]);
+    parse.mockRestore();
+    set.mockRestore();
+    expect(result).toContain('style="text-align: right">x style="y"</p><p style="color:red">');
+    expect(result).toContain('a > b style=c'.replace('>', result.includes('&gt;') ? '&gt;' : '>'));
+    expect(result).toContain('border:1px solid #d4d4d9');
+    expect(result).not.toContain('data-wf-style');
+    expect(body.querySelector('p')!.style.textAlign).toBe('right');
+    expect(body.querySelector('[data-wf-style]')).toBeNull();
   });
 });
 

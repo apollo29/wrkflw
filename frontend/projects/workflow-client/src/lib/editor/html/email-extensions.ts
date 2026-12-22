@@ -123,6 +123,37 @@ export const EMAIL_CELL_STYLE =
   'border:1px solid #d4d4d9;padding:8px 10px;vertical-align:top;text-align:left;';
 export const EMAIL_HEADER_BG = 'background:#f4f4f5;';
 
+/** Vertritt `style`, solange der Browser den Inhalt liest. */
+const STYLE = 'data-wf-style';
+
+/** Benennt ein Attribut in allen Tags um; Text und Werte bleiben unberührt. */
+function renameAttribute(html: string, from: string, to: string): string {
+  const attribute = new RegExp(`"[^"]*"|'[^']*'|([\\s/])${from}(?=\\s*=)`, 'gi');
+  return html.replace(/<[a-z](?:"[^"]*"|'[^']*'|[^"'>])*>/gi, (tag) =>
+    tag.replace(attribute, (match, before?: string) =>
+      before === undefined ? match : before + to,
+    ),
+  );
+}
+
+/**
+ * Liest HTML in ein Dokument, das nichts lädt und nichts ausführt. `style` heisst darin
+ * `data-wf-style`: Unter einer Content-Security-Policy ohne `unsafe-inline` wirkt das Attribut
+ * nicht, und manche Browser melden jedes einzelne als Verstoss. {@link applyStyles} setzt es um.
+ */
+export function parseHtml(html: string): HTMLElement {
+  const source = `<body>${renameAttribute(html, 'style', STYLE)}</body>`;
+  return new DOMParser().parseFromString(source, 'text/html').body;
+}
+
+/** Setzt die Stile aus {@link parseHtml} über das CSSOM, das jede Policy erlaubt. */
+export function applyStyles(root: ParentNode): void {
+  for (const el of Array.from(root.querySelectorAll<HTMLElement>(`[${STYLE}]`))) {
+    el.style.cssText = el.getAttribute(STYLE) ?? '';
+    el.removeAttribute(STYLE);
+  }
+}
+
 /**
  * Macht Tabellen E-Mail-tauglich (E-48): Rahmen und Abstände stehen direkt an den Zellen,
  * Spaltenbreiten in Prozent; die `colgroup` des Editors fällt weg. «2 Spalten» und andere
@@ -132,13 +163,13 @@ export function emailifyHtml(html: string): string {
   if (!html.includes('<table') || typeof DOMParser === 'undefined') {
     return html;
   }
-  const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
-  for (const table of Array.from(doc.querySelectorAll('table:not([role="presentation"])'))) {
+  const body = parseHtml(html);
+  for (const table of Array.from(body.querySelectorAll('table:not([role="presentation"])'))) {
     table.querySelectorAll('colgroup').forEach((c) => c.remove());
     table.setAttribute('width', '100%');
     table.setAttribute('cellpadding', '0');
     table.setAttribute('cellspacing', '0');
-    table.setAttribute('style', EMAIL_TABLE_STYLE);
+    table.setAttribute(STYLE, EMAIL_TABLE_STYLE);
     for (const row of Array.from(table.querySelectorAll('tr'))) {
       const cells = Array.from(row.children).filter(
         (c) => c.tagName === 'TD' || c.tagName === 'TH',
@@ -147,13 +178,13 @@ export function emailifyHtml(html: string): string {
       for (const cell of cells) {
         cell.removeAttribute('colwidth');
         cell.setAttribute(
-          'style',
+          STYLE,
           EMAIL_CELL_STYLE + (cell.tagName === 'TH' ? EMAIL_HEADER_BG : '') + `width:${width};`,
         );
       }
     }
   }
-  return doc.body.innerHTML;
+  return renameAttribute(body.innerHTML, STYLE, 'style');
 }
 
 export const PREVIEW_CSS =
