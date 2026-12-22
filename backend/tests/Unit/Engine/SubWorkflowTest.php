@@ -4,8 +4,15 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Tests\Unit\Engine;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use WorkflowEngine\Contracts\ActionInterface;
+use WorkflowEngine\Contracts\ActionResult;
+use WorkflowEngine\Definition\Step;
+use WorkflowEngine\Engine\WorkflowEngine;
+use WorkflowEngine\Instance\HistoryKind;
 use WorkflowEngine\Instance\InstanceStatus;
+use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Tests\Support\EngineHarness;
 
 /** Verknüpfte Abläufe (F-39). */
@@ -207,5 +214,71 @@ final class SubWorkflowTest extends TestCase
             ],
             \WorkflowEngine\Definition\DefinitionStructure::of($def)['inputs'],
         );
+    }
+
+    /**
+     * Ein anderer Prozess beendet das Kind, bevor der Eltern-Ablauf darauf wartet.
+     *
+     * @return iterable<string, array{\Closure(WorkflowEngine, string): mixed, string}>
+     */
+    public static function earlyEnds(): iterable
+    {
+        yield 'fertig' => [static fn (WorkflowEngine $e, string $id): mixed => $e->handleEvent($id, 'submit', ['wert' => 7]), 'completed'];
+        yield 'gescheitert' => [static fn (WorkflowEngine $e, string $id): mixed => $e->handleEvent($id, 'scheitern'), 'failed'];
+        yield 'abgebrochen' => [static fn (WorkflowEngine $e, string $id): mixed => $e->cancel($id), 'cancelled'];
+    }
+
+    /**
+     * @param \Closure(WorkflowEngine, string): mixed $end
+     */
+    #[DataProvider('earlyEnds')]
+    public function testAChildThatEndsBeforeTheParentWaitsStillWakesIt(\Closure $end, string $status): void
+    {
+        $h = new EngineHarness();
+        $h->actions->register('start_und_ende', new readonly class ($h, $end) implements ActionInterface {
+            /**
+             * @param \Closure(WorkflowEngine, string): mixed $end
+             */
+            public function __construct(private EngineHarness $h, private \Closure $end)
+            {
+            }
+
+            public function execute(WorkflowInstance $instance, Step $step): ActionResult
+            {
+                $result = $this->h->actions->get('start_workflow')->execute($instance, $step);
+                ($this->end)($this->h->engine, (string) $result->awaitChildId);
+
+                return $result;
+            }
+        });
+        $h->define(['id' => 'kind', 'startStep' => 'x', 'steps' => [
+            'x' => ['type' => 'interactive', 'ui' => ['fields' => [['name' => 'wert', 'label' => 'Wert', 'type' => 'number']]], 'transitions' => [
+                ['to' => 'ende', 'event' => 'submit'],
+                ['to' => 'sackgasse', 'event' => 'scheitern'],
+            ]],
+            'sackgasse' => ['action' => 'send_email', 'transitions' => [['to' => 'ende', 'event' => 'nie']]],
+            'ende' => [],
+        ]], validate: false);
+        $h->actions->register('send_email', new class () implements ActionInterface {
+            public function execute(WorkflowInstance $instance, Step $step): ActionResult
+            {
+                return ActionResult::of();
+            }
+        });
+        $h->define(['id' => 'eltern', 'startStep' => 'a', 'steps' => [
+            'a' => ['action' => 'start_und_ende', 'config' => ['workflowId' => 'kind', 'waitForCompletion' => true], 'transitions' => [['to' => 'b']]],
+            'b' => ['type' => 'interactive', 'transitions' => [['to' => 'c', 'event' => 'submit']]],
+            'c' => [],
+        ]], validate: false);
+
+        $parent = $h->engine->start('eltern');
+
+        self::assertSame('b', $h->reload($parent->id)->currentStep);
+        self::assertNull($h->reload($parent->id)->awaitedChildId());
+        self::assertEquals($h->reload($parent->id), $parent);
+        $sub = $parent->context['subWorkflow'] ?? null;
+        self::assertIsArray($sub);
+        self::assertSame($status, $sub['status']);
+        self::assertCount(1, array_keys(array_column($h->repo->findHistory($parent->id), 'kind'), HistoryKind::SubWorkflowDone, true));
     }
 }

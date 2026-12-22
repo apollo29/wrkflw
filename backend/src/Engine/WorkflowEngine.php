@@ -804,6 +804,15 @@ final class WorkflowEngine implements WorkflowStarterInterface
             if (!$halted) {
                 // Abgebrochen, während das Kind startete: der Abbruch kannte es noch nicht.
                 $this->cancelLine($result->awaitChildId, 'parent_cancelled');
+
+                return false;
+            }
+
+            // Endete das Kind, bevor dieser Durchlauf wartete, hat es niemanden geweckt.
+            $child = $this->repo->findInstance($result->awaitChildId);
+            if ($child?->isFinished() === true) {
+                $this->notifyParent($child);
+                self::adopt($instance, $this->load($instance->id));
             }
 
             return false;
