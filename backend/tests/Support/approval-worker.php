@@ -3,12 +3,12 @@
 declare(strict_types=1);
 
 /*
- * Hilfsprozess für ApprovalConcurrencyTest und CancelConcurrencyTest: eine Person entscheidet dieselben Freigaben wie
+ * Hilfsprozess für ApprovalConcurrencyTest, CancelConcurrencyTest und PrepareStartConcurrencyTest: eine Person entscheidet dieselben Freigaben wie
  * ein anderer Prozess, je Freigabe zu einem gemeinsamen Zeitpunkt, und gibt je Freigabe das
  * Ergebnis (`ok` oder den Namen der Ausnahme) als JSON aus.
  *
- * Aufruf: php approval-worker.php <approve|reject|cancel|event|back>[-im-host][-ohne-freigaben] <Person> <Startzeitpunkt (microtime)> <id,id,…>
- * Bei `cancel`, `event` und `back` sind es IDs von Durchläufen. Statt der Person steht bei `event` das
+ * Aufruf: php approval-worker.php <approve|reject|cancel|event|back|continue|advance>[-im-host][-ohne-freigaben] <Person> <Startzeitpunkt (microtime)> <id,id,…>
+ * Ausser bei `approve` und `reject` sind es IDs von Durchläufen. Statt der Person steht bei `event` das
  * Ereignis und bei `back` der Schlüssel; `back` nennt Durchlauf und Schritt, an dem es weitergeht.
  * Mit `-im-host` ruft der Prozess die Engine in einer eigenen Transaktion auf, wie es ein Host tun darf.
  * Verbindung aus WF_DB_DSN / WF_DB_USER / WF_DB_PASS.
@@ -31,7 +31,16 @@ $env = static fn (string $name, string $default): string => is_string($v = geten
 
 $db = DatabaseConnection::fromDsn($env('WF_DB_DSN', ''), $env('WF_DB_USER', 'root'), $env('WF_DB_PASS', ''));
 $db->getPdo();
-$engine = (new DatabaseApprovalEngine($db, $withApprovals))->engine;
+$harness = new DatabaseApprovalEngine($db, $withApprovals);
+$engine = $harness->engine;
+// Wie der Hintergrundlauf: Er hat die Durchläufe schon vor dem Weiterschalten gelesen.
+$claimed = $decision === 'advance' ? array_map($harness->workflows->findInstance(...), $ids) : [];
+
+$advance = static function (WorkflowInstance $instance) use ($engine): WorkflowInstance {
+    $engine->advance($instance);
+
+    return $instance;
+};
 
 $out = [];
 foreach ($ids as $index => $id) {
@@ -45,6 +54,8 @@ foreach ($ids as $index => $id) {
             'back' => $engine->goBack($id, $person),
             'event' => $engine->handleEvent($id, $person),
             'cancel' => $engine->cancel($id),
+            'continue' => $engine->continueStart($id),
+            'advance' => $advance($claimed[$index] ?? throw new LogicException('Durchlauf fehlt.')),
             default => throw new LogicException("Unbekannter Befehl '{$decision}'."),
         };
         $instance = $inHost ? $db->transaction($call) : $call();
