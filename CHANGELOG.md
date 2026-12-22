@@ -40,6 +40,9 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 - **Entfallen (#43):** `backend/schema.sql` und `backend/migrations/*.sql`. Schema und
   Migrationen stehen im Schema-Builder (`Persistence\Schema\{Tables,Migrations}`);
   `bin/migrate.php` legt an bzw. hebt 2.x- und 3.x-Datenbanken (3.x: nur, was 4.0 neu dazubringt).
+- **Laravel 12 (#46):** Die Engine lässt sich nur noch ab Laravel 13 installieren (`conflict`). Die
+  Laravel-Integration meldet sich selbst an; wer 4.0 schon selbst verdrahtet hat, beachtet
+  `docs/laravel.md`. Ohne Laravel ändert sich nichts.
 - **Neue Enum-Fälle (#50):** `InstanceStatus::Rejected`, `StepType::Approval` und drei Fälle in
   `HistoryKind`; ein `match` ohne `default` in der Host-App muss sie kennen.
 - **REST-API (#50):** `POST /workflows/{def}/instances` entfernt Schlüssel mit `__` aus
@@ -65,6 +68,11 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 
 ### Neu
 
+- **Laravel-Integration, Fundament (#46, ADR 20):** Das Paket meldet sich in Laravel 13 selbst an und bringt
+  Konfiguration (`config/wrkflw.php`), Ablage auf der Verbindung der App, Migrationen, die Kommandos
+  `wrkflw:run`, `wrkflw:migrate` und `wrkflw:rotate-secrets` samt Scheduler, Mails über die Queue und
+  Zugangsdaten mit dem `APP_KEY` mit. `start()` in einer offenen Transaktion der App läuft erst nach dem
+  Commit; Ereignisse, Entscheide und Abbrüche lehnt die Engine dort ab. Anleitung: `docs/laravel.md`.
 - **Start in zwei Teilen (#46):** `WorkflowEngine::prepareStart()` legt einen Durchlauf an, ohne eine
   Aktion auszuführen; `continueStart()` lässt ihn nach dem Commit laufen. So kann eine Host-App in ihrer
   eigenen Transaktion starten, ohne dass Mails vor dem Commit hinausgehen. `start()` bleibt unverändert.
@@ -207,6 +215,9 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   Bisher galt nur der veraltete Name aus `Contracts`; der neue wurde übergangen. Liefert die Datei ein Array, muss
   es genau `[ApiServices, Resolver]` sein, sonst antwortet jede Anfrage mit 500 `configuration`. Bisher galt bei
   einem ungültigen Resolver still `WF_API_KEY` oder `WF_API_OPEN`.
+- **`api/index.php`, Fehler in der Bootstrap-Datei (#46):** Gibt sie etwas aus oder scheitert sie, bleibt die
+  Antwort sauberes JSON mit dem richtigen Statuscode. Bisher kam nach einer Ausgabe 200 statt 500, und mit
+  `display_errors=1` standen Pfad und Aufrufliste in der Antwort. Der Grund steht nun nur im Log.
 - **Vorlagen (#45):** Zu lange ID (über 64 Zeichen), Name (255) oder Betreff (1024) ergibt 422 mit
   Meldung am Feld statt eines Datenbankfehlers. Bestehende Vorlagen bleiben lesbar.
 - **HTML-Editor, Baustein «2 Spalten» (#45):** Bleibt beim nächsten Öffnen zweispaltig, statt zur

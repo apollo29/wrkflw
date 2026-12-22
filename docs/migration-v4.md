@@ -102,12 +102,17 @@ Nur relevant, wer diese Klassen direkt benutzt hat:
 
 ### Hosts ohne Slim (z. B. Laravel)
 
+Für Laravel 13 bringt das Paket Ablage, Migrationen, Hintergrundlauf und Mail fertig mit:
+[`docs/laravel.md`](laravel.md). **Achtung:** Es meldet sich selbst an und trägt Migrationen und Scheduler
+ein. Wer schon selbst verdrahtet hat, setzt vor dem nächsten `artisan migrate` dasselbe Präfix
+(`WF_TABLE_PREFIX`) oder schaltet die Anmeldung ab. Laravel 12 ist nicht mehr möglich.
+
 Die Engine lässt sich ohne `slim/*` und ohne PSR-7 installieren. Die Endpunkte bietet der
 Host über eigene Routen an: je Eintrag aus `WorkflowApi::routes()` eine Route, die die
 Anfrage in ein `ApiRequest` übersetzt und das Ergebnis als JSON schreibt. Zugriff,
 Admin-Bereiche, Guard, Prüfung der Eingaben und Fehlerformat erledigt `WorkflowApi`.
 
-Skizze für Laravel (das Integrationspaket folgt mit #46):
+Skizze für die REST-API in Laravel (fertige Routen folgen mit #46):
 
 ```php
 use Illuminate\Http\Request;
@@ -235,7 +240,8 @@ Indizes). JSON-Spalten sind auf MariaDB weiterhin `LONGTEXT` mit Prüfung.
 | --- | --- |
 | Eigenständig (Slim, Cron) | `bin/migrate.php` beim Deployment, mehrfach ausführbar |
 | Eigenes PHP-Skript | `(new SchemaMigrator($connection, $names))->migrate()` |
-| Laravel und andere mit eigenen Migrationen | je Name eine Migration des Hosts (unten) |
+| Laravel 13 | nichts, das Paket bringt die Migrationen mit ([`docs/laravel.md`](laravel.md)) |
+| Andere mit eigenen Migrationen | je Name eine Migration des Hosts (unten) |
 
 Alle Wege erkennen eine leere, eine 2.x- und eine 3.x-Datenbank selbst und behalten die
 Daten. Vor dem Heben einer 2.x- oder 3.x-Datenbank eine Sicherung anlegen: MariaDB und MySQL
@@ -251,10 +257,10 @@ ab, hilft ein zweiter; er macht dort weiter.
   `utf8mb4_unicode_ci`. Die Engine verknüpft nur Tabellen gleicher Herkunft; wer in eigenen
   Abfragen mischt, gibt die Kollation an.
 
-### In die Migrationen des Hosts einreihen (Laravel)
+### In die Migrationen des Hosts einreihen
 
-Das Paket aus #46 bringt diese Dateien mit. Bis dahin legt der Host je Name aus
-`Migrations::names()` eine an, in derselben Reihenfolge:
+In Laravel 13 sind diese Dateien dabei. Ein anderer Host legt je Name aus
+`Migrations::names()` eine an, in derselben Reihenfolge (hier in der Form von Laravel):
 
 ```php
 // database/migrations/2026_12_21_000008_wrkflw_3_4_0_001_rest_endpoint.php
@@ -358,7 +364,8 @@ $engine->continueStart($id); // erst nach dem Commit
 
 Stirbt der Prozess zwischen Commit und `continueStart()`, übernimmt der Hintergrundlauf den Durchlauf nach
 Ablauf der Lease (Standard: 5 Minuten). Der Start läuft auch dann nur einmal, wenn beide zugleich kommen.
-`start()` verhält sich unverändert.
+`start()` verhält sich unverändert. In Laravel erledigt das Paket beides: `start()` erkennt die offene
+Transaktion selbst ([`docs/laravel.md`](laravel.md)).
 
 Für Ereignisse und Freigaben gibt es das nicht. Ruft der Host `handleEvent()` nach seinem Commit auf und
 stirbt der Prozess dazwischen, weiss die Engine nichts davon, und der Durchlauf wartet weiter. Darf das

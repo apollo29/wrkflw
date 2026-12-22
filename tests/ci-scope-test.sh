@@ -68,6 +68,17 @@ check "nur Backend: kein Frontend" backend=true frontend=false -- \
     EVENT=pull_request DRAFT=false CHANGED=$'backend/src/A.php'
 check "composer.* zählt zum Backend" backend=true frontend=false -- \
     EVENT=pull_request DRAFT=false CHANGED=$'composer.json'
+check "nur laravel/: ohne Engine-Tests, Angular-Abnahme und Frontend" scope=full backend=true engine=false echt=false frontend=false "$M_PR" -- \
+    EVENT=pull_request DRAFT=false CHANGED=$'laravel/src/A.php'
+check "laravel/ als Entwurf" scope=fast backend=true engine=false -- \
+    EVENT=pull_request DRAFT=true CHANGED=$'laravel/src/A.php'
+check "laravel/ und Engine: alles vom Backend" backend=true engine=true echt=true -- \
+    EVENT=pull_request DRAFT=false CHANGED=$'laravel/src/A.php\nbackend/src/A.php'
+check "Engine allein prüft auch das Laravel-Paket" backend=true engine=true -- \
+    EVENT=pull_request DRAFT=false CHANGED=$'backend/src/A.php'
+check "Frontend allein: keine Engine" backend=false engine=false -- \
+    EVENT=pull_request DRAFT=false CHANGED=$'frontend/a.ts'
+check "Nacht: Engine an" engine=true -- EVENT=schedule NEW_COMMITS=true
 check ".gitattributes bestimmt das Composer-Paket" backend=true frontend=false -- \
     EVENT=pull_request DRAFT=false CHANGED=$'.gitattributes'
 check "CI-Änderung prüft beides" backend=true frontend=true -- \

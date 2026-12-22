@@ -1,6 +1,6 @@
 {
     "name": "apollo29/workflow-engine",
-    "description": "Eingebettete Workflow-Engine als PHP-Library (MariaDB/MySQL/SQLite über illuminate/database), ohne Framework im Kern; REST-Adapter für Slim, Angular-Client.",
+    "description": "Eingebettete Workflow-Engine als PHP-Library (MariaDB/MySQL/SQLite über illuminate/database), ohne Framework im Kern; REST-Adapter für Slim, Laravel-Integration, Angular-Client.",
     "type": "library",
     "license": "MIT",
     "keywords": [
@@ -8,6 +8,7 @@
         "engine",
         "state-machine",
         "slim",
+        "laravel",
         "mariadb"
     ],
     "require": {
@@ -24,16 +25,26 @@
         "symfony/http-client": "^7.4 || ^8.0"
     },
     "suggest": {
+        "laravel/framework": "Laravel-Integration (WorkflowEngine\\Laravel), meldet sich ab Laravel 13 selbst an",
         "slim/slim": "REST-API über den Slim-Adapter (WorkflowEngine\\Http\\ApiFactory), zusammen mit slim/psr7",
         "slim/psr7": "PSR-7-Implementierung für den Slim-Adapter"
     },
     "conflict": {
+        "laravel/framework": "<13.0",
         "slim/psr7": "<1.7",
         "slim/slim": "<4.14"
     },
     "autoload": {
         "psr-4": {
-            "WorkflowEngine\\": "backend/src/"
+            "WorkflowEngine\\": "backend/src/",
+            "WorkflowEngine\\Laravel\\": "laravel/src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "WorkflowEngine\\Laravel\\WrkflwServiceProvider"
+            ]
         }
     },
     "config": {

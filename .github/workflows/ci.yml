@@ -57,6 +57,7 @@ jobs:
     outputs:
       scope: ${{ steps.scope.outputs.scope }}
       backend: ${{ steps.scope.outputs.backend }}
+      engine: ${{ steps.scope.outputs.engine }}
       frontend: ${{ steps.scope.outputs.frontend }}
       tests: ${{ steps.scope.outputs.tests }}
       echt: ${{ steps.scope.outputs.echt }}
@@ -150,10 +151,12 @@ jobs:
       - name: Installierte Symfony-Versionen
         run: composer show 'symfony/*' --format=json | php -r '$p = json_decode(stream_get_contents(STDIN), true)["installed"]; foreach ($p as $x) { echo $x["name"], " ", $x["version"], PHP_EOL; }'
 
+      # Prüft auch laravel/ (ADR 20).
       - name: Code-Style
         run: composer cs
 
       - name: Statische Analyse
+        if: needs.scope.outputs.engine == 'true'
         run: composer stan
 
       # Statt Health-Cmd im Service: healthcheck.sh gibt es nur im MariaDB-Image. Es wartet der
@@ -171,6 +174,7 @@ jobs:
           exit 1
 
       - name: Tests (Unit + Integration)
+        if: needs.scope.outputs.engine == 'true'
         env:
           WF_DB_DSN: 'mysql:host=127.0.0.1;port=3306;dbname=workflow_test;charset=utf8mb4'
           WF_DB_USER: root
@@ -180,7 +184,7 @@ jobs:
       # #43 (ADR 17): Die Ablage auch gegen SQLite, ohne Dienst (eine Datei im Runner). Nur in
       # der Zeile «kern»; die Unit-Tests liefen schon oben.
       - name: Tests (Integration, SQLite)
-        if: matrix.kern
+        if: matrix.kern && needs.scope.outputs.engine == 'true'
         env:
           WF_DB_DSN: 'sqlite:${{ runner.temp }}/workflow_test.sqlite'
         run: composer test -- --testsuite Integration
@@ -190,13 +194,43 @@ jobs:
       # vendor/; Entfernen lädt nichts nach. Mit WF_DB_DSN, damit die Integrationstests des
       # Kerns laufen und nicht übersprungen werden (#53).
       - name: Kern ohne Slim
-        if: matrix.kern
+        if: matrix.kern && needs.scope.outputs.engine == 'true'
         working-directory: .
         env:
           WF_DB_DSN: 'mysql:host=127.0.0.1;port=3306;dbname=workflow_test;charset=utf8mb4'
           WF_DB_USER: root
           WF_DB_PASS: root
         run: bash tools/check-core.sh
+
+      # Laravel-Paket (#46, ADR 20): Zeile «kern» mit den tiefsten Versionen auf MariaDB, Zeile
+      # «laravel» mit den höchsten auf MySQL und SQLite. PHPStan kommt aus backend/vendor.
+      - name: Laravel-Paket, Install (tiefste Versionen)
+        if: matrix.kern
+        working-directory: laravel
+        run: composer update --no-interaction --no-progress --prefer-dist --prefer-lowest --prefer-stable
+
+      - name: Laravel-Paket, Install (höchste Versionen)
+        if: matrix.laravel
+        working-directory: laravel
+        run: composer update --no-interaction --no-progress --prefer-dist
+
+      - name: Laravel-Paket, statische Analyse
+        if: matrix.laravel
+        working-directory: laravel
+        run: composer stan
+
+      - name: Laravel-Paket, Tests (Server)
+        if: matrix.kern || matrix.laravel
+        working-directory: laravel
+        env:
+          WF_LARAVEL_DB: ${{ matrix.kern && 'mariadb' || 'mysql' }}
+          WF_LARAVEL_DB_PASS: root
+        run: composer test
+
+      - name: Laravel-Paket, Tests (SQLite)
+        if: matrix.laravel
+        working-directory: laravel
+        run: composer test
 
       # Abnahme #41: Die Engine lässt sich in ein frisches Laravel-13-Projekt (Symfony 8)
       # installieren und lädt dort, seit #42 ohne slim/*. Nur in der Zeile «laravel» (höchste Kombination, Symfony 8).
@@ -239,37 +273,27 @@ jobs:
           PHP
           php smoke.php
 
-      # #44: Ein Host reiht die Migrationen in seinen Ablauf ein, eine Datei je Name, mit
-      # eigenem Präfix; das Kommando für eigenständige Hosts läuft aus vendor/.
-      - name: Laravel 13, Migrationen über artisan migrate und bin/migrate.php
+      # #46 (ADR 20): Das Paket meldet sich selbst an. Migrationen mit eigenem Präfix, Scheduler
+      # und Lauf, auch mit zwischengespeicherter Konfiguration; beide Buchführungen stimmen überein.
+      - name: Laravel 13, Paket ohne Einrichtung
         if: matrix.laravel
         working-directory: ${{ runner.temp }}/laravel-test
         env:
           DB_CONNECTION: sqlite
           DB_DATABASE: ${{ runner.temp }}/laravel-wrkflw.sqlite
+          WF_TABLE_PREFIX: flow_
         run: |
           touch "$DB_DATABASE"
-          cat > migrationen.php <<'PHP'
-          <?php
-          require __DIR__ . '/vendor/autoload.php';
-          foreach (WorkflowEngine\Persistence\Schema\Migrations::names() as $i => $name) {
-              file_put_contents(sprintf('%s/database/migrations/2026_12_21_%06d_wrkflw_%s.php', __DIR__, $i, preg_replace('/\W+/', '_', $name)), <<<FILE
-                  <?php
-                  return new class extends Illuminate\Database\Migrations\Migration {
-                      public function up(): void
-                      {
-                          (new WorkflowEngine\Persistence\SchemaMigrator(Illuminate\Support\Facades\DB::connection(), 'flow_'))->migrate('{$name}');
-                      }
-                  };
-                  FILE);
-          }
-          PHP
-          php migrationen.php
           php artisan migrate --force
           php artisan migrate --force | grep -q 'Nothing to migrate'
-          # Beide Buchführungen stimmen überein: Das Kommando findet nichts mehr zu tun.
-          WF_DB_DSN="sqlite:$DB_DATABASE" WF_TABLE_PREFIX=flow_ php vendor/apollo29/workflow-engine/backend/bin/migrate.php | tee migrate.log
+          WF_DB_DSN="sqlite:$DB_DATABASE" php vendor/apollo29/workflow-engine/backend/bin/migrate.php | tee migrate.log
           grep -q 'bereits auf dem neuesten Stand' migrate.log
+          php artisan vendor:publish --tag=wrkflw-config
+          test -f config/wrkflw.php
+          php artisan config:cache
+          php artisan route:cache
+          php artisan schedule:list | grep 'wrkflw:run'
+          php artisan wrkflw:run | grep 'Fehler: 0'
 
   # Ein Job für alles rund um das Frontend: eine Installation von Node und Playwright statt
   # zwei (vorher «Frontend» und «End-to-End (echtes Backend)»).

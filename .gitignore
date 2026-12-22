@@ -8,6 +8,11 @@
 /backend/.phpunit-core.cache/
 /backend/.phpstan-core.cache/
 /backend/.php-cs-fixer.cache
+# Laravel-Paket: Tests immer mit den neuesten Versionen (CI: höchste und tiefste)
+/laravel/vendor/
+/laravel/composer.lock
+/laravel/.phpunit.cache/
+/laravel/.phpstan.cache/
 
 # Lokale npm-Auth (GitHub Packages) — enthält ggf. einen Token, nie committen.
 # Vorlage: .npmrc.example

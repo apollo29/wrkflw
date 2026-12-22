@@ -101,7 +101,8 @@ Protokoll trennen will, gibt ein eigenes `AuditLogInterface` an.
 
 ### Rollen und Personen
 
-Skizze für Laravel mit Rollen am Benutzer:
+Skizze für Laravel mit Rollen am Benutzer. Mit der Laravel-Integration genügt der Klassenname in
+`config/wrkflw.php` unter `approvers`, die Verdrahtung oben entfällt ([`docs/laravel.md`](laravel.md)):
 
 ```php
 final class LaravelApprovers implements ApproverResolverInterface
