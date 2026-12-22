@@ -203,7 +203,8 @@ class SubjectEraserTest extends IntegrationTestCase
 
         $done = $this->reload($parent);
         self::assertSame([InstanceStatus::Completed, 1], [$done->status, $this->actions]);
-        self::assertSame(['id' => $child, 'definitionId' => 'kind', 'status' => 'cancelled', 'context' => []], $done->publicContext()['subWorkflow']);
+        // MySQL ordnet die Schlüssel in JSON-Spalten um.
+        self::assertEquals(['id' => $child, 'definitionId' => 'kind', 'status' => 'cancelled', 'context' => []], $done->publicContext()['subWorkflow']);
         self::assertCount(2, $this->rows('wf_instance'), 'kein zweiter Unter-Ablauf');
         self::assertContains(['to' => 'abgebrochen'], array_map(static fn (HistoryEntry $e): array => $e->detail, $this->h->workflows->findHistory($parent)));
     }
