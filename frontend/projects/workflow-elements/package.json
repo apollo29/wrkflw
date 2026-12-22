@@ -1,0 +1,34 @@
+{
+  "name": "@apollo29/workflow-elements",
+  "version": "3.6.0",
+  "type": "module",
+  "description": "Web Components der Workflow-Engine: Runner für Hosts mit und ohne Framework.",
+  "license": "MIT",
+  "module": "./wf-elements.js",
+  "types": "./types/workflow-elements/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./types/workflow-elements/src/index.d.ts",
+      "default": "./wf-elements.js"
+    },
+    "./wf-elements.js": "./wf-elements.js",
+    "./package.json": "./package.json"
+  },
+  "sideEffects": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/apollo29/wrkflw.git",
+    "directory": "frontend/projects/workflow-elements"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "peerDependencies": {
+    "lit": "^3.3.3"
+  },
+  "peerDependenciesMeta": {
+    "lit": {
+      "optional": true
+    }
+  }
+}

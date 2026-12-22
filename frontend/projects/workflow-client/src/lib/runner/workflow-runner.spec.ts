@@ -3,7 +3,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import type { CurrentStep } from '../api/models';
 import { provideWorkflowAdmin, WfUploadFile } from '../config/config';
-import { RUNNER_POLL_MS, WfWorkflowRunner } from './workflow-runner';
+import { RUNNER_POLL_MS } from './runner-model';
+import { WfWorkflowRunner } from './workflow-runner';
 
 const STEP: CurrentStep = {
   instanceId: 'i-1',
@@ -20,6 +21,7 @@ const STEP: CurrentStep = {
       { name: 'bemerkung', label: 'Bemerkung' },
       { name: 'ok', label: 'Geprüft', type: 'boolean' },
       { name: 'betrag', label: 'Betrag', type: 'display' },
+      { name: 'art', label: 'Art', type: 'display', options: ['Reise', 'Material'] },
     ],
   },
   events: [
@@ -27,7 +29,7 @@ const STEP: CurrentStep = {
     { event: 'ablehnen', label: 'Ablehnen' },
   ],
   canGoBack: false,
-  context: { betrag: 1250, name: '<i>Anna</i>' },
+  context: { art: 1, betrag: 1250, name: '<i>Anna</i>' },
 };
 
 describe('WfWorkflowRunner', () => {
@@ -78,6 +80,7 @@ describe('WfWorkflowRunner', () => {
       '<p>Hallo &lt;i&gt;Anna&lt;/i&gt;</p>',
     );
     expect(el.querySelector('[data-testid="runner-display"]')?.textContent).toBe('1250');
+    expect(el.querySelectorAll('[data-testid="runner-display"]')[1]?.textContent).toBe('Material');
     expect(button(el, 'submit').textContent?.trim()).toBe('Freigeben');
     expect(button(el, 'submit').classList).toContain('wf-btn--primary');
     expect(el.querySelector('[data-testid="runner-back"]')).toBeNull();

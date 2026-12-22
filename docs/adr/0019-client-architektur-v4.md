@@ -1,7 +1,9 @@
 # 19. Client-Architektur 4.x: Web Components, Vertrag der Schritt-UI
 
-Status: akzeptiert (2026-12-21, 4.0, #45). Ergänzt ADR 12 und löst dessen Punkte «Angular ≥ 22»
-und «Eine API-Schicht» ab, sobald die Angular-Wrapper stehen (Teil 5, siehe unten).
+Status: akzeptiert (2026-12-21, 4.0, #45). Ergänzt ADR 12 und löst dessen Punkt «Eine
+API-Schicht» ab, sobald die Angular-Wrapper stehen (Teil 5, siehe unten). Die Mindestversion aus
+ADR 12 bleibt: `@apollo29/workflow-client` verlangt auch in 4.x Angular ≥ 22, die Elemente
+brauchen kein Angular.
 
 ## Kontext
 
@@ -75,7 +77,7 @@ Bis Teil 5 laufen die Angular-Komponenten unverändert; die Demo bleibt nach jed
 - Shadow DOM, offen. Von aussen gelten nur Custom Properties `--wfb-*` und `::part`. Teile sind
   Teil der API: umbenennen heisst neue Hauptversion.
 - Keine festen Farben und keine eigene Schrift: Schrift und Textfarbe erbt das Element, ohne
-  Token gelten die Systemfarben des Browsers (`Canvas`, `ButtonFace`, …).
+  Token gelten die Systemfarben des Browsers (`Field`, `ButtonFace`, …).
 - Spalten über Container Queries wie in ADR 12, nutzbar ab 320 px Breite.
 - Stile über `adoptedStyleSheets`, damit eine strenge Content-Security-Policy keine Ausnahme braucht.
 
@@ -97,6 +99,20 @@ HTML-Formular, mit Vorlagen, die der Host überschreiben kann.
   Formular. So geht der Schutz nicht vergessen.
 - Eingaben nimmt nur die Engine an, mit denselben Prüfungen wie über die API (ADR 6, 13, 15).
   Meldungen erscheinen am Feld.
+- Er setzt auf `WorkflowApi::handle()` auf, nicht direkt auf die Engine: Zugriff, Guard, heikle
+  Felder und Vier-Augen-Prinzip gelten so ohne zweite Umsetzung.
+- **Seitenvorlage (`ui.template`):** Platzhalterwerte werden escapt, dann bereinigt die Host-App das
+  Ergebnis über `HtmlSanitizerInterface`. Ein Schritt mit Vorlage, aber ohne Bereinigung, ist ein
+  Fehler in der Einrichtung und wirft; still weglassen oder ungeprüft ausgeben wäre schlechter.
+  Eine gelöschte Vorlage fehlt wie im Runner einfach. Verworfen: `symfony/html-sanitizer` als feste
+  Abhängigkeit, denn die meisten Hosts brauchen sie nicht oder haben schon eine.
+- **Datei-Felder:** Die Engine nimmt keine Dateien an. Die Host-App prüft und speichert sie über
+  `FormUploadInterface` und gibt den Wert zurück oder lehnt ab. Ohne diese Schnittstelle steht am
+  Feld nur ein Hinweis. Ein als Text geschickter Wert für ein Datei-Feld wird verworfen, sonst
+  liesse sich eine fremde Datei-ID unterschieben.
+- **Doppelklick und altes Formular:** Ein versteckter Schlüssel je Formular geht als
+  Idempotenz-Schlüssel mit. Der Schrittname geht auch mit; ist der Durchlauf weiter, wird nichts
+  übernommen (409).
 - Er kennt weder Slim noch Laravel (ADR 16). Die Blade-Anbindung kommt mit #46.
 
 ### Vertrag der Schritt-UI

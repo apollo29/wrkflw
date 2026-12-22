@@ -1,8 +1,9 @@
 name: Publish npm
 
 # Veroeffentlicht die Angular-Library @apollo29/workflow-client in die GitHub-Packages
-# npm-Registry bei Tags wie "client-v1.0.0" und legt zusaetzlich einen GitHub-Release
-# mit dem gepackten Tarball an. Nutzt das eingebaute GITHUB_TOKEN (kein extra Secret).
+# npm-Registry bei Tags wie "client-v1.0.0", dazu @apollo29/workflow-elements (Web
+# Components) in derselben Version, und legt zusaetzlich einen GitHub-Release mit den
+# gepackten Tarballs und dem fertigen ESM-Bundle samt SHA-256 an. Nutzt das eingebaute GITHUB_TOKEN (kein extra Secret).
 
 on:
   push:
@@ -41,14 +42,31 @@ jobs:
           npm version "$VERSION" --no-git-tag-version --allow-same-version
         working-directory: frontend/projects/workflow-client
 
+      - name: Dieselbe Version fuer die Web Components
+        run: npm version "$CLIENT_VERSION" --no-git-tag-version --allow-same-version
+        working-directory: frontend/projects/workflow-elements
+
       - name: Build Library
         run: npx ng build workflow-client
+
+      - name: Build Elemente
+        run: npm run build:elements
 
       - name: Publish (npm / GitHub Packages)
         run: npm publish
         working-directory: frontend/dist/workflow-client
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish Elemente
+        run: npm publish
+        working-directory: frontend/dist/workflow-elements
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tarball Elemente packen
+        run: npm pack
+        working-directory: frontend/dist/workflow-elements
 
       - name: Tarball packen
         run: npm pack
@@ -59,7 +77,11 @@ jobs:
         with:
           name: "@apollo29/workflow-client ${{ env.CLIENT_VERSION }}"
           make_latest: 'false'
-          files: frontend/dist/workflow-client/*.tgz
+          files: |
+            frontend/dist/workflow-client/*.tgz
+            frontend/dist/workflow-elements/*.tgz
+            frontend/dist/workflow-elements/wf-elements.js
+            frontend/dist/workflow-elements/wf-elements.js.sha256
           body: |
             Angular-Client der Workflow-Engine — `@apollo29/workflow-client@${{ env.CLIENT_VERSION }}`
             (veröffentlicht in GitHub Packages).
@@ -74,3 +96,8 @@ jobs:
 
             Das angehängte `.tgz` ist dasselbe Paket zum lokalen Einbinden ohne Registry
             (`npm install ./apollo29-workflow-client-${{ env.CLIENT_VERSION }}.tgz`).
+
+            ## Ohne Framework
+            `wf-elements.js` ist das fertige ESM-Bundle der Web Components
+            (`@apollo29/workflow-elements`), auch ohne Token herunterzuladen. Prüfen mit
+            `sha256sum -c wf-elements.js.sha256`.

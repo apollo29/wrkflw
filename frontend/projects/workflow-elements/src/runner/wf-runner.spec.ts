@@ -1,0 +1,337 @@
+import '../index';
+import type { CurrentStep } from '../../../workflow-client/src/lib/api/models';
+import { WfApiError, type WfRunnerApi } from '../api';
+import { configureWorkflowElements, type WfUploadFile } from '../config';
+import type { WfRunner, WfStepEventDetail } from './wf-runner';
+
+const STEP: CurrentStep = {
+  instanceId: 'i-1',
+  status: 'waiting_event',
+  step: 'pruefen',
+  type: 'interactive',
+  interactive: true,
+  finished: false,
+  ui: {
+    title: 'Antrag prüfen',
+    fields: [
+      { name: 'bemerkung', label: 'Bemerkung', required: true },
+      { name: 'ok', label: 'Geprüft', type: 'boolean' },
+      { name: 'art', label: 'Art', type: 'display', options: ['Reise', 'Material'] },
+    ],
+  },
+  events: [
+    { event: 'submit', label: 'Freigeben' },
+    { event: 'ablehnen', label: 'Ablehnen' },
+  ],
+  canGoBack: false,
+  context: { art: 1 },
+};
+const DONE: CurrentStep = {
+  ...STEP,
+  step: 'ende',
+  status: 'completed',
+  finished: true,
+  interactive: false,
+  ui: {},
+  events: [],
+};
+
+function fakeApi(...steps: CurrentStep[]) {
+  let last = steps[0];
+  return {
+    currentStep: vi.fn<WfRunnerApi['currentStep']>(() =>
+      Promise.resolve((last = steps.shift() ?? last)),
+    ),
+    sendEvent: vi.fn<WfRunnerApi['sendEvent']>(() => Promise.resolve({})),
+    back: vi.fn<WfRunnerApi['back']>(() => Promise.resolve({})),
+    template: vi.fn<WfRunnerApi['template']>(() => Promise.resolve({ body: '<p>Hallo</p>' })),
+  };
+}
+
+describe('<wf-runner>', () => {
+  let el: WfRunner;
+
+  async function settle(): Promise<void> {
+    await vi.advanceTimersByTimeAsync(0);
+    await el.updateComplete;
+  }
+  async function mount(api: WfRunnerApi, uploadFile?: WfUploadFile): Promise<void> {
+    el = document.createElement('wf-runner');
+    el.instanceId = 'i-1';
+    el.config = { api, ...(uploadFile ? { uploadFile } : {}) };
+    document.body.append(el);
+    await settle();
+  }
+  const $ = <T extends Element = HTMLElement>(selector: string): T =>
+    el.renderRoot.querySelector<T>(selector)!;
+  const field = (name: string) => $<HTMLInputElement>(`input[data-field="${name}"]`);
+  const click = async (event: string): Promise<void> => {
+    $(`[data-event="${event}"]`).click();
+    await settle();
+  };
+  const type = (name: string, value: string): void => {
+    field(name).value = value;
+    field(name).dispatchEvent(new Event('input'));
+  };
+  const text = (): string => el.renderRoot.textContent ?? '';
+
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => {
+    el.remove();
+    vi.useRealTimers();
+  });
+
+  it('zeigt Felder, Pflicht, Beschriftung eines Werts und je Ereignis einen Knopf', async () => {
+    await mount(fakeApi(STEP));
+    expect($('h2').textContent).toBe('Antrag prüfen');
+    expect($('label[for="f0"]').textContent).toBe('Bemerkung *');
+    expect(field('bemerkung').getAttribute('aria-required')).toBe('true');
+    expect($('[part="value"]').textContent).toBe('Material');
+    expect(
+      [...el.renderRoot.querySelectorAll('[data-event]')].map((b) => b.textContent.trim()),
+    ).toEqual(['Freigeben', 'Ablehnen']);
+  });
+
+  it('setzt fremde Texte nie als HTML ein', async () => {
+    const evil = '"><img src=x onerror=x()>';
+    await mount(
+      fakeApi({
+        ...STEP,
+        step: evil,
+        ui: {
+          title: evil,
+          description: evil,
+          fields: ['text', 'boolean', 'file', 'display'].map((t) => ({
+            name: `${evil}${t}`,
+            label: evil,
+            type: t,
+          })),
+        },
+        events: [{ event: evil, label: evil }],
+        context: Object.fromEntries(
+          ['text', 'boolean', 'file', 'display'].map((t) => [`${evil}${t}`, evil]),
+        ),
+      }),
+    );
+    expect(el.renderRoot.querySelector('img')).toBeNull();
+    expect($('h2').textContent).toBe(evil);
+    expect($<HTMLInputElement>('input[type="text"]').value).toBe(evil);
+  });
+
+  it('sendet nur Eingaben, einmal je Doppelklick, und meldet Schritt und Ende ohne Kontext', async () => {
+    const api = fakeApi(STEP, DONE);
+    const seen: [string, WfStepEventDetail][] = [];
+    const listener = (e: Event) =>
+      seen.push([e.type, (e as CustomEvent<WfStepEventDetail>).detail]);
+    document.addEventListener('wf-step-change', listener);
+    document.addEventListener('wf-finished', listener);
+    await mount(api);
+    type('bemerkung', 'passt');
+    $('[data-event="ablehnen"]').click();
+    await click('ablehnen');
+    expect(api.sendEvent.mock.calls).toEqual([
+      ['i-1', 'ablehnen', { bemerkung: 'passt', ok: false }, expect.stringMatching(/.{8,}/)],
+    ]);
+    await settle();
+    expect(text()).toContain('Der Ablauf ist abgeschlossen.');
+    const detail = { instanceId: 'i-1', step: 'ende', status: 'completed', finished: true };
+    expect(seen).toEqual([
+      [
+        'wf-step-change',
+        { instanceId: 'i-1', step: 'pruefen', status: 'waiting_event', finished: false },
+      ],
+      ['wf-step-change', detail],
+      ['wf-finished', detail],
+    ]);
+    document.removeEventListener('wf-step-change', listener);
+    document.removeEventListener('wf-finished', listener);
+  });
+
+  it('die Eingabetaste sendet das erste Ereignis', async () => {
+    const api = fakeApi(STEP);
+    await mount(api);
+    $('form').dispatchEvent(new Event('submit', { cancelable: true }));
+    await settle();
+    expect(api.sendEvent.mock.calls[0]?.[1]).toBe('submit');
+  });
+
+  it('wiederholt nach einem Netzfehler mit demselben Schlüssel, nach einer Ablehnung mit neuem', async () => {
+    const api = fakeApi(STEP);
+    await mount(api);
+    api.sendEvent.mockRejectedValueOnce(new WfApiError(0, 'network'));
+    await click('submit');
+    expect($('[role="alert"]').textContent).toContain('Der Server ist nicht erreichbar');
+    api.sendEvent.mockRejectedValueOnce(new WfApiError(409, 'invalid_state', 'Geht nicht.'));
+    $('.banner button').click();
+    await settle();
+    expect(text()).toContain('Geht nicht.');
+    await click('submit');
+    const keys = api.sendEvent.mock.calls.map((c) => c[3]);
+    expect(keys[0]).toBe(keys[1]);
+    expect(keys[2]).not.toBe(keys[1]);
+  });
+
+  it('zeigt eine abgelehnte Eingabe am Feld, setzt den Fokus dorthin und behält die Eingaben', async () => {
+    const api = fakeApi(STEP);
+    await mount(api);
+    type('bemerkung', ' ');
+    $('[data-event="submit"]').focus();
+    api.sendEvent.mockRejectedValueOnce(
+      new WfApiError(422, 'input_rejected', 'x', { bemerkung: ['Bitte ausfüllen.'] }),
+    );
+    await click('submit');
+    const input = field('bemerkung');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect($(`#${input.getAttribute('aria-describedby')}`).textContent).toBe('Bitte ausfüllen.');
+    expect(input.value).toBe(' ');
+    expect((el.renderRoot as ShadowRoot).activeElement).toBe(input);
+    expect($('.banner')).toBeNull();
+  });
+
+  it('nimmt den Fokus beim Laden nicht weg, nach einer Handlung geht er auf den Titel', async () => {
+    const outside = document.body.appendChild(document.createElement('input'));
+    outside.focus();
+    await mount(fakeApi(STEP, { ...STEP, step: 'zwei' }));
+    expect(document.activeElement).toBe(outside);
+    $('[data-event="submit"]').focus();
+    await click('submit');
+    expect((el.renderRoot as ShadowRoot).activeElement).toBe($('h2'));
+    outside.remove();
+  });
+
+  it('fragt ab, solange der Durchlauf läuft, und hört beim Trennen damit auf (Turbo)', async () => {
+    const api = fakeApi({ ...DONE, status: 'running', finished: false });
+    await mount(api);
+    await vi.advanceTimersByTimeAsync(1700);
+    expect(api.currentStep).toHaveBeenCalledTimes(3);
+
+    el.remove();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(api.currentStep).toHaveBeenCalledTimes(3);
+    configureWorkflowElements({});
+    expect(vi.getTimerCount()).toBe(0);
+
+    document.body.append(el);
+    await settle();
+    expect(api.currentStep).toHaveBeenCalledTimes(4);
+  });
+
+  it('bricht beim Trennen eine laufende Abfrage ab und übergeht ihre Antwort', async () => {
+    const api = fakeApi(STEP);
+    let answer!: (step: CurrentStep) => void;
+    api.currentStep.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    await mount(api);
+    el.remove();
+    expect(api.currentStep.mock.calls[0]?.[1].aborted).toBe(true);
+    answer(STEP);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(el.currentStep).toBeNull();
+  });
+
+  it('umgehängt während des Sendens: Eingaben bleiben, danach lädt der neue Stand', async () => {
+    const api = fakeApi(STEP, STEP, DONE);
+    let sent!: () => void;
+    api.sendEvent.mockImplementationOnce(() => new Promise<void>((resolve) => (sent = resolve)));
+    await mount(api);
+    type('bemerkung', 'bleibt');
+    await click('submit');
+    const box = document.body.appendChild(document.createElement('div'));
+    box.append(el);
+    await settle();
+    expect(field('bemerkung').value).toBe('bleibt');
+    sent();
+    await settle();
+    expect(text()).toContain('abgeschlossen');
+    box.remove();
+  });
+
+  it('lässt nach dem Senden kein altes Formular stehen, wenn das Laden scheitert', async () => {
+    const api = fakeApi(STEP, DONE);
+    await mount(api);
+    const next = api.currentStep.getMockImplementation()!;
+    api.currentStep.mockImplementationOnce(() => Promise.reject(new WfApiError(0, 'network')));
+    await click('submit');
+    expect($('form')).toBeNull();
+    api.currentStep.mockImplementation(next);
+    $('.banner button').click();
+    await settle();
+    expect(api.sendEvent).toHaveBeenCalledTimes(1);
+    expect(text()).toContain('abgeschlossen');
+  });
+
+  it('eine neue instance-id zeigt den anderen Durchlauf', async () => {
+    const api = fakeApi(STEP, { ...STEP, instanceId: 'i-2' });
+    await mount(api);
+    type('bemerkung', 'nur für i-1');
+    el.setAttribute('instance-id', 'i-2');
+    await el.updateComplete;
+    await settle();
+    expect(api.currentStep.mock.lastCall?.[0]).toBe('i-2');
+    expect(field('bemerkung').value).toBe('');
+  });
+
+  it('wartet auf Einstellungen, die erst nach dem Einhängen kommen', async () => {
+    el = document.createElement('wf-runner');
+    el.setAttribute('instance-id', 'i-1');
+    document.body.append(el);
+    await settle();
+    expect(text()).toContain('Wird geladen');
+    configureWorkflowElements({ api: fakeApi(STEP), messages: { 'runner.interactive': 'Los!' } });
+    await settle();
+    expect($('.label').textContent).toBe('Los!');
+    configureWorkflowElements({ api: undefined, messages: {} });
+  });
+
+  it('lädt Dateien über den Host hoch und zeigt eine Ablehnung am Feld (F-54)', async () => {
+    const upload = vi
+      .fn<WfUploadFile>()
+      .mockResolvedValueOnce({ rejected: 'Nur PDF.' })
+      .mockResolvedValueOnce({ value: 'datei-7' });
+    const api = fakeApi({
+      ...STEP,
+      ui: { fields: [{ name: 'beleg', type: 'file', handler: 'pdf' }] },
+    });
+    await mount(api, upload);
+    const choose = async (name: string): Promise<void> => {
+      Object.defineProperty(field('beleg'), 'files', {
+        value: [new File(['x'], name)],
+        configurable: true,
+      });
+      field('beleg').dispatchEvent(new Event('change'));
+      await settle();
+    };
+    await choose('bild.png');
+    expect($('[part="error"]').textContent).toBe('Nur PDF.');
+    await choose('beleg.pdf');
+    expect(upload.mock.lastCall?.[1]).toEqual({
+      handler: 'pdf',
+      instanceId: 'i-1',
+      step: 'pruefen',
+      field: 'beleg',
+    });
+    expect(text()).toContain('Hochgeladen: beleg.pdf');
+    await click('submit');
+    expect(api.sendEvent.mock.calls[0]?.[2]).toEqual({ beleg: 'datei-7' });
+  });
+
+  it('zeigt die Seitenvorlage auch, wenn während ihres Ladens der Stand neu geholt wird', async () => {
+    const api = fakeApi({ ...STEP, ui: { template: 'hinweis' } });
+    api.template.mockImplementationOnce(
+      (_, signal) =>
+        new Promise((_resolve, reject) =>
+          signal.addEventListener('abort', () => reject(new WfApiError(0, 'network'))),
+        ),
+    );
+    await mount(api);
+    expect($('.page')).toBeNull();
+    await el.refresh();
+    await settle();
+    expect($('.page').textContent).toBe('Hallo');
+  });
+
+  it('nennt an einer Freigabe den Grund des Wartens', async () => {
+    await mount(fakeApi({ ...STEP, type: 'approval', interactive: false, events: [] }));
+    expect(text()).toContain('Wartet auf eine Freigabe');
+    expect($('form')).toBeNull();
+  });
+});

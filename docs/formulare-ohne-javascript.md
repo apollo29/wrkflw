@@ -1,0 +1,135 @@
+# Formulare ohne JavaScript
+
+`WorkflowEngine\Form\StepForms` zeigt den aktuellen Schritt eines Durchlaufs als gewöhnliches
+HTML-Formular und nimmt es an. Gedacht für öffentliche Links und als Rückfall, wenn kein
+JavaScript läuft; sonst ist [`<wf-runner>`](../frontend/projects/workflow-elements/README.md)
+bequemer. Hintergrund: [ADR 19](adr/0019-client-architektur-v4.md).
+
+## Einrichten
+
+```php
+use WorkflowEngine\Form\{FormCsrfInterface, StepForms};
+
+final class SessionCsrf implements FormCsrfInterface
+{
+    public function fieldName(): string { return '_token'; }
+    public function token(): string { return $_SESSION['csrf'] ??= bin2hex(random_bytes(32)); }
+    public function isValid(string $token): bool { return hash_equals($this->token(), $token); }
+}
+
+$forms = new StepForms(
+    $workflowApi,               // WorkflowEngine\Api\WorkflowApi, wie für die REST-API
+    new SessionCsrf(),          // Pflicht
+    sanitizer: $sanitizer,      // nötig, sobald ein Schritt eine Seitenvorlage hat
+    uploads: $uploads,          // nötig für Datei-Felder
+);
+```
+
+Je Seite eine Adresse mit zwei Methoden:
+
+```php
+$access = new Access(new Actor($user->id, $user->name));
+$result = $_SERVER['REQUEST_METHOD'] === 'POST'
+    ? $forms->submit($instanceId, $access, $_POST, $_FILES, $url)
+    : $forms->show($instanceId, $access, $url);
+
+if ($result instanceof ApiError) {          // 401, 403, 404, 500: Fehlerseite der Host-App
+    showErrorPage($result->status, $result->message);
+} elseif ($result->accepted) {              // umleiten, damit Neuladen nichts nochmals sendet
+    header('Location: ' . urlFor($result->instanceId), true, 303);
+} else {
+    http_response_code($result->status);    // 200, 403, 409, 422, 500 oder 503
+    foreach (FormResult::HEADERS as $name => $value) {
+        header("{$name}: {$value}");
+    }
+    echo $layout->wrap($result->html);      // Ausschnitt, kein ganzes Dokument
+}
+```
+
+## Was die Host-App verantwortet
+
+- **Wer den Durchlauf sehen darf.** Wie bei der REST-API prüft die Engine Anmeldung und Guard,
+  nicht aber, ob dieser Durchlauf zu dieser Person gehört. Bei öffentlichen Links: eine nicht
+  erratbare Adresse und eine eigene Actor-ID je Link, damit das Vier-Augen-Prinzip greift.
+- **CSRF-Token** an die Sitzung binden. Ohne gültiges Token wird nichts übernommen; das Formular
+  erscheint neu und leer (403).
+- **Nicht zwischenspeichern** (`Cache-Control: no-store`): Das Formular enthält Token und Eingaben.
+
+## Dateien
+
+```php
+final class Uploads implements FormUploadInterface
+{
+    public function store(mixed $file, FormUploadContext $context): FormUploadResult
+    {
+        // $file ist, was submit() bekam: ein Eintrag aus $_FILES oder ein UploadedFile.
+        // $context->handler ist die Datei-Prüfung aus dem Editor.
+        return $this->isAllowed($file, $context->handler)
+            ? FormUploadResult::stored($this->save($file))
+            : FormUploadResult::rejected('Nur PDF-Dateien bis 5 MB.');
+    }
+}
+```
+
+- `$files` ist nach Feldname geordnet, wie `$_FILES` oder in Laravel `$request->allFiles()`.
+- Grösse, Typ (nach Inhalt, nicht nach Endung) und Zugriff auf die Datei prüft die Host-App.
+- Eine Ausnahme aus `store()` erscheint als «Der Upload hat nicht geklappt»; protokollieren muss
+  sie die Host-App.
+- Lehnt `store()` eine von mehreren Dateien ab, sind alle nochmals zu wählen. Schon gespeicherte
+  räumt die Host-App auf.
+- Ohne `FormUploadInterface` steht am Feld nur ein Hinweis; ein Pflichtfeld lässt sich dann nicht
+  ausfüllen.
+
+## Seitenvorlagen
+
+Hat ein Schritt eine Vorlage (`ui.template`), escapt der Renderer die Werte und gibt das HTML an
+`HtmlSanitizerInterface`. Ohne ihn wirft er eine Ausnahme. Beispiel mit
+`symfony/html-sanitizer` (Skizze, nicht Teil der Tests dieses Repos):
+
+```php
+final class PageSanitizer implements HtmlSanitizerInterface
+{
+    public function sanitize(string $html): string
+    {
+        $config = (new HtmlSanitizerConfig())->allowSafeElements()->allowRelativeLinks()->allowRelativeMedias();
+        foreach (['form', 'input', 'button', 'select', 'textarea'] as $element) {
+            $config = $config->dropElement($element);
+        }
+
+        return (new HtmlSanitizer($config))->sanitize($html);
+    }
+}
+```
+
+## Aussehen und Texte
+
+Das HTML trägt Klassen `wf-…` und bringt keine Stile mit. Einzelne Teile ersetzt eine Unterklasse:
+
+```php
+final class MyTemplate extends FormTemplate
+{
+    protected function button(FormButton $button): string
+    {
+        return '<button class="btn"' . self::attributes(['type' => 'submit', 'name' => $button->name, 'value' => $button->value]) . '>'
+            . self::e($button->label) . '</button>';
+    }
+}
+```
+
+`self::e()` escapt; alle Texte der View sind roh, ausser `$pageHtml`. Eine ganz eigene Vorlage
+(z. B. mit Blade) setzt `FormTemplateInterface` um und muss alle `$view->hidden` ausgeben. Texte
+ersetzt `new FormMessages(['runner.back' => 'Zurück'])`.
+
+Pflichtfelder tragen « *» und `aria-required`, aber kein `required`: Der Browser sperrte sonst auch
+Knöpfe, die Pflichtfelder überspringen dürfen (`skipRequired`).
+
+## Verhalten
+
+| Lage | Antwort |
+| --- | --- |
+| Angenommen, auch der zweite Klick eines Doppelklicks | `accepted`, 303 |
+| Angabe fehlt oder abgelehnt | 422, Meldung am Feld, Eingaben bleiben (ausser Dateien und Bestätigungscode) |
+| Durchlauf ist inzwischen weiter | 409 mit dem aktuellen Schritt; nichts übernommen |
+| Token fehlt oder ist abgelaufen | 403 mit neuem Formular; nichts übernommen |
+| Aktion am Schritt scheitert (z. B. Mailserver) | 503, Eingaben bleiben, nochmals senden ist möglich |
+| Schritt läuft im Hintergrund oder wartet | Text mit Link «Aktualisieren» |

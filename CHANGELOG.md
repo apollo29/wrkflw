@@ -67,6 +67,18 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   beschreibt `ui`, Felder, aktuellen Schritt, Ereignisse, abgelehnte Eingaben und Freigaben;
   Bedeutung und Regeln in `docs/schritt-ui.md`. Tests halten API und Editor dagegen.
   `docs/openapi.yaml` verweist darauf; die API selbst ist unverändert.
+- **Web Components (#45):** Paket `@apollo29/workflow-elements` mit `<wf-runner>`: ein Durchlauf
+  für Endnutzer ohne Framework, als fertiges ESM-Bundle (npm und GitHub-Release, mit SHA-256).
+  Einstellungen über `configureWorkflowElements()`, Ereignisse `wf-step-change` und
+  `wf-finished`, Gestaltung über `--wfb-*` und `::part`; läuft mit Turbo und strenger CSP.
+- **Formulare ohne JavaScript (#45):** `WorkflowEngine\Form\StepForms` zeigt Schritte als
+  HTML-Formulare und nimmt sie an, mit denselben Prüfungen wie die REST-API. CSRF-Schutz
+  (Pflicht), Upload, Bereinigung von Seitenvorlagen und das Aussehen liefert die Host-App über
+  Schnittstellen. Anleitung: `docs/formulare-ohne-javascript.md`.
+- **Runner (#45):** Anzeigefelder zeigen die Beschriftung aus `options`. An einer Freigabe steht
+  «Wartet auf eine Freigabe» statt «Wartet auf einen Unter-Ablauf».
+- **Vertrag, `options` (#45):** Ein einfacher Text in einer Liste gehört zum Wert seiner Position.
+  Damit bleibt `{"0": "Nein", "1": "Ja"}` eindeutig, das die API als `["Nein", "Ja"]` ausgibt.
 - **Doku (#45):** ADR 19 (Client-Architektur 4.x: Web Components mit Lit, Angular-Wrapper,
   Formulare ohne JavaScript).
 
@@ -110,7 +122,8 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   `sensitive` und `options` an Feldern verloren. Ohne `sensitive` hätte die API den Wert danach
   ausgegeben. Ebenso verschwanden `until` an Timern, `ui` an Hintergrundschritten ohne `public`
   und alle Angaben, die der Editor nicht kennt; er reicht sie jetzt unverändert durch. Eine im
-  Editor gesetzte Dauer ersetzt `until`, das in der Engine sonst vorginge.
+  Editor gesetzte Dauer ersetzt `until`; die Engine nimmt `delaySeconds` zuerst, der Ausdruck
+  bliebe sonst wirkungslos stehen.
 - **Schema (#44):** Eine abgebrochene Erstinstallation galt beim nächsten Lauf als
   2.x-Datenbank und blieb unvollständig; der nächste Lauf legt jetzt die restlichen Tabellen
   an, samt Indizes und Fremdschlüssel. Auf SQLite läuft jede Migration in einer

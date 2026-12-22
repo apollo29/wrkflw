@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideWorkflowAdmin } from '../config/config';
-import { formatMessage, WfI18n, WfTranslatePipe } from './i18n';
+import { formatMessage } from './format-message';
+import { WfI18n, WfTranslatePipe } from './i18n';
 import { MESSAGES_DE } from './messages.de';
 
 describe('i18n', () => {

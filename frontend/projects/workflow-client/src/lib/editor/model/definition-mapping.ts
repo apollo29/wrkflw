@@ -127,7 +127,7 @@ export interface EditorStep {
   role?: string;
   /** Nur Freigabe: Frist in Tagen ab der Anfrage; `0` ist gültig. */
   dueDays?: number;
-  /** Nur Timer: Ausdruck für den Zeitpunkt; geht in der Engine `delaySeconds` vor. */
+  /** Nur Timer: Ausdruck für den Zeitpunkt; gilt in der Engine nur ohne `delaySeconds`. */
   until?: string;
   /**
    * Hintergrundschritt, der sein `ui` schon mitbrachte. Dann schreibt der Editor es auch

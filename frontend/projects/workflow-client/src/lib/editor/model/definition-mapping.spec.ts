@@ -1469,7 +1469,7 @@ describe('definition-mapping', () => {
       expect(stepOf(setKind(model, 'warten', 'timer'), 'warten')).not.toHaveProperty('until');
     });
 
-    it('eine neu gesetzte Dauer ersetzt `until`, das in der Engine sonst vorginge', () => {
+    it('eine neu gesetzte Dauer ersetzt `until`, das daneben wirkungslos wäre', () => {
       const model = updateStep(fromDefinition(fremd), 'warten', (s) => setDelay(s, 7200));
       const step = stepOf(model, 'warten');
       expect(step['delaySeconds']).toBe(7200);

@@ -10,7 +10,19 @@ export interface RunnerField {
   readonly handler: string | null;
   /** Pflichtfeld (ADR 15); die Engine prüft, hier nur die Markierung. */
   readonly required: boolean;
+  /** Beschriftungen zu Werten; fehlt, wenn das Feld keine hat. */
+  readonly options?: readonly FieldOption[];
 }
+
+/** Eine Beschriftung aus `options`; `value` ist der Wert als Text. */
+export interface FieldOption {
+  readonly value: string;
+  readonly label: string;
+}
+
+/** Abfrage, solange der Durchlauf im Hintergrund läuft. */
+export const RUNNER_POLL_MS = 800;
+export const RUNNER_POLL_LIMIT_MS = 120_000;
 
 export interface StepUi {
   readonly title: string;
@@ -26,6 +38,42 @@ export type RunnerState = 'loading' | 'interactive' | 'running' | 'waiting' | 'f
 const TYPES: readonly RunnerFieldType[] = ['text', 'boolean', 'file', 'display'];
 
 const str = (value: unknown): string => (typeof value === 'string' ? value : '');
+
+const isScalar = (value: unknown): value is string | number | boolean =>
+  typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
+
+/**
+ * `options` nach dem Vertrag (docs/schritt-ui.md): Wert → Text oder eine Liste. Ein einfacher
+ * Text in der Liste gehört zum Wert seiner Position, denn die API gibt `{"0": …, "1": …}`
+ * als Liste aus.
+ */
+export function parseOptions(raw: unknown): readonly FieldOption[] {
+  if (Array.isArray(raw)) {
+    return (raw as unknown[]).flatMap((entry, index): FieldOption[] => {
+      if (typeof entry === 'string') {
+        return [{ value: String(index), label: entry }];
+      }
+      const { value, label } = (entry ?? {}) as Record<string, unknown>;
+      return isScalar(value) ? [{ value: String(value), label: str(label) || String(value) }] : [];
+    });
+  }
+  return raw && typeof raw === 'object'
+    ? Object.entries(raw).flatMap(([value, label]): FieldOption[] =>
+        typeof label === 'string' ? [{ value, label }] : [],
+      )
+    : [];
+}
+
+/** Beschriftung eines Werts oder `null`, wenn es keine gibt. */
+export function optionLabel(
+  options: readonly FieldOption[] | undefined,
+  value: unknown,
+): string | null {
+  if (!isScalar(value)) {
+    return null;
+  }
+  return options?.find((o) => o.value === String(value))?.label || null;
+}
 
 /** Die Oberfläche, die ein Schritt selbst beschreibt (F-50); fremde Formen werden übergangen. */
 export function parseStepUi(ui: JsonObject | null | undefined): StepUi {
@@ -44,12 +92,14 @@ export function parseStepUi(ui: JsonObject | null | undefined): StepUi {
     const type = TYPES.includes(f['type'] as RunnerFieldType)
       ? (f['type'] as RunnerFieldType)
       : 'text';
+    const options = parseOptions(f['options']);
     fields.push({
       name,
       label: str(f['label']).trim() || name,
       type,
       handler: type === 'file' ? str(f['handler']) || null : null,
       required: f['required'] === true && type !== 'display',
+      ...(options.length > 0 ? { options } : {}),
     });
   }
   return {
@@ -158,6 +208,20 @@ export function runnerState(step: CurrentStep | null): RunnerState {
     return 'interactive';
   }
   return step.status === 'running' ? 'running' : 'waiting';
+}
+
+/** Schlüssel des Texts für einen Schritt ohne Formular. */
+export function stateMessageKey(step: CurrentStep, stillRunning = false): string {
+  if (step.finished) {
+    return `status.instance.finishedText.${step.status}`;
+  }
+  if (step.status === 'running' && stillRunning) {
+    return 'runner.stillRunning';
+  }
+  if (step.status === 'waiting_event' && !step.interactive) {
+    return step.type === 'approval' ? 'runner.waitingApproval' : 'runner.waitingSub';
+  }
+  return `status.instance.waitingText.${step.status}`;
 }
 
 /** Schlüssel für ein Ereignis (Q-04). */

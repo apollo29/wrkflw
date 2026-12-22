@@ -64,6 +64,7 @@ Arbeitsspeicher oder eigene der Host-App).
   Frontend-Build; `--ohne-frontend` lässt den Build aus). Scope-Test der CI:
   `bash tests/ci-scope-test.sh`. Kern ohne Slim allein: `tools/check-core.sh` (ADR 16)
 - Frontend (`cd frontend`): `npm ci`, `npm test` (Vitest), `npx ng build workflow-client`,
+  `npm run build:elements` (Web Components, ADR 19),
   `npx ng build demo`, `npx playwright test` (E2E; lokales Chromium per `PW_CHROMIUM_PATH`)
 
 ## Test-Erwartungen (IMPORTANT)
@@ -90,10 +91,10 @@ Arbeitsspeicher oder eigene der Host-App).
 ## Projektlayout
 
 ```
-backend/   src/{Contracts,Definition,Instance,Engine,Approval,Action,Model,Persistence,Rest,Security,Trigger,Api,Http,Exception}
+backend/   src/{Contracts,Definition,Instance,Engine,Approval,Action,Model,Persistence,Rest,Security,Trigger,Api,Form,Http,Exception}
            bin/  tests/{Unit,Integration,Support,Fixtures}
-frontend/  projects/workflow-client/  projects/demo/  e2e/
+frontend/  projects/workflow-client/  projects/workflow-elements/  projects/demo/  e2e/
 docker/    docker-compose.yml
-docs/      adr/  schema/  schritt-ui.md  migration-v3.md  migration-v4.md  freigaben.md  branch-protection.md  crontab.example  openapi.yaml
+docs/      adr/  schema/  schritt-ui.md  formulare-ohne-javascript.md  migration-v3.md  migration-v4.md  freigaben.md  branch-protection.md  crontab.example  openapi.yaml
 tools/     ci-scope.sh  check-local.sh  check-core.sh        tests/  ci-scope-test.sh
 ```
