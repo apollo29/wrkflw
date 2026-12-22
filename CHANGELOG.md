@@ -166,6 +166,8 @@ Bleibt bis 5.0:
   Browsers eine Seite (#72).
 - Bei Datei-Feldern prüft die Engine nur, dass etwas angegeben ist. Ob es die Datei gibt und ob sie der Person gehört,
   muss die Host-App prüfen (#74).
+- Wer eine Vorlage im Quelltext bearbeitet und direkt speichert, umgeht die Prüfung der Adressen: `javascript:` in einem
+  Button bleibt so gespeichert und ginge mit der E-Mail hinaus. Vor dem Speichern zurückschalten.
 - Weitere Feldtypen (#25), Auswertungen über alle Durchläufe (#26) und Schreibrechte je Zeile (#29) sind nicht enthalten.
 
 ### Installieren und zurück
