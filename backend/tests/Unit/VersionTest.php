@@ -16,7 +16,7 @@ final class VersionTest extends TestCase
 
     public function testApiVersionFollowsEngineMajor(): void
     {
-        self::assertSame(3, Version::major());
+        self::assertSame(4, Version::major());
         self::assertSame(Version::major(), Version::API);
     }
 }

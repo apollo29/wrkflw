@@ -11,9 +11,9 @@ describe('version', () => {
   });
 
   it('accepts engines of the same major version only', () => {
-    expect(isCompatibleEngine('3.0.0')).toBe(true);
-    expect(isCompatibleEngine('3.4.1-dev')).toBe(true);
-    expect(isCompatibleEngine('2.3.1')).toBe(false);
+    expect(isCompatibleEngine('4.0.0')).toBe(true);
+    expect(isCompatibleEngine('4.1.1-dev')).toBe(true);
+    expect(isCompatibleEngine('3.7.0')).toBe(false);
     expect(isCompatibleEngine('')).toBe(false);
   });
 });

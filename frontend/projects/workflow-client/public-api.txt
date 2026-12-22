@@ -4,7 +4,7 @@
 
 const ADDABLE_KINDS: readonly StepKind[];
 
-const API_VERSION = 3;
+const API_VERSION = 4;
 
 const AUTH_TYPES: readonly AuthType[];
 
