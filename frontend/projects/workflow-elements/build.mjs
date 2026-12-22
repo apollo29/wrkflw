@@ -1,7 +1,7 @@
 /**
  * Baut `@apollo29/workflow-elements` nach `dist/workflow-elements`: ESM-Bundles samt Lit,
- * DOMPurify und TipTap, dazu Typen und Prüfsummen (ADR 19). `--ohne-typen` baut nur das Bundle
- * (für die End-to-End-Tests).
+ * DOMPurify und TipTap, dazu Typen und Prüfsummen (ADR 19). `npm ci` ruft es auf, denn der
+ * Angular-Client braucht das Ergebnis; nach Änderungen an den Elementen `npm run build:elements`.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -46,11 +46,21 @@ const { metafile } = await build({
   ],
 });
 
-if (!process.argv.includes('--ohne-typen')) {
-  execFileSync(
-    process.execPath,
-    [join(root, '../../node_modules/typescript/bin/tsc'), '-p', join(root, 'tsconfig.build.json')],
-    { stdio: 'inherit' },
+execFileSync(
+  process.execPath,
+  [join(root, '../../node_modules/typescript/bin/tsc'), '-p', join(root, 'tsconfig.build.json')],
+  { stdio: 'inherit' },
+);
+
+// Typen neben jeder Datei, für Werkzeuge, die `exports` nicht lesen (auch `paths` hier im Repo).
+for (const [file, source] of [
+  ['wf-elements', 'index'],
+  ['wf-templates', 'templates/index'],
+  ['wf-editor', 'editor/index'],
+]) {
+  writeFileSync(
+    join(out, `${file}.d.ts`),
+    `export * from './types/workflow-elements/src/${source}';\n`,
   );
 }
 

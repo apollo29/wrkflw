@@ -50,7 +50,7 @@ test.describe('Echtes Backend (Beispieldaten 9.13)', () => {
     await page.locator('[data-input="antrag_id"]').fill('A-1030');
     await page.getByTestId('playground-start').click();
     await expect(page.getByRole('heading', { level: 2, name: 'Antrag prüfen' })).toBeVisible();
-    await expect(page.getByTestId('runner-display')).toHaveText('1250');
+    await expect(page.locator('wf-runner [part="value"]')).toHaveText('1250');
     await page.locator('[data-field="bemerkung"]').fill('Geprüft im echten Backend');
     await page.getByLabel('Unterlagen vollständig').check();
     await page.locator('[data-field="beleg"]').setInputFiles({
@@ -62,7 +62,9 @@ test.describe('Echtes Backend (Beispieldaten 9.13)', () => {
     await page.getByRole('button', { name: 'Freigeben' }).click();
     await expect(page.getByRole('heading', { level: 2, name: 'Zusammenfassung' })).toBeVisible();
     await page.getByRole('button', { name: 'Bestätigen' }).click();
-    await expect(page.getByTestId('runner-state')).toContainText('Der Ablauf ist abgeschlossen.');
+    await expect(page.locator('wf-runner [data-state]')).toContainText(
+      'Der Ablauf ist abgeschlossen.',
+    );
 
     // write_data hat den Status gesetzt: A-1030 ist nicht mehr offen.
     expect(await openApplications(page)).toBe(before - 1);

@@ -59,7 +59,7 @@ geht vor). Beides darf nach dem Einhängen kommen und gilt für alle Bundles.
 | --- | --- |
 | Attribute | `api-base`, `instance-id` |
 | Properties | `config`, `currentStep` (nur lesen) |
-| Methode | `refresh()` |
+| Methoden | `refresh()`, `send(event)`, `back()`, `focus()` (Titel des Schritts) |
 | Ereignisse | `wf-step-change`, `wf-finished`; `detail`: `{instanceId, step, status, finished}`, ohne Eingaben |
 | `::part` | `card`, `head`, `label`, `title`, `description`, `page`, `field`, `field-label`, `input`, `checkbox`, `value`, `hint`, `error`, `actions`, `button`, `button-primary`, `button-back`, `status`, `text`, `banner` |
 

@@ -324,3 +324,25 @@ Wer `DefinitionRepositoryInterface` selbst umsetzt, ergänzt ebenso
 `saveIf(WorkflowDefinition $definition, DefinitionStatus $status, ?string $revision): ?SavedVersion`:
 verglichen mit `DefinitionRevision::of()` der neuesten Version; mit `null` darf es den Ablauf noch
 nicht geben.
+
+## 7. Angular-Client auf Web Components (#45, ADR 19)
+
+`@apollo29/workflow-client` zeigt Teile der Oberfläche über `@apollo29/workflow-elements` an, bisher
+den Runner. Selektoren, Eingaben, Ausgaben, `provideWorkflowAdmin()`, Routen, CSS-Variablen und
+Exporte bleiben; Anfragen gehen weiter über den `HttpClient` mit den Interceptors der Host-App. Das Paket der
+Web Components kommt als Abhängigkeit in derselben Version mit, aus derselben Registry.
+
+Was die Host-App prüfen muss, wenn sie `<wf-workflow-runner>` verwendet:
+
+- **Eigenes CSS:** Der Inhalt steht im Shadow DOM. Regeln für `.wf-run__*`, `.wf-inp` oder `.wf-btn` im
+  Runner wirken nicht mehr. Stattdessen Tokens `--wfb-*` oder `::part`, z. B.
+  `wf-runner::part(title) { … }` (Liste im README der Web Components).
+- **Eigene Tests:** `querySelector` findet den Inhalt nur über `wf-runner.shadowRoot`; Playwright und
+  Testing Library mit Shadow-DOM-Unterstützung suchen dort selbst. `data-testid="runner-…"` entfällt;
+  `data-field` und `data-event` bleiben. In jsdom zeichnet das Element erst nach `updateComplete`.
+- **Methoden:** `refresh()` nimmt keine ID mehr (sie wirkte nur mit der angezeigten), `upload()` entfällt.
+  `send()` und `back()` bleiben. Bis der Runner nachgeladen ist, haben sie keine Wirkung.
+- **Ausgaben:** `instanceChange` kommt, sobald der Eltern-Ablauf geladen ist, statt davor. `finished` kommt
+  einmal je Ende, nicht bei jedem Aktualisieren.
+- **Bedienung:** Die Eingabetaste sendet das erste Ereignis, wie in einem gewöhnlichen Formular.
+- **Server-Rendering:** Auf dem Server steht nur der Ladetext; der Runner startet im Browser.

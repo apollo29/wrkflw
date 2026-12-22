@@ -45,9 +45,15 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   `replaceTemplate()` (Migrationsleitfaden Kapitel 6).
 - **Eigene Ablage der Definitionen (#45):** `DefinitionRepositoryInterface` verlangt `saveIf()`
   (Kapitel 6).
+- **Angular-Client, Runner (#45, ADR 19):** `<wf-workflow-runner>` zeigt `<wf-runner>` aus
+  `@apollo29/workflow-elements` an. Selektor, Eingabe und Ausgaben bleiben; eigenes CSS und Tests, die in den
+  Runner greifen, sind anzupassen (Migrationsleitfaden Kapitel 7).
 
 ### Neu
 
+- **Öffentliche API des Clients (#45):** `npm run api:check` vergleicht Exporte, Selektoren, Ein- und
+  Ausgaben, Routen und CSS-Variablen mit `public-api.txt`, auch in der CI.
+- **`<wf-runner>` (#45):** Methoden `send()`, `back()` und `focus()`.
 - **Freigaben (#50, ADR 18):** Schrittart `approval` mit Rolle und Frist, in höchstens zwei
   Stufen (einstellbar am `DefinitionValidator`). `WorkflowEngine::approve()` und `reject()`
   sperren den Durchlauf, sind bei Doppelklick ohne Wirkung und setzen Rolle und

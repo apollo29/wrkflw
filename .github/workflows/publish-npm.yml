@@ -46,11 +46,28 @@ jobs:
         run: npm version "$CLIENT_VERSION" --no-git-tag-version --allow-same-version
         working-directory: frontend/projects/workflow-elements
 
-      - name: Build Library
-        run: npx ng build workflow-client
+      - name: Client an diese Version der Web Components binden
+        run: npm pkg set "dependencies[@apollo29/workflow-elements]=$CLIENT_VERSION"
+        working-directory: frontend/projects/workflow-client
 
       - name: Build Elemente
         run: npm run build:elements
+
+      - name: Build Library
+        run: npx ng build workflow-client
+
+      # Zuerst: Der Angular-Client hängt an genau dieser Version der Elemente.
+      - name: Publish Elemente
+        # Ein neuer Lauf nach einem Abbruch: Was schon veroeffentlicht ist, bleibt stehen.
+        run: |
+          if npm view "@apollo29/workflow-elements@$CLIENT_VERSION" version > /dev/null 2>&1; then
+            echo "@apollo29/workflow-elements@$CLIENT_VERSION ist schon veroeffentlicht."
+          else
+            npm publish
+          fi
+        working-directory: frontend/dist/workflow-elements
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish (npm / GitHub Packages)
         # Ein neuer Lauf nach einem Abbruch: Was schon veroeffentlicht ist, bleibt stehen.
@@ -61,18 +78,6 @@ jobs:
             npm publish
           fi
         working-directory: frontend/dist/workflow-client
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Publish Elemente
-        # Ein neuer Lauf nach einem Abbruch: Was schon veroeffentlicht ist, bleibt stehen.
-        run: |
-          if npm view "@apollo29/workflow-elements@$CLIENT_VERSION" version > /dev/null 2>&1; then
-            echo "@apollo29/workflow-elements@$CLIENT_VERSION ist schon veroeffentlicht."
-          else
-            npm publish
-          fi
-        working-directory: frontend/dist/workflow-elements
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

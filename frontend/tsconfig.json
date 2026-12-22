@@ -14,7 +14,8 @@
     "target": "ES2022",
     "module": "preserve",
     "paths": {
-      "@apollo29/workflow-client": ["./projects/workflow-client/src/public-api.ts"]
+      "@apollo29/workflow-client": ["./projects/workflow-client/src/public-api.ts"],
+      "@apollo29/workflow-elements": ["./dist/workflow-elements/wf-elements"]
     }
   },
   "angularCompilerOptions": {

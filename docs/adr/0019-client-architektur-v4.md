@@ -48,9 +48,15 @@ deshalb auf einer Seite verwenden.
 2. **Elemente** auf Lit.
 3. **Angular-Wrapper** in `@apollo29/workflow-client`: gleiche Selektoren, Eingaben, Ausgaben,
    `provideWorkflowAdmin()` und Routen wie heute. Sie reichen einen API-Zugriff über den
-   `HttpClient` hinein, damit Interceptors der Host-App weiter gelten.
+   `HttpClient` hinein, damit Interceptors der Host-App weiter gelten. Der Wrapper lädt das Element
+   erst im Browser nach; so bleibt es ein eigener Teil des Bundles, und Server-Rendering geht.
+   Die Elemente sind eine gewöhnliche Abhängigkeit in genau derselben Version. Verworfen: sie in den
+   Client einzupacken; ein Host mit beiden Paketen hätte sie doppelt.
 
 Bis Teil 5 laufen die Angular-Komponenten unverändert; die Demo bleibt nach jedem Teil lauffähig.
+Teil 5 geht je Komponente: zuerst der Runner, dann Übersicht und Vorlagen, zuletzt der Editor. Ob die
+öffentliche API gleich bleibt, prüft `npm run api:check` an den gebauten Typen gegen
+`public-api.txt`.
 
 ### Auslieferung
 

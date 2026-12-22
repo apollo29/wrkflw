@@ -62,7 +62,8 @@ export default defineConfig({
       timeout: 30_000,
     },
     {
-      command: `npx ng serve demo -c echt --port ${port}`,
+      // Auch die Demo ohne Framework liefert die Bundles aus dist/ aus.
+      command: `npm run build:elements && npx ng serve demo -c echt --port ${port}`,
       url: `http://localhost:${port}`,
       reuseExistingServer: !process.env['CI'],
       timeout: 180_000,

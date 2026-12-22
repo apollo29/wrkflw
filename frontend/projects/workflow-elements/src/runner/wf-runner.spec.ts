@@ -270,6 +270,20 @@ describe('<wf-runner>', () => {
     expect(field('bemerkung').value).toBe('');
   });
 
+  it('lässt sich vom Host bedienen: send(), back() und focus()', async () => {
+    const api = fakeApi(STEP, { ...STEP, step: 'zwei', canGoBack: true }, STEP);
+    await mount(api);
+    el.focus();
+    expect(el.shadowRoot?.activeElement).toBe($('h2'));
+    await el.back(); // hier nicht möglich
+    expect(api.back).not.toHaveBeenCalled();
+    await Promise.all([el.send('submit'), el.send('submit')]);
+    expect(api.sendEvent).toHaveBeenCalledOnce();
+    await el.back();
+    expect(api.back).toHaveBeenCalledOnce();
+    expect(el.currentStep?.step).toBe('pruefen');
+  });
+
   it('folgt mit «Zurück» aus einem Unter-Ablauf in den Eltern-Ablauf', async () => {
     const parent = { ...STEP, instanceId: 'eltern', step: 'frage', ui: { title: 'Frage' } };
     const api = fakeApi({ ...STEP, canGoBack: true }, parent);

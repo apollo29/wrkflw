@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import type { WfRunner } from '@apollo29/workflow-elements';
 import type { CurrentStep } from '../api/models';
 import { provideWorkflowAdmin, WfUploadFile } from '../config/config';
 import { RUNNER_POLL_MS } from './runner-model';
@@ -46,17 +47,38 @@ describe('WfWorkflowRunner', () => {
     http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(WfWorkflowRunner);
     fixture.componentRef.setInput('instanceId', 'i-1');
-    return { fixture, el: fixture.nativeElement as HTMLElement };
+    return {
+      fixture,
+      /** Der Inhalt steht im Shadow DOM von `<wf-runner>`. */
+      get el(): ShadowRoot {
+        return runner(fixture).shadowRoot!;
+      },
+    };
+  }
+
+  const runner = (fixture: { nativeElement: HTMLElement }): WfRunner =>
+    fixture.nativeElement.querySelector('wf-runner')!;
+
+  /** Lädt das Element nach und lässt Angular und Lit fertig zeichnen. */
+  async function settle(fixture: {
+    nativeElement: HTMLElement;
+    whenStable(): Promise<unknown>;
+  }): Promise<void> {
+    for (let i = 0; i < 3; i++) {
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+    await runner(fixture).updateComplete;
   }
 
   async function answerStep(
-    fixture: { whenStable(): Promise<unknown> },
+    fixture: { nativeElement: HTMLElement; whenStable(): Promise<unknown> },
     step: CurrentStep,
     template = true,
   ): Promise<void> {
-    await fixture.whenStable();
+    await settle(fixture);
     http.expectOne('/api/instances/i-1/current-step').flush(step);
-    await Promise.resolve();
+    await settle(fixture);
     if (template && step.interactive && step.ui['template']) {
       http.expectOne('/api/templates/hinweis').flush({
         id: 'hinweis',
@@ -66,34 +88,35 @@ describe('WfWorkflowRunner', () => {
         body: '<p>Hallo {{name}}</p>',
       });
     }
-    await fixture.whenStable();
+    await settle(fixture);
   }
 
-  const button = (el: HTMLElement, event: string) =>
+  const button = (el: ParentNode, event: string) =>
     el.querySelector<HTMLButtonElement>(`[data-event="${event}"]`)!;
 
   it('renders title, escaped page template, fields and one button per event (F-50 to F-53)', async () => {
-    const { fixture, el } = setup();
+    const view = setup();
+    const { fixture } = view;
     await answerStep(fixture, STEP);
-    expect(el.querySelector('h2')?.textContent).toContain('Antrag prüfen');
-    expect(el.querySelector('[data-testid="runner-page"]')?.innerHTML).toBe(
-      '<p>Hallo &lt;i&gt;Anna&lt;/i&gt;</p>',
-    );
-    expect(el.querySelector('[data-testid="runner-display"]')?.textContent).toBe('1250');
-    expect(el.querySelectorAll('[data-testid="runner-display"]')[1]?.textContent).toBe('Material');
-    expect(button(el, 'submit').textContent?.trim()).toBe('Freigeben');
-    expect(button(el, 'submit').classList).toContain('wf-btn--primary');
-    expect(el.querySelector('[data-testid="runner-back"]')).toBeNull();
+    expect(view.el.querySelector('h2')?.textContent).toContain('Antrag prüfen');
+    expect(view.el.querySelector('[part="page"]')?.textContent).toBe('Hallo <i>Anna</i>');
+    expect(view.el.querySelector('[part="page"] i')).toBeNull();
+    expect(view.el.querySelector('[part="value"]')?.textContent).toBe('1250');
+    expect(view.el.querySelectorAll('[part="value"]')[1]?.textContent).toBe('Material');
+    expect(button(view.el, 'submit').textContent?.trim()).toBe('Freigeben');
+    expect(button(view.el, 'submit').getAttribute('type')).toBe('submit');
+    expect(view.el.querySelector('[part~="button-back"]')).toBeNull();
   });
 
   it('sends input fields only, with an idempotency key, and loads the next step', async () => {
-    const { fixture, el } = setup();
+    const view = setup();
+    const { fixture } = view;
     await answerStep(fixture, STEP);
-    const input = el.querySelector<HTMLInputElement>('[data-field="bemerkung"]')!;
+    const input = view.el.querySelector<HTMLInputElement>('[data-field="bemerkung"]')!;
     input.value = 'passt';
     input.dispatchEvent(new Event('input'));
-    button(el, 'submit').click();
-    button(el, 'submit').click(); // Doppelklick: nur ein Ereignis
+    button(view.el, 'submit').click();
+    button(view.el, 'submit').click(); // Doppelklick: nur ein Ereignis
     const req = http.expectOne('/api/instances/i-1/events');
     expect(req.request.body).toEqual({
       event: 'submit',
@@ -101,7 +124,6 @@ describe('WfWorkflowRunner', () => {
     });
     expect(req.request.headers.get('Idempotency-Key')).toMatch(/.{8,}/);
     req.flush({ id: 'i-1', status: 'completed', currentStep: 'ende' });
-    await Promise.resolve();
     const finished = vi.fn();
     fixture.componentInstance.finished.subscribe(finished);
     await answerStep(fixture, {
@@ -112,23 +134,24 @@ describe('WfWorkflowRunner', () => {
       step: 'ende',
       ui: {},
     });
-    expect(el.querySelector('[data-testid="runner-state"]')?.textContent).toContain(
+    expect(view.el.querySelector('[data-state]')?.textContent).toContain(
       'Der Ablauf ist abgeschlossen.',
     );
     expect(finished).toHaveBeenCalled();
   });
 
   it('retries with the same key after a network error (Q-04)', async () => {
-    const { fixture, el } = setup();
+    const view = setup();
+    const { fixture } = view;
     await answerStep(fixture, STEP);
-    button(el, 'ablehnen').click();
+    button(view.el, 'ablehnen').click();
     const first = http.expectOne('/api/instances/i-1/events');
     const key = first.request.headers.get('Idempotency-Key');
     first.error(new ProgressEvent('error'));
-    await fixture.whenStable();
-    expect(el.querySelector('[data-testid="runner-error"]')).not.toBeNull();
+    await settle(fixture);
+    expect(view.el.querySelector('[part="banner"]')).not.toBeNull();
 
-    [...el.querySelectorAll('button')]
+    [...view.el.querySelectorAll('button')]
       .find((b) => b.textContent?.includes('Erneut versuchen'))!
       .click();
     const second = http.expectOne('/api/instances/i-1/events');
@@ -137,23 +160,22 @@ describe('WfWorkflowRunner', () => {
   });
 
   it('offers «Ein Schritt zurück» only when possible (F-56)', async () => {
-    const { fixture, el } = setup();
+    const view = setup();
+    const { fixture } = view;
     await answerStep(fixture, { ...STEP, step: 'zwei', canGoBack: true, ui: { title: 'Zwei' } });
-    el.querySelector<HTMLButtonElement>('[data-testid="runner-back"]')!.click();
+    view.el.querySelector<HTMLButtonElement>('[part~="button-back"]')!.click();
     http
       .expectOne((r) => r.method === 'POST' && r.url === '/api/instances/i-1/back')
       .flush({ id: 'i-1', status: 'waiting_event', currentStep: 'pruefen' });
-    await Promise.resolve();
     await answerStep(fixture, STEP);
-    expect(el.querySelector('h2')?.textContent).toContain('Antrag prüfen');
+    expect(view.el.querySelector('h2')?.textContent).toContain('Antrag prüfen');
   });
 
   it('polls while running and shows waiting states (F-22, F-23)', async () => {
-    const { fixture, el } = setup();
+    const view = setup();
+    const { fixture } = view;
     await answerStep(fixture, { ...STEP, status: 'running', interactive: false, ui: {} });
-    expect(el.querySelector('[data-testid="runner-state"]')?.textContent).toContain(
-      'Läuft im Hintergrund',
-    );
+    expect(view.el.querySelector('[data-state]')?.textContent).toContain('Läuft im Hintergrund');
     await new Promise((resolve) => setTimeout(resolve, RUNNER_POLL_MS + 50));
     await answerStep(fixture, {
       ...STEP,
@@ -162,7 +184,7 @@ describe('WfWorkflowRunner', () => {
       type: 'timer',
       ui: {},
     });
-    expect(el.querySelector('[data-testid="runner-state"]')?.textContent).toContain(
+    expect(view.el.querySelector('[data-state]')?.textContent).toContain(
       'Wartet auf den nächsten Termin',
     );
     await new Promise((resolve) => setTimeout(resolve, RUNNER_POLL_MS + 50));
@@ -174,36 +196,37 @@ describe('WfWorkflowRunner', () => {
       .fn<WfUploadFile>()
       .mockResolvedValueOnce({ rejected: 'Nur PDF bis 5 MB.' })
       .mockResolvedValueOnce({ value: 'datei-7' });
-    const { fixture, el } = setup(upload);
+    const view = setup(upload);
+    const { fixture } = view;
     const fileStep = {
       ...STEP,
       ui: { fields: [{ name: 'beleg', label: 'Beleg', type: 'file', handler: 'pdf' }] },
     };
     await answerStep(fixture, fileStep);
 
-    const input = el.querySelector<HTMLInputElement>('[data-field="beleg"]')!;
+    const input = view.el.querySelector<HTMLInputElement>('[data-field="beleg"]')!;
     Object.defineProperty(input, 'files', {
       value: [new File(['x'], 'bild.png')],
       configurable: true,
     });
     input.dispatchEvent(new Event('change'));
-    await fixture.whenStable();
+    await settle(fixture);
     expect(upload).toHaveBeenCalledWith(expect.any(File), {
       handler: 'pdf',
       instanceId: 'i-1',
       step: 'pruefen',
       field: 'beleg',
     });
-    expect(el.textContent).toContain('Nur PDF bis 5 MB.');
+    expect(view.el.textContent).toContain('Nur PDF bis 5 MB.');
 
     Object.defineProperty(input, 'files', {
       value: [new File(['x'], 'beleg.pdf')],
       configurable: true,
     });
     input.dispatchEvent(new Event('change'));
-    await fixture.whenStable();
-    expect(el.textContent).toContain('Hochgeladen: beleg.pdf');
-    button(el, 'submit').click();
+    await settle(fixture);
+    expect(view.el.textContent).toContain('Hochgeladen: beleg.pdf');
+    button(view.el, 'submit').click();
     expect(http.expectOne('/api/instances/i-1/events').request.body).toEqual({
       event: 'submit',
       payload: { beleg: 'datei-7' },
@@ -211,30 +234,30 @@ describe('WfWorkflowRunner', () => {
   });
 
   it('explains file fields without an upload function', async () => {
-    const { fixture, el } = setup();
+    const view = setup();
+    const { fixture } = view;
     await answerStep(fixture, { ...STEP, ui: { fields: [{ name: 'beleg', type: 'file' }] } });
-    expect(el.textContent).toContain('Datei-Upload nur über die Seite der Anwendung.');
-    expect(el.querySelector<HTMLInputElement>('[data-field="beleg"]')!.disabled).toBe(true);
+    expect(view.el.textContent).toContain('Datei-Upload nur über die Seite der Anwendung.');
+    expect(view.el.querySelector<HTMLInputElement>('[data-field="beleg"]')!.disabled).toBe(true);
   });
 
   it('shows an error with retry when loading fails', async () => {
-    const { fixture, el } = setup();
-    await fixture.whenStable();
+    const view = setup();
+    const { fixture } = view;
+    await settle(fixture);
     http
       .expectOne('/api/instances/i-1/current-step')
       .flush(
         { error: { code: 'not_found', message: 'weg' } },
         { status: 404, statusText: 'Not Found' },
       );
-    await Promise.resolve();
-    await fixture.whenStable();
-    expect(el.querySelector('[data-testid="runner-error"]')?.textContent).toContain(
-      'Nicht gefunden.',
-    );
+    await settle(fixture);
+    expect(view.el.querySelector('[part="banner"]')?.textContent).toContain('Nicht gefunden.');
   });
 
   it('shows a rejected code at the field and keeps the step (ADR 13)', async () => {
-    const { fixture, el } = setup();
+    const view = setup();
+    const { fixture } = view;
     const otp: CurrentStep = {
       ...STEP,
       step: 'code',
@@ -243,13 +266,13 @@ describe('WfWorkflowRunner', () => {
       context: {},
     };
     await answerStep(fixture, otp);
-    const input = el.querySelector<HTMLInputElement>('[data-field="otpCode"]')!;
+    const input = view.el.querySelector<HTMLInputElement>('[data-field="otpCode"]')!;
     expect(input.getAttribute('autocomplete')).toBe('one-time-code');
     expect(input.getAttribute('inputmode')).toBe('numeric');
     input.value = '000000';
     input.dispatchEvent(new Event('input'));
-    await fixture.whenStable();
-    button(el, 'bestaetigen').click();
+    await settle(fixture);
+    button(view.el, 'bestaetigen').click();
     http.expectOne('/api/instances/i-1/events').flush(
       {
         error: {
@@ -260,57 +283,57 @@ describe('WfWorkflowRunner', () => {
       },
       { status: 422, statusText: 'Unprocessable Entity' },
     );
-    await fixture.whenStable();
-    expect(el.textContent).toContain('Der Code stimmt nicht.');
-    expect(el.querySelector('wf-banner')).toBeNull();
-    expect(el.querySelector<HTMLInputElement>('[data-field="otpCode"]')!.value).toBe('');
+    await settle(fixture);
+    expect(view.el.textContent).toContain('Der Code stimmt nicht.');
+    expect(view.el.querySelector('[part="banner"]')).toBeNull();
+    expect(view.el.querySelector<HTMLInputElement>('[data-field="otpCode"]')!.value).toBe('');
   });
 
   it('folgt mit «Zurück» aus einem Unter-Ablauf in den Eltern-Ablauf', async () => {
-    const { fixture, el } = setup();
+    const view = setup();
+    const { fixture } = view;
     const changes: string[] = [];
     fixture.componentInstance.instanceChange.subscribe((id) => changes.push(id));
     await answerStep(fixture, { ...STEP, ui: {}, canGoBack: true });
-    el.querySelector<HTMLButtonElement>('[data-testid="runner-back"]')!.click();
+    view.el.querySelector<HTMLButtonElement>('[part~="button-back"]')!.click();
     const req = http.expectOne('/api/instances/i-1/back');
     expect(req.request.headers.get('Idempotency-Key')).toBeTruthy();
     req.flush({ id: 'eltern', status: 'waiting_event', currentStep: 'frage' });
-    await new Promise((resolve) => setTimeout(resolve));
-    await fixture.whenStable();
+    await settle(fixture);
     http
       .expectOne('/api/instances/eltern/current-step')
       .flush({ ...STEP, instanceId: 'eltern', step: 'frage', ui: { title: 'Frage' } });
-    await new Promise((resolve) => setTimeout(resolve));
-    await fixture.whenStable();
-    expect(el.querySelector('h2')?.textContent).toBe('Frage');
+    await settle(fixture);
+    expect(view.el.querySelector('h2')?.textContent).toBe('Frage');
     expect(changes).toEqual(['eltern']);
 
     // Die Host-App zieht nach: nichts lädt nochmals.
     fixture.componentRef.setInput('instanceId', 'eltern');
-    await fixture.whenStable();
+    await settle(fixture);
     http.verify();
   });
 
   it('wiederholt «Zurück» nach verlorener Antwort mit demselben Schlüssel', async () => {
-    const { fixture, el } = setup();
+    const view = setup();
+    const { fixture } = view;
     await answerStep(fixture, { ...STEP, ui: {}, canGoBack: true });
-    el.querySelector<HTMLButtonElement>('[data-testid="runner-back"]')!.click();
+    view.el.querySelector<HTMLButtonElement>('[part~="button-back"]')!.click();
     const first = http.expectOne('/api/instances/i-1/back');
     first.error(new ProgressEvent('error'));
-    await new Promise((resolve) => setTimeout(resolve));
-    await fixture.whenStable();
-    el.querySelector<HTMLButtonElement>('wf-banner button')!.click();
+    await settle(fixture);
+    view.el.querySelector<HTMLButtonElement>('[part="banner"] button')!.click();
     const second = http.expectOne('/api/instances/i-1/back');
     expect(second.request.headers.get('Idempotency-Key')).toBe(
       first.request.headers.get('Idempotency-Key'),
     );
     second.flush({ id: 'i-1', status: 'waiting_event', currentStep: 'vorher' });
     await answerStep(fixture, { ...STEP, step: 'vorher', ui: { title: 'Vorher' } });
-    expect(el.querySelector('h2')?.textContent).toBe('Vorher');
+    expect(view.el.querySelector('h2')?.textContent).toBe('Vorher');
   });
 
   it('marks a required checkbox and shows the rejection next to it (ADR 15)', async () => {
-    const { fixture, el } = setup();
+    const view = setup();
+    const { fixture } = view;
     const step: CurrentStep = {
       ...STEP,
       step: 'zustimmen',
@@ -322,8 +345,8 @@ describe('WfWorkflowRunner', () => {
       context: {},
     };
     await answerStep(fixture, step);
-    expect(el.textContent).toContain('Einverstanden *');
-    button(el, 'weiter').click();
+    expect(view.el.textContent).toContain('Einverstanden *');
+    button(view.el, 'weiter').click();
     http.expectOne('/api/instances/i-1/events').flush(
       {
         error: {
@@ -334,9 +357,9 @@ describe('WfWorkflowRunner', () => {
       },
       { status: 422, statusText: 'Unprocessable Entity' },
     );
-    await fixture.whenStable();
-    expect(el.querySelector('.wf-run__check-error')?.textContent).toContain('Bitte bestätigen.');
-    expect(el.querySelector('[data-field="ok"]')?.getAttribute('aria-invalid')).toBe('true');
-    expect(el.querySelector('wf-banner')).toBeNull();
+    await settle(fixture);
+    expect(view.el.querySelector('[part="error"]')?.textContent).toContain('Bitte bestätigen.');
+    expect(view.el.querySelector('[data-field="ok"]')?.getAttribute('aria-invalid')).toBe('true');
+    expect(view.el.querySelector('[part="banner"]')).toBeNull();
   });
 });

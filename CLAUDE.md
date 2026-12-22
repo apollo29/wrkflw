@@ -64,7 +64,8 @@ Arbeitsspeicher oder eigene der Host-App).
   Frontend-Build; `--ohne-frontend` lässt den Build aus). Scope-Test der CI:
   `bash tests/ci-scope-test.sh`. Kern ohne Slim allein: `tools/check-core.sh` (ADR 16)
 - Frontend (`cd frontend`): `npm ci`, `npm test` (Vitest), `npx ng build workflow-client`,
-  `npm run build:elements` (Web Components, ADR 19),
+  `npm run api:check` (öffentliche API des Clients), `npm run build:elements` (Web Components,
+  ADR 19; `npm ci` baut sie mit, nach Änderungen daran nötig, denn der Client liest `dist/`),
   `npx ng build demo`, `npx playwright test` (E2E; lokales Chromium per `PW_CHROMIUM_PATH`)
 
 ## Test-Erwartungen (IMPORTANT)

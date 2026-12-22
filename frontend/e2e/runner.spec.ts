@@ -1,3 +1,4 @@
+import { AxeBuilder } from '@axe-core/playwright';
 import { expect, Page, test } from '@playwright/test';
 
 async function startAntrag(page: Page): Promise<void> {
@@ -13,8 +14,8 @@ test.describe('Runner', () => {
     page,
   }) => {
     await startAntrag(page);
-    await expect(page.getByTestId('runner-page')).toContainText('Antrag A-1024');
-    await expect(page.getByTestId('runner-display')).toHaveText('1250');
+    await expect(page.locator('wf-runner [part="page"]')).toContainText('Antrag A-1024');
+    await expect(page.locator('wf-runner [part="value"]')).toHaveText('1250');
     const freigeben = page.getByRole('button', { name: 'Freigeben' });
 
     await page.locator('[data-field="bemerkung"]').fill('Alles in Ordnung');
@@ -31,15 +32,17 @@ test.describe('Runner', () => {
 
     await freigeben.click();
     await expect(page.getByRole('heading', { level: 2, name: 'Zusammenfassung' })).toBeVisible();
-    await expect(page.getByTestId('runner-display').first()).toHaveText('Alles in Ordnung');
-    await page.getByTestId('runner-back').click();
+    await expect(page.locator('wf-runner [part="value"]').first()).toHaveText('Alles in Ordnung');
+    await page.getByRole('button', { name: 'Ein Schritt zurück' }).click();
     await expect(page.getByRole('heading', { level: 2, name: 'Antrag prüfen' })).toBeVisible();
     await expect(page.locator('[data-field="bemerkung"]')).toHaveValue('Alles in Ordnung');
     await expect(page.getByText('Bereits hochgeladen.')).toBeVisible();
 
     await page.getByRole('button', { name: 'Freigeben' }).click();
     await page.getByRole('button', { name: 'Bestätigen' }).click();
-    await expect(page.getByTestId('runner-state')).toContainText('Der Ablauf ist abgeschlossen.');
+    await expect(page.locator('wf-runner [data-state]')).toContainText(
+      'Der Ablauf ist abgeschlossen.',
+    );
   });
 
   test('zweiter Ausgang «Ablehnen» und Tastatur', async ({ page }) => {
@@ -49,7 +52,9 @@ test.describe('Runner', () => {
     await page.keyboard.type('fehlt');
     await page.getByRole('button', { name: 'Ablehnen' }).focus();
     await page.keyboard.press('Enter');
-    await expect(page.getByTestId('runner-state')).toContainText('Der Ablauf ist abgeschlossen.');
+    await expect(page.locator('wf-runner [data-state]')).toContainText(
+      'Der Ablauf ist abgeschlossen.',
+    );
   });
 
   test('wartenden Durchlauf aus «Instanzen» bearbeiten', async ({ page }) => {
@@ -59,7 +64,9 @@ test.describe('Runner', () => {
     await expect(page.getByRole('heading', { level: 2, name: 'Antrag prüfen' })).toBeVisible();
     await expect(page.getByText('Subjekt: A-1024')).toBeVisible();
     await page.getByRole('button', { name: 'Ablehnen' }).click();
-    await expect(page.getByTestId('runner-state')).toContainText('Der Ablauf ist abgeschlossen.');
+    await expect(page.locator('wf-runner [data-state]')).toContainText(
+      'Der Ablauf ist abgeschlossen.',
+    );
     await page.getByRole('link', { name: '← Alle Durchläufe' }).click();
     await expect(page.getByText('Keine Durchläufe mit diesem Status.')).toBeVisible();
   });
@@ -72,6 +79,21 @@ test.describe('Runner', () => {
       await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
     ).toBeLessThanOrEqual(0);
   });
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`axe bei 320 px, ${colorScheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      await page.setViewportSize({ width: 320, height: 800 });
+      await startAntrag(page);
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .analyze();
+      expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(' | ')}`)).toEqual(
+        [],
+      );
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    });
+  }
 
   test('Bestätigungscode: falscher Code am Feld, richtiger geht weiter (ADR 13)', async ({
     page,
@@ -93,6 +115,6 @@ test.describe('Runner', () => {
 
     await code.fill('123456');
     await page.getByRole('button', { name: 'Bestätigen' }).click();
-    await expect(page.getByTestId('runner-state')).toContainText('abgeschlossen');
+    await expect(page.locator('wf-runner [data-state]')).toContainText('abgeschlossen');
   });
 });

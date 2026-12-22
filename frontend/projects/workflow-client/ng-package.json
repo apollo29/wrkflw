@@ -12,6 +12,7 @@
     }
   ],
   "allowedNonPeerDependencies": [
+    "@apollo29/workflow-elements",
     "@tiptap/core",
     "@tiptap/extension-image",
     "@tiptap/extension-table",
