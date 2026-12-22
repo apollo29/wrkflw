@@ -18,6 +18,4 @@ enum ValidationCode: string
     case ActionOnInvalid = 'action_on_invalid';
     case ApprovalInvalid = 'approval_invalid';
     case RuleViolation = 'rule_violation';
-    /** Nur ein Hinweis: `options`, das anders wirkt, als es aussieht (docs/schritt-ui.md). */
-    case OptionsSuspicious = 'options_suspicious';
 }

@@ -107,20 +107,6 @@ describe('EditorStore', () => {
     expect(store.canSave()).toBe(true);
   });
 
-  it('zeigt Hinweise der Engine, ohne das Speichern zu sperren', async () => {
-    await load();
-    store.update((m) => ({ ...m, name: 'x' }));
-    TestBed.tick();
-    vi.advanceTimersByTime(VALIDATE_DEBOUNCE_MS);
-    const warning = { code: 'options_suspicious', message: 'M', step: 'ende', transition: null };
-    http
-      .expectOne('/api/workflows/validate')
-      .flush({ valid: true, errors: [], warnings: [warning] });
-    expect(store.serverWarnings()).toEqual([warning]);
-    expect(store.errors()).toEqual([]);
-    expect(store.canSave()).toBe(true);
-  });
-
   it('saves and reports the new version (E-06)', async () => {
     await load();
     store.update((m) => ({ ...m, name: 'Antrag 2' }));

@@ -109,7 +109,6 @@ final readonly class DefinitionHandler
             'status' => $saved->status->value,
             'newVersion' => $saved->newVersion,
             'validation' => $report->toArray(),
-            'warnings' => $report->warningsToArray(),
         ]);
     }
 
@@ -123,11 +122,10 @@ final readonly class DefinitionHandler
             return ApiResult::ok([
                 'valid' => false,
                 'errors' => ApiError::definitionErrors($e),
-                'warnings' => [],
             ]);
         }
 
-        return ApiResult::ok(['valid' => $report->isValid(), 'errors' => $report->toArray(), 'warnings' => $report->warningsToArray()]);
+        return ApiResult::ok(['valid' => $report->isValid(), 'errors' => $report->toArray()]);
     }
 
     public function deleteVersion(ApiRequest $request): ApiResult

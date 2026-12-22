@@ -54,17 +54,6 @@ import { WfStepDetail } from './step-detail';
     @if (store.readOnly()) {
       <wf-banner tone="info">{{ 'editor.readOnly' | wfT }}</wf-banner>
     }
-    @if (store.serverWarnings().length > 0) {
-      <wf-banner
-        tone="info"
-        [heading]="'editor.issues.warnings' | wfT"
-        data-testid="editor-warnings"
-      >
-        @for (warning of store.serverWarnings(); track $index) {
-          <span>{{ warning.message }}</span>
-        }
-      </wf-banner>
-    }
 
     @if (store.loading()) {
       <p class="wf-muted">{{ 'editor.loading' | wfT }}</p>

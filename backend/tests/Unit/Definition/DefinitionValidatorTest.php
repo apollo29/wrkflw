@@ -24,31 +24,6 @@ final class DefinitionValidatorTest extends TestCase
         self::assertTrue($report->isValid(), implode("\n", $report->messages()));
     }
 
-    /** Hinweis, kein Fehler: Die Liste ist erlaubt, meint aber meist etwas anderes. */
-    public function testOptionsThatLookLikeValuesAreAWarning(): void
-    {
-        $warnings = function (mixed $options): array {
-            $report = $this->validator()->check(self::def([
-                'a' => ['type' => 'interactive', 'ui' => ['fields' => [['name' => 'stufe', 'options' => $options]]], 'transitions' => [['to' => 'b', 'event' => 'x']]],
-                'b' => [],
-            ]));
-            self::assertTrue($report->isValid());
-
-            return $report->warningsToArray();
-        };
-
-        foreach ([['1', '2', '3'], [1, 2], ['true', 'false'], ['Keine', '2'], 'kaputt'] as $options) {
-            $found = $warnings($options);
-            self::assertCount(1, $found, (string) json_encode($options));
-            self::assertSame(['options_suspicious', 'a'], [$found[0]['code'], $found[0]['step']]);
-            self::assertStringContainsString("Feld 'stufe'", $found[0]['message']);
-        }
-        self::assertStringContainsString('{"value": "1", "label": "…"}', $warnings(['1', '2'])[0]['message']);
-        foreach ([['Rot', 'Blau'], ['1' => 'Eins', '3' => '3'], [['value' => 1, 'label' => '1']], []] as $options) {
-            self::assertSame([], $warnings($options), (string) json_encode($options));
-        }
-    }
-
     public function testMissingStartStep(): void
     {
         $report = $this->validator()->check(self::def(['a' => []], start: 'x'));

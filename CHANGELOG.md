@@ -82,9 +82,7 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   (eingereichte Angaben, frühere Entscheide, Entscheid mit Rückfrage und Kommentar). Wer
   entscheiden darf und was verborgen bleibt, bestimmt der Server. Ereignis `wf-approval-decided`;
   Adressen eingereichter Dateien liefert die Host-App mit `fileUrl`.
-- **Prüfung, Hinweise (#45):** `ValidationReport::$warnings` und `warnings` in der API melden, was
-  das Speichern nicht verhindert; der Editor zeigt sie an. Erster Hinweis: `options_suspicious`
-  für Listen, deren Texte wie Werte aussehen.
+- **Doku (#45):** Migrationsleitfaden Kapitel 5 zur festen Bedeutung von `options`.
 - **«Zurück» (#45):** `goBack()` und `POST /instances/{id}/back` nehmen einen Idempotenz-Schlüssel;
   ein Doppelklick geht nur einen Schritt zurück. Führt «Zurück» aus einem Unter-Ablauf, zeigen
   beide Runner den Eltern-Ablauf (Angular: Ausgang `instanceChange`).

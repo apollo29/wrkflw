@@ -198,7 +198,6 @@ paths:
                 properties:
                   valid: { type: boolean }
                   errors: { type: array, items: { $ref: '#/components/schemas/ValidationError' } }
-                  warnings: { type: array, description: 'Hinweise; sie verhindern das Speichern nicht', items: { $ref: '#/components/schemas/ValidationError' } }
         '422': { $ref: '#/components/responses/Error' }
 
   /workflows/{def}:
@@ -241,7 +240,6 @@ paths:
                   status: { $ref: '#/components/schemas/DefinitionStatus' }
                   newVersion: { type: boolean }
                   validation: { type: array, items: { $ref: '#/components/schemas/ValidationError' } }
-                  warnings: { type: array, description: 'Hinweise; sie verhindern das Speichern nicht', items: { $ref: '#/components/schemas/ValidationError' } }
         '422': { description: '`invalid_definition` mit `details.errors` oder `validation_error`', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 
   /workflows/{def}/versions:
