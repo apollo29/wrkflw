@@ -170,7 +170,7 @@ export class WfSourceManager extends WfElement {
   #lists: Lists | null = null;
   #form: SourceForm | null = null;
   /** Eine Rückfrage zum Wechsel ist offen. */
-  #switching = false;
+  #switching: 'host' | 'user' | null = null;
   #listError: string | null = null;
   #loadError: string | null = null;
   #notice: { readonly ok: boolean; readonly text: string } | null = null;
@@ -314,11 +314,13 @@ export class WfSourceManager extends WfElement {
   protected override updated(changed: PropertyValues): void {
     super.updated(changed);
     syncSelects(this.renderRoot);
-    if (
-      !this.#switching &&
-      (asArea(this.area) !== this.#area || (this.sourceId || null) !== this.#id)
-    ) {
-      void this.#go(asArea(this.area), this.sourceId || null);
+    if (asArea(this.area) !== this.#area || (this.sourceId || null) !== this.#id) {
+      if (this.#switching === null) {
+        void this.#go(asArea(this.area), this.sourceId || null);
+      }
+    } else if (this.#switching === 'host' && this.#unsaved.asking) {
+      // Der Host ist zurück beim offenen Eintrag; die Rückfrage hat keinen Anlass mehr.
+      this.#confirm.close();
     }
   }
 
@@ -339,9 +341,9 @@ export class WfSourceManager extends WfElement {
   /** Öffnet einen Eintrag, einen neuen (`isNew`) oder keinen; fragt vorher nach offenen Änderungen. */
   async #go(area: SourceArea, id: string | null, isNew = false, byUser = false): Promise<void> {
     const before = this.#id;
-    this.#switching = true;
+    this.#switching = byUser ? 'user' : 'host';
     const ok = await this.#unsaved.mayDiscard();
-    this.#switching = false;
+    this.#switching = null;
     if (!ok) {
       this.#reflect();
       if (!byUser || this.#id !== before) {
@@ -383,7 +385,7 @@ export class WfSourceManager extends WfElement {
 
   /** Neu gespeichert: Das Element bleibt dabei, ausser ein Wechsel wartet schon. */
   #keep(): void {
-    if (!this.#switching) {
+    if (this.#switching === null) {
       this.#reflect();
       this.#changed();
     }

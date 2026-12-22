@@ -170,6 +170,8 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 - **Wechsel der API bei offenen Eingaben (#76):** Zeigt ein Element auf eine andere API (`api-base`, `config`),
   verwirft es offene Eingaben mit einem Hinweis. Bisher schickte «Speichern» sie an die neue und konnte dort einen
   gleichnamigen Eintrag ersetzen. Eine offene Rückfrage, etwa zum Löschen, schliesst sich. Neuer Text `state.discarded`.
+- **Rückfrage bei «Zurück» (#76):** Wechselt der Host während der Rückfrage zum offenen Eintrag zurück, schliesst
+  sie sich, und die Eingaben bleiben.
 - **Wechsel während des Speicherns (#76):** Er wartet auf das Ergebnis. Bisher bot die Rückfrage «Verwerfen» an,
   gespeichert wurde trotzdem. `save()` während eines laufenden Speicherns liefert dessen Ergebnis.
 - **Composer-Paket (#45):** ohne `backend/demo`; die Demo startet nur im Repository.

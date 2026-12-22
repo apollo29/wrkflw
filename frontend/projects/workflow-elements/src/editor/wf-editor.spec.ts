@@ -675,4 +675,16 @@ describe('<wf-editor>', () => {
     expect(has('dialog')).toBe(false);
     expect(api.saveDefinition).not.toHaveBeenCalled();
   });
+
+  it('schliesst die Rückfrage, wenn der Host zum offenen Workflow zurückkehrt', async () => {
+    await mount();
+    await set('definition-name', 'Geändert');
+    el.definitionId = 'frisch';
+    await settle();
+    expect(has('dialog')).toBe(true);
+    el.definitionId = 'alles';
+    await settle();
+    expect(has('dialog')).toBe(false);
+    expect(el.dirty).toBe(true);
+  });
 });

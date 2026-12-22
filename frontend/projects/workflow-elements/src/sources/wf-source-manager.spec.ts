@@ -836,6 +836,30 @@ describe('<wf-source-manager>', () => {
       ]);
     });
 
+    it('lässt Ja/Nein ohne geladene Modelle Ja/Nein', async () => {
+      const api = fakeApi();
+      api.dataModels.mockRejectedValue(new WfApiError(500, 'internal'));
+      const conditions = [{ field: 'neu', operator: '=', value: true }];
+      api.trigger.mockResolvedValue({ ...OFFENE, conditions });
+      await mount(api, { area: 'triggers', 'source-id': 'offene' });
+      await type('condition-0-value', 'false');
+      await save();
+      expect(api.updateTrigger.mock.lastCall![1].conditions).toEqual([
+        { field: 'neu', operator: '=', value: false },
+      ]);
+    });
+
+    it('lädt den Startkontext für eine neue Fassung des Ablaufs neu', async () => {
+      const api = fakeApi();
+      await mount(api, { area: 'triggers', 'source-id': 'offene' });
+      await el.refresh();
+      expect(api.definitionVersion).toHaveBeenCalledTimes(1);
+      api.definitions.mockResolvedValue({ definitions: [{ ...WORKFLOWS[0]!, version: 4 }] });
+      await el.refresh();
+      await settle();
+      expect(api.definitionVersion).toHaveBeenLastCalledWith('pruefung', 4, expect.anything());
+    });
+
     it('sagt beim Startkontext, wenn die Listen fehlen, und zeigt ihn nach dem neuen Versuch', async () => {
       const api = fakeApi();
       api.definitions.mockRejectedValueOnce(new WfApiError(500, 'internal'));
@@ -1200,5 +1224,22 @@ describe('<wf-source-manager>', () => {
     await type('connection-auth', 'basic');
     expect(input('connection-password').type).toBe('password');
     expect(input('connection-password').autocomplete).toBe('new-password');
+  });
+
+  it('schliesst die Rückfrage, wenn der Host zum offenen Eintrag zurückkehrt', async () => {
+    await mount(fakeApi(), open('offen'));
+    await type('connection-name', 'Geändert');
+    el.sourceId = 'antrag-api';
+    await settle();
+    expect($('dialog')).not.toBeNull();
+    el.sourceId = 'offen';
+    await settle();
+    expect($('dialog')).toBeNull();
+    expect(input('connection-name').value).toBe('Geändert');
+    // Die Rückfrage nach einem Klick im Element bleibt stehen.
+    await click('[data-source="antrag-api"]');
+    await el.refresh();
+    await settle();
+    expect($('dialog')).not.toBeNull();
   });
 });

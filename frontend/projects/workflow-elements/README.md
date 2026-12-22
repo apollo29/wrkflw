@@ -238,10 +238,6 @@ erklärt das Element, was fehlt; es fragt dafür `GET /capabilities`. Workflows 
 
 Ungespeicherte Änderungen schützt es wie `<wf-templates>`.
 
-Unter «Verwendet von» führt ein Klick in einen anderen Bereich. Damit «Zurück» wieder zum vorigen führt, legt der
-Host dafür einen eigenen Eintrag im Verlauf an (`history.pushState`) und setzt bei `popstate` `area` und `sourceId`
-aus der Adresse. So macht es [`backend/demo/host/app.js`](../../../backend/demo/host/app.js).
-
 ## `<wf-source-manager>`
 
 ```html
@@ -275,6 +271,10 @@ das Element, was fehlt; es fragt dafür `GET /capabilities`.
 | `::part` | `card`, `title`, `areas`, `button-area`, `layout`, `list`, `item`, `link`, `pill`, `hint`, `button`, `button-new`, `button-primary`, `button-danger`, `button-remove`, `form`, `subtitle`, `field`, `field-label`, `input`, `error`, `group`, `row`, `text`, `notice`, `actions`, `audit`, `audit-title`, `dialog`, `dialog-title`, `banner` |
 
 Ungespeicherte Änderungen schützt es wie `<wf-templates>`.
+
+Unter «Verwendet von» führt ein Klick in einen anderen Bereich. Damit «Zurück» wieder zum vorigen führt, legt der
+Host dafür einen eigenen Eintrag im Verlauf an (`history.pushState`) und setzt bei `popstate` `area` und `sourceId`
+aus der Adresse. So macht es [`backend/demo/host/app.js`](../../../backend/demo/host/app.js).
 
 ## `<wf-admin-nav>`
 

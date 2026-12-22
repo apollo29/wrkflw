@@ -115,7 +115,7 @@ export class WfTemplates extends WfElement {
   #edit: Edit | null = null;
   #saving: Edit | null = null;
   /** Eine Rückfrage zum Wechsel ist offen. */
-  #switching = false;
+  #switching: 'host' | 'user' | null = null;
   #listError: string | null = null;
   #loadError: string | null = null;
   #notice: { readonly ok: boolean; readonly text: string } | null = null;
@@ -200,11 +200,13 @@ export class WfTemplates extends WfElement {
 
   protected override updated(changed: PropertyValues): void {
     super.updated(changed);
-    if (
-      !this.#switching &&
-      (asType(this.type) !== this.#type || (this.templateId || null) !== this.#id)
-    ) {
-      void this.#go(asType(this.type), this.templateId || null);
+    if (asType(this.type) !== this.#type || (this.templateId || null) !== this.#id) {
+      if (this.#switching === null) {
+        void this.#go(asType(this.type), this.templateId || null);
+      }
+    } else if (this.#switching === 'host' && this.#unsaved.asking) {
+      // Der Host ist zurück beim offenen Eintrag; die Rückfrage hat keinen Anlass mehr.
+      this.#confirm.close();
     }
   }
 
@@ -213,9 +215,9 @@ export class WfTemplates extends WfElement {
   /** Öffnet eine Vorlage, eine neue (`isNew`) oder keine; fragt vorher nach offenen Änderungen. */
   async #go(type: TemplateType, id: string | null, isNew = false, byUser = false): Promise<void> {
     const before = this.#id;
-    this.#switching = true;
+    this.#switching = byUser ? 'user' : 'host';
     const ok = await this.#unsaved.mayDiscard();
-    this.#switching = false;
+    this.#switching = null;
     if (!ok) {
       this.#reflect();
       if (!byUser || this.#id !== before) {
@@ -267,7 +269,7 @@ export class WfTemplates extends WfElement {
 
   /** Neu gespeichert: Das Element bleibt dabei, ausser ein Wechsel wartet schon. */
   #keep(): void {
-    if (!this.#switching) {
+    if (this.#switching === null) {
       this.#reflect();
       this.#changed();
     }

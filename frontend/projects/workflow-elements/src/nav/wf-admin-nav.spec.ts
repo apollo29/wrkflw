@@ -78,4 +78,12 @@ describe('<wf-admin-nav>', () => {
     await settle();
     expect(links()).toHaveLength(4);
   });
+
+  it('zeigt nach einem Wechsel der API nichts mehr von der vorigen', async () => {
+    await mount(() => Promise.resolve({ dataSources: true, publications: true }), URLS);
+    expect(links()).toHaveLength(5);
+    el.config = { api: { capabilities: () => new Promise(() => undefined) } };
+    await settle();
+    expect(links()).toHaveLength(3);
+  });
 });

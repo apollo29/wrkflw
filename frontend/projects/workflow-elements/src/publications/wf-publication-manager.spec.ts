@@ -547,4 +547,16 @@ describe('<wf-publication-manager>', () => {
     await settle();
     expect($('[role=alert]')).toBeNull();
   });
+
+  it('schliesst die Rückfrage, wenn der Host zum offenen Eintrag zurückkehrt', async () => {
+    await mount(fakeApi(), 'anmeldung');
+    await type('#publication-heading', 'Geändert');
+    el.publication = 'kontakt';
+    await settle();
+    expect($('dialog')).not.toBeNull();
+    el.publication = 'anmeldung';
+    await settle();
+    expect($('dialog')).toBeNull();
+    expect(el.dirty).toBe(true);
+  });
 });

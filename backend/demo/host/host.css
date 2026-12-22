@@ -28,6 +28,11 @@ main {
   margin: 0 auto;
   padding: var(--wfb-space-4);
 }
+/* «Veröffentlichungen» passt sonst je nach Schrift nicht auf 320 px. */
+h1 {
+  font-size: 1.5rem;
+  overflow-wrap: anywhere;
+}
 a {
   color: var(--wfb-primary-fg);
 }
