@@ -7,7 +7,9 @@ export * from './lib/version';
 // Konfiguration und Texte
 export * from './lib/config/config';
 export * from './lib/i18n/i18n';
+export * from './lib/i18n/format-message';
 export * from './lib/i18n/messages.de';
+export * from './lib/i18n/messages.runner.de';
 
 // API
 export * from './lib/api/models';

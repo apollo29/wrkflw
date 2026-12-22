@@ -45,7 +45,7 @@ und `label` am Übergang.
 | `required` | Pflichtfeld ([ADR 15](adr/0015-pflichtfelder.md)) |
 | `sensitive` | heikles Feld ([ADR 18](adr/0018-freigaben.md)): die API gibt den Wert nicht aus |
 | `handler` | nur `file`: Prüfung der Host-App |
-| `options` | Beschriftungen zu Werten: `{"reise": "Reise"}` oder `[{"value": "reise", "label": "Reise"}]` |
+| `options` | Beschriftungen zu Werten, siehe unten |
 
 `required` und `sensitive` gelten nur bei genau `true`; der Text `"true"` zählt nicht.
 
@@ -57,7 +57,25 @@ und `label` am Übergang.
 | `display` | Wert aus dem Kontext, ohne Eingabe | nichts |
 | jede andere Art | wie `text` | Text |
 
-Eine Auswahlliste gibt es in 1.0 nicht: `options` beschriftet nur Werte, etwa in der Freigabe.
+### Beschriftungen (`options`)
+
+Eine Auswahlliste gibt es in 1.0 nicht: `options` beschriftet nur Werte, etwa an einem
+Anzeigefeld oder in der Freigabe.
+
+| Form | Bedeutung |
+| --- | --- |
+| `{"reise": "Reise"}` | Wert → Text |
+| `[{"value": "reise", "label": "Reise"}]` | dasselbe als Liste; ohne `label` gilt der Wert |
+| `["Nein", "Ja"]` | Text → **Position**: dasselbe wie `{"0": "Nein", "1": "Ja"}` |
+
+- Die API gibt `{"0": "Nein", "1": "Ja"}` als `["Nein", "Ja"]` aus, weil PHP beides gleich ablegt.
+  Weil ein einfacher Text für seine Position steht, bleibt die Zuordnung gleich.
+- `["1", "2", "3"]` beschriftet also den Wert `1` mit «2». Wer Werte selbst nennen will, nimmt
+  `{value, label}`; für Zahlen und `true`/`false` ist das immer die klarste Form.
+- Verglichen wird als Text: `1` und `"1"` sind gleich, `true` ist `"true"`.
+- Ein Wert ohne Beschriftung erscheint unverändert.
+- Beispiele, die Web Component, Angular-Runner und PHP-Renderer gemeinsam prüfen:
+  [`schema/options.examples.json`](schema/options.examples.json).
 
 ## Anzeigen und absenden
 

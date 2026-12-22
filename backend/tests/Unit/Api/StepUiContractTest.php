@@ -98,6 +98,24 @@ final class StepUiContractTest extends TestCase
         self::assertGreaterThan(5, $checked);
     }
 
+    /** PHP gibt leere Objekte und Schlüssel 0, 1, … als Liste aus; der Vertrag lässt beides zu. */
+    public function testOptionsAndEventLabelsSurviveTheApi(): void
+    {
+        $this->api->h->define(ApprovalDefinitions::spesenWith(['formular' => [
+            'type' => 'interactive',
+            'ui' => [
+                'eventLabels' => json_decode('{}', true),
+                'fields' => [['name' => 'betrag'], ['name' => 'art', 'type' => 'display', 'options' => json_decode('{"0": "Nein", "1": "Ja"}', true)]],
+            ],
+            'transitions' => [['to' => 'freigabe1', 'event' => 'weiter']],
+        ]]), 2);
+        $step = $this->send('GET /instances/{id}/current-step', ['id' => $this->start()]);
+
+        self::assertStringContainsString('"eventLabels":[]', self::text($step));
+        self::assertStringContainsString('"options":["Nein","Ja"]', self::text($step));
+        self::assertValid('currentStep', $step);
+    }
+
     public function testTheExamplesInTheSchemaAreValid(): void
     {
         $examples = self::schema()->examples ?? null;
@@ -134,6 +152,7 @@ final class StepUiContractTest extends TestCase
     public static function violations(): iterable
     {
         yield 'Feld ohne Namen' => ['', ['fields' => [['label' => 'A']]]];
+        yield 'Zahl als einfacher Eintrag in options' => ['', ['fields' => [['name' => 'a', 'options' => [1, 2]]]]];
         yield 'interner Feldname' => ['', ['fields' => [['name' => '__parent']]]];
         yield 'sensitive als Text' => ['', ['fields' => [['name' => 'a', 'sensitive' => 'true']]]];
         yield 'Schritt ohne Knöpfe-Liste' => ['currentStep', ['instanceId' => 'x', 'status' => 'running', 'step' => 'a']];

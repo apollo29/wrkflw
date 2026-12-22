@@ -1,3 +1,5 @@
+import { MESSAGES_RUNNER_DE } from './messages.runner.de';
+
 /**
  * Deutscher Nachrichtenkatalog. Jeder sichtbare Text der Library steht hier; Templates
  * verwenden nur Schlüssel. Platzhalter in geschweiften Klammern: `{n}`, `{id}` …
@@ -5,6 +7,8 @@
  * Die Host-App ersetzt Texte über `provideWorkflowAdmin({ messages: { … } })`.
  */
 export const MESSAGES_DE = {
+  ...MESSAGES_RUNNER_DE,
+
   // Navigation und Shell
   'app.title': 'Workflows',
   'nav.label': 'Bereiche',
@@ -37,25 +41,6 @@ export const MESSAGES_DE = {
   'dialog.unsaved.saveAndLeave': 'Speichern und verlassen',
   'dialog.unsaved.saveFailed': 'Speichern hat nicht geklappt. Die Änderungen sind noch da.',
   'state.unsaved': 'Ungespeicherte Änderungen',
-
-  // Status eines Durchlaufs (aus 2.x workflow.status.ts)
-  'status.instance.running': 'Läuft',
-  'status.instance.waiting_event': 'Wartet auf eine Rückmeldung',
-  'status.instance.waiting_timer': 'Wartet auf den nächsten Termin',
-  'status.instance.completed': 'Abgeschlossen',
-  'status.instance.failed': 'Fehlgeschlagen',
-  'status.instance.cancelled': 'Abgebrochen',
-  'status.instance.rejected': 'Abgelehnt',
-  'status.instance.waitingText.running': 'Läuft im Hintergrund …',
-  'status.instance.waitingText.cancelled': 'Der Ablauf wurde abgebrochen.',
-  'status.instance.waitingText.waiting_event':
-    'Wartet auf eine Rückmeldung von aussen – hier ist gerade nichts zu tun.',
-  'status.instance.waitingText.waiting_timer':
-    'Wartet auf den nächsten Termin – es geht automatisch weiter.',
-  'status.instance.finishedText.completed': 'Der Ablauf ist abgeschlossen.',
-  'status.instance.finishedText.failed': 'Der Ablauf ist abgebrochen.',
-  'status.instance.finishedText.cancelled': 'Der Ablauf wurde abgebrochen.',
-  'status.instance.finishedText.rejected': 'Die Freigabe wurde abgelehnt.',
 
   // Status einer Definition
   'status.definition.active': 'Aktiv',
@@ -808,26 +793,6 @@ export const MESSAGES_DE = {
   'sources.when.hours': 'vor {n} Std.',
   'sources.when.days': 'vor {n} Tag(en)',
 
-  // Runner (F-50 bis F-56)
-  'runner.label': 'Schritt',
-  'runner.loading': 'Wird geladen …',
-  'runner.interactive': 'Bitte ausfüllen',
-  'runner.waitingSub': 'Wartet auf einen Unter-Ablauf – es geht automatisch weiter.',
-  'runner.refresh': 'Aktualisieren',
-  'runner.retry': 'Erneut versuchen',
-  'runner.back': 'Ein Schritt zurück',
-  'runner.error': 'Das hat nicht geklappt: {message}',
-  'runner.sending': 'Wird gesendet …',
-  'runner.stillRunning': 'Das dauert länger als erwartet. Später nochmals nachsehen.',
-  'runner.yes': 'Ja',
-  'runner.no': 'Nein',
-  'runner.empty': '—',
-  'runner.file.choose': 'Datei wählen',
-  'runner.file.checking': 'Wird geprüft …',
-  'runner.file.done': 'Hochgeladen: {name}',
-  'runner.file.stored': 'Bereits hochgeladen.',
-  'runner.file.unavailable': 'Datei-Upload nur über die Seite der Anwendung.',
-  'runner.file.failed': 'Der Upload hat nicht geklappt. Bitte nochmals versuchen.',
   'runner.page.back': '← Alle Durchläufe',
   'runner.page.subject': 'Subjekt: {subject}',
   'instances.edit': 'Bearbeiten',
@@ -860,15 +825,6 @@ export const MESSAGES_DE = {
   'theme.light': 'Hell',
   'theme.dark': 'Dunkel',
   'theme.label': 'Darstellung',
-
-  // Fehler der API
-  'error.network': 'Der Server ist nicht erreichbar. Bitte die Verbindung prüfen.',
-  'error.unauthorized': 'Bitte anmelden.',
-  'error.forbidden': 'Dafür fehlt das Recht.',
-  'error.not_found': 'Nicht gefunden.',
-  'error.internal_error': 'Auf dem Server ist ein Fehler aufgetreten.',
-  'error.unknown': 'Etwas hat nicht geklappt.',
-  'error.fieldsTitle': 'Bitte die markierten Angaben prüfen.',
 } as const;
 
 export type WfMessageKey = keyof typeof MESSAGES_DE;

@@ -27,16 +27,16 @@ import {
   displayValue,
   initialValues,
   newEventKey,
+  optionLabel,
   parseStepUi,
   payloadFor,
   renderTemplate,
+  RUNNER_POLL_LIMIT_MS,
+  RUNNER_POLL_MS,
   RunnerField,
   runnerState,
+  stateMessageKey,
 } from './runner-model';
-
-/** Abfrage, solange der Durchlauf im Hintergrund läuft. */
-export const RUNNER_POLL_MS = 800;
-export const RUNNER_POLL_LIMIT_MS = 120_000;
 
 interface FileState {
   readonly status: 'checking' | 'done' | 'rejected';
@@ -241,19 +241,7 @@ export class WfWorkflowRunner {
 
   protected readonly stateText = computed(() => {
     const s = this.step();
-    if (!s) {
-      return '';
-    }
-    if (s.finished) {
-      return this.i18n.tDynamic(`status.instance.finishedText.${s.status}`);
-    }
-    if (s.status === 'running' && this.stillRunning()) {
-      return this.i18n.t('runner.stillRunning');
-    }
-    if (s.status === 'waiting_event' && !s.interactive) {
-      return this.i18n.t('runner.waitingSub');
-    }
-    return this.i18n.tDynamic(`status.instance.waitingText.${s.status}`);
+    return s ? this.i18n.tDynamic(stateMessageKey(s, this.stillRunning())) : '';
   });
 
   protected readonly liveText = computed(() => {
@@ -286,7 +274,8 @@ export class WfWorkflowRunner {
   }
 
   protected shown(f: RunnerField): string | boolean | null {
-    return displayValue(this.step()?.context[f.name]);
+    const value = this.step()?.context[f.name];
+    return optionLabel(f.options, value) ?? displayValue(value);
   }
 
   protected fileHint(f: RunnerField): string | null {

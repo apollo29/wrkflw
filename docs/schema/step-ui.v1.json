@@ -15,7 +15,7 @@
     "showSensitive": { "type": "array", "items": { "type": "string" }, "description": "Kontext-Schlüssel, die eine öffentliche Seite der Host-App an diesem Schritt zeigen darf. Die Engine wertet das nicht aus; Werte von Feldern mit `sensitive` hebt es nicht auf." },
     "templateId": { "type": "string", "deprecated": true, "description": "2.x, ersetzt durch `template`." },
     "events": { "type": "array", "deprecated": true, "description": "2.x. Die Knöpfe ergeben sich aus den Übergängen mit `event`." },
-    "eventLabels": { "type": "object", "additionalProperties": { "type": "string" }, "deprecated": true, "description": "2.x, ersetzt durch `label` am Übergang." }
+    "eventLabels": { "type": ["object", "array"], "additionalProperties": { "type": "string" }, "maxItems": 0, "deprecated": true, "description": "2.x, ersetzt durch `label` am Übergang. Ein leeres Objekt gibt die API als leere Liste aus." }
   },
   "examples": [
     {
@@ -52,14 +52,14 @@
         "sensitive": { "type": "boolean", "description": "Heikles Feld (ADR 18), nur bei genau `true`. Die API gibt den Wert nicht aus, ausser im offenen Formular, das ihn abfragt." },
         "handler": { "type": "string", "description": "Nur `file`: Prüfung der Host-App für die hochgeladene Datei." },
         "options": {
-          "description": "Beschriftungen zu Werten: Wert → Text oder eine Liste.",
+          "description": "Beschriftungen zu Werten: Wert → Text, oder eine Liste aus `{value, label}`. Ein einfacher Text in der Liste steht für den Wert seiner Position (0, 1, …): `[\"Nein\", \"Ja\"]` ist dasselbe wie `{\"0\": \"Nein\", \"1\": \"Ja\"}`, und so gibt die API Letzteres auch aus.",
           "oneOf": [
             { "type": "object", "additionalProperties": { "type": "string" } },
             {
               "type": "array",
               "items": {
                 "anyOf": [
-                  { "type": ["string", "number"] },
+                  { "type": "string" },
                   { "type": "object", "required": ["value"], "properties": { "value": { "type": ["string", "number", "boolean"] }, "label": { "type": "string" } } }
                 ]
               }

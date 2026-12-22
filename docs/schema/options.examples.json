@@ -1,0 +1,20 @@
+{
+  "description": "Beschriftungen zu Werten (`options`, docs/schritt-ui.md). Web Component, Angular-Runner und PHP-Renderer prüfen dieselben Fälle; `label` null heisst: Der Wert erscheint unverändert.",
+  "examples": [
+    { "options": { "reise": "Reise" }, "value": "reise", "label": "Reise" },
+    { "options": { "reise": "Reise" }, "value": "hotel", "label": null },
+    { "options": { "reise": 5 }, "value": "reise", "label": null },
+    { "options": { "0": "Nein", "1": "Ja" }, "value": 1, "label": "Ja" },
+    { "options": ["Nein", "Ja"], "value": 0, "label": "Nein" },
+    { "options": ["Nein", "Ja"], "value": "1", "label": "Ja" },
+    { "options": ["Rot", "Blau"], "value": "Rot", "label": null },
+    { "options": [{ "value": "reise", "label": "Reise" }], "value": "reise", "label": "Reise" },
+    { "options": [{ "value": true, "label": "Einverstanden" }], "value": true, "label": "Einverstanden" },
+    { "options": [{ "value": false, "label": "Nicht einverstanden" }], "value": false, "label": "Nicht einverstanden" },
+    { "options": [{ "value": 7 }], "value": "7", "label": "7" },
+    { "options": [null, 5, { "label": "x" }], "value": "0", "label": null },
+    { "options": "kaputt", "value": "a", "label": null },
+    { "options": { "a": "A" }, "value": { "a": 1 }, "label": null },
+    { "options": { "a": "A" }, "value": null, "label": null }
+  ]
+}

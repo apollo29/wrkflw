@@ -2,11 +2,15 @@ import type { CurrentStep } from '../api/models';
 import {
   displayValue,
   initialValues,
+  optionLabel,
+  parseOptions,
   parseStepUi,
   payloadFor,
   renderTemplate,
   runnerState,
+  stateMessageKey,
 } from './runner-model';
+import OPTIONS from '../../../../../../docs/schema/options.examples.json';
 import contract from '../../../../../../docs/schema/step-ui.v1.json';
 
 const step = (patch: Partial<CurrentStep>): CurrentStep => ({
@@ -107,6 +111,25 @@ describe('runner-model', () => {
     expect(displayValue(null)).toBeNull();
     expect(displayValue('')).toBeNull();
     expect(displayValue({ a: 1 })).toBeNull();
+  });
+
+  it('ordnet Werten ihre Beschriftung zu, gleich wie der PHP-Renderer (docs/schema)', () => {
+    expect(OPTIONS.examples.length).toBeGreaterThan(10);
+    for (const { options, value, label } of OPTIONS.examples) {
+      expect(optionLabel(parseOptions(options), value), JSON.stringify(options)).toBe(label);
+    }
+  });
+
+  it('nennt den Grund des Wartens', () => {
+    const waiting = { interactive: false } as const;
+    expect(stateMessageKey(step({ ...waiting, type: 'approval' }))).toBe('runner.waitingApproval');
+    expect(stateMessageKey(step({ ...waiting, type: 'automatic' }))).toBe('runner.waitingSub');
+    expect(stateMessageKey(step({ ...waiting, status: 'running' }), true)).toBe(
+      'runner.stillRunning',
+    );
+    expect(stateMessageKey(step({ status: 'rejected', finished: true }))).toBe(
+      'status.instance.finishedText.rejected',
+    );
   });
 
   it('derives the runner state (F-22, F-23)', () => {
