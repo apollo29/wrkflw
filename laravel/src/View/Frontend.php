@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Laravel\View;
 
+use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Foundation\Vite;
 use Illuminate\Http\Request;
+use Illuminate\Log\LogManager;
 use Illuminate\Routing\UrlGenerator;
 use Illuminate\View\ComponentAttributeBag;
 use WorkflowEngine\Form\FormMessages;
@@ -65,8 +67,12 @@ final readonly class Frontend
             return rtrim($base, '/') . '/' . self::SCRIPT . '?v=' . $shipped;
         }
         $published = self::version($this->app->publicPath(self::ASSETS));
-        if ($published !== $shipped && $this->app->hasDebugModeEnabled()) {
-            throw ConfigurationException::assetsOutdated();
+        if ($published !== $shipped) {
+            $outdated = ConfigurationException::assetsOutdated();
+            if ($this->app->hasDebugModeEnabled()) {
+                throw $outdated;
+            }
+            $this->warnOnceADay($outdated->getMessage());
         }
 
         return $this->app->make(UrlGenerator::class)->asset(self::ASSETS . '/' . self::SCRIPT) . '?v=' . ($published ?? $shipped);
@@ -94,6 +100,18 @@ final readonly class Frontend
             'messages' => $messages ?? $this->settings->named('messages'),
             'locale' => $locale ?? $this->settings->text('locale'),
         ], static fn (mixed $value): bool => $value !== null && $value !== []), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
+    /** Die Seite läuft weiter, auch wenn der Cache der App gerade nicht antwortet. */
+    private function warnOnceADay(string $message): void
+    {
+        try {
+            if ($this->app->make(CacheFactory::class)->store()->add('wrkflw.assets-outdated', true, 86_400)) {
+                $this->app->make(LogManager::class)->channel($this->settings->text('log.channel'))->warning($message);
+            }
+        } catch (\Throwable) {
+            // Ohne Cache liesse sich die Warnung nicht drosseln.
+        }
     }
 
     private function formPath(string $path): ?string

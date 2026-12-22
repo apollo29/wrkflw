@@ -86,7 +86,7 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   bekommen 404.
 - **Laravel-Integration, Oberfläche (#46, ADR 20):** Blade-Komponenten für alle Elemente (`<x-wrkflw::runner>`,
   `<x-wrkflw::editor>` …) und `<x-wrkflw::scripts>` für den `<head>`. Die Skripte liegen fertig im Paket
-  (`vendor:publish --tag=wrkflw-assets`), ohne Node, Import-Map und Inline-Skript; Nonce, Turbo und Livewire sind
+  (`vendor:publish --tag=wrkflw-assets`), ohne Node, Import-Map und Inline-Skript; Nonce und Turbo sind
   berücksichtigt. Dazu Formulare ohne JavaScript im Layout der App, Datei-Upload und eigene Texte (`forms`, `files`,
   `messages`). Seitenvorlagen brauchen dort `symfony/html-sanitizer`. Anleitung: `docs/laravel.md`.
 - **Upload für den Runner (#46):** `StepForms::upload()` nimmt eine einzelne Datei an und liest die Datei-Prüfung aus der

@@ -7,7 +7,9 @@ namespace WorkflowEngine\Laravel\Tests;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Vite;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Event;
 use Illuminate\View\ViewException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use WorkflowEngine\Laravel\Tests\Support\DiskUploads;
@@ -126,6 +128,40 @@ final class ViewTest extends TestCase
         }
         $this->set('assets', 'https://cdn.example.org/wrkflw/');
         self::assertMatchesRegularExpression('~src="https://cdn\.example\.org/wrkflw/wf-laravel\.js\?v=[0-9a-f]{12}"~', $this->render('<x-wrkflw::scripts />'));
+    }
+
+    /** In Produktion läuft die Seite weiter; das Log nennt den Befehl, einmal am Tag. */
+    public function testOutdatedFilesAreLoggedOnceInProduction(): void
+    {
+        $this->service(Repository::class)->set('app.debug', false);
+        /** @var \ArrayObject<int, string> $warnings */
+        $warnings = new \ArrayObject();
+        Event::listen(static function (MessageLogged $entry) use ($warnings): void {
+            $warnings[] = $entry->level . ': ' . $entry->message;
+        });
+        $this->artisanOk('vendor:publish --tag=wrkflw-assets');
+        $this->render('<x-wrkflw::scripts />');
+        self::assertCount(0, $warnings);
+
+        file_put_contents($this->public . '/vendor/wrkflw/manifest.json', '{"wf-laravel.js":"alt"}');
+        foreach ([1, 2] as $_) {
+            $this->laravel()->forgetScopedInstances();
+            self::assertStringContainsString('?v=alt"', $this->render('<x-wrkflw::scripts />'));
+        }
+        self::assertCount(1, $warnings);
+        self::assertStringStartsWith('warning: ', (string) $warnings[0]);
+        self::assertStringContainsString('vendor:publish --tag=wrkflw-assets --force', (string) $warnings[0]);
+
+        $this->travel(25)->hours();
+        $this->render('<x-wrkflw::scripts />');
+        self::assertCount(2, $warnings);
+    }
+
+    /** Eine Warnung darf die Seite nicht kosten. */
+    public function testABrokenCacheDoesNotBreakThePage(): void
+    {
+        $this->service(Repository::class)->set(['app.debug' => false, 'cache.default' => 'fehlt']);
+        self::assertStringContainsString('wf-laravel.js', $this->render('<x-wrkflw::scripts />'));
     }
 
     public function testTheViewsCanBeCached(): void

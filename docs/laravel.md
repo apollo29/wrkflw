@@ -201,8 +201,8 @@ php artisan vendor:publish --tag=wrkflw-assets --force   # nach jedem Update, na
 ```
 
 Läuft in der `composer.json` der App nach jedem Update `vendor:publish --tag=laravel-assets --force`, wie in einer neuen
-Laravel-App, geschieht das von selbst. Mit `APP_DEBUG=true` melden veraltete Dateien einen Fehler. Node und Vite
-braucht es nicht.
+Laravel-App, geschieht das von selbst. Veraltete oder fehlende Dateien ergeben mit `APP_DEBUG=true` einen
+Fehler, sonst höchstens einmal am Tag eine Warnung im Log. Node und Vite braucht es nicht.
 
 ```blade
 <head>
@@ -319,7 +319,8 @@ Mit Trusted Types zusätzlich `trusted-types lit-html dompurify`, in Vorlagen un
 
 `<x-wrkflw::scripts>` gehört in den `<head>` jeder Seite, dann stimmt das CSRF-Token nach jeder Navigation. Neue Elemente
 lädt das Skript selbst nach, auch aus einem Turbo-Frame. Nach einem Update des Pakets lädt die nächste Navigation die ganze
-Seite neu (`data-turbo-track`, `data-navigate-track`).
+Seite neu (`data-turbo-track`, `data-navigate-track`). Geprüft ist das mit Turbo; mit `wire:navigate` von Livewire ist es
+noch nicht getestet.
 
 ## Hintergrundlauf und Queue
 
