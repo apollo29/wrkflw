@@ -314,6 +314,22 @@ describe('WfTemplateManager', () => {
       },
     );
 
+    it('shows no usage of the template opened before', async () => {
+      const { harness, el } = await setup('/vorlagen?id=antrag-ok');
+      http.expectOne('/api/templates/antrag-ok').flush(TEMPLATE);
+      await settle(harness);
+      const usageA = http.expectOne('/api/templates/antrag-ok/usage');
+      http.expectOne('/api/workflows').flush({ definitions: [] });
+      q<HTMLButtonElement>(el, 'templates-new')!.click();
+      await settle(harness);
+      usageA.flush({
+        templateId: 'antrag-ok',
+        usage: [{ definitionId: 'antrag', version: 3, step: 'bestaetigung' }],
+      });
+      await settle(harness);
+      expect(el.textContent).not.toContain('bestaetigung');
+    });
+
     it('keeps the template opened meanwhile when saving succeeds', async () => {
       const { harness, el, saveA, openB } = await switchWhileSaving();
       await openB();

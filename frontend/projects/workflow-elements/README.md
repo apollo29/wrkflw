@@ -8,6 +8,7 @@ Angular). Fertige ESM-Bundles, der Host baut nichts. Hintergrund:
 | --- | --- | --- |
 | `wf-elements.js` | `@apollo29/workflow-elements` | `<wf-runner>`, `<wf-approvals>`, `<wf-approval>`, `<wf-overview>` |
 | `wf-templates.js` | `@apollo29/workflow-elements/templates` | `<wf-templates>` mit HTML-Editor (TipTap), fünfmal so gross |
+| `wf-editor.js` | `@apollo29/workflow-elements/editor` | `<wf-editor>`; lädt bei Bedarf `wf-templates.js` nach |
 
 ## Einbinden
 
@@ -38,7 +39,7 @@ braucht dafür keine Ausnahme. Die Lizenztexte der enthaltenen Bibliotheken steh
 ## Einstellungen
 
 `configureWorkflowElements()` gilt für die ganze Seite, die Property `config` für ein Element (sie
-geht vor). Beides darf nach dem Einhängen kommen und gilt für beide Bundles.
+geht vor). Beides darf nach dem Einhängen kommen und gilt für alle Bundles.
 
 | Einstellung | Bedeutung |
 | --- | --- |
@@ -46,10 +47,10 @@ geht vor). Beides darf nach dem Einhängen kommen und gilt für beide Bundles.
 | `headers` | `() => ({…})`, auch asynchron |
 | `credentials` | Cookies, Standard `same-origin` |
 | `uploadFile` | `(file, {handler, instanceId, step, field}) => Promise<{value} \| {rejected}>`; ohne sie zeigt ein Datei-Feld nur einen Hinweis |
-| `messages` | ersetzt einzelne Texte; Schlüssel in `MESSAGES_ELEMENTS_DE` und `MESSAGES_TEMPLATES` |
-| `uploadImage` | `(file) => Promise<string>`: Adresse eines Bildes für eine Vorlage, `https://…` oder `/…`; ohne sie gibt es nur «Bild-URL» |
+| `messages` | ersetzt einzelne Texte; Schlüssel in `MESSAGES_ELEMENTS_DE`, `MESSAGES_TEMPLATES` und `MESSAGES_EDITOR` |
+| `uploadImage` | `(file) => Promise<string>`: Adresse eines Bildes für eine Vorlage oder E-Mail, `https://…` oder `/…`; ohne sie gibt es nur «Bild-URL» |
 | `fileUrl` | `({approvalId, instanceId, step, field, value}) => string \| null`: Adresse einer eingereichten Datei für `<wf-approval>`; ohne sie steht nur «Datei vorhanden» |
-| `api` | eigener Zugang zur API statt `fetch`; es genügt, was die Elemente der Seite brauchen (`WfRunnerApi`, `WfApprovalApi`, `WfOverviewApi`, `WfTemplatesApi`) |
+| `api` | eigener Zugang zur API statt `fetch`; es genügt, was die Elemente der Seite brauchen (`WfRunnerApi`, `WfApprovalApi`, `WfOverviewApi`, `WfTemplatesApi`, `WfEditorApi`) |
 
 ## `<wf-runner>`
 
@@ -109,7 +110,7 @@ liefert. Auch den Zugriff auf eine Datei hinter `fileUrl` muss der Host prüfen.
 
 Alle Abläufe mit Suche, Status, Durchläufen und älteren Versionen; entfernen lässt sich, worauf kein
 Durchlauf mehr verweist. Die Adressen sind freiwillig: Ohne sie stehen Texte statt Links da. Die API
-verlangt hier und bei `<wf-templates>` das Admin-Recht; Seiten damit schützt der Host zusätzlich.
+verlangt hier, bei `<wf-templates>` und bei `<wf-editor>` das Admin-Recht; Seiten damit schützt der Host zusätzlich.
 
 | | |
 | --- | --- |
@@ -146,6 +147,32 @@ Vorlage überschreibt nie eine bestehende.
 Bilder zeigt der Browser nur, wenn die Content-Security-Policy ihre Adressen erlaubt (`img-src`).
 Aus der Zwischenablage eingefügte Inline-Stile verwirft der Browser unter einer strengen Policy.
 
+## `<wf-editor>`
+
+```html
+<script type="module" src="/vendor/wrkflw/wf-editor.js" nonce="{{ $nonce }}"></script>
+<wf-editor api-base="/api/wrkflw" definition-id="antrag" overview-url="/workflows"></wf-editor>
+```
+
+Bearbeitet einen Workflow: Ablauf-Vorschau, Schritte aller Arten samt Freigaben, Felder, Übergänge
+und die JSON-Ansicht. Ohne `definition-id` beginnt ein neuer; nach dem ersten Speichern führt das
+Element sie nach. `version` zeigt eine ältere Fassung, schreibgeschützt.
+
+| | |
+| --- | --- |
+| Attribute | `api-base`, `definition-id`, `version`, `overview-url` |
+| Property | `dirty` (nur lesen): Es gibt ungespeicherte Änderungen |
+| Methoden | `save()`; `refresh()` holt die Auswahllisten neu, z. B. nach einer neuen Vorlage |
+| Ereignis | `wf-definition-saved`; `detail`: `{definitionId, version, status, created}`; bei `created` passt der Host die Adresse der Seite an |
+| `::part` | `actions`, `banner`, `button`, `button-danger`, `button-primary`, `button-remove`, `button-step`, `card`, `checkbox`, `detail`, `dialog`, `dialog-title`, `error`, `field`, `field-label`, `flow`, `flow-frame`, `group`, `head`, `hint`, `input`, `issues`, `item`, `layout`, `link`, `list`, `notice`, `pill`, `source`, `subtitle`, `text`, `tile`, `title`, `variables`; vom HTML-Editor dieselben wie bei `<wf-templates>` |
+
+`wf-templates.js` liegt in derselben Version daneben. Das Element lädt es erst, wenn eine Aktion ein
+HTML-Feld hat; fehlt die Datei, lässt sich dort der Quelltext bearbeiten.
+
+Angaben, die der Editor nicht kennt, bleiben beim Speichern erhalten. Ungespeicherte Änderungen
+schützt er wie `<wf-templates>`. Hat jemand anders den Workflow inzwischen geändert, fragt er, bevor
+er ihn ersetzt.
+
 ## Gestalten
 
 Schrift und Textfarbe erbt das Element; ohne Tokens gelten die Systemfarben des Browsers.
@@ -162,7 +189,8 @@ wf-runner::part(title) { font-size: 1.5rem; }
 Weitere Tokens: `--wfb-bg`, `--wfb-text`, `--wfb-text-muted`, `--wfb-primary-fg`, `--wfb-border`,
 `--wfb-border-strong`, `--wfb-radius-sm`, `--wfb-err-fg`, `--wfb-err-bg`, `--wfb-err-bd`,
 `--wfb-space-1` bis `--wfb-space-4`; in der Übersicht `--wfb-radius-full`, `--wfb-ok-*` und die Farben
-der Schritt-Arten (`--wfb-auto-fg`, `--wfb-int-fg`, …), im HTML-Editor `--wfb-primary-soft`.
+der Schritt-Arten (`--wfb-auto-fg`, `--wfb-int-fg`, …), im HTML-Editor `--wfb-primary-soft`, im
+Editor `--wfb-space-6` und `--wfb-font-mono` (für Namen und Ausdrücke).
 
 ## Abgelaufene Sitzung
 

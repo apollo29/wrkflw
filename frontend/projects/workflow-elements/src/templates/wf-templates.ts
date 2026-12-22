@@ -20,6 +20,7 @@ import { ConfirmController } from '../confirm';
 import { WfElement } from '../element';
 import { MESSAGES_ELEMENTS_DE } from '../messages.de';
 import { baseStyles, listStyles } from '../styles';
+import { UnsavedController } from '../unsaved';
 import { fillUrl } from '../urls';
 import { MESSAGES_TEMPLATES } from './messages.de';
 import { templatesStyles } from './styles';
@@ -110,6 +111,10 @@ export class WfTemplates extends WfElement {
 
   constructor() {
     super();
+    new UnsavedController(this, {
+      mayDiscard: () => this.#mayDiscard(),
+      discard: () => (this.#edit = null),
+    });
     this.type = null;
     this.templateId = null;
     this.editorUrl = null;
@@ -159,7 +164,6 @@ export class WfTemplates extends WfElement {
     this.stop();
     this.#listError = null;
     this.#api = this.connect();
-    document.addEventListener('turbo:before-visit', this.#onVisit);
     if (!this.dirty) {
       this.#type = asType(this.type);
       this.#id = this.templateId || null;
@@ -178,18 +182,10 @@ export class WfTemplates extends WfElement {
     this.#listLoad = null;
     this.#load?.abort();
     this.#load = null;
-    document.removeEventListener('turbo:before-visit', this.#onVisit);
-    window.removeEventListener('beforeunload', onUnload);
   }
 
   protected override updated(changed: PropertyValues): void {
     super.updated(changed);
-    // Nur bei Bedarf: Der Empfänger hält die Seite aus dem Zurück-Speicher des Browsers.
-    if (this.dirty && this.isConnected) {
-      window.addEventListener('beforeunload', onUnload);
-    } else {
-      window.removeEventListener('beforeunload', onUnload);
-    }
     if (
       !this.#switching &&
       (asType(this.type) !== this.#type || (this.templateId || null) !== this.#id)
@@ -197,25 +193,6 @@ export class WfTemplates extends WfElement {
       void this.#go(asType(this.type), this.templateId || null);
     }
   }
-
-  readonly #onVisit = (event: Event): void => {
-    if (event.defaultPrevented || !this.dirty) {
-      return;
-    }
-    event.preventDefault();
-    const { url } = (event as CustomEvent<{ readonly url: string }>).detail;
-    void this.#mayDiscard().then((ok) => {
-      if (ok) {
-        this.#edit = null;
-        const { Turbo } = globalThis as { Turbo?: { visit(url: string): void } };
-        if (Turbo) {
-          Turbo.visit(url);
-        } else {
-          location.assign(url);
-        }
-      }
-    });
-  };
 
   // ------------------------------------------------------------ Auswahl
 
@@ -651,6 +628,7 @@ export class WfTemplates extends WfElement {
             id="template-id"
             part="input"
             autocomplete="off"
+            maxlength="64"
             .value=${live(draft.id)}
             ?readonly=${!isNew || saving}
             placeholder=${this.t('templates.id.placeholder')}
@@ -737,6 +715,7 @@ export class WfTemplates extends WfElement {
         id=${`template-${key}`}
         part="input"
         autocomplete="off"
+        maxlength=${key === 'name' ? 255 : 1024}
         .value=${live(value)}
         @input=${(e: Event) => this.#patch({ [key]: (e.target as HTMLInputElement).value })}
       />
@@ -781,10 +760,4 @@ export class WfTemplates extends WfElement {
         })}
       </ul>`;
   }
-}
-
-function onUnload(event: BeforeUnloadEvent): void {
-  event.preventDefault();
-  // Ältere Browser brauchen einen gesetzten Rückgabewert.
-  event.returnValue = '';
 }

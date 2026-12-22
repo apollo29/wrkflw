@@ -32,7 +32,7 @@ final class DefinitionApiTest extends TestCase
     {
         $saved = $this->save(ApiDefinitions::antrag());
         self::assertSame(201, $saved->getStatusCode(), (string) $saved->getBody());
-        self::assertSame(['id' => 'antrag', 'version' => 1, 'status' => 'active', 'newVersion' => true, 'validation' => []], ApiHarness::json($saved));
+        self::assertSame(['id' => 'antrag', 'version' => 1, 'status' => 'active', 'newVersion' => true, 'validation' => []], array_diff_key(ApiHarness::json($saved), ['revision' => true]));
 
         $list = $this->api->send('GET', '/workflows');
         self::assertSame('antrag', ApiHarness::at($list, 'definitions.0.id'));
@@ -46,6 +46,62 @@ final class DefinitionApiTest extends TestCase
         self::assertFalse(ApiHarness::at($get, 'readOnly'));
         self::assertSame('erfassen', ApiHarness::at($get, 'definition.startStep'));
         self::assertSame(404, $this->api->send('GET', '/workflows/gibts-nicht')->getStatusCode());
+    }
+
+    /**
+     * @param array<string, mixed> $guard
+     */
+    private function saveWith(array $guard, string $name, string $status = 'active'): \Psr\Http\Message\ResponseInterface
+    {
+        return $this->api->send('POST', '/workflows/antrag', $guard + [
+            'definition' => ApiDefinitions::antrag(),
+            'name' => $name,
+            'status' => $status,
+        ]);
+    }
+
+    public function testCreateNeverReplacesAnExistingWorkflow(): void
+    {
+        self::assertSame(201, $this->saveWith(['create' => true], 'Erste')->getStatusCode());
+        $taken = $this->saveWith(['create' => true], 'Zweite');
+        self::assertSame(409, $taken->getStatusCode());
+        self::assertSame('exists', ApiHarness::at($taken, 'error.code'));
+        self::assertSame('Erste', ApiHarness::at($this->api->send('GET', '/workflows/antrag'), 'definition.name'));
+
+        // Wiederholt nach einer verlorenen Antwort: keine zweite Version.
+        self::assertSame(1, ApiHarness::at($this->saveWith(['create' => true], 'Erste'), 'version'));
+    }
+
+    public function testRevisionProtectsAgainstForeignChanges(): void
+    {
+        $this->saveWith([], 'Alt', 'draft');
+        $revision = ApiHarness::at($this->api->send('GET', '/workflows/antrag'), 'revision');
+        self::assertIsString($revision);
+
+        $second = $this->saveWith(['revision' => $revision], 'Meine', 'draft');
+        self::assertSame(201, $second->getStatusCode(), (string) $second->getBody());
+        self::assertSame(1, ApiHarness::at($second, 'version'), 'Der Entwurf behält seine Version …');
+        self::assertNotSame($revision, ApiHarness::at($second, 'revision'), '… aber nicht den Stand.');
+        self::assertSame(ApiHarness::at($second, 'revision'), ApiHarness::at($this->api->send('GET', '/workflows/antrag'), 'revision'));
+
+        $stale = $this->saveWith(['revision' => $revision], 'Fremde', 'draft');
+        self::assertSame(409, $stale->getStatusCode());
+        self::assertSame('stale', ApiHarness::at($stale, 'error.code'));
+        self::assertSame(201, $this->saveWith(['revision' => $revision], 'Meine', 'draft')->getStatusCode(), 'wiederholt');
+        self::assertSame('Meine', ApiHarness::at($this->api->send('GET', '/workflows/antrag'), 'definition.name'));
+
+        // Ohne Stand gilt wie bisher: Die letzte Speicherung gewinnt.
+        self::assertSame(2, ApiHarness::at($this->saveWith([], 'Fremde'), 'version'));
+    }
+
+    /** Ein Tippfehler im Typ darf die Prüfung nicht still abschalten. */
+    public function testMalformedGuardsAreRejected(): void
+    {
+        foreach ([['create' => 'ja'], ['revision' => 5], ['revision' => ''], ['create' => true, 'revision' => 'x']] as $guard) {
+            self::assertSame(422, $this->saveWith($guard, 'x')->getStatusCode());
+        }
+        self::assertSame(404, $this->api->send('GET', '/workflows/antrag')->getStatusCode());
+        self::assertSame('stale', ApiHarness::at($this->saveWith(['revision' => 'x'], 'x'), 'error.code'));
     }
 
     public function testIdComesFromThePath(): void

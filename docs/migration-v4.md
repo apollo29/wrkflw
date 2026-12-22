@@ -321,11 +321,12 @@ hat.
 
 Regel und Beispiele: [`schritt-ui.md`](schritt-ui.md).
 
-## 6. Vorlagen: neu anlegen und veralteter Stand (#45)
+## 6. Vorlagen und Abläufe: neu anlegen und veralteter Stand (#45)
 
-Die REST-API bleibt für bestehende Aufrufe gleich: `POST /templates/{id}` ersetzt ohne Rückfrage.
-Neu und freiwillig sind `create: true` (nur neu anlegen, sonst 409 `exists`) und `revision` aus der
-gelesenen Vorlage (sonst 409 `stale`). Beide Oberflächen nutzen es.
+Die REST-API bleibt für bestehende Aufrufe gleich: `POST /templates/{id}` und
+`POST /workflows/{id}` ersetzen ohne Rückfrage. Neu und freiwillig sind `create: true` (nur neu anlegen, sonst 409 `exists`) und `revision` aus der
+gelesenen Fassung (sonst 409 `stale`). Bei Vorlagen nutzen es beide Oberflächen, bei Abläufen
+`<wf-editor>`.
 
 **Nur mit eigener Ablage:** Wer `TemplateRepositoryInterface` selbst umsetzt, ergänzt zwei Methoden.
 Beide müssen in einem Zug prüfen und schreiben, sonst gewinnt bei gleichzeitigen Anfragen doch die
@@ -334,3 +335,8 @@ letzte:
 - `createTemplate(Template $template): bool`, etwa über den Primärschlüssel
 - `replaceTemplate(Template $template, string $revision): bool`, in einer Transaktion mit gesperrter
   Zeile gegen `Template::revision()` verglichen
+
+Wer `DefinitionRepositoryInterface` selbst umsetzt, ergänzt ebenso
+`saveIf(WorkflowDefinition $definition, DefinitionStatus $status, ?string $revision): ?SavedVersion`:
+verglichen mit `DefinitionRevision::of()` der neuesten Version; mit `null` darf es den Ablauf noch
+nicht geben.

@@ -21,6 +21,7 @@ const { metafile } = await build({
   entryPoints: {
     'wf-elements': join(root, 'src/index.ts'),
     'wf-templates': join(root, 'src/templates/index.ts'),
+    'wf-editor': join(root, 'src/editor/index.ts'),
   },
   outdir: out,
   bundle: true,
@@ -32,6 +33,17 @@ const { metafile } = await build({
   // Lizenzhinweise von Lit und DOMPurify bleiben im Bundle.
   legalComments: 'eof',
   tsconfig: join(root, 'tsconfig.json'),
+  plugins: [
+    {
+      // Der Editor lädt den HTML-Editor bei Bedarf aus der Datei daneben, statt ihn mitzubringen.
+      name: 'html-editor',
+      setup: ({ onResolve }) =>
+        onResolve({ filter: /^\.\.\/templates$/ }, () => ({
+          path: './wf-templates.js',
+          external: true,
+        })),
+    },
+  ],
 });
 
 if (!process.argv.includes('--ohne-typen')) {
@@ -63,7 +75,7 @@ const licenses = [...packages].sort().map((name) => {
 });
 writeFileSync(join(out, 'THIRD-PARTY-LICENSES.txt'), licenses.join(`\n${'-'.repeat(80)}\n\n`));
 
-for (const file of ['wf-elements.js', 'wf-templates.js']) {
+for (const file of ['wf-elements.js', 'wf-templates.js', 'wf-editor.js']) {
   const hash = createHash('sha256')
     .update(readFileSync(join(out, file)))
     .digest('hex');

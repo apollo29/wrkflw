@@ -103,7 +103,7 @@ const TABLE_TOOLS: readonly Tool[] = [
 ];
 
 /**
- * HTML-Editor für Vorlagen (9.11), Teil von `<wf-templates>`. Neuer Inhalt kommt als
+ * HTML-Editor für Vorlagen (9.11), Teil von `<wf-templates>` und `<wf-editor>`. Neuer Inhalt kommt als
  * `wf-html-input` mit dem HTML als `detail`.
  *
  * @internal kein eigenes Element für Hosts
@@ -117,6 +117,7 @@ export class WfHtmlField extends LitElement {
     placeholders: { attribute: false },
     samples: { attribute: false },
     uploadImage: { attribute: false },
+    readOnly: { attribute: false },
     t: { attribute: false },
   };
 
@@ -126,6 +127,7 @@ export class WfHtmlField extends LitElement {
   /** Beispielwerte der Vorschau. */
   declare samples: Readonly<Record<string, string>>;
   declare uploadImage: ((file: File) => Promise<string>) | null;
+  declare readOnly: boolean;
   declare t: (key: string, params?: WfMessageParams) => string;
 
   #editor: Editor | null = null;
@@ -142,6 +144,7 @@ export class WfHtmlField extends LitElement {
     this.placeholders = [];
     this.samples = {};
     this.uploadImage = null;
+    this.readOnly = false;
     this.t = (key) => key;
   }
 
@@ -177,6 +180,7 @@ export class WfHtmlField extends LitElement {
       onUpdate: (value) => this.#changed(value),
       onSelectionUpdate: () => this.requestUpdate(),
     });
+    this.#editor.setEditable(!this.readOnly, false);
     this.requestUpdate();
   }
 
@@ -323,7 +327,7 @@ export class WfHtmlField extends LitElement {
     return html`<div class="editor" part="editor">
         <div class="toolbar" part="toolbar" role="group" aria-label=${this.t('html.toolbar')}>
           ${
-            this.#source
+            this.#source || this.readOnly
               ? nothing
               : html`${TOOLS.map(
                   (group) => html`<div class="group">${group.map((t) => this.#tool(t))}</div>`,
@@ -338,7 +342,7 @@ export class WfHtmlField extends LitElement {
             })}
           </div>
           ${
-            inTable && !this.#source
+            inTable && !this.#source && !this.readOnly
               ? html`<div class="group" role="group" aria-label=${this.t('html.table')} data-table>
                   ${TABLE_TOOLS.map((t) => this.#tool(t))}
                 </div>`
@@ -358,6 +362,7 @@ export class WfHtmlField extends LitElement {
                 class="source"
                 part="input source"
                 spellcheck="false"
+                ?readonly=${this.readOnly}
                 aria-label=${this.t('html.source')}
                 .value=${live(this.value)}
                 @input=${(e: Event) => this.#changed((e.target as HTMLTextAreaElement).value)}

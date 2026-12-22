@@ -76,7 +76,7 @@ export const MESSAGES_TEMPLATES_DE = {
   'templates.idMissing': 'Bitte eine ID angeben.',
   'templates.idTaken': 'Diese ID gibt es schon.',
   'templates.idInvalid':
-    'Die ID besteht aus Buchstaben, Ziffern, _, . und - (höchstens 100 Zeichen).',
+    'Die ID besteht aus Buchstaben, Ziffern, _, . und - (höchstens 64 Zeichen).',
   'templates.delete.title': 'Vorlage {id} löschen?',
   'templates.delete.text': 'Die Vorlage wird endgültig gelöscht.',
   'templates.delete.textUsed':

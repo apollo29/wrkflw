@@ -26,6 +26,18 @@ interface DefinitionRepositoryInterface
     public function save(WorkflowDefinition $definition, DefinitionStatus $status): SavedVersion;
 
     /**
+     * Wie {@see self::save()}, aber nur, wenn die neueste Version noch den erwarteten Stand hat.
+     * Prüfen und Schreiben geschehen in einem Zug; von mehreren gleichzeitigen Aufrufen mit
+     * demselben Stand gelingt genau einer.
+     *
+     * @param string|null $revision {@see \WorkflowEngine\Definition\DefinitionRevision::of()} der
+     *                              gelesenen Fassung; null: Den Ablauf darf es noch nicht geben
+     *
+     * @return SavedVersion|null null, wenn der Stand ein anderer ist
+     */
+    public function saveIf(WorkflowDefinition $definition, DefinitionStatus $status, ?string $revision): ?SavedVersion;
+
+    /**
      * Eine Zeile je Ablauf (E-60).
      *
      * @return list<DefinitionSummary>

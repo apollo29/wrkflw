@@ -7,6 +7,7 @@ namespace WorkflowEngine\Persistence;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Psr\Clock\ClockInterface;
 use WorkflowEngine\Contracts\DefinitionRepositoryInterface;
 use WorkflowEngine\Contracts\InstanceLockInterface;
@@ -16,6 +17,7 @@ use WorkflowEngine\Contracts\ModelUsageQueryInterface;
 use WorkflowEngine\Contracts\TemplateUsage;
 use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
 use WorkflowEngine\Definition\DefinitionParser;
+use WorkflowEngine\Definition\DefinitionRevision;
 use WorkflowEngine\Definition\DefinitionStatus;
 use WorkflowEngine\Definition\DefinitionStructure;
 use WorkflowEngine\Definition\DefinitionSummary;
@@ -106,48 +108,102 @@ readonly class DatabaseWorkflowRepository implements
 
     public function save(WorkflowDefinition $definition, DefinitionStatus $status): SavedVersion
     {
-        $data = $definition->toArray();
-        unset($data['version']);
-        $json = json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        $now = $this->now();
+        return $this->transaction(fn (): SavedVersion => $this->store($definition, $status, $this->newest($definition->id)));
+    }
 
-        return $this->transaction(function () use ($definition, $status, $json, $now): SavedVersion {
-            $current = $this->one(
-                $this->definitions()->where('id', $definition->id)->orderByDesc('version')->limit(1)->lockForUpdate(),
-                ['version'],
-            );
-            $currentVersion = $current === null ? null : Rows::int($current, 'version');
+    public function saveIf(WorkflowDefinition $definition, DefinitionStatus $status, ?string $revision): ?SavedVersion
+    {
+        if ($revision === null) {
+            return $this->createFirst($definition, $status);
+        }
 
-            $overwrite = $currentVersion !== null
-                && $status !== DefinitionStatus::Active
-                && $this->countInstances($definition->id, $currentVersion) === 0;
-
-            if ($overwrite) {
-                $this->definitions()->where('id', $definition->id)->where('version', $currentVersion)->update([
-                    'name' => $definition->name,
-                    'definition' => $json,
-                    'status' => $status->value,
-                    'updated_at' => $now,
-                ]);
-
-                return new SavedVersion($definition->id, (int) $currentVersion, $status, false);
+        return $this->transaction(function () use ($definition, $status, $revision): ?SavedVersion {
+            // Schreiben statt nur sperrend lesen, wie bei {@see LocksInstances}.
+            $this->definitions()->where('id', $definition->id)->update(['id' => $definition->id]);
+            $current = $this->newest($definition->id);
+            if ($current === null || DefinitionRevision::of(
+                Rows::int($current, 'version'),
+                DefinitionStatus::from(Rows::str($current, 'status')),
+                Rows::str($current, 'definition'),
+            ) !== $revision) {
+                return null;
             }
 
-            $version = ($currentVersion ?? 0) + 1;
-            $this->definitions()->where('id', $definition->id)->update(['active' => 0]);
-            $this->definitions()->insert([
-                'id' => $definition->id,
-                'version' => $version,
+            return $this->store($definition, $status, $current);
+        }, 3);
+    }
+
+    /**
+     * Ohne Sperre: Wer eine fehlende ID sperrt, sperrt die Lücke im Index, und gleichzeitige
+     * Einfügungen blockieren sich gegenseitig (1213). Es entscheidet der Primärschlüssel.
+     */
+    private function createFirst(WorkflowDefinition $definition, DefinitionStatus $status): ?SavedVersion
+    {
+        if ($this->one($this->definitions()->where('id', $definition->id)->limit(1), ['version']) !== null) {
+            return null;
+        }
+        try {
+            return $this->transaction(fn (): SavedVersion => $this->insertVersion($definition, $status, 1), 5);
+        } catch (UniqueConstraintViolationException) {
+            return null;
+        }
+    }
+
+    /**
+     * Neueste Version, gesperrt bis zum Ende der Transaktion.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function newest(string $id): ?array
+    {
+        return $this->one(
+            $this->definitions()->where('id', $id)->orderByDesc('version')->limit(1)->lockForUpdate(),
+            ['version', 'status', 'definition'],
+        );
+    }
+
+    /**
+     * @param array<string, mixed>|null $current aus {@see self::newest()}
+     */
+    private function store(WorkflowDefinition $definition, DefinitionStatus $status, ?array $current): SavedVersion
+    {
+        $currentVersion = $current === null ? null : Rows::int($current, 'version');
+
+        $overwrite = $currentVersion !== null
+            && $status !== DefinitionStatus::Active
+            && $this->countInstances($definition->id, $currentVersion) === 0;
+
+        if ($overwrite) {
+            $this->definitions()->where('id', $definition->id)->where('version', $currentVersion)->update([
                 'name' => $definition->name,
-                'definition' => $json,
-                'active' => 1,
+                'definition' => DefinitionRevision::json($definition),
                 'status' => $status->value,
-                'created_at' => $now,
-                'updated_at' => $now,
+                'updated_at' => $this->now(),
             ]);
 
-            return new SavedVersion($definition->id, $version, $status, true);
-        });
+            return new SavedVersion($definition->id, (int) $currentVersion, $status, false);
+        }
+
+        $this->definitions()->where('id', $definition->id)->update(['active' => 0]);
+
+        return $this->insertVersion($definition, $status, ($currentVersion ?? 0) + 1);
+    }
+
+    private function insertVersion(WorkflowDefinition $definition, DefinitionStatus $status, int $version): SavedVersion
+    {
+        $now = $this->now();
+        $this->definitions()->insert([
+            'id' => $definition->id,
+            'version' => $version,
+            'name' => $definition->name,
+            'definition' => DefinitionRevision::json($definition),
+            'active' => 1,
+            'status' => $status->value,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        return new SavedVersion($definition->id, $version, $status, true);
     }
 
     public function listDefinitions(): array

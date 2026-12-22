@@ -135,6 +135,7 @@ const EMPTY: Draft = { id: '', name: '', subject: '', body: '' };
           <wf-field class="wf-c-6 wf-c-sm-12" [label]="'templates.name' | wfT">
             <input
               class="wf-inp"
+              maxlength="255"
               [value]="draft().name"
               (input)="patch({ name: $any($event.target).value })"
               data-testid="templates-name"
@@ -144,6 +145,7 @@ const EMPTY: Draft = { id: '', name: '', subject: '', body: '' };
             <wf-field class="wf-c-12" [label]="'templates.subject' | wfT">
               <input
                 class="wf-inp"
+                maxlength="1024"
                 [value]="draft().subject"
                 (input)="patch({ subject: $any($event.target).value })"
                 data-testid="templates-subject"
@@ -348,6 +350,7 @@ export class WfTemplateManager implements WfUnsavedChanges {
 
   /** Verwendung mit Ablaufnamen; Platzhalter-Vorschläge aus den verwendenden Abläufen (9.14). */
   protected async loadUsage(id: string): Promise<void> {
+    const opened = this.opened;
     this.usageLoading.set(true);
     this.usageFailed.set(false);
     try {
@@ -358,6 +361,9 @@ export class WfTemplateManager implements WfUnsavedChanges {
           : firstValueFrom(this.api.definitions.list()).then((r) => r.definitions),
       ]);
       this.definitions = definitions;
+      if (this.opened !== opened) {
+        return;
+      }
       const byId = new Map(definitions.map((d) => [d.id, d]));
       this.usage.set(
         usage.map((u) => {
@@ -385,14 +391,21 @@ export class WfTemplateManager implements WfUnsavedChanges {
           // Ohne Definition bleibt die Verwendung sichtbar, nur ohne Vorschläge.
         }
       }
+      if (this.opened !== opened) {
+        return;
+      }
       const { placeholders, samples } = templateSuggestions(loaded);
       this.placeholders.set(placeholders);
       this.samples.set(samples);
     } catch {
-      this.usage.set([]);
-      this.usageFailed.set(true);
+      if (this.opened === opened) {
+        this.usage.set([]);
+        this.usageFailed.set(true);
+      }
     } finally {
-      this.usageLoading.set(false);
+      if (this.opened === opened) {
+        this.usageLoading.set(false);
+      }
     }
   }
 
@@ -454,6 +467,7 @@ export class WfTemplateManager implements WfUnsavedChanges {
     this.draft.set(EMPTY);
     this.saved.set(EMPTY);
     this.usage.set([]);
+    this.usageLoading.set(false);
     this.usageFailed.set(false);
     this.placeholders.set([]);
     this.samples.set({});
