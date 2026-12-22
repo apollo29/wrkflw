@@ -169,6 +169,9 @@ final class MailTest extends TestCase
         self::assertCount(1, $failed);
         self::assertSame(['alex@example.org', 'kim@example.org', 'robin@example.org'], $failed[0]?->recipients);
         self::assertSame(1, DB::table('failed_jobs')->count());
+        $stored = (string) json_encode(DB::table('failed_jobs')->get());
+        self::assertStringNotContainsString('482913', $stored);
+        self::assertStringNotContainsString('alex@example.org', $stored);
         self::assertSame(InstanceStatus::Completed, $this->saved($id)?->status);
     }
 

@@ -11,7 +11,7 @@ declare(strict_types=1);
  * Ausser bei `approve` und `reject` sind es IDs von Durchläufen. `submit` reicht als diese Person ein, `forget` entfernt sie. Statt der Person steht bei `event` das
  * Ereignis und bei `back` der Schlüssel; `back` nennt Durchlauf und Schritt, an dem es weitergeht.
  * Mit `-im-host` ruft der Prozess die Engine in einer eigenen Transaktion auf, wie es ein Host tun darf.
- * Verbindung aus WF_DB_DSN / WF_DB_USER / WF_DB_PASS.
+ * Verbindung aus WF_DB_DSN / WF_DB_USER / WF_DB_PASS; mit WF_TEST_SEALED=1 verschlüsselt die Ablage (ADR 22).
  */
 
 use WorkflowEngine\Instance\WorkflowInstance;
@@ -19,6 +19,7 @@ use WorkflowEngine\Persistence\DatabaseConnection;
 use WorkflowEngine\Privacy\ActorEraser;
 use WorkflowEngine\Rest\Actor;
 use WorkflowEngine\Tests\Support\DatabaseApprovalEngine;
+use WorkflowEngine\Tests\Support\SodiumContentCipher;
 
 require dirname(__DIR__, 2) . '/vendor/autoload.php';
 
@@ -32,7 +33,7 @@ $env = static fn (string $name, string $default): string => is_string($v = geten
 
 $db = DatabaseConnection::fromDsn($env('WF_DB_DSN', ''), $env('WF_DB_USER', 'root'), $env('WF_DB_PASS', ''));
 $db->getPdo();
-$harness = new DatabaseApprovalEngine($db, $withApprovals);
+$harness = new DatabaseApprovalEngine($db, $withApprovals, cipher: $env('WF_TEST_SEALED', '') === '1' ? new SodiumContentCipher() : null);
 $engine = $harness->engine;
 // Wie der Hintergrundlauf: Er hat die Durchläufe schon vor dem Weiterschalten gelesen.
 $claimed = $decision === 'advance' ? array_map($harness->workflows->findInstance(...), $ids) : [];

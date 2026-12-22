@@ -14,6 +14,8 @@ final readonly class Publication
      * @param string|null           $validUntil  letzter gültiger Tag als `Y-m-d`, null = unbefristet
      * @param array<string, string> $fixedInputs Startangabe => fester Wert
      * @param list<string>          $urlInputs   Startangaben, die aus der Adresse kommen dürfen
+     * @param bool                  $unreadable  die festen Eingaben liessen sich nicht entschlüsseln und fehlen
+     *                                           hier (nur in der Liste, ADR 22); Speichern wird abgelehnt
      */
     public function __construct(
         public string $name,
@@ -26,6 +28,7 @@ final readonly class Publication
         public array $urlInputs,
         public int $starts = 0,
         public ?\DateTimeImmutable $updatedAt = null,
+        public bool $unreadable = false,
     ) {
     }
 
@@ -48,6 +51,7 @@ final readonly class Publication
             $this->urlInputs,
             $starts,
             $this->updatedAt,
+            $this->unreadable,
         );
     }
 
@@ -69,6 +73,6 @@ final readonly class Publication
             'starts' => $this->starts,
             'updatedAt' => $this->updatedAt?->format(\DATE_ATOM),
             'url' => $urlPrefix . $this->name,
-        ];
+        ] + ($this->unreadable ? ['unreadable' => true] : []);
     }
 }

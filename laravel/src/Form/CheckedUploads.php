@@ -10,6 +10,7 @@ use WorkflowEngine\Form\FormMessages;
 use WorkflowEngine\Form\FormUploadContext;
 use WorkflowEngine\Form\FormUploadInterface;
 use WorkflowEngine\Form\FormUploadResult;
+use WorkflowEngine\Laravel\Support\Reportable;
 
 /**
  * Vor der Klasse der App: Sie bekommt nur ganz angekommene Dateien, und ihre Ausnahmen stehen im Log.
@@ -34,7 +35,7 @@ final readonly class CheckedUploads implements FormUploadInterface
         try {
             return $this->uploads->store($file, $context);
         } catch (\Exception $e) {
-            $this->errors->report($e);
+            $this->errors->report(Reportable::of($e));
 
             return $failed;
         }

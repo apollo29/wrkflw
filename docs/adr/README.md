@@ -26,3 +26,4 @@ ADR 1–7 stammen aus 2.x und gelten weiter, soweit ein späterer ADR sie nicht 
 | 19 | [Client-Architektur 4.x: Web Components, Vertrag der Schritt-UI](0019-client-architektur-v4.md) |
 | 20 | [Laravel-Integration im Engine-Paket](0020-laravel-integration.md) |
 | 21 | [Eine Person aus der Engine entfernen](0021-person-entfernen.md) |
+| 22 | [Inhalte der Durchläufe verschlüsselt ablegen](0022-inhalte-verschluesseln.md) |

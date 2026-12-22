@@ -136,7 +136,8 @@ abort_unless($access->mayView($request->user(), $id), 404);              // Work
 - Ein fremder Durchlauf ergibt 404, wie ein unbekannter. Wer ihn sehen, aber nicht weiterführen darf, bekommt 403.
 - Ohne Anmeldung 401, bei abgelaufener Sitzung 419 (`session_expired`), beides im Fehlerformat der API.
 - Schreibende Anfragen brauchen das CSRF-Token im Header `X-CSRF-TOKEN`, wie überall in Laravel.
-- Unerwartete Fehler stehen im Log der App, Datenbankfehler ohne die Werte der Abfrage.
+- Unerwartete Fehler stehen im Log der App, Datenbankfehler nur mit Klasse,
+  SQLSTATE und Fehlernummer (`DatabaseFailure`). Mehr steht im Log der Datenbank.
 
 ### Einstellungen
 
@@ -364,7 +365,7 @@ Prozesse arbeitet der Scheduler die Queue ab, dann genügt der eine Cron:
 - Wird `wrkflw:run` beendet (etwa beim Deployment), während eine Aktion läuft, wiederholt der nächste Lauf
   diese Aktion nach Ablauf der Lease.
 - `wrkflw:run` endet mit Code 1, wenn ein Durchlauf oder Trigger scheiterte. Einzelheiten stehen im Log
-  und im Verlauf.
+  und im Verlauf, bei einem unlesbaren Durchlauf (falscher Schlüssel) nur im Log.
 
 ## Offene Transaktionen
 
@@ -485,7 +486,8 @@ Verbindung und Präfix je Mandant liefert eine eigene Klasse:
 ## Zugangsdaten der Datenquellen
 
 Sie sind mit dem `APP_KEY` verschlüsselt. Nach einem Wechsel den alten Schlüssel in `APP_PREVIOUS_KEYS`
-eintragen, `php artisan wrkflw:rotate-secrets` ausführen (je Mandant einmal) und ihn dann entfernen.
+eintragen, `php artisan wrkflw:rotate-secrets` ausführen (je Mandant einmal) und ihn dann entfernen. **Ausnahme:** Mit
+`storage.encrypt` muss er bleiben, siehe «Inhalte verschlüsseln».
 
 Eine Datenbank mit Zugangsdaten aus `WF_SECRET_KEY` behält ihren Weg:
 
@@ -495,6 +497,12 @@ $this->app->scoped(SecretStoreInterface::class, fn () => new SodiumSecretStore(c
 ```
 
 `SodiumSecretStore::fromEnvironment()` taugt hier nicht: Mit `config:cache` liest Laravel `.env` nicht mehr.
+
+## Inhalte verschlüsseln
+
+`WF_ENCRYPT=true` (`storage.encrypt`) speichert Eingaben, Fehlertexte, Kommentare und Verlauf mit dem `APP_KEY`
+verschlüsselt. Hat die App `config/wrkflw.php` vor 4.1 veröffentlicht, den Eintrag dort ergänzen. Was lesbar bleibt,
+dass alte Inhalte im Klartext bleiben und was für `APP_KEY`, Log und Queue gilt: [Daten und Betrieb](betrieb.md).
 
 ## Personen löschen
 
