@@ -59,6 +59,9 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 
 ### Neu
 
+- **Start in zwei Teilen (#46):** `WorkflowEngine::prepareStart()` legt einen Durchlauf an, ohne eine
+  Aktion auszuführen; `continueStart()` lässt ihn nach dem Commit laufen. So kann eine Host-App in ihrer
+  eigenen Transaktion starten, ohne dass Mails vor dem Commit hinausgehen. `start()` bleibt unverändert.
 - **Freigaben im Angular-Client (#45, ADR 18, 19):** `workflowApprovalRoutes`, `<wf-my-approvals>`,
   `<wf-approval-detail>`, `WorkflowApi.approvals` und die Einstellungen `fileUrl` und `fileOrigins`
   (ohne sie werden Dateien nur auf der eigenen Herkunft verlinkt). Die Angular-Demo zeigt sie unter

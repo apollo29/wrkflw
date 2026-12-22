@@ -306,6 +306,37 @@ dann nichts; der Host wiederholt seine Transaktion, etwa mit `DB::transaction($w
 Aktionen, die dabei schon nach aussen gewirkt haben (Mails, API-Aufrufe), laufen dann nochmals. Wo
 möglich, die Engine darum ausserhalb einer Transaktion aufrufen.
 
+**Start in einer Transaktion (#46).** Soll ein Durchlauf zusammen mit den eigenen Daten entstehen, gibt es
+den Start in zwei Teilen. Bei einem Rollback ist nichts gespeichert und nichts verschickt. Dafür muss die
+Engine dieselbe Datenbankverbindung nutzen wie die Transaktion des Hosts:
+
+```php
+$id = $db->transaction(function () use ($engine, $antrag): string {
+    $antrag->save();
+
+    return $engine->prepareStart('antrag-pruefen', ['id' => $antrag->id])->id; // führt keine Aktion aus
+});
+$engine->continueStart($id); // erst nach dem Commit
+```
+
+Stirbt der Prozess zwischen Commit und `continueStart()`, übernimmt der Hintergrundlauf den Durchlauf nach
+Ablauf der Lease (Standard: 5 Minuten). Der Start läuft auch dann nur einmal, wenn beide zugleich kommen.
+`start()` verhält sich unverändert.
+
+Für Ereignisse und Freigaben gibt es das nicht. Ruft der Host `handleEvent()` nach seinem Commit auf und
+stirbt der Prozess dazwischen, weiss die Engine nichts davon, und der Durchlauf wartet weiter. Darf das
+nicht verloren gehen, merkt sich der Host das Ereignis in derselben Transaktion wie seine Daten und holt es
+später nach, immer mit derselben `eventId`. Der Durchlauf geht damit nur einmal weiter.
+
+**Vor einer doppelten Aktion schützt die `eventId` nicht.** Hat der Formularschritt eine Aktion und stirbt
+der Prozess, während sie läuft, führt das Nachholen sie nochmals aus; eine Mail oder ein API-Aufruf kann
+also zweimal hinausgehen. Gleich ist es bei automatischen Schritten, die der Hintergrundlauf nach einem
+Absturz wiederholt. Eine Aktion, die das nicht verträgt, macht der Host wiederholbar:
+
+- vor dem Ausführen prüfen, ob die Wirkung schon da ist (etwa an den eigenen Daten);
+- der Gegenstelle einen Idempotenz-Schlüssel mitgeben, der bei der Wiederholung gleich bleibt, etwa aus
+  Durchlauf, Schritt und Angaben. Kennt sie ihn schon, tut sie nichts.
+
 ### Bekannte Fehler in 3.x, behoben in 4.0
 
 3.x sperrt einen Durchlauf nicht, während er bearbeitet wird. Bei fast gleichzeitigen Aufrufen kann
