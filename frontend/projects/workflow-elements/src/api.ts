@@ -71,6 +71,11 @@ function path(...parts: readonly string[]): string {
   return parts.map((p) => '/' + encodeURIComponent(p)).join('');
 }
 
+/** Antworten ohne Fehlerformat der Engine; 419 meldet Laravel bei abgelaufenem CSRF-Token. */
+function codeOf(status: number): string {
+  return status >= 500 ? 'internal_error' : status === 419 ? 'session_expired' : 'unknown';
+}
+
 async function errorOf(response: Response): Promise<WfApiError> {
   let body: Partial<ApiErrorBody> | null = null;
   try {
@@ -81,7 +86,7 @@ async function errorOf(response: Response): Promise<WfApiError> {
   const error = body?.error;
   return typeof error?.code === 'string'
     ? new WfApiError(response.status, error.code, error.message, error.details?.fields ?? {})
-    : new WfApiError(response.status, response.status >= 500 ? 'internal_error' : 'unknown');
+    : new WfApiError(response.status, codeOf(response.status));
 }
 
 /** Zugang über `fetch`. */

@@ -31,7 +31,12 @@ export class WfApiError extends Error {
       }
       return new WfApiError(
         error.status,
-        error.status >= 500 ? 'internal_error' : 'unknown',
+        // 419 meldet Laravel bei abgelaufenem CSRF-Token.
+        error.status >= 500
+          ? 'internal_error'
+          : error.status === 419
+            ? 'session_expired'
+            : 'unknown',
         error.message,
       );
     }

@@ -32,6 +32,14 @@ describe('fetchApi', () => {
     });
   });
 
+  it('erkennt ein abgelaufenes CSRF-Token (419)', async () => {
+    fetchMock.mockResolvedValueOnce(json({ message: 'CSRF token mismatch.' }, 419));
+    await expect(fetchApi('/api', {}).back('i', 'k')).rejects.toMatchObject({
+      status: 419,
+      code: 'session_expired',
+    });
+  });
+
   it('übersetzt Fehler in WfApiError', async () => {
     const api = fetchApi('/api', {});
     const failure = (): Promise<WfApiError> =>

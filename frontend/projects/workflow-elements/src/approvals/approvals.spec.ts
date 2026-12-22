@@ -145,6 +145,18 @@ describe('<wf-approval>', () => {
     expect(safeUrl('https://x.test/a')).toBe('https://x.test/a');
   });
 
+  it('bleibt bedienbar, wenn fileUrl einen Fehler wirft', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const fileUrl = (): string => {
+      throw new Error('kaputt');
+    };
+    await mount({ api: fakeApi(), fileUrl });
+    expect(value('beleg')).toBe('Datei vorhanden');
+    expect($('[data-decision="approve"]')).not.toBeNull();
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+
   it('fragt nach, sendet einmal und zeigt danach den Entscheid', async () => {
     const api = fakeApi(OPEN, APPROVED);
     await mount({ api });

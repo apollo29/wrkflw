@@ -362,16 +362,23 @@ export class WfApproval extends WfElement {
   }
 
   #file(a: Approval, field: SubmittedField, value: unknown): TemplateResult | string {
-    const url =
-      typeof value === 'string'
-        ? (this.settings.fileUrl?.({
-            approvalId: a.id,
-            instanceId: a.instanceId,
+    let url: string | null = null;
+    if (typeof value === 'string') {
+      const { id: approvalId, instanceId } = a;
+      try {
+        url =
+          this.settings.fileUrl?.({
+            approvalId,
+            instanceId,
             step: field.step,
             field: field.name,
             value,
-          }) ?? null)
-        : null;
+          }) ?? null;
+      } catch (error) {
+        // Ein Fehler des Hosts darf die Freigabe nicht verdecken.
+        console.error(error);
+      }
+    }
     const href = safeUrl(url);
     return href === null
       ? this.t('approval.value.file')
