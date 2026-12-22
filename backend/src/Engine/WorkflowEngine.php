@@ -118,14 +118,20 @@ class WorkflowEngine implements WorkflowStarterInterface
     ): WorkflowInstance {
         $def = $this->repo->findDefinition($definitionId);
         $instance = $this->create($def, $context, $subjectType, $subjectId, $startedBy);
+        $created = clone $instance;
         try {
             $this->advance($instance, $def);
         } catch (ContentCipherException $e) {
-            // Ein Unter-Ablauf ist angelegt, und der Hintergrundlauf versucht ihn erneut. Ginge der Fehler an
-            // den Eltern-Ablauf, startete dieser jedes Mal einen weiteren (ADR 22).
-            if (!isset($instance->context[ContextKeys::SUB_DEPTH])) {
+            // Der Durchlauf ist angelegt, und der Hintergrundlauf versucht ihn erneut. Ginge der Fehler eines
+            // Unter-Ablaufs an den Eltern-Ablauf, startete dieser jedes Mal einen weiteren (ADR 22).
+            if (!isset($created->context[ContextKeys::SUB_DEPTH])) {
+                $e->createdInstanceId = $created->id;
+
                 throw $e;
             }
+
+            // Nie den bearbeiteten Stand: Er kann «beendet» heissen, ohne dass das gespeichert ist.
+            return $created;
         }
 
         return $instance;

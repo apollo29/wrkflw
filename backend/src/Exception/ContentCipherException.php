@@ -10,6 +10,9 @@ namespace WorkflowEngine\Exception;
  */
 final class ContentCipherException extends WorkflowException
 {
+    /** Der Durchlauf, wenn ein Start scheiterte, nachdem er angelegt war; der Hintergrundlauf führt ihn weiter. */
+    public ?string $createdInstanceId = null;
+
     /** @param string $where etwa «Durchlauf 4f1c…» */
     public static function unreadable(string $where, ?\Throwable $cause = null): self
     {

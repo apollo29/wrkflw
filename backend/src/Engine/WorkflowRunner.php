@@ -140,7 +140,9 @@ final class WorkflowRunner
                     $started++;
                 } catch (\Throwable $e) {
                     $errors++;
-                    if ($lockSeconds !== null && $subject !== null) {
+                    // Ist der Durchlauf schon angelegt, bleibt die Sperre: sonst entstünde jedes Mal ein weiterer.
+                    $created = $e instanceof ContentCipherException && $e->createdInstanceId !== null;
+                    if ($lockSeconds !== null && $subject !== null && !$created) {
                         $this->lock->release($key, $subject);
                     }
                     $this->logger->error('workflow.trigger_start_failed', [

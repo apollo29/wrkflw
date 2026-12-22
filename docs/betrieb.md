@@ -109,5 +109,9 @@ lesbare, die weiterliefen. Er muss danach zum Lesen weiter angegeben sein (`APP_
 `forget` funktioniert auch ohne passenden Schlüssel. Nur mit `--clear-comments` bricht es ab und nennt den Eintrag,
 bevor sich etwas ändert.
 
-Dasselbe passiert, wenn die Verschlüsselung wieder ausgeschaltet wird: Verschlüsselte Durchläufe lassen sich dann
-nicht mehr lesen.
+Eine Ausnahme: Fällt ein Schlüsseldienst genau dann aus, wenn ein im Hintergrund beendeter Unter-Ablauf sein
+Ergebnis übergibt, wartet der Eltern-Ablauf weiter, ohne dass ihn jemand weckt. In der Übersicht steht er auf
+«wartet», der Unter-Ablauf ist beendet. Er lässt sich dann nur abbrechen.
+
+Dasselbe wie bei einem falschen Schlüssel passiert, wenn die Verschlüsselung wieder ausgeschaltet wird:
+Verschlüsselte Durchläufe lassen sich dann nicht mehr lesen.

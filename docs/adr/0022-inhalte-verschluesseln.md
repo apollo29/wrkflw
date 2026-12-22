@@ -38,7 +38,7 @@ Verlauf nach der Korrektur unlesbar. Speichern lehnt die Ablage bei ihm ab.
 Ein unlesbarer Inhalt gilt nie als Fehlschlag der Aktion, auch wenn er erst in ihr auffällt. Er verbraucht keinen
 Versuch und führt nicht zu `failed`. Nach Ablauf der Lease versucht es der Lauf erneut, mit dem richtigen Schlüssel
 geht es also von selbst weiter. In einem Unter-Ablauf bleibt der Fehler bei diesem; der Eltern-Ablauf startete sonst
-jedes Mal einen weiteren.
+jedes Mal einen weiteren. Aus demselben Grund behält ein Trigger seine Sperre, sobald der Durchlauf angelegt ist.
 
 Damit viele unlesbare Durchläufe die gesunden nicht verdrängen, belegt der Lauf gleich die nächsten, solange unter
 den belegten unlesbare waren, höchstens 20 Sekunden lang. Das Log erhält je Lauf eine Zeile (`workflow.unreadable`).

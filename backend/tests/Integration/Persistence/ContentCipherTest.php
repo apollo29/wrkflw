@@ -7,6 +7,8 @@ namespace WorkflowEngine\Tests\Integration\Persistence;
 use PHPUnit\Framework\Attributes\DataProvider;
 use WorkflowEngine\Approval\ApprovalState;
 use WorkflowEngine\Contracts\ContentCipherInterface;
+use WorkflowEngine\Contracts\PermanentFailureInterface;
+use WorkflowEngine\Contracts\TriggerInterface;
 use WorkflowEngine\Definition\DefinitionParser;
 use WorkflowEngine\Definition\DefinitionStatus;
 use WorkflowEngine\Engine\WorkflowRunner;
@@ -32,6 +34,7 @@ use WorkflowEngine\Tests\Support\FlakyContentCipher;
 use WorkflowEngine\Tests\Support\InMemoryTriggerLock;
 use WorkflowEngine\Tests\Support\IntegrationTestCase;
 use WorkflowEngine\Tests\Support\SodiumContentCipher;
+use WorkflowEngine\Trigger\TriggerStart;
 
 /** Verschlüsselte Inhalte (ADR 22). Jeder heikle Wert der Tests enthält «GEHEIM». */
 final class ContentCipherTest extends IntegrationTestCase
@@ -264,7 +267,7 @@ final class ContentCipherTest extends IntegrationTestCase
             $h->workflows->save(DefinitionParser::fromArray(['id' => 'ausfall', 'startStep' => 'warten', 'steps' => [
                 'warten' => ['type' => 'timer', 'delaySeconds' => 60, 'transitions' => [['to' => 'mail']]],
                 'mail' => ['action' => 'send_email', 'transitions' => [['to' => 'kind']]],
-                'kind' => ['action' => 'start_workflow', 'config' => ['workflowId' => 'kind'], 'transitions' => [['to' => 'ende', 'condition' => 'name == "Berta"'], ['to' => 'falsch']]],
+                'kind' => ['action' => 'start_workflow', 'config' => ['workflowId' => 'kind'], 'transitions' => [['to' => 'ende', 'when' => "context['name'] == 'Berta'"], ['to' => 'falsch']]],
                 'ende' => [],
                 'falsch' => [],
             ]]), DefinitionStatus::Active);
@@ -361,6 +364,88 @@ final class ContentCipherTest extends IntegrationTestCase
             self::assertSame(InstanceStatus::Completed, $h->workflows->findInstance($parent)?->status);
             self::assertSame(2, $this->connection()->table('wf_instance')->where('status', 'completed')->count());
         }
+    }
+
+    /**
+     * Jeder einzelne Aufruf des Ports fällt einmal aus. Der Eltern-Ablauf darf danach nie auf ein
+     * Ergebnis des Unter-Ablaufs gebaut haben, das nicht gespeichert ist.
+     */
+    public function testAnOutageAtAnyMomentNeverHandsOverAnUnsavedResult(): void
+    {
+        $finished = 0;
+        for ($failAt = 1, $reached = true; $reached; ++$failAt) {
+            $this->connection()->table('wf_instance')->delete();
+            $cipher = new FlakyContentCipher();
+            $runs = new \ArrayObject();
+            $h = $this->engine($cipher, static function () use ($runs): void {
+                $runs->append(true);
+                if (count($runs) === 1) {
+                    throw new class ('Endgültig.') extends \RuntimeException implements PermanentFailureInterface {};
+                }
+            });
+            $h->workflows->save(DefinitionParser::fromArray(['id' => 'kind', 'startStep' => 'mail', 'steps' => [
+                'mail' => ['action' => 'send_email', 'transitions' => [['to' => 'ende']]],
+                'ende' => [],
+            ]]), DefinitionStatus::Active);
+            $h->workflows->save(DefinitionParser::fromArray(['id' => 'eltern', 'startStep' => 'kind', 'steps' => [
+                'kind' => ['action' => 'start_workflow', 'config' => ['workflowId' => 'kind', 'waitForCompletion' => true], 'transitions' => [
+                    ['to' => 'completed', 'when' => "context['subWorkflow']['status'] == 'completed'"],
+                    ['to' => 'failed'],
+                ]],
+                'completed' => [],
+                'failed' => [],
+            ]]), DefinitionStatus::Active);
+            $cipher->failAt = $failAt;
+            try {
+                $h->engine->start('eltern', ['a' => 'b']);
+            } catch (\Throwable $e) {
+                self::assertInstanceOf(ContentCipherException::class, $e);
+            }
+            for ($i = 0; $i < 4; ++$i) {
+                $h->clock->advance('+1 hour');
+                (new WorkflowRunner($h->engine, $h->workflows, new InMemoryTriggerLock(), $h->clock))->tick();
+            }
+            $reached = $cipher->calls >= $failAt;
+            $cipher->failAt = 0;
+
+            foreach ($h->workflows->listInstances(new InstanceFilter(definitionId: 'eltern', status: InstanceStatus::Completed)) as $parent) {
+                $result = $h->workflows->findInstance($parent->id)?->publicContext()['subWorkflow'] ?? null;
+                self::assertIsArray($result);
+                self::assertIsString($result['id']);
+                self::assertSame($parent->currentStep, $result['status']);
+                self::assertSame($result['status'], $h->workflows->findInstance($result['id'])?->status->value, "Ausfall beim Aufruf {$failAt}");
+                ++$finished;
+            }
+        }
+        self::assertGreaterThan(10, $finished);
+    }
+
+    /** Ist der Durchlauf angelegt, bleibt die Sperre des Triggers: sonst entstünde bei jedem Lauf ein weiterer. */
+    public function testATriggerDoesNotStartAgainWhenTheInstanceExists(): void
+    {
+        $cipher = new FlakyContentCipher();
+        $h = $this->engine($cipher, static fn () => throw ContentCipherException::unreadable('Durchlauf x'));
+        $h->workflows->save(DefinitionParser::fromArray(['id' => 'mail', 'startStep' => 'mail', 'steps' => [
+            'mail' => ['action' => 'send_email', 'transitions' => [['to' => 'ende']]],
+            'ende' => [],
+        ]]), DefinitionStatus::Active);
+        $runner = new WorkflowRunner($h->engine, $h->workflows, new InMemoryTriggerLock(), $h->clock);
+        $runner->addTrigger(new readonly class () implements TriggerInterface {
+            public function poll(): array
+            {
+                return [new TriggerStart('mail', ['a' => 'b'], 'person', '7')];
+            }
+        }, 'taeglich', 86_400);
+
+        // Schon das Anlegen scheitert: Der nächste Lauf darf es wieder versuchen.
+        $cipher->failAt = 1;
+        $runner->tick();
+        self::assertSame(0, $this->connection()->table('wf_instance')->count());
+        for ($i = 0; $i < 5; ++$i) {
+            $h->clock->advance('+1 hour');
+            $runner->tick();
+        }
+        self::assertSame(1, $this->connection()->table('wf_instance')->count());
     }
 
     /** Ein Inhalt gilt nur an seiner Stelle: in einem anderen Durchlauf, Feld oder Eintrag fällt er auf. */

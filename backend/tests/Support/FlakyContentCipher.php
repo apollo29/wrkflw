@@ -7,10 +7,15 @@ namespace WorkflowEngine\Tests\Support;
 use WorkflowEngine\Contracts\ContentCipherInterface;
 use WorkflowEngine\Contracts\ContentPurpose;
 
-/** Ein Schlüsseldienst, der die nächsten `$failures` Male nicht öffnet. */
+/** Ein Schlüsseldienst, der die nächsten `$failures` Male nicht öffnet oder genau beim `$failAt`-ten Aufruf ausfällt. */
 final class FlakyContentCipher implements ContentCipherInterface
 {
     public int $failures = 0;
+
+    /** Aufruf von `seal()` oder `open()`, der scheitert, ab 1 gezählt; 0 = keiner */
+    public int $failAt = 0;
+
+    public int $calls = 0;
 
     private readonly SodiumContentCipher $cipher;
 
@@ -21,16 +26,26 @@ final class FlakyContentCipher implements ContentCipherInterface
 
     public function seal(#[\SensitiveParameter] string $plaintext, ContentPurpose $purpose): string
     {
+        $this->count();
+
         return $this->cipher->seal($plaintext, $purpose);
     }
 
     public function open(string $sealed, ContentPurpose $purpose): string
     {
+        $this->count();
         if ($this->failures > 0) {
             --$this->failures;
             throw new \RuntimeException('Dienst nicht erreichbar.');
         }
 
         return $this->cipher->open($sealed, $purpose);
+    }
+
+    private function count(): void
+    {
+        if (++$this->calls === $this->failAt) {
+            throw new \RuntimeException('Dienst nicht erreichbar.');
+        }
     }
 }
