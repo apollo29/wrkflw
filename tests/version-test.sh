@@ -26,6 +26,10 @@ stand v3.0.0
 stand v3.6.0
 # Kein Release-Tag: darf nirgends mitzaehlen.
 git -C "$REPO" tag v9.0.0-rc1
+# Der Client zaehlt getrennt.
+git -C "$REPO" tag client-v2.0.0
+git -C "$REPO" tag client-v3.7.0
+git -C "$REPO" tag client-v9.0.0-rc1
 git -C "$REPO" switch -q main
 
 FEHLER=0
@@ -54,6 +58,15 @@ pruefe "4.0.0rc1 wird nie Latest"    false   ist-neueste 4.0.0rc1
 pruefe "4.0.0-rc1 ist Vorabversion"  true    ist-vorab 4.0.0-rc1
 pruefe "4.0.0 ist keine"             false   ist-vorab 4.0.0
 
+pruefe "Client 4.0.0"                latest   npm-tag 4.0.0
+pruefe "Client 3.7.0, eben getaggt"  latest   npm-tag 3.7.0
+pruefe "Client 2.1.0 nach 3.7.0"     latest-2 npm-tag 2.1.0
+pruefe "Client 1.18.1 nach 3.7.0"    latest-1 npm-tag 1.18.1
+pruefe "Client 3.6.1 nach 3.7.0"     latest-3 npm-tag 3.6.1
+pruefe "Client 4.0.0-rc1"            next     npm-tag 4.0.0-rc1
+pruefe "Client 2.1.0-rc1"            next-2   npm-tag 2.1.0-rc1
+pruefe "Client ohne Version"         Abbruch  npm-tag kaputt
+
 git -C "$REPO" switch -q v3
 pruefe "v3, patch"                   3.6.1   naechste patch
 pruefe "v3, minor"                   3.7.0   naechste minor
@@ -63,6 +76,7 @@ mkdir "$TMP/bin"
 printf '#!/bin/sh\ncase " $* " in *" tag "*) exit 128 ;; esac\nexec "%s" "$@"\n' "$(command -v git)" > "$TMP/bin/git"
 chmod +x "$TMP/bin/git"
 PATH="$TMP/bin:$PATH" pruefe "git tag scheitert" Abbruch ist-neueste 2.3.2
+PATH="$TMP/bin:$PATH" pruefe "git tag scheitert, npm" Abbruch npm-tag 2.1.0
 
 # Ein flacher Klon sieht die Tags hinter seiner Grenze nicht als erreichbar.
 git -C "$REPO" switch -q main
@@ -71,5 +85,6 @@ git clone -q --depth 1 --branch main "file://$REPO" "$TMP/flach"
 mkdir "$TMP/flach/scripts"
 cp "$SKRIPT" "$TMP/flach/scripts/version.sh"
 REPO="$TMP/flach" pruefe "flacher Klon bricht ab" Abbruch naechste patch
+REPO="$TMP/flach" pruefe "flacher Klon, npm" Abbruch npm-tag 2.1.0
 
 exit "$FEHLER"

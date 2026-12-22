@@ -21,6 +21,9 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v5
+        with:
+          # Alle Tags, `npm-tag` vergleicht mit den anderen Linien.
+          fetch-depth: 0
 
       - name: Setup Node (GitHub Packages)
         uses: actions/setup-node@v5
@@ -37,7 +40,10 @@ jobs:
       - name: Version aus Tag uebernehmen (client-vX.Y.Z -> X.Y.Z)
         run: |
           VERSION="${GITHUB_REF_NAME#client-v}"
-          echo "CLIENT_VERSION=$VERSION" >> "$GITHUB_ENV"
+          VORAB="$("$GITHUB_WORKSPACE/scripts/version.sh" ist-vorab "$VERSION")"
+          # Ohne Dist-Tag zoege ein 1.x-Release `latest` von der neusten Hauptversion ab.
+          NPM_TAG="$("$GITHUB_WORKSPACE/scripts/version.sh" npm-tag "$VERSION")"
+          { echo "CLIENT_VERSION=$VERSION"; echo "VORAB=$VORAB"; echo "NPM_TAG=$NPM_TAG"; } >> "$GITHUB_ENV"
           npm version "$VERSION" --no-git-tag-version --allow-same-version
         working-directory: frontend/projects/workflow-client
 
@@ -45,7 +51,7 @@ jobs:
         run: npx ng build workflow-client
 
       - name: Publish (npm / GitHub Packages)
-        run: npm publish
+        run: npm publish --tag "$NPM_TAG"
         working-directory: frontend/dist/workflow-client
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -59,6 +65,7 @@ jobs:
         with:
           name: "@apollo29/workflow-client ${{ env.CLIENT_VERSION }}"
           make_latest: 'false'
+          prerelease: ${{ env.VORAB == 'true' }}
           files: frontend/dist/workflow-client/*.tgz
           body: |
             Angular-Client der Workflow-Engine — `@apollo29/workflow-client@${{ env.CLIENT_VERSION }}`
