@@ -3,15 +3,18 @@
 declare(strict_types=1);
 
 /*
- * Hilfsprozess für ApprovalConcurrencyTest: eine Person entscheidet dieselben Freigaben wie
+ * Hilfsprozess für ApprovalConcurrencyTest und CancelConcurrencyTest: eine Person entscheidet dieselben Freigaben wie
  * ein anderer Prozess, je Freigabe zu einem gemeinsamen Zeitpunkt, und gibt je Freigabe das
  * Ergebnis (`ok` oder den Namen der Ausnahme) als JSON aus.
  *
- * Aufruf: php approval-worker.php <approve|reject|cancel|back|back-ohne-freigaben> <Person> <Startzeitpunkt (microtime)> <id,id,…>
- * Bei `cancel` und `back` sind es IDs von Durchläufen; bei `back` ist die Person der Schlüssel, und
- * das Ergebnis nennt Durchlauf und Schritt, an dem es weitergeht. Verbindung aus WF_DB_DSN / WF_DB_USER / WF_DB_PASS.
+ * Aufruf: php approval-worker.php <approve|reject|cancel|event|back>[-im-host][-ohne-freigaben] <Person> <Startzeitpunkt (microtime)> <id,id,…>
+ * Bei `cancel`, `event` und `back` sind es IDs von Durchläufen. Statt der Person steht bei `event` das
+ * Ereignis und bei `back` der Schlüssel; `back` nennt Durchlauf und Schritt, an dem es weitergeht.
+ * Mit `-im-host` ruft der Prozess die Engine in einer eigenen Transaktion auf, wie es ein Host tun darf.
+ * Verbindung aus WF_DB_DSN / WF_DB_USER / WF_DB_PASS.
  */
 
+use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Persistence\DatabaseConnection;
 use WorkflowEngine\Rest\Actor;
 use WorkflowEngine\Tests\Support\DatabaseApprovalEngine;
@@ -21,11 +24,14 @@ require dirname(__DIR__, 2) . '/vendor/autoload.php';
 $args = $_SERVER['argv'] ?? [];
 $arg = static fn (int $i): string => is_array($args) && is_string($args[$i] ?? null) ? $args[$i] : '';
 [$decision, $person, $start, $ids] = [$arg(1), $arg(2), (float) $arg(3), explode(',', $arg(4))];
+$withApprovals = !str_ends_with($decision, '-ohne-freigaben');
+$inHost = str_contains($decision, '-im-host');
+$decision = str_replace(['-im-host', '-ohne-freigaben'], '', $decision);
 $env = static fn (string $name, string $default): string => is_string($v = getenv($name)) && $v !== '' ? $v : $default;
 
 $db = DatabaseConnection::fromDsn($env('WF_DB_DSN', ''), $env('WF_DB_USER', 'root'), $env('WF_DB_PASS', ''));
 $db->getPdo();
-$engine = (new DatabaseApprovalEngine($db, $decision !== 'back-ohne-freigaben'))->engine;
+$engine = (new DatabaseApprovalEngine($db, $withApprovals))->engine;
 
 $out = [];
 foreach ($ids as $index => $id) {
@@ -33,13 +39,16 @@ foreach ($ids as $index => $id) {
         usleep(100);
     }
     try {
-        $instance = match ($decision) {
+        $call = static fn (): WorkflowInstance => match ($decision) {
             'approve' => $engine->approve((int) $id, new Actor($person, $person)),
             'reject' => $engine->reject((int) $id, new Actor($person, $person)),
-            'back', 'back-ohne-freigaben' => $engine->goBack($id, $person),
-            default => $engine->cancel($id),
+            'back' => $engine->goBack($id, $person),
+            'event' => $engine->handleEvent($id, $person),
+            'cancel' => $engine->cancel($id),
+            default => throw new LogicException("Unbekannter Befehl '{$decision}'."),
         };
-        $out[] = str_starts_with($decision, 'back') ? "{$instance->id} {$instance->currentStep}" : 'ok';
+        $instance = $inHost ? $db->transaction($call) : $call();
+        $out[] = $decision === 'back' ? "{$instance->id} {$instance->currentStep}" : 'ok';
     } catch (\Throwable $e) {
         $out[] = (new \ReflectionClass($e))->getShortName();
     }

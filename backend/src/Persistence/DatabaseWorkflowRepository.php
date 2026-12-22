@@ -374,7 +374,11 @@ readonly class DatabaseWorkflowRepository implements
 
     public function findInstance(string $id): ?WorkflowInstance
     {
-        $row = $this->one($this->instances()->where('id', $id));
+        // In einer Transaktion sperrend lesen: Auf MySQL und MariaDB legt das erste Lesen den Stand
+        // fest. Ruft der Host die Engine in seiner Transaktion auf, sähe ein gewöhnliches Lesen
+        // selbst unter der Sperre einen veralteten Durchlauf (#62).
+        $row = $this->one($this->instances()->where('id', $id)
+            ->when($this->db->transactionLevel() > 0, static fn (Builder $q): Builder => $q->lockForUpdate()));
 
         return $row === null ? null : $this->hydrate($row);
     }

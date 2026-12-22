@@ -45,7 +45,7 @@ final class NoRawSqlTest extends TestCase
     /** Was auf einer Verbindung aufgerufen werden darf (`query` nur ohne Argument). */
     private const array CONNECTION_METHODS = [
         'table', 'query', 'transaction', 'getschemabuilder', 'getdrivername', 'getdatabasename',
-        'gettableprefix', 'getconfig', 'getname', 'disconnect', 'getattribute', 'setattribute',
+        'gettableprefix', 'getconfig', 'getname', 'disconnect', 'getattribute', 'setattribute', 'transactionlevel',
     ];
 
     /** Aufrufe, die eine Verbindung liefern. */

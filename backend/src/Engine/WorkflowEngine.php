@@ -143,6 +143,13 @@ final class WorkflowEngine implements WorkflowStarterInterface
         if ($instance->isFinished() || $this->notYetDue($instance)) {
             return;
         }
+        // Der Hintergrundlauf belegt mehrere auf einmal; unterdessen kann einer abgebrochen sein.
+        $saved = $this->repo->findInstance($instance->id);
+        if ($saved?->isFinished() === true) {
+            self::adopt($instance, $saved);
+
+            return;
+        }
         $def ??= $this->definitionOf($instance);
 
         for ($steps = 1; !$instance->isFinished(); $steps++) {
@@ -387,7 +394,7 @@ final class WorkflowEngine implements WorkflowStarterInterface
      */
     public function goBack(string $instanceId, ?string $eventId = null): WorkflowInstance
     {
-        return $this->exclusively($instanceId, function () use ($instanceId, $eventId): WorkflowInstance {
+        return $this->exclusivelyAll($this->ancestry($instanceId), function () use ($instanceId, $eventId): WorkflowInstance {
             $instance = $this->load($instanceId);
             if ($eventId !== null && $this->idempotency->isApplied($instance, $eventId)) {
                 return $this->continuingFrom($instance);
@@ -439,25 +446,125 @@ final class WorkflowEngine implements WorkflowStarterInterface
     }
 
     /**
+     * Sperrt mehrere Durchläufe, bevor `$work` den ersten liest: danach gälte auf MySQL der
+     * Stand des ersten Lesens auch für die später gesperrten. Die Reihenfolge ist überall
+     * dieselbe, der Eltern-Ablauf vor dem Kind; so warten zwei Aufrufe nie aufeinander (#62).
+     *
+     * @template T
+     *
+     * @param non-empty-list<string> $instanceIds von oben nach unten
+     * @param \Closure(): T          $work
+     *
+     * @return T
+     */
+    private function exclusivelyAll(array $instanceIds, \Closure $work): mixed
+    {
+        $first = array_shift($instanceIds);
+
+        return $this->exclusively($first, $instanceIds === [] ? $work : fn (): mixed => $this->exclusivelyAll($instanceIds, $work));
+    }
+
+    /**
+     * Der Durchlauf und alle Eltern-Abläufe, der oberste zuerst.
+     *
+     * @return non-empty-list<string>
+     */
+    private function ancestry(string $instanceId): array
+    {
+        $ids = [$instanceId];
+        while (($parentId = $this->repo->findInstance($ids[0])?->parentId()) !== null) {
+            array_unshift($ids, $parentId);
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Der Durchlauf und die Kinder, auf die er wartet, auch über mehrere Ebenen.
+     *
+     * @return non-empty-list<string>
+     */
+    private function awaitedLine(string $instanceId): array
+    {
+        $ids = [$instanceId];
+        while (($childId = $this->repo->findInstance($ids[array_key_last($ids)])?->awaitedChildId()) !== null) {
+            $ids[] = $childId;
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Speichert das Ergebnis eines Schritts, ausser der Durchlauf wurde unterdessen beendet,
+     * etwa während einer Aktion abgebrochen (#62). Dann gilt der gespeicherte Stand.
+     *
+     * @param \Closure(): void $save
+     *
+     * @return bool gespeichert?
+     */
+    private function unlessFinished(WorkflowInstance $instance, \Closure $save): bool
+    {
+        return $this->exclusively($instance->id, function () use ($instance, $save): bool {
+            $saved = $this->repo->findInstance($instance->id);
+            if ($saved?->isFinished() === true) {
+                self::adopt($instance, $saved);
+
+                return false;
+            }
+            $save();
+
+            return true;
+        });
+    }
+
+    private static function adopt(WorkflowInstance $instance, WorkflowInstance $saved): void
+    {
+        $instance->currentStep = $saved->currentStep;
+        $instance->status = $saved->status;
+        $instance->context = $saved->context;
+        $instance->wakeAt = $saved->wakeAt;
+        $instance->lastError = $saved->lastError;
+        $instance->attempts = $saved->attempts;
+    }
+
+    /**
      * Bricht einen Durchlauf ab. Ein erwartetes Kind wird mit abgebrochen; ein wartender
      * Eltern-Ablauf läuft mit dem Endzustand «abgebrochen» weiter.
      */
     public function cancel(string $instanceId): WorkflowInstance
     {
-        $cancel = function () use ($instanceId): WorkflowInstance {
-            $instance = $this->load($instanceId);
-            if ($instance->isFinished()) {
-                throw new InvalidStateException('Der Durchlauf ist bereits beendet.');
-            }
-            $this->cancelInstance($instance, 'manual');
-
-            return $instance;
-        };
-        // Mit derselben Sperre wie ein Entscheid: es gilt, wer zuerst kommt (ADR 18).
-        $instance = $this->exclusively($instanceId, $cancel);
+        $instance = $this->cancelLine($instanceId, 'manual')
+            ?? throw new InvalidStateException('Der Durchlauf ist bereits beendet.');
         $this->notifyParent($instance);
 
         return $instance;
+    }
+
+    /**
+     * Bricht den Durchlauf mit seinen erwarteten Kindern ab. Mit derselben Sperre wie ein
+     * Entscheid: es gilt, wer zuerst kommt (ADR 18).
+     *
+     * @return WorkflowInstance|null null = schon beendet
+     */
+    private function cancelLine(string $instanceId, string $reason): ?WorkflowInstance
+    {
+        do {
+            $line = $this->awaitedLine($instanceId);
+            $result = $this->exclusivelyAll($line, function () use ($instanceId, $line, $reason): WorkflowInstance|false|null {
+                if ($this->awaitedLine($instanceId) !== $line) {
+                    return false; // unterdessen kam ein Kind dazu oder weg: neu sperren
+                }
+                $instance = $this->load($instanceId);
+                if ($instance->isFinished()) {
+                    return null;
+                }
+                $this->cancelInstance($instance, $reason);
+
+                return $instance;
+            });
+        } while ($result === false);
+
+        return $result;
     }
 
     /**
@@ -601,7 +708,7 @@ final class WorkflowEngine implements WorkflowStarterInterface
             $saved = $this->load($instance->id);
             if ($saved->isFinished()) {
                 // Unterdessen abgebrochen: nichts mehr anfragen.
-                $instance->status = $saved->status;
+                self::adopt($instance, $saved);
 
                 return null;
             }
@@ -691,9 +798,22 @@ final class WorkflowEngine implements WorkflowStarterInterface
 
         if ($result->awaitChildId !== null) {
             $instance->context[ContextKeys::AWAIT_WORKFLOW] = $result->awaitChildId;
-            $this->halt($instance, InstanceStatus::WaitingEvent, null, HistoryKind::WaitSubWorkflow, $step->name, [
+            $halted = $this->halt($instance, InstanceStatus::WaitingEvent, null, HistoryKind::WaitSubWorkflow, $step->name, [
                 'childId' => $result->awaitChildId,
             ]);
+            if (!$halted) {
+                // Abgebrochen, während das Kind startete: der Abbruch kannte es noch nicht.
+                $this->cancelLine($result->awaitChildId, 'parent_cancelled');
+
+                return false;
+            }
+
+            // Endete das Kind, bevor dieser Durchlauf wartete, hat es niemanden geweckt.
+            $child = $this->repo->findInstance($result->awaitChildId);
+            if ($child?->isFinished() === true) {
+                $this->notifyParent($child);
+                self::adopt($instance, $this->load($instance->id));
+            }
 
             return false;
         }
@@ -730,37 +850,42 @@ final class WorkflowEngine implements WorkflowStarterInterface
     /** Kein passender Übergang: entweder Ende oder eine Sackgasse. */
     private function finishStep(WorkflowInstance $instance, Step $step): void
     {
-        $this->complete($instance, $step);
-        $this->notifyParent($instance);
+        if ($this->complete($instance, $step)) {
+            $this->notifyParent($instance);
+        }
     }
 
-    /** Wie {@see finishStep()}, ohne den Eltern-Ablauf zu wecken. */
-    private function complete(WorkflowInstance $instance, Step $step): void
+    /** Wie {@see finishStep()}, ohne den Eltern-Ablauf zu wecken. Gibt zurück, ob es gespeichert ist. */
+    private function complete(WorkflowInstance $instance, Step $step): bool
     {
         if (TransitionSelector::isDeadEnd($step)) {
-            $this->markFailed($instance, "Schritt '{$step->name}' hat keinen Ausgang ohne Ereignis: jeder Übergang verlangt einen Knopfdruck, den ein nicht-interaktiver Schritt nie bekommt.");
-
-            return;
+            return $this->markFailed($instance, "Schritt '{$step->name}' hat keinen Ausgang ohne Ereignis: jeder Übergang verlangt einen Knopfdruck, den ein nicht-interaktiver Schritt nie bekommt.");
         }
 
-        $instance->status = InstanceStatus::Completed;
-        $instance->wakeAt = null;
-        $this->repo->saveInstance($instance);
-        $this->repo->logHistory($instance->id, HistoryKind::Complete, $step->name);
+        return $this->unlessFinished($instance, function () use ($instance, $step): void {
+            $instance->status = InstanceStatus::Completed;
+            $instance->wakeAt = null;
+            $this->repo->saveInstance($instance);
+            $this->repo->logHistory($instance->id, HistoryKind::Complete, $step->name);
+        });
     }
 
     private function moveTo(WorkflowInstance $instance, Step $from, Transition $transition): void
     {
-        $this->repo->logHistory($instance->id, HistoryKind::Transition, $from->name, ['to' => $transition->to]);
-        $instance->currentStep = $transition->to;
-        $instance->status = InstanceStatus::Running;
-        $instance->wakeAt = null;
-        $instance->attempts = 0;
-        $this->repo->saveInstance($instance);
+        $this->unlessFinished($instance, function () use ($instance, $from, $transition): void {
+            $this->repo->logHistory($instance->id, HistoryKind::Transition, $from->name, ['to' => $transition->to]);
+            $instance->currentStep = $transition->to;
+            $instance->status = InstanceStatus::Running;
+            $instance->wakeAt = null;
+            $instance->attempts = 0;
+            $this->repo->saveInstance($instance);
+        });
     }
 
     /**
      * @param array<string, mixed> $detail
+     *
+     * @return bool false = unterdessen beendet, nicht gespeichert
      */
     private function halt(
         WorkflowInstance $instance,
@@ -769,28 +894,34 @@ final class WorkflowEngine implements WorkflowStarterInterface
         HistoryKind $kind,
         string $step,
         array $detail = [],
-    ): void {
-        $instance->status = $status;
-        $instance->wakeAt = $wakeAt;
-        $this->repo->saveInstance($instance);
-        $this->repo->logHistory($instance->id, $kind, $step, $detail);
+    ): bool {
+        return $this->unlessFinished($instance, function () use ($instance, $status, $wakeAt, $kind, $step, $detail): void {
+            $instance->status = $status;
+            $instance->wakeAt = $wakeAt;
+            $this->repo->saveInstance($instance);
+            $this->repo->logHistory($instance->id, $kind, $step, $detail);
+        });
     }
 
     private function fail(WorkflowInstance $instance, string $message): void
     {
-        $this->markFailed($instance, $message);
-        $this->notifyParent($instance);
+        if ($this->markFailed($instance, $message)) {
+            $this->notifyParent($instance);
+        }
     }
 
-    private function markFailed(WorkflowInstance $instance, string $message): void
+    private function markFailed(WorkflowInstance $instance, string $message): bool
     {
-        $instance->status = InstanceStatus::Failed;
-        $instance->wakeAt = null;
-        $instance->lastError = $message;
-        $this->repo->saveInstance($instance);
-        $this->repo->logHistory($instance->id, HistoryKind::Error, $instance->currentStep, ['message' => $message]);
+        return $this->unlessFinished($instance, function () use ($instance, $message): void {
+            $instance->status = InstanceStatus::Failed;
+            $instance->wakeAt = null;
+            $instance->lastError = $message;
+            $this->repo->saveInstance($instance);
+            $this->repo->logHistory($instance->id, HistoryKind::Error, $instance->currentStep, ['message' => $message]);
+        });
     }
 
+    /** Nur unter der Sperre von {@see awaitedLine()} oder {@see ancestry()}. */
     private function cancelInstance(WorkflowInstance $instance, string $reason): void
     {
         $childId = $instance->awaitedChildId();
@@ -844,30 +975,37 @@ final class WorkflowEngine implements WorkflowStarterInterface
      */
     private function notifyParent(WorkflowInstance $child): void
     {
-        $parent = $this->parentOf($child);
-        if ($parent === null || $parent->awaitedChildId() !== $child->id) {
+        $parentId = $child->parentId();
+        $parent = $parentId === null ? null : $this->exclusively($parentId, function () use ($child): ?WorkflowInstance {
+            $parent = $this->parentOf($child); // erst unter der Sperre lesen (#62)
+            if ($parent === null || $parent->awaitedChildId() !== $child->id) {
+                return null;
+            }
+
+            unset($parent->context[ContextKeys::AWAIT_WORKFLOW]);
+            $parent->addSubmitters(...$child->submitters());
+            $parent->addSensitiveFields(...$child->sensitiveFields());
+            $parent->mergeContext(['subWorkflow' => [
+                'id' => $child->id,
+                'definitionId' => $child->definitionId,
+                'status' => $child->status->value,
+                'context' => $child->publicContext(),
+            ]]);
+            $parent->status = InstanceStatus::Running;
+            $this->repo->saveInstance($parent);
+            $this->repo->logHistory($parent->id, HistoryKind::SubWorkflowDone, $parent->currentStep, [
+                'childId' => $child->id,
+                'status' => $child->status->value,
+            ]);
+
+            return $parent;
+        });
+        if ($parent === null) {
             return;
         }
 
         $def = $this->definitionOf($parent);
         $step = $def->step($parent->currentStep);
-
-        unset($parent->context[ContextKeys::AWAIT_WORKFLOW]);
-        $parent->addSubmitters(...$child->submitters());
-        $parent->addSensitiveFields(...$child->sensitiveFields());
-        $parent->mergeContext(['subWorkflow' => [
-            'id' => $child->id,
-            'definitionId' => $child->definitionId,
-            'status' => $child->status->value,
-            'context' => $child->publicContext(),
-        ]]);
-        $parent->status = InstanceStatus::Running;
-        $this->repo->saveInstance($parent);
-        $this->repo->logHistory($parent->id, HistoryKind::SubWorkflowDone, $step->name, [
-            'childId' => $child->id,
-            'status' => $child->status->value,
-        ]);
-
         $next = $this->transitions->select($step, $parent, null);
         if ($next === null) {
             $this->finishStep($parent, $step);

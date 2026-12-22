@@ -292,6 +292,31 @@ beachten:
   `handleEvent()` `InvalidStateException` (409), statt den Durchlauf zurückzusetzen.
 - **`GET /capabilities`** enthält zusätzlich `approvals`.
 
+Wer `ApprovalRepositoryInterface` oder `InstanceLockInterface` selbst umsetzt: Aufrufe von
+`exclusively()` liegen ineinander, für denselben und für verschiedene Durchläufe (#62). Mit
+Transaktionen heisst das Savepoints, wie sie `illuminate/database` von selbst setzt. Eine Ablage ohne
+`InstanceLockInterface` und ohne Freigaben schützt gleichzeitige Aufrufe nicht voreinander.
+`findInstance()` muss in einer Transaktion den neuesten Stand liefern, auf MySQL und MariaDB also
+sperrend lesen (`lockForUpdate()`).
+
+Ruft der Host die Engine in einer eigenen Transaktion auf, gelten ihre Sperren bis zu deren Ende, auch
+nach blossem Lesen eines Durchlaufs. Die Reihenfolge «Eltern-Ablauf vor Kind» ist dann nicht
+gesichert: Bei gleichzeitigen Aufrufen kann die Datenbank mit einem Deadlock abbrechen. Gespeichert ist
+dann nichts; der Host wiederholt seine Transaktion, etwa mit `DB::transaction($work, 3)`.
+Aktionen, die dabei schon nach aussen gewirkt haben (Mails, API-Aufrufe), laufen dann nochmals. Wo
+möglich, die Engine darum ausserhalb einer Transaktion aufrufen.
+
+### Bekannte Fehler in 3.x, behoben in 4.0
+
+3.x sperrt einen Durchlauf nicht, während er bearbeitet wird. Bei fast gleichzeitigen Aufrufen kann
+darum Folgendes geschehen; eine Korrektur gibt es nur in 4.0:
+
+- **Abbruch (#62):** `cancel()` meldet Erfolg, der Ablauf läuft aber weiter, wenn gleichzeitig sein
+  Unter-Ablauf endet oder abgebrochen wird oder gerade eine Aktion läuft.
+- **Unter-Ablauf (#66):** Endet er sehr früh, wartet der Eltern-Ablauf dauerhaft auf ihn.
+
+In 3.x hilft: nach einem Abbruch den Status des Durchlaufs prüfen und bei Bedarf nochmals abbrechen.
+
 ## 5. Beschriftungen in `options` (#45)
 
 Ab 4.0 hat `options` an Feldern eine feste Bedeutung: Beschriftungen zu Werten. Runner, Formulare
