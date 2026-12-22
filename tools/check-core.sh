@@ -30,7 +30,8 @@ echo "composer.json verlangt kein slim/* und kein PSR-7.\n";
 ' "$ROOT/composer.json"
 # Composer lädt dasselbe Archiv, das `git archive` baut; es gilt der letzte Commit.
 ARCHIVE="$(git archive HEAD | tar -t)"
-for path in backend/src/Engine/WorkflowEngine.php backend/api/index.php backend/bin/run-workflows.php composer.json; do
+for path in backend/src/Engine/WorkflowEngine.php backend/api/index.php backend/bin/run-workflows.php composer.json \
+    laravel/src/WrkflwServiceProvider.php laravel/config/wrkflw.php; do
     if ! grep -qx "$path" <<<"$ARCHIVE"; then
         echo "Im Paket fehlt ${path}." >&2
         exit 1
@@ -38,6 +39,10 @@ for path in backend/src/Engine/WorkflowEngine.php backend/api/index.php backend/
 done
 if grep '^backend/demo/' <<<"$ARCHIVE"; then
     echo "Die Demo steckt im Paket (siehe oben); .gitattributes prüfen." >&2
+    exit 1
+fi
+if grep '^laravel/\(tests\|composer\)' <<<"$ARCHIVE"; then
+    echo "Tests des Laravel-Pakets stecken im Paket (siehe oben); .gitattributes prüfen." >&2
     exit 1
 fi
 echo "Das Archiv enthält Engine, API und Skripte, nicht die Demo."
@@ -73,6 +78,14 @@ echo "== Kern ohne Slim: Abhängigkeiten im Code =="
 LEAKS="$(grep -rlE 'Slim\\|Psr\\Http\\' src --include='*.php' | grep -vE '^src/Http/' || true)"
 if [ -n "$LEAKS" ]; then
     echo "Slim oder PSR-7 ausserhalb von src/Http:" >&2
+    echo "$LEAKS" >&2
+    exit 1
+fi
+
+# Der Kern kennt das Laravel-Paket nicht (ADR 20), auch nicht dessen Klassen aus Laravel.
+LEAKS="$(grep -rhoE 'WorkflowEngine\\Laravel|Illuminate\\[A-Za-z]+' src --include='*.php' | grep -vE '\\Database$' | sort -u || true)"
+if [ -n "$LEAKS" ]; then
+    echo "Laravel ausserhalb von illuminate/database im Kern:" >&2
     echo "$LEAKS" >&2
     exit 1
 fi

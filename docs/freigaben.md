@@ -101,7 +101,8 @@ Protokoll trennen will, gibt ein eigenes `AuditLogInterface` an.
 
 ### Rollen und Personen
 
-Skizze für Laravel mit Rollen am Benutzer:
+Skizze für Laravel mit Rollen am Benutzer. Mit der Laravel-Integration genügt der Klassenname in
+`config/wrkflw.php` unter `approvers`, die Verdrahtung oben entfällt ([`docs/laravel.md`](laravel.md)):
 
 ```php
 final class LaravelApprovers implements ApproverResolverInterface
@@ -170,6 +171,8 @@ Oberflächen [`schritt-ui.md`](schritt-ui.md).
   liefert einem offenen Formular die Felder zurück, die es selbst abfragt, etwa nach «Zurück».
   Platzhalter in Mails und Aktionen erhalten die Werte weiterhin. Schreibt eine eigene Aktion
   einen heiklen Wert unter anderem Namen in den Kontext, erkennt die Engine das nicht.
+- Den Verlauf (`GET /instances/{id}/history`) sehen ohne Guard der Host-App nur Admins; sollen auch
+  andere den Grund einer Ablehnung lesen, gibt der Guard die Route frei (#83).
 - Der Verlauf nennt Person und Kommentar eines Entscheids nur Admins, Personen mit der Rolle
   dieser oder einer späteren Stufe und allen, die eingereicht haben. Andere sehen den Entscheid
   ohne `actorId`, `actorName` und `comment`.

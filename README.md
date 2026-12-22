@@ -31,7 +31,8 @@ npm install @apollo29/workflow-client@^3.1.0
 
 Ab 4.0 bringt die Engine Slim nicht mehr mit (ADR 16). Wer die REST-API über Slim
 anbietet (`ApiFactory`), verlangt es selbst: `composer require slim/slim slim/psr7`.
-Hosts ohne Slim (z. B. Laravel) nutzen `WorkflowEngine\Api\WorkflowApi`
+In Laravel 13 meldet sich die Integration selbst an: [`docs/laravel.md`](docs/laravel.md).
+Andere Hosts ohne Slim nutzen `WorkflowEngine\Api\WorkflowApi`
 ([Migration 3.x → 4.0](docs/migration-v4.md)).
 
 Einbinden des Clients: [`frontend/projects/workflow-client/README.md`](frontend/projects/workflow-client/README.md).
@@ -57,6 +58,11 @@ Mit Engine und MariaDB (Beispieldaten 9.13) und ohne Framework, nur Web Componen
 cd backend && composer install
 composer test && composer stan && composer cs
 bash ../tools/check-core.sh   # Kern ohne Slim (ADR 16)
+
+# Laravel-Integration (nach `composer install` in backend/; SQLite im Speicher)
+cd laravel && composer install
+composer test && composer stan
+WF_LARAVEL_DB=mariadb WF_LARAVEL_DB_PORT=3307 WF_LARAVEL_DB_PASS=root composer test
 
 # MariaDB für Integrationstests (Port 3307)
 docker compose -f docker/docker-compose.yml up -d --wait mariadb

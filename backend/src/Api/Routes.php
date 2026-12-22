@@ -104,6 +104,26 @@ final class Routes
         ['POST', '/approvals/{id}/reject', 'reject'],
     ];
 
+    /**
+     * Was ohne Guard der Host-App auch ohne Admin-Recht geht: an einem Durchlauf teilnehmen und
+     * über Freigaben entscheiden. Alles andere ist Verwaltung, auch jede neue Route, die hier fehlt
+     * (ADR 11, Nachtrag 4.0). `GET /templates/{id}` liefert dann nur Seitenvorlagen.
+     *
+     * @var list<string> Schlüssel «METHODE /pfad»
+     */
+    public const array WITHOUT_ADMIN = [
+        'POST /workflows/{def}/instances',
+        'GET /instances/{id}',
+        'GET /instances/{id}/current-step',
+        'POST /instances/{id}/events',
+        'POST /instances/{id}/back',
+        'GET /templates/{id}',
+        'GET /approvals',
+        'GET /approvals/{id}',
+        'POST /approvals/{id}/approve',
+        'POST /approvals/{id}/reject',
+    ];
+
     private function __construct()
     {
     }

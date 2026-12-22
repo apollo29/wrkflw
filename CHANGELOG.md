@@ -21,8 +21,12 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 - **REST-API als Adapter (#42):** Zugriff (401/403, Admin-Bereiche, Guard), Prüfung der
   Eingaben und Fehlerformat (ADR 11) liegen in der framework-freien Anwendungsschicht
   `WorkflowEngine\Api`; der Slim-Adapter (`WorkflowEngine\Http\ApiFactory`) übersetzt
-  nur noch PSR-7 ⇄ DTO. Der Vertrag (`docs/openapi.yaml`) ist unverändert; die
-  HTTP-Tests laufen unverändert.
+  nur noch PSR-7 ⇄ DTO. Routen und Antworten (`docs/openapi.yaml`) sind unverändert.
+- **Verwaltung nur mit Admin-Recht (#83, ADR 11):** Setzt der Host keinen Guard, antwortet die REST-API Personen
+  ohne Admin-Recht mit 403, ausser bei Start, Durchlauf, Seitenvorlage und Freigaben
+  (`Routes::WITHOUT_ADMIN`). Bisher durfte jede angemeldete Person Abläufe und Vorlagen ändern, alle Durchläufe
+  auflisten und abbrechen. Auch den Verlauf sehen ohne Guard nur Admins. Mit Guard entscheidet weiterhin er allein. `ApiFactory::create()` nimmt neu auch einen
+  Guard. Umstieg: Leitfaden, Kapitel 1.
 - **Entfallen (#42):** die Controller in `WorkflowEngine\Http`, `AccessMiddleware`,
   `RequireAdminMiddleware`, `RouteGuardMiddleware`, die Lesehilfen in `JsonIo` und das
   Request-Attribut `wf.access`. `ConflictException` und `RequestValidationException`
@@ -36,6 +40,9 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 - **Entfallen (#43):** `backend/schema.sql` und `backend/migrations/*.sql`. Schema und
   Migrationen stehen im Schema-Builder (`Persistence\Schema\{Tables,Migrations}`);
   `bin/migrate.php` legt an bzw. hebt 2.x- und 3.x-Datenbanken (3.x: nur, was 4.0 neu dazubringt).
+- **Laravel 12 (#46):** Die Engine lässt sich nur noch ab Laravel 13 installieren (`conflict`). Die
+  Laravel-Integration meldet sich selbst an; wer 4.0 schon selbst verdrahtet hat, beachtet
+  `docs/laravel.md`. Ohne Laravel ändert sich nichts.
 - **Neue Enum-Fälle (#50):** `InstanceStatus::Rejected`, `StepType::Approval` und drei Fälle in
   `HistoryKind`; ein `match` ohne `default` in der Host-App muss sie kennen.
 - **REST-API (#50):** `POST /workflows/{def}/instances` entfernt Schlüssel mit `__` aus
@@ -64,6 +71,11 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 
 ### Neu
 
+- **Laravel-Integration, Fundament (#46, ADR 20):** Das Paket meldet sich in Laravel 13 selbst an und bringt
+  Konfiguration (`config/wrkflw.php`), Ablage auf der Verbindung der App, Migrationen, die Kommandos
+  `wrkflw:run`, `wrkflw:migrate` und `wrkflw:rotate-secrets` samt Scheduler, Mails über die Queue und
+  Zugangsdaten mit dem `APP_KEY` mit. `start()` in einer offenen Transaktion der App läuft erst nach dem
+  Commit; Ereignisse, Entscheide und Abbrüche lehnt die Engine dort ab. Anleitung: `docs/laravel.md`.
 - **Start in zwei Teilen (#46):** `WorkflowEngine::prepareStart()` legt einen Durchlauf an, ohne eine
   Aktion auszuführen; `continueStart()` lässt ihn nach dem Commit laufen. So kann eine Host-App in ihrer
   eigenen Transaktion starten, ohne dass Mails vor dem Commit hinausgehen. `start()` bleibt unverändert.
@@ -122,8 +134,8 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   und vor dem Ersetzen einer fremden Änderung fragt er.
   Felder und Übergänge lassen sich mit Knöpfen umordnen, auch nur mit der Tastatur.
 - **Instanzen ohne Angular (#76, ADR 19):** `<wf-instances>` mit eigenem Einstieg `wf-admin.js` für die
-  Verwaltung, ohne TipTap: Filter nach Status, Verlauf und Abbrechen mit Rückfrage. Nur für die Verwaltung
-  freigeben: Die API verlangt für `/instances*` kein Admin-Recht. Ereignis `wf-instances-change`.
+  Verwaltung, ohne TipTap: Filter nach Status, Verlauf und Abbrechen mit Rückfrage. Braucht das
+  Admin-Recht oder einen Guard, der die Routen freigibt (#83). Ereignis `wf-instances-change`.
 - **Veröffentlichungen ohne Angular (#76, ADR 19):** `<wf-publication-manager>` in `wf-admin.js`: anlegen,
   Startangaben festlegen, Adresse kopieren, löschen, mit Schutz vor ungespeicherten Änderungen. Ereignis
   `wf-publication-change`.
@@ -212,6 +224,9 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   Bisher galt nur der veraltete Name aus `Contracts`; der neue wurde übergangen. Liefert die Datei ein Array, muss
   es genau `[ApiServices, Resolver]` sein, sonst antwortet jede Anfrage mit 500 `configuration`. Bisher galt bei
   einem ungültigen Resolver still `WF_API_KEY` oder `WF_API_OPEN`.
+- **`api/index.php`, Fehler in der Bootstrap-Datei (#46):** Gibt sie etwas aus oder scheitert sie, bleibt die
+  Antwort sauberes JSON mit dem richtigen Statuscode. Bisher kam nach einer Ausgabe 200 statt 500, und mit
+  `display_errors=1` standen Pfad und Aufrufliste in der Antwort. Der Grund steht nun nur im Log.
 - **Vorlagen (#45):** Zu lange ID (über 64 Zeichen), Name (255) oder Betreff (1024) ergibt 422 mit
   Meldung am Feld statt eines Datenbankfehlers. Bestehende Vorlagen bleiben lesbar.
 - **HTML-Editor, Baustein «2 Spalten» (#45):** Bleibt beim nächsten Öffnen zweispaltig, statt zur

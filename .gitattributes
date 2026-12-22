@@ -1,2 +1,7 @@
 # Nicht im Composer-Paket: Die Demo startet nur im Repository (docs/demo.md).
 /backend/demo export-ignore
+# Vom Laravel-Paket (ADR 20) nur Code, Konfiguration und Migrationen.
+/laravel/composer.json export-ignore
+/laravel/phpstan.neon export-ignore
+/laravel/phpunit.xml export-ignore
+/laravel/tests export-ignore

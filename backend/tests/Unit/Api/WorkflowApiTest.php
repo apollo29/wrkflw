@@ -10,6 +10,8 @@ use WorkflowEngine\Api\ApiError;
 use WorkflowEngine\Api\ApiResult;
 use WorkflowEngine\Api\Routes;
 use WorkflowEngine\Api\WorkflowApi;
+use WorkflowEngine\Contracts\Template;
+use WorkflowEngine\Contracts\TemplateType;
 use WorkflowEngine\Tests\Support\ApiDefinitions;
 use WorkflowEngine\Tests\Support\CoreApiHarness;
 
@@ -92,6 +94,106 @@ final class WorkflowApiTest extends TestCase
         $forbidden = self::error($this->api->handle('POST /workflows/{def}', ['def' => 'antrag'], user: 'user', guard: $guard));
         self::assertSame(403, $forbidden->status);
         self::assertSame(['error' => ['code' => 'forbidden', 'message' => 'Dafür fehlt das Recht.']], $forbidden->toResult()->payload);
+    }
+
+    /** Jede Route ist eingeordnet. Eine neue ist ohne Guard gesperrt, und dieser Test schlägt an, bis sie hier steht. */
+    public function testWithoutAGuardEverythingButTakingPartNeedsTheAdminRight(): void
+    {
+        $open = [];
+        $administration = [];
+        foreach (Routes::routeList() as $route) {
+            $args = ['def' => 'fehlt', 'id' => 'fehlt', 'version' => '1', 'name' => 'fehlt'];
+            $user = $this->api->handle($route, $args, user: 'user');
+            if (!$user instanceof ApiError || $user->status !== 403) {
+                $open[] = $route;
+                continue;
+            }
+            $administration[] = $route;
+            self::assertSame('forbidden', $user->code, $route);
+            $admin = $this->api->handle($route, $args);
+            self::assertNotSame(403, $admin->status, $route);
+        }
+
+        self::assertSame([
+            'POST /workflows/{def}/instances',
+            'GET /instances/{id}',
+            'GET /instances/{id}/current-step',
+            'POST /instances/{id}/events',
+            'POST /instances/{id}/back',
+            'GET /templates/{id}',
+            'GET /approvals',
+            'GET /approvals/{id}',
+            'POST /approvals/{id}/approve',
+            'POST /approvals/{id}/reject',
+        ], $open);
+        $always = array_filter($administration, static fn (string $r): bool => preg_match('~ /(data-sources|publications)(/|$)~', $r) === 1);
+        self::assertSame([
+            'GET /instances',
+            'POST /instances/{id}/cancel',
+            'GET /instances/{id}/history',
+            'GET /workflows',
+            'POST /workflows/validate',
+            'GET /workflows/{def}',
+            'POST /workflows/{def}',
+            'GET /workflows/{def}/versions',
+            'GET /workflows/{def}/versions/{version}',
+            'DELETE /workflows/{def}/versions/{version}',
+            'GET /actions',
+            'GET /data-models',
+            'GET /upload-handlers',
+            'GET /capabilities',
+            'GET /api-endpoints',
+            'GET /templates',
+            'POST /templates/{id}',
+            'DELETE /templates/{id}',
+            'GET /templates/{id}/usage',
+        ], array_values(array_diff($administration, $always)));
+    }
+
+    public function testARefusedRequestChangesNothing(): void
+    {
+        $this->api->h->define(ApiDefinitions::antrag());
+        $id = $this->api->h->engine->start('antrag', ['antragId' => 'A-1'])->id;
+
+        $refused = self::error($this->api->handle('POST /instances/{id}/cancel', ['id' => $id], user: 'user'));
+        self::assertSame(403, $refused->status);
+        self::assertFalse($this->api->h->reload($id)->isFinished());
+        // Die Antwort verrät nicht, ob es den Durchlauf oder den Ablauf gibt.
+        self::assertEquals($refused, $this->api->handle('POST /instances/{id}/cancel', ['id' => 'fehlt'], user: 'user'));
+        self::assertEquals($refused, $this->api->handle('GET /workflows/{def}', ['def' => 'antrag'], user: 'user'));
+        self::assertEquals($refused, $this->api->handle('GET /workflows/{def}', ['def' => 'fehlt'], user: 'user'));
+    }
+
+    /** Ein Schritt braucht nur Seitenvorlagen; der Text der Mails gehört zur Verwaltung. */
+    public function testWithoutTheAdminRightOnlyPageTemplatesAreVisible(): void
+    {
+        $this->api->h->templates->saveTemplate(new Template('seite', 'Seite', TemplateType::Page, '', '<p>Hallo</p>'));
+        $this->api->h->templates->saveTemplate(new Template('mail', 'Mail', TemplateType::Email, 'Betreff', 'Text'));
+        $status = fn (string $id, string $user, ?\Closure $guard = null): int => $this->api->handle('GET /templates/{id}', ['id' => $id], user: $user, guard: $guard)->status;
+
+        self::assertSame(200, $status('seite', 'user'));
+        self::assertSame(404, $status('mail', 'user'));
+        self::assertSame(200, $status('mail', 'admin'));
+        self::assertSame(200, $status('mail', 'user', static fn (): bool => true));
+        $hidden = self::error($this->api->handle('GET /templates/{id}', ['id' => 'mail'], user: 'user'));
+        self::assertSame("Vorlage 'mail' nicht gefunden.", $hidden->message);
+    }
+
+    /** Mit Guard entscheidet der Host allein, wie in 3.x; nur Datenquellen und Veröffentlichungen bleiben beim Admin. */
+    public function testWithAGuardTheHostDecides(): void
+    {
+        $refused = [];
+        foreach (Routes::routeList() as $route) {
+            $args = ['def' => 'fehlt', 'id' => 'fehlt', 'version' => '1', 'name' => 'fehlt'];
+            if ($this->api->handle($route, $args, user: 'user', guard: static fn (): bool => true)->status === 403) {
+                $refused[] = $route;
+            }
+        }
+
+        self::assertSame(
+            array_values(array_filter(Routes::routeList(), static fn (string $r): bool => preg_match('~ /(data-sources|publications)(/|$)~', $r) === 1)),
+            $refused,
+        );
     }
 
     public function testUnknownOrSwitchedOffRoutesAre404(): void

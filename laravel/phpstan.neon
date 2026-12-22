@@ -1,0 +1,15 @@
+# Mit PHPStan aus backend/ (composer stan); Klassen kommen aus laravel/vendor.
+includes:
+    - ../backend/vendor/phpstan/phpstan-phpunit/extension.neon
+    - ../backend/vendor/phpstan/phpstan-phpunit/rules.neon
+
+parameters:
+    level: max
+    paths:
+        - src
+        - config
+        - database
+        - tests
+    bootstrapFiles:
+        - vendor/autoload.php
+    tmpDir: .phpstan.cache

@@ -20,7 +20,8 @@ use WorkflowEngine\Api\Handler\TemplateHandler;
  *
  * Hier und nicht im Adapter liegen: der Zugriff (401 ohne Anmeldung, 403 ohne Admin-Recht
  * in Datenquellen und Veröffentlichungen, 403 vom Guard der Host-App), die Prüfung der
- * Eingaben und das Fehlerformat (ADR 11). Die Engine selbst kennt weder diese Schicht noch
+ * Eingaben und das Fehlerformat (ADR 11). Ohne Guard verlangt die ganze Verwaltung das
+ * Admin-Recht; offen bleibt nur {@see Routes::WITHOUT_ADMIN}. Die Engine selbst kennt weder diese Schicht noch
  * ein Framework (ADR 1).
  */
 final class WorkflowApi
@@ -31,7 +32,8 @@ final class WorkflowApi
     /**
      * @param (\Closure(string, Access): bool)|null $guard Rollen der Host-App je Route; bekommt
      *                                                     den Schlüssel, z. B. «POST /instances/{id}/events», und den Zugriff;
-     *                                                     `false` heisst 403
+     *                                                     `false` heisst 403. Er entscheidet dann allein, ausser in
+     *                                                     Datenquellen und Veröffentlichungen
      */
     public function __construct(
         private readonly ApiServices $services,
@@ -40,7 +42,7 @@ final class WorkflowApi
         $this->add(Routes::INSTANCE, '', new InstanceHandler($services), null);
         $this->add(Routes::DEFINITION, '', new DefinitionHandler($services), null);
         $this->add(Routes::CATALOG, '', new CatalogHandler($services), null);
-        $this->add(Routes::TEMPLATE, '', new TemplateHandler($services), null);
+        $this->add(Routes::TEMPLATE, '', new TemplateHandler($services, pagesOnly: $guard === null), null);
         if ($services->dataSources !== null) {
             $this->add(Routes::DATA_SOURCE, Routes::DATA_SOURCE_PREFIX, new DataSourceHandler($services->dataSources), 'Für Datenquellen ist das Admin-Recht nötig.');
         }
@@ -88,7 +90,10 @@ final class WorkflowApi
         if ($entry['adminMessage'] !== null && !$access->admin) {
             return ApiError::forbidden($entry['adminMessage']);
         }
-        if ($this->guard !== null && !($this->guard)($route, $access)) {
+        $allowed = $this->guard !== null
+            ? ($this->guard)($route, $access)
+            : $access->admin || in_array($route, Routes::WITHOUT_ADMIN, true);
+        if (!$allowed) {
             return ApiError::forbidden();
         }
 

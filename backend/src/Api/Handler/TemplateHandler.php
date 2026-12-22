@@ -28,8 +28,14 @@ final readonly class TemplateHandler
     private const int NAME_MAX = 255;
     private const int SUBJECT_MAX = 1024;
 
-    public function __construct(private ApiServices $s)
-    {
+    /**
+     * @param bool $pagesOnly ohne Admin-Recht nur Seitenvorlagen, mehr braucht kein Schritt; gilt, wenn
+     *                        kein Guard der Host-App entscheidet
+     */
+    public function __construct(
+        private ApiServices $s,
+        private bool $pagesOnly = false,
+    ) {
     }
 
     public function list(ApiRequest $request): ApiResult
@@ -47,7 +53,10 @@ final readonly class TemplateHandler
     public function get(ApiRequest $request): ApiResult
     {
         $id = $request->arg('id');
-        $template = $this->s->templates->findTemplate($id) ?? throw new NotFoundException("Vorlage '{$id}' nicht gefunden.");
+        $template = $this->s->templates->findTemplate($id);
+        if ($template === null || ($this->pagesOnly && $template->type !== TemplateType::Page && !$request->access()->admin)) {
+            throw new NotFoundException("Vorlage '{$id}' nicht gefunden.");
+        }
 
         return ApiResult::ok(self::full($template));
     }
