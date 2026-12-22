@@ -564,7 +564,7 @@ describe('<wf-editor>', () => {
   });
 
   it('öffnet nach «Verwerfen», was der Host inzwischen gewählt hat', async () => {
-    const api = await mount();
+    await mount();
     await set('definition-name', 'Offen');
     el.definitionId = 'erstes';
     await settle();
