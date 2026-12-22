@@ -323,6 +323,38 @@ describe('<wf-runner>', () => {
     expect(text()).not.toContain('Gespeichert');
   });
 
+  it('bestätigt nach einem Wechsel der instance-id nichts zum neuen Durchlauf', async () => {
+    const other = async (api: ReturnType<typeof fakeApi>): Promise<void> => {
+      let fail!: (error: unknown) => void;
+      api.currentStep.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
+      el.instanceId = 'i-2';
+      await settle();
+      // Schon solange er lädt.
+      expect(text()).not.toContain('Gespeichert');
+      fail(gone(404));
+      await settle();
+      expect(text()).toContain('Nicht gefunden');
+      expect(text()).not.toContain('Gespeichert');
+    };
+
+    // Bestätigt, dann gewechselt.
+    const confirmed = fakeApi(STEP);
+    await mount(confirmed);
+    confirmed.currentStep.mockRejectedValueOnce(gone(404));
+    await click('submit');
+    await settle();
+    expect(text()).toContain('Gespeichert');
+    await other(confirmed);
+
+    // Gesendet, aber noch nicht bestätigt, dann gewechselt.
+    el.remove();
+    const sent = fakeApi(STEP, { ...DONE, status: 'running', finished: false });
+    await mount(sent);
+    await click('submit');
+    await settle();
+    await other(sent);
+  });
+
   it('eine neue instance-id zeigt den anderen Durchlauf', async () => {
     const api = fakeApi(STEP, { ...STEP, instanceId: 'i-2' });
     await mount(api);
