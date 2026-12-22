@@ -12,6 +12,7 @@ use WorkflowEngine\Definition\DefinitionStatus;
 use WorkflowEngine\Engine\WorkflowRunner;
 use WorkflowEngine\Exception\ContentCipherException;
 use WorkflowEngine\Exception\InputRejectedException;
+use WorkflowEngine\Instance\HistoryEntry;
 use WorkflowEngine\Instance\HistoryKind;
 use WorkflowEngine\Instance\InstanceFilter;
 use WorkflowEngine\Instance\InstanceStatus;
@@ -23,9 +24,11 @@ use WorkflowEngine\Persistence\Rows;
 use WorkflowEngine\Privacy\ActorEraser;
 use WorkflowEngine\Publication\Publication;
 use WorkflowEngine\Rest\Actor;
+use WorkflowEngine\Rest\AuditEntry;
 use WorkflowEngine\Tests\Support\ApprovalDefinitions;
 use WorkflowEngine\Tests\Support\ArrayLogger;
 use WorkflowEngine\Tests\Support\DatabaseApprovalEngine;
+use WorkflowEngine\Tests\Support\FlakyContentCipher;
 use WorkflowEngine\Tests\Support\InMemoryTriggerLock;
 use WorkflowEngine\Tests\Support\IntegrationTestCase;
 use WorkflowEngine\Tests\Support\SodiumContentCipher;
@@ -114,7 +117,7 @@ final class ContentCipherTest extends IntegrationTestCase
         self::assertSame(1, (new ActorEraser($h->workflows, $h->approvals, $h->audit))->forget('sam')->started);
 
         self::assertSame([], $this->tablesWith('GEHEIM'));
-        self::assertSame([], $this->tablesWith('sam'));
+        self::assertSame([], $this->tablesWith('"sam"'));
         $loaded = $h->workflows->findInstance(self::ID) ?? self::fail('Durchlauf fehlt.');
         self::assertSame(['a' => 'GEHEIM-a'], $loaded->context);
         self::assertSame('GEHEIM-fehler', $loaded->lastError);
@@ -150,8 +153,6 @@ final class ContentCipherTest extends IntegrationTestCase
             'Zurück' => fn () => $h->engine->goBack($form),
             'Abbruch' => fn () => $h->engine->cancel($form),
             'Freigabe' => fn () => $h->engine->approve($approval, new Actor('lea', 'Lea'), 'gut'),
-            'Verlauf' => fn () => $h->workflows->findHistory($form),
-            'forget' => fn () => (new ActorEraser($h->workflows, $h->approvals, $h->audit))->forget('sam'),
         ];
         foreach ($calls as $name => $call) {
             try {
@@ -185,6 +186,7 @@ final class ContentCipherTest extends IntegrationTestCase
 
             self::assertSame([1, 1], [$stats->woken, $stats->errors]);
             self::assertStringNotContainsString('GEHEIM', serialize($logger->records));
+            self::assertSame([$broken], $logger->records[0]['context']['instanceIds'] ?? null);
             self::assertSame(InstanceStatus::Completed, $h->workflows->findInstance($fine)?->status);
             self::assertSame($context, $this->connection()->table('wf_instance')->where('id', $broken)->value('context'));
 
@@ -240,6 +242,210 @@ final class ContentCipherTest extends IntegrationTestCase
         $h->clock->advance('+1 hour');
         $runner->tick();
         self::assertSame(InstanceStatus::Completed, $h->workflows->findInstance($id)->status);
+    }
+
+    /**
+     * Ein Schlüsseldienst fällt beim Belegen kurz aus. Die Aktion darf danach nur mit dem echten
+     * Kontext laufen, ein Unter-Ablauf nur einmal entstehen.
+     */
+    public function testAShortOutageWhileClaimingNeverRunsAnActionWithoutTheContext(): void
+    {
+        foreach ([ClaimStrategy::for($this->connection()), ClaimStrategy::CompareAndSet] as $strategy) {
+            $this->connection()->table('wf_instance')->delete();
+            $cipher = new FlakyContentCipher();
+            $seen = new \ArrayObject();
+            $h = $this->engine($cipher, static function (WorkflowInstance $instance) use ($seen): void {
+                $seen->append($instance->publicContext()['name'] ?? null);
+            });
+            $h->workflows->save(DefinitionParser::fromArray(['id' => 'kind', 'startStep' => 'mail', 'steps' => [
+                'mail' => ['action' => 'send_email', 'transitions' => [['to' => 'ende']]],
+                'ende' => [],
+            ]]), DefinitionStatus::Active);
+            $h->workflows->save(DefinitionParser::fromArray(['id' => 'ausfall', 'startStep' => 'warten', 'steps' => [
+                'warten' => ['type' => 'timer', 'delaySeconds' => 60, 'transitions' => [['to' => 'mail']]],
+                'mail' => ['action' => 'send_email', 'transitions' => [['to' => 'kind']]],
+                'kind' => ['action' => 'start_workflow', 'config' => ['workflowId' => 'kind'], 'transitions' => [['to' => 'ende', 'condition' => 'name == "Berta"'], ['to' => 'falsch']]],
+                'ende' => [],
+                'falsch' => [],
+            ]]), DefinitionStatus::Active);
+            $id = $h->engine->start('ausfall', ['name' => 'Berta'])->id;
+            $pending = $h->engine->prepareStart('kind', ['name' => 'Cleo'])->id;
+            $h->clock->advance('+1 hour');
+            $repo = new DatabaseWorkflowRepository($this->connection(), $h->clock, $strategy, cipher: $cipher);
+
+            $cipher->failures = 2; // beide beim Belegen
+            (new WorkflowRunner($h->engine, $repo, new InMemoryTriggerLock(), $h->clock))->tick();
+
+            self::assertEqualsCanonicalizing(['Berta', 'Berta', 'Cleo'], $seen->getArrayCopy());
+            self::assertSame(3, $this->connection()->table('wf_instance')->count());
+            $saved = $h->workflows->findInstance($id);
+            self::assertSame([InstanceStatus::Completed, 'ende'], [$saved?->status, $saved?->currentStep]);
+            self::assertSame(InstanceStatus::Completed, $h->workflows->findInstance($pending)?->status);
+        }
+    }
+
+    /** Scheitert eine Aktion an der Datenbank, nennen Durchlauf und Verlauf weder Abfrage noch Werte. */
+    public function testADatabaseErrorInAnActionLeavesNoValues(): void
+    {
+        $h = $this->engine(null, function (): void {
+            $this->connection()->table('fehlt')->insert(['mail' => 'GEHEIM@x']);
+        });
+        $h->workflows->save(DefinitionParser::fromArray(['id' => 'mail', 'startStep' => 'mail', 'steps' => [
+            'mail' => ['action' => 'send_email', 'transitions' => [['to' => 'ende']]],
+            'ende' => [],
+        ]]), DefinitionStatus::Active);
+        $id = $h->engine->start('mail')->id;
+        for ($i = 0; $i < 3; ++$i) {
+            $h->clock->advance('+1 hour');
+            (new WorkflowRunner($h->engine, $h->workflows, new InMemoryTriggerLock(), $h->clock))->tick();
+        }
+
+        $failed = $h->workflows->findInstance($id);
+        self::assertSame(InstanceStatus::Failed, $failed?->status);
+        self::assertStringContainsString('Datenbankfehler (Illuminate\\Database\\QueryException, SQLSTATE ', (string) $failed->lastError);
+        self::assertSame([], $this->tablesWith('GEHEIM'));
+        self::assertSame([], $this->tablesWith('insert into'));
+    }
+
+    /** Auch Hunderte unlesbare halten einen gesunden Durchlauf nicht auf. */
+    public function testManyUnreadableInstancesDoNotStarveTheOthers(): void
+    {
+        $right = $this->engine(new SodiumContentCipher());
+        for ($i = 0; $i < 25; ++$i) {
+            $right->workflows->saveInstance(new WorkflowInstance(sprintf('00000000-0000-4000-8000-%012d', $i), 'timer', 1, 'warten', InstanceStatus::WaitingTimer, ['a' => 'b'], new \DateTimeImmutable('2026-10-01')));
+        }
+        $h = $this->engine(new SodiumContentCipher('anderer'));
+        $h->workflows->save(DefinitionParser::fromArray(self::timer()), DefinitionStatus::Active);
+        $fine = $h->engine->start('timer', ['a' => 'b'])->id;
+        $h->clock->advance('+2 days');
+        $logger = new ArrayLogger();
+
+        $stats = (new WorkflowRunner($h->engine, $h->workflows, new InMemoryTriggerLock(), $h->clock, $logger, batchSize: 5))->tick();
+
+        self::assertSame([1, 25], [$stats->woken, $stats->errors]);
+        self::assertSame(InstanceStatus::Completed, $h->workflows->findInstance($fine)?->status);
+        self::assertSame(['workflow.unreadable', 'workflow.tick'], array_column($logger->records, 'message'));
+        self::assertSame(25, $logger->records[0]['context']['count'] ?? null);
+    }
+
+    /** Scheitert der Unter-Ablauf an Unlesbarem, wartet der Eltern-Ablauf auf ihn und startet keinen zweiten. */
+    public function testAnUnreadableContentInAChildStartsNoSecondChild(): void
+    {
+        foreach ([true, false] as $wait) {
+            $this->connection()->table('wf_instance')->delete();
+            $repaired = new \ArrayObject();
+            $h = $this->engine(new SodiumContentCipher(), static function () use ($repaired): void {
+                if (count($repaired) === 0) {
+                    throw ContentCipherException::unreadable('Durchlauf x');
+                }
+            });
+            $h->workflows->save(DefinitionParser::fromArray(['id' => 'kind', 'startStep' => 'mail', 'steps' => [
+                'mail' => ['action' => 'send_email', 'transitions' => [['to' => 'ende']]],
+                'ende' => [],
+            ]]), DefinitionStatus::Active);
+            $h->workflows->save(DefinitionParser::fromArray(['id' => 'eltern', 'startStep' => 'kind', 'steps' => [
+                'kind' => ['action' => 'start_workflow', 'config' => ['workflowId' => 'kind', 'waitForCompletion' => $wait], 'transitions' => [['to' => 'ende']]],
+                'ende' => [],
+            ]]), DefinitionStatus::Active);
+            $parent = $h->engine->start('eltern')->id;
+            $runner = new WorkflowRunner($h->engine, $h->workflows, new InMemoryTriggerLock(), $h->clock);
+            for ($i = 0; $i < 4; ++$i) {
+                $h->clock->advance('+1 hour');
+                $runner->tick();
+            }
+            self::assertSame(2, $this->connection()->table('wf_instance')->count());
+
+            $repaired->append(true);
+            $h->clock->advance('+1 hour');
+            $runner->tick();
+            self::assertSame(InstanceStatus::Completed, $h->workflows->findInstance($parent)?->status);
+            self::assertSame(2, $this->connection()->table('wf_instance')->where('status', 'completed')->count());
+        }
+    }
+
+    /** Ein Inhalt gilt nur an seiner Stelle: in einem anderen Durchlauf, Feld oder Eintrag fällt er auf. */
+    public function testACopiedContentIsNoticed(): void
+    {
+        $h = $this->engine(new SodiumContentCipher());
+        $other = '00000000-0000-4000-8000-000000000002';
+        $h->workflows->saveInstance($this->instance(['a' => 'Anna'], 'Fehler'));
+        $h->workflows->saveInstance(new WorkflowInstance($other, 'x', 1, 'a', InstanceStatus::WaitingEvent, ['a' => 'Berta'], lastError: 'Anderer'));
+        $h->workflows->logHistory(self::ID, HistoryKind::Error, 'a', ['message' => 'Anna']);
+        $db = $this->connection();
+        $row = $this->row(self::ID);
+
+        $db->table('wf_history')->update(['instance_id' => $other]);
+        self::assertArrayHasKey('unreadable', $h->workflows->findHistory($other)[0]->detail);
+        foreach (['context', 'last_error'] as $column) {
+            $before = $this->row($other)[$column];
+            $db->table('wf_instance')->where('id', $other)->update([$column => $row[$column]]);
+            try {
+                $h->workflows->findInstance($other);
+                self::fail("«{$column}»: Ausnahme erwartet.");
+            } catch (ContentCipherException) {
+            }
+            $db->table('wf_instance')->where('id', $other)->update([$column => $before]);
+        }
+        self::assertSame(['a' => 'Berta'], $h->workflows->findInstance($other)?->context);
+    }
+
+    /** Ein beschädigter Eintrag sperrt die übrigen einer Liste nicht. */
+    public function testListsShowTheOtherEntries(): void
+    {
+        $h = $this->engine(new SodiumContentCipher());
+        $wrong = $this->engine(new SodiumContentCipher('anderer'));
+        $publications = new DatabasePublicationRepository($this->connection(), $h->clock, cipher: new SodiumContentCipher());
+        $broken = new DatabasePublicationRepository($this->connection(), $h->clock, cipher: new SodiumContentCipher('anderer'));
+        $broken->savePublication(new Publication('a', 'x', 'A', '', true, null, ['k' => 'v'], []));
+        $publications->savePublication(new Publication('b', 'x', 'B', '', true, null, ['k' => 'v'], []));
+        foreach ([$wrong, $h] as $engine) {
+            $engine->workflows->saveInstance($this->instance([]));
+            $engine->workflows->logHistory(self::ID, HistoryKind::Error, 'a', ['message' => 'm']);
+            $engine->audit->record(new AuditEntry($h->clock->now(), new Actor('sam', 'Sam'), 'x', 'y', '1', ['z' => 1]));
+        }
+
+        [$a, $b] = $publications->allPublications();
+        self::assertSame([true, [], false, ['k' => 'v']], [$a->unreadable, $a->fixedInputs, $b->unreadable, $b->fixedInputs]);
+        self::assertTrue($a->toArray('')['unreadable'] ?? null);
+        self::assertArrayNotHasKey('unreadable', $b->toArray(''));
+        self::assertSame([['z'], ['unreadable']], array_map(static fn (AuditEntry $e): array => array_keys($e->detail), $h->audit->entries()));
+        self::assertSame([['unreadable'], ['message']], array_map(static fn (HistoryEntry $e): array => array_keys($e->detail), $h->workflows->findHistory(self::ID)));
+
+        // Aus der Liste gespeichert gingen die festen Eingaben verloren.
+        $this->expectException(ContentCipherException::class);
+        $publications->savePublication($a);
+    }
+
+    /** Die IDs stehen lesbar daneben; ein unlesbarer Durchlauf hält `forget` darum nicht auf. */
+    #[DataProvider('wrongKeys')]
+    public function testForgetNeedsNoKeyUnlessItClearsComments(?ContentCipherInterface $wrong): void
+    {
+        $right = $this->engine(new SodiumContentCipher());
+        $right->workflows->save(DefinitionParser::fromArray(ApprovalDefinitions::spesen()), DefinitionStatus::Active);
+        $lea = new Actor('lea', 'Lea');
+        $right->engine->start('spesen', startedBy: $lea);
+        $id = $right->engine->start('spesen', ['a' => 'b'], startedBy: new Actor('sam', 'Sam'))->id;
+        $right->engine->handleEvent($id, 'einreichen', ['betrag' => 5], actor: new Actor('sam', 'Sam'));
+        $right->engine->approve($right->approvals->approvalsOf($id)[0]->id, $lea, 'gut');
+        $before = $this->dump();
+        $h = $this->engine($wrong);
+        $eraser = new ActorEraser($h->workflows, $h->approvals, $h->audit);
+
+        try {
+            $eraser->forget('lea', clearComments: true);
+            self::fail('Ausnahme erwartet.');
+        } catch (ContentCipherException $e) {
+            self::assertStringContainsString("'approval:" . $right->approvals->approvalsOf($id)[0]->id . "'", $e->getMessage());
+        }
+        self::assertSame($before, $this->dump(), 'Keine halbe Arbeit.');
+
+        $report = $eraser->forget('lea');
+        self::assertSame([1, 1, 1, 1], [$report->started, $report->approvals, $report->history, $report->audit]);
+        self::assertSame(1, $eraser->forget('sam')->submitted);
+        self::assertSame([], $this->tablesWith('"lea"'));
+        self::assertSame([], $this->tablesWith('"sam"'));
+        self::assertSame(['a' => 'b', 'betrag' => 5], $right->workflows->findInstance($id)?->publicContext());
+        self::assertSame('gut', $right->approvals->approvalsOf($id)[0]->comment);
     }
 
     public function testAnUnreadableClaimedInstanceCannotBeSaved(): void
@@ -389,7 +595,7 @@ final class ContentCipherTest extends IntegrationTestCase
         $eraser = new ActorEraser($h->workflows, $h->approvals, $h->audit);
         self::assertSame(2, $eraser->forget('sam')->started);
         $step('forget');
-        self::assertSame([], $this->tablesWith('sam'));
+        self::assertSame([], $this->tablesWith('"sam"'));
         $report = $eraser->forget('fin', clearComments: true);
         self::assertSame([1, 1, 1, 2], [$report->approvals, $report->history, $report->audit, $report->comments]);
         self::assertSame('GEHEIM-ja', $h->approvals->approvalsOf($child)[0]->comment);

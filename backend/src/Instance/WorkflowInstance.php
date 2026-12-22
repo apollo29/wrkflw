@@ -16,6 +16,8 @@ final class WorkflowInstance
 
     /**
      * @param array<string, mixed> $context
+     * @param bool                 $unread  Der Inhalt liess sich nicht entschlüsseln (ADR 22). `context` ist dann
+     *                                      nicht der Kontext; ausführen und speichern lässt sich das nicht.
      */
     public function __construct(
         public readonly string $id,
@@ -29,6 +31,7 @@ final class WorkflowInstance
         public readonly ?string $subjectId = null,
         public ?string $lastError = null,
         public int $attempts = 0,
+        public readonly bool $unread = false,
     ) {
     }
 

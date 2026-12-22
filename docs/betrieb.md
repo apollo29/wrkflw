@@ -33,6 +33,17 @@ $store = new DatabaseDataSourceStore($db, $clock, cipher: $cipher);          // 
 $publications = new DatabasePublicationRepository($db, $clock, cipher: $cipher);
 ```
 
+`seal()` und `open()` erhalten neben dem Inhalt den Zweck (`ContentPurpose`): Ablage, Feld und ID. Er gehört in die
+Verschlüsselung, bei AEAD-Verfahren als zusätzliche Daten:
+
+```php
+sodium_crypto_aead_xchacha20poly1305_ietf_encrypt($plaintext, $purpose->toString(), $nonce, $key);
+```
+
+So fällt auf, wenn jemand in der Datenbank einen Inhalt in einen anderen Durchlauf kopiert. Die Umsetzung für Laravel
+macht das schon. Im Verlauf bindet der Zweck an den Durchlauf, im Protokoll an das Objekt, nicht an den einzelnen
+Eintrag.
+
 Eine eigene Ablage der App muss selbst verschlüsseln. Die veralteten `Pdo…`-Klassen können es nicht.
 
 ### Was verschlüsselt ist und was nicht
@@ -51,14 +62,15 @@ schreibt. Für Log und Queue gilt der nächste Abschnitt.
 
 ### Log und Queue
 
-**Log.** Die Engine schreibt keine Eingaben ins Log, sondern IDs, Schritt und die Meldung des Fehlers; bei
-Datenbankfehlern nur die Ursache, ohne die Werte der Abfrage. Zwei Wege bleiben:
+**Log.** Die Engine schreibt keine Eingaben ins Log, sondern IDs, Schritt und die Meldung des Fehlers. Von
+Datenbankfehlern stehen in Log und Verlauf nur Klasse, SQLSTATE und Fehlernummer, denn Abfrage und Meldung des Treibers
+nennen Werte. Mehr steht im Log der Datenbank. Zwei Wege bleiben:
 
 - Scheitern ein Trigger, sein Start oder ein Durchlauf ausserhalb einer Aktion, steht die Meldung im Log
   (`workflow.trigger_…_failed`, `workflow.advance_failed`), beim Start eines Triggers auch der Bezug. Eigene Trigger,
   Datenmodelle und Funktionen für Ausdrücke sollen darum keine Werte in ihre Meldungen schreiben.
 - Scheitert die Aktion eines interaktiven Schritts, wirft die Engine `ActionFailedException`. Ihre Meldung ist
-  neutral, aber der ursprüngliche Fehler hängt als `getPrevious()` daran und kann Werte enthalten. Über die API kommt
+  neutral, aber der ursprüngliche Fehler hängt, auch ein Datenbankfehler samt Werten, als `getPrevious()` daran und kann Werte enthalten. Über die API kommt
   er nicht ins Log. Ruft die App `handleEvent()` selbst auf und meldet die Ausnahme, schreibt Laravel ihn mit.
 
 Fehler automatischer Aktionen kommen nicht ins Log. Sie stehen, verschlüsselt, am Durchlauf und im Verlauf.
@@ -88,11 +100,14 @@ Den alten Schlüssel weiter zum Lesen angeben, in Laravel in `APP_PREVIOUS_KEYS`
 
 Die Engine wirft `ContentCipherException` mit dem Ort, etwa «Durchlauf 4f1c…», ohne den Wert. Der Durchlauf bleibt,
 wie er ist: Er wird nicht `failed` und verbraucht keine Versuche. Der Hintergrundlauf meldet ihn im Log
-(`workflow.advance_failed`), nicht im Verlauf, und arbeitet die übrigen ab; die Übersicht zeigt anstelle des
-Fehlertexts einen Hinweis. Stimmt der Schlüssel wieder, läuft er von selbst weiter, spätestens nach Ablauf der Lease.
+(`workflow.unreadable`, eine Zeile je Lauf mit Anzahl und den ersten zehn IDs), nicht im Verlauf, und arbeitet die
+übrigen ab. Listen zeigen anstelle des unlesbaren Inhalts einen Hinweis. Stimmt der Schlüssel wieder, läuft er von selbst weiter, spätestens nach Ablauf der Lease.
 
-Durchläufe, die unterdessen neu begannen, sind mit dem falschen Schlüssel verschlüsselt. Er muss danach zum Lesen
-weiter angegeben sein (`APP_PREVIOUS_KEYS`).
+Was unterdessen gespeichert wurde, ist mit dem falschen Schlüssel verschlüsselt: neue Durchläufe und alte, noch
+lesbare, die weiterliefen. Er muss danach zum Lesen weiter angegeben sein (`APP_PREVIOUS_KEYS`).
+
+`forget` funktioniert auch ohne passenden Schlüssel. Nur mit `--clear-comments` bricht es ab und nennt den Eintrag,
+bevor sich etwas ändert.
 
 Dasselbe passiert, wenn die Verschlüsselung wieder ausgeschaltet wird: Verschlüsselte Durchläufe lassen sich dann
 nicht mehr lesen.

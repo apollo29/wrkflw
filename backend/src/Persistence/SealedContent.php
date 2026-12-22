@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace WorkflowEngine\Persistence;
 
 use WorkflowEngine\Contracts\ContentCipherInterface;
+use WorkflowEngine\Contracts\ContentPurpose;
 use WorkflowEngine\Exception\ContentCipherException;
 
 /**
@@ -39,12 +40,11 @@ final readonly class SealedContent
      *
      * @param array<string, mixed> $data
      * @param list<string>         $searchable Schlüssel, die lesbar bleiben
-     * @param string               $where      für die Fehlermeldung
      */
-    public function json(#[\SensitiveParameter] array $data, array $searchable, string $where): string
+    public function json(#[\SensitiveParameter] array $data, array $searchable, ContentPurpose $purpose): string
     {
         if (self::looksSealed($data[self::KEY] ?? null)) {
-            throw ContentCipherException::wouldOverwrite($where);
+            throw ContentCipherException::wouldOverwrite(self::where($purpose));
         }
         $readable = array_intersect_key($data, array_flip($searchable));
         $hidden = array_diff_key($data, $readable);
@@ -52,7 +52,7 @@ final readonly class SealedContent
             return Rows::encode($data);
         }
 
-        return Rows::encode([self::KEY => $this->seal($this->cipher, Rows::encode($hidden), $where)] + $readable);
+        return Rows::encode([self::KEY => $this->seal($this->cipher, Rows::encode($hidden), $purpose)] + $readable);
     }
 
     /**
@@ -64,7 +64,7 @@ final readonly class SealedContent
      *
      * @throws ContentCipherException
      */
-    public function openJson(array $row, string $column, string $where): array
+    public function openJson(array $row, string $column, ContentPurpose $purpose): array
     {
         $data = Rows::stringKeys(Rows::json($row, $column));
         $sealed = $data[self::KEY] ?? null;
@@ -72,9 +72,9 @@ final readonly class SealedContent
             return $data;
         }
         unset($data[self::KEY]);
-        $hidden = json_decode($this->open($sealed, $where), true);
+        $hidden = json_decode($this->open($sealed, $purpose), true);
 
-        return is_array($hidden) ? Rows::stringKeys($hidden) + $data : throw ContentCipherException::unreadable($where);
+        return is_array($hidden) ? Rows::stringKeys($hidden) + $data : throw ContentCipherException::unreadable(self::where($purpose));
     }
 
     /**
@@ -82,7 +82,7 @@ final readonly class SealedContent
      *
      * @param int|null $maxBytes kürzt einen längeren Text, bevor er verschlüsselt wird
      */
-    public function text(#[\SensitiveParameter] ?string $text, string $where, ?int $maxBytes = null): ?string
+    public function text(#[\SensitiveParameter] ?string $text, ContentPurpose $purpose, ?int $maxBytes = null): ?string
     {
         if ($text === null || $text === '') {
             return $text;
@@ -94,7 +94,7 @@ final readonly class SealedContent
             $text = mb_strcut($text, 0, $maxBytes, 'UTF-8') . ' …';
         }
 
-        return $this->seal($this->cipher, $text, $where);
+        return $this->seal($this->cipher, $text, $purpose);
     }
 
     /**
@@ -104,7 +104,7 @@ final readonly class SealedContent
      *
      * @throws ContentCipherException
      */
-    public function openText(array $row, string $column, string $where): ?string
+    public function openText(array $row, string $column, ContentPurpose $purpose): ?string
     {
         $text = Rows::nullableText($row, $column);
         if ($text === null) {
@@ -114,7 +114,35 @@ final readonly class SealedContent
             return substr($text, strlen(self::PLAIN));
         }
 
-        return self::looksSealed($text) ? $this->open($text, $where) : $text;
+        return self::looksSealed($text) ? $this->open($text, $purpose) : $text;
+    }
+
+    /**
+     * Ersetzt einen lesbaren Schlüssel einer JSON-Spalte und lässt den Rest, wie er gespeichert ist. So
+     * geht es auch ohne den passenden Schlüssel.
+     *
+     * @param array<string, mixed> $row
+     */
+    public static function replaceReadable(array $row, string $column, string $key, mixed $value): string
+    {
+        $data = Rows::stringKeys(Rows::json($row, $column));
+        if ($value === null) {
+            unset($data[$key]);
+        } else {
+            $data[$key] = $value;
+        }
+
+        return Rows::encode($data);
+    }
+
+    private static function where(ContentPurpose $purpose): string
+    {
+        return match ($purpose->storage) {
+            'approval' => "Freigabe {$purpose->id}",
+            'audit' => "Protokoll zu '{$purpose->id}'",
+            'publication' => "Veröffentlichung '{$purpose->id}'",
+            default => "Durchlauf {$purpose->id}",
+        };
     }
 
     private static function looksSealed(mixed $value): bool
@@ -122,32 +150,32 @@ final readonly class SealedContent
         return is_string($value) && str_starts_with($value, self::SEALED);
     }
 
-    private function seal(ContentCipherInterface $cipher, #[\SensitiveParameter] string $plaintext, string $where): string
+    private function seal(ContentCipherInterface $cipher, #[\SensitiveParameter] string $plaintext, ContentPurpose $purpose): string
     {
         try {
-            $sealed = $cipher->seal($plaintext);
+            $sealed = $cipher->seal($plaintext, $purpose);
         } catch (\Throwable $e) {
-            throw ContentCipherException::notSealed($where, get_debug_type($e));
+            throw ContentCipherException::notSealed(self::where($purpose), get_debug_type($e));
         }
 
         return mb_check_encoding($sealed, 'ASCII')
             ? self::SEALED . self::VERSION . $sealed
-            : throw ContentCipherException::notSealed($where, 'das Ergebnis ist kein ASCII-Text');
+            : throw ContentCipherException::notSealed(self::where($purpose), 'das Ergebnis ist kein ASCII-Text');
     }
 
-    private function open(string $sealed, string $where): string
+    private function open(string $sealed, ContentPurpose $purpose): string
     {
         if ($this->cipher === null) {
-            throw ContentCipherException::withoutCipher($where);
+            throw ContentCipherException::withoutCipher(self::where($purpose));
         }
         $prefix = self::SEALED . self::VERSION;
         if (!str_starts_with($sealed, $prefix)) {
-            throw ContentCipherException::unreadable($where);
+            throw ContentCipherException::unreadable(self::where($purpose));
         }
         try {
-            return $this->cipher->open(substr($sealed, strlen($prefix)));
+            return $this->cipher->open(substr($sealed, strlen($prefix)), $purpose);
         } catch (\Throwable $e) {
-            throw ContentCipherException::unreadable($where, $e);
+            throw ContentCipherException::unreadable(self::where($purpose), $e);
         }
     }
 }

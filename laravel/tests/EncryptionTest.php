@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use WorkflowEngine\Contracts\ApprovalRepositoryInterface;
 use WorkflowEngine\Contracts\AuditLogInterface;
 use WorkflowEngine\Contracts\ContentCipherInterface;
+use WorkflowEngine\Contracts\ContentPurpose;
 use WorkflowEngine\Contracts\PublicationRepositoryInterface;
 use WorkflowEngine\Exception\ContentCipherException;
 use WorkflowEngine\Laravel\Storage\StorageSwitch;
@@ -68,6 +69,19 @@ final class EncryptionTest extends TestCase
         $this->saved($id);
     }
 
+    /** Ein Inhalt, den jemand in einen anderen Durchlauf kopiert, gilt dort nicht. */
+    public function testACopiedContentIsRefused(): void
+    {
+        $this->encrypt();
+        $from = $this->start();
+        $to = $this->start();
+        DB::table('wf_instance')->where('id', $to)->update(['context' => DB::table('wf_instance')->where('id', $from)->value('context')]);
+
+        self::assertSame('GEHEIM', $this->saved($from)?->context['name'] ?? null);
+        $this->expectException(ContentCipherException::class);
+        $this->saved($to);
+    }
+
     public function testTheRotationHintAppearsOnlyWithEncryption(): void
     {
         self::assertStringNotContainsString('APP_PREVIOUS_KEYS', $this->artisanOk('wrkflw:rotate-secrets'));
@@ -84,12 +98,12 @@ final class EncryptionTest extends TestCase
                 {
                 }
 
-                public function seal(string $plaintext): string
+                public function seal(string $plaintext, ContentPurpose $purpose): string
                 {
                     return "{$this->name}." . base64_encode($plaintext);
                 }
 
-                public function open(string $sealed): string
+                public function open(string $sealed, ContentPurpose $purpose): string
                 {
                     return (string) base64_decode(explode('.', $sealed)[1], true);
                 }

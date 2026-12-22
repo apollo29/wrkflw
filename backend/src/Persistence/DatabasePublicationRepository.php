@@ -8,8 +8,10 @@ use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 use Psr\Clock\ClockInterface;
 use WorkflowEngine\Contracts\ContentCipherInterface;
+use WorkflowEngine\Contracts\ContentPurpose;
 use WorkflowEngine\Contracts\PublicationRepositoryInterface;
 use WorkflowEngine\Engine\SystemClock;
+use WorkflowEngine\Exception\ContentCipherException;
 use WorkflowEngine\Persistence\Schema\TableNames;
 use WorkflowEngine\Publication\Publication;
 
@@ -30,7 +32,7 @@ readonly class DatabasePublicationRepository implements PublicationRepositoryInt
 
     public function allPublications(): array
     {
-        return array_map($this->publication(...), Rows::all($this->table('wf_publication')->orderBy('name')->get()));
+        return array_map(fn (array $row): Publication => $this->publication($row, listed: true), Rows::all($this->table('wf_publication')->orderBy('name')->get()));
     }
 
     public function findPublication(string $name): ?Publication
@@ -42,6 +44,9 @@ readonly class DatabasePublicationRepository implements PublicationRepositoryInt
 
     public function savePublication(Publication $publication): void
     {
+        if ($publication->unreadable) {
+            throw ContentCipherException::wouldOverwrite("Veröffentlichung '{$publication->name}'");
+        }
         $now = $this->clock->now()->format('Y-m-d H:i:s');
         $this->table('wf_publication')->upsert(
             [[
@@ -51,7 +56,7 @@ readonly class DatabasePublicationRepository implements PublicationRepositoryInt
                 'description' => $publication->description,
                 'active' => $publication->active ? 1 : 0,
                 'valid_until' => $publication->validUntil,
-                'fixed_inputs' => $this->content->json($publication->fixedInputs, [], "Veröffentlichung '{$publication->name}'"),
+                'fixed_inputs' => $this->content->json($publication->fixedInputs, [], self::purpose($publication->name)),
                 'url_inputs' => json_encode($publication->urlInputs, \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR),
                 'starts' => 0,
                 'created_at' => $now,
@@ -74,11 +79,18 @@ readonly class DatabasePublicationRepository implements PublicationRepositoryInt
 
     /**
      * @param array<string, mixed> $row
+     * @param bool                 $listed eine unlesbare sperrt die übrigen nicht und kommt ohne feste Eingaben
      */
-    private function publication(array $row): Publication
+    private function publication(array $row, bool $listed = false): Publication
     {
+        $unreadable = false;
+        try {
+            $inputs = $this->content->openJson($row, 'fixed_inputs', self::purpose(Rows::text($row, 'name')));
+        } catch (ContentCipherException $e) {
+            [$inputs, $unreadable] = $listed ? [[], true] : throw $e;
+        }
         $fixed = [];
-        foreach ($this->content->openJson($row, 'fixed_inputs', "Veröffentlichung '" . Rows::text($row, 'name') . "'") as $input => $value) {
+        foreach ($inputs as $input => $value) {
             if (is_string($value)) {
                 $fixed[$input] = $value;
             }
@@ -100,7 +112,13 @@ readonly class DatabasePublicationRepository implements PublicationRepositoryInt
             urlInputs: $url,
             starts: is_numeric($starts) ? (int) $starts : 0,
             updatedAt: $updatedAt === '' ? null : new \DateTimeImmutable($updatedAt),
+            unreadable: $unreadable,
         );
+    }
+
+    private static function purpose(string $name): ContentPurpose
+    {
+        return new ContentPurpose('publication', 'fixed_inputs', $name);
     }
 
     /** @param string $table Name mit Standardpräfix ({@see TableNames}) */

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Engine;
 
-use Illuminate\Database\QueryException;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -14,6 +13,7 @@ use WorkflowEngine\Contracts\TriggerLockInterface;
 use WorkflowEngine\Contracts\TriggerSourceInterface;
 use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
 use WorkflowEngine\Exception\ContentCipherException;
+use WorkflowEngine\Exception\DatabaseFailure;
 use WorkflowEngine\Instance\HistoryKind;
 use WorkflowEngine\Trigger\RegisteredTrigger;
 use WorkflowEngine\Trigger\TriggerStart;
@@ -29,6 +29,9 @@ use WorkflowEngine\Trigger\TriggerStart;
  */
 final class WorkflowRunner
 {
+    /** So lange belegt ein Lauf weitere Durchläufe, wenn sich belegte nicht entschlüsseln lassen (ADR 22). */
+    private const int UNREADABLE_SECONDS = 20;
+
     /** @var list<RegisteredTrigger> */
     private array $triggers = [];
 
@@ -68,19 +71,37 @@ final class WorkflowRunner
         $locked = 0;
         $errors = 0;
 
-        foreach ($this->repo->claimDue($this->clock->now(), $this->batchSize, $this->leaseSeconds) as $instance) {
-            try {
-                $this->engine->advance($instance);
-                $woken++;
-            } catch (\Throwable $e) {
-                $errors++;
-                // Mit einem falschen Schlüssel wäre auch der Eintrag falsch verschlüsselt, und der Verlauf
-                // bliebe nach der Korrektur unlesbar. Darum steht dieser Fehler nur im Log.
-                if (!$e instanceof ContentCipherException) {
-                    $this->repo->logHistory($instance->id, HistoryKind::Error, $instance->currentStep, ['message' => self::message($e)]);
+        /** @var list<string> $unreadable */
+        $unreadable = [];
+        $reason = '';
+        $began = hrtime(true);
+        do {
+            $before = count($unreadable);
+            foreach ($this->repo->claimDue($this->clock->now(), $this->batchSize, $this->leaseSeconds) as $instance) {
+                try {
+                    $this->engine->advance($instance);
+                    $woken++;
+                } catch (ContentCipherException $e) {
+                    // Mit einem falschen Schlüssel wäre auch ein Eintrag im Verlauf falsch verschlüsselt und nach
+                    // der Korrektur unlesbar. Darum steht dieser Fehler nur im Log.
+                    $errors++;
+                    $unreadable[] = $instance->id;
+                    $reason = $e->getMessage();
+                } catch (\Throwable $e) {
+                    $errors++;
+                    $message = DatabaseFailure::messageOf($e);
+                    $this->repo->logHistory($instance->id, HistoryKind::Error, $instance->currentStep, ['message' => $message]);
+                    $this->logger->error('workflow.advance_failed', ['instanceId' => $instance->id, 'step' => $instance->currentStep, 'error' => $message]);
                 }
-                $this->logger->error('workflow.advance_failed', ['instanceId' => $instance->id, 'step' => $instance->currentStep, 'error' => self::message($e)]);
             }
+            // Unlesbare belegen den Lauf nur: gleich weiter, sonst kämen bei vielen die gesunden nie dran.
+        } while (count($unreadable) > $before && hrtime(true) - $began < self::UNREADABLE_SECONDS * 1_000_000_000);
+        if ($unreadable !== []) {
+            $this->logger->error('workflow.unreadable', [
+                'count' => count($unreadable),
+                'instanceIds' => array_slice($unreadable, 0, 10),
+                'error' => $reason,
+            ]);
         }
 
         $triggers = $this->triggers;
@@ -89,7 +110,7 @@ final class WorkflowRunner
                 array_push($triggers, ...$source->triggers($this->clock->now()));
             } catch (\Throwable $e) {
                 $errors++;
-                $this->logger->error('workflow.trigger_source_failed', ['error' => self::message($e)]);
+                $this->logger->error('workflow.trigger_source_failed', ['error' => DatabaseFailure::messageOf($e)]);
             }
         }
 
@@ -100,7 +121,7 @@ final class WorkflowRunner
                 $starts = $registered->trigger->poll();
             } catch (\Throwable $e) {
                 $errors++;
-                $this->logger->error('workflow.trigger_poll_failed', ['trigger' => $key, 'error' => self::message($e)]);
+                $this->logger->error('workflow.trigger_poll_failed', ['trigger' => $key, 'error' => DatabaseFailure::messageOf($e)]);
                 continue;
             }
 
@@ -126,7 +147,7 @@ final class WorkflowRunner
                         'trigger' => $key,
                         'definition' => $start->definitionId,
                         'subject' => $subject,
-                        'error' => self::message($e),
+                        'error' => DatabaseFailure::messageOf($e),
                     ]);
                 }
             }
@@ -136,12 +157,6 @@ final class WorkflowRunner
         $this->logger->info('workflow.tick', $stats->toArray());
 
         return $stats;
-    }
-
-    /** `QueryException` nennt alle Werte der Abfrage, die Ursache darunter nicht. */
-    private static function message(\Throwable $e): string
-    {
-        return ($e instanceof QueryException ? $e->getPrevious() ?? $e : $e)->getMessage();
     }
 
     private static function subjectKey(TriggerStart $start): ?string

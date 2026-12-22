@@ -14,7 +14,7 @@ final class ContentCipherException extends WorkflowException
     public static function unreadable(string $where, ?\Throwable $cause = null): self
     {
         return new self(sprintf(
-            '%s: Der Inhalt lässt sich nicht entschlüsseln, er ist beschädigt oder gehört zu einem anderen Schlüssel%s.',
+            '%s: Der Inhalt lässt sich nicht entschlüsseln, er ist beschädigt oder gehört zu einem anderen Schlüssel oder an eine andere Stelle%s.',
             $where,
             $cause === null ? '' : ' (' . get_debug_type($cause) . ')',
         ));

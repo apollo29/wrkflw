@@ -8,6 +8,7 @@ use WorkflowEngine\Contracts\ActorEraserInterface;
 use WorkflowEngine\Contracts\ApprovalRepositoryInterface;
 use WorkflowEngine\Contracts\AuditLogInterface;
 use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
+use WorkflowEngine\Exception\ContentCipherException;
 use WorkflowEngine\Exception\ErasureException;
 use WorkflowEngine\Rest\Actor;
 
@@ -37,7 +38,8 @@ final readonly class ActorEraser
      * @param bool $clearComments leert auch die Kommentare der Person an Freigaben. Später geht das
      *                            nicht mehr, weil dann niemand mehr weiss, welche ihre waren.
      *
-     * @throws ErasureException eine Ablage kann es nicht (nichts geändert) oder die Person ist noch aktiv
+     * @throws ContentCipherException ein Kommentar liess sich nicht lesen und darum nicht leeren (nichts geändert)
+     * @throws ErasureException       eine Ablage kann es nicht (nichts geändert) oder die Person ist noch aktiv
      */
     public function forget(
         #[\SensitiveParameter]
@@ -50,6 +52,11 @@ final readonly class ActorEraser
         }
         $storages = $this->storages();
         $erasure = new ActorErasure($actorId, new Actor('erased:' . bin2hex(random_bytes(16)), $name), $clearComments);
+        foreach ($storages as $storage) {
+            if ($storage instanceof ErasureCheckInterface) {
+                $storage->assertErasable($erasure);
+            }
+        }
 
         // Bis ein Durchgang nichts mehr findet: Endet unterdessen ein Unter-Ablauf, gibt er seine
         // Einreichenden an den Eltern-Ablauf weiter, der vielleicht schon an der Reihe war.

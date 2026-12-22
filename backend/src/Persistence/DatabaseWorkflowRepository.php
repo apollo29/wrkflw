@@ -11,6 +11,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Psr\Clock\ClockInterface;
 use WorkflowEngine\Contracts\ActorEraserInterface;
 use WorkflowEngine\Contracts\ContentCipherInterface;
+use WorkflowEngine\Contracts\ContentPurpose;
 use WorkflowEngine\Contracts\DefinitionRepositoryInterface;
 use WorkflowEngine\Contracts\InstanceLockInterface;
 use WorkflowEngine\Contracts\InstanceQueryInterface;
@@ -383,6 +384,9 @@ readonly class DatabaseWorkflowRepository implements
 
     public function saveInstance(WorkflowInstance $instance): void
     {
+        if ($instance->unread) {
+            throw ContentCipherException::wouldOverwrite("Durchlauf {$instance->id}");
+        }
         $now = $this->now();
         $this->instances()->upsert(
             [[
@@ -422,7 +426,7 @@ readonly class DatabaseWorkflowRepository implements
             'instance_id' => $instanceId,
             'kind' => $kind->value,
             'step' => $step,
-            'detail' => $this->content->json($detail, self::SEARCHABLE_DETAIL, self::where($instanceId)),
+            'detail' => $this->content->json($detail, self::SEARCHABLE_DETAIL, self::purpose('detail', $instanceId)),
             'created_at' => $this->now(),
         ]);
     }
@@ -430,7 +434,7 @@ readonly class DatabaseWorkflowRepository implements
     public function findHistory(string $instanceId): array
     {
         $entries = [];
-        foreach (Rows::all($this->table('wf_history')->where('instance_id', $instanceId)->orderBy('id')->get(['kind', 'step', 'detail', 'created_at'])) as $row) {
+        foreach (Rows::all($this->table('wf_history')->where('instance_id', $instanceId)->orderBy('id')->get(['instance_id', 'kind', 'step', 'detail', 'created_at'])) as $row) {
             $kind = HistoryKind::tryFrom(Rows::str($row, 'kind'));
             if ($kind === null) {
                 continue; // Verlaufsarten aus 2.x, die v3 nicht mehr schreibt (z. B. enter_step)
@@ -438,7 +442,7 @@ readonly class DatabaseWorkflowRepository implements
             $entries[] = new HistoryEntry(
                 $kind,
                 Rows::nullableText($row, 'step'),
-                $this->content->openJson($row, 'detail', self::where($instanceId)),
+                $this->listedDetail($row),
                 $this->time(Rows::str($row, 'created_at')),
             );
         }
@@ -551,10 +555,11 @@ readonly class DatabaseWorkflowRepository implements
 
     private function eraseFromInstance(string $id, ActorErasure $erasure): ErasureReport
     {
-        $instance = $this->findInstance($id);
-        if ($instance === null) {
+        $row = $this->one($this->instances()->where('id', $id)->lockForUpdate());
+        if ($row === null) {
             return new ErasureReport();
         }
+        $instance = $this->claimed($row);
         $started = $instance->startedBy() === $erasure->actorId;
         $submitted = in_array($erasure->actorId, $instance->submitters(), true);
         if (!$started && !$submitted) {
@@ -563,7 +568,10 @@ readonly class DatabaseWorkflowRepository implements
         $instance->replaceActor($erasure->actorId, $erasure->replacement->id);
         // Ohne `updated_at`: Es gehört der Lease des Hintergrundlaufs und der Liste. Der Fehlertext geht
         // mit, damit auch er verschlüsselt ist, wenn der Durchlauf noch aus der Zeit davor stammt.
-        $this->instances()->where('id', $id)->update(['context' => $this->sealedContext($instance), 'last_error' => $this->sealedError($instance)]);
+        // Lässt er sich nicht entschlüsseln, ändern sich nur die lesbaren Angaben.
+        $this->instances()->where('id', $id)->update($instance->unread
+            ? ['context' => Rows::encode($instance->context)]
+            : ['context' => $this->sealedContext($instance), 'last_error' => $this->sealedError($instance)]);
 
         return new ErasureReport(started: (int) $started, submitted: (int) $submitted);
     }
@@ -577,14 +585,11 @@ readonly class DatabaseWorkflowRepository implements
             $count += $this->db->transaction(function () use ($rows, $erasure): int {
                 $changed = 0;
                 foreach ($rows as $row) {
-                    $where = self::where(Rows::str($row, 'instance_id'));
-                    $detail = $this->content->openJson($row, 'detail', $where);
-                    if (($detail['actorId'] ?? null) !== $erasure->actorId) {
-                        continue;
+                    if ((Rows::json($row, 'detail')['actorId'] ?? null) !== $erasure->actorId) {
+                        continue; // lesbar, auch wenn der Rest verschlüsselt ist
                     }
-                    $detail['actorId'] = $erasure->replacement->id;
                     $changed += $this->table('wf_history')->where('id', $row['id'])->update([
-                        'detail' => $this->content->json($detail, self::SEARCHABLE_DETAIL, $where),
+                        'detail' => SealedContent::replaceReadable($row, 'detail', 'actorId', $erasure->replacement->id),
                     ]);
                 }
 
@@ -735,8 +740,8 @@ readonly class DatabaseWorkflowRepository implements
 
     /**
      * Ein belegter Durchlauf. Lässt er sich nicht entschlüsseln, geht er so an den Lauf, wie er
-     * gespeichert ist: Die Engine liest ihn vor dem ersten Schritt neu und meldet dabei den Fehler, die
-     * übrigen laufen weiter. Speichern lässt er sich nicht ({@see SealedContent::json()}).
+     * gespeichert ist, und trägt das Zeichen `unread`: Die Engine arbeitet nie damit, sondern lädt ihn vor
+     * dem ersten Schritt neu. Scheitert das wieder, laufen die übrigen weiter. Speichern lässt er sich nicht.
      *
      * @param array<string, mixed> $row
      */
@@ -751,12 +756,12 @@ readonly class DatabaseWorkflowRepository implements
 
     private function sealedContext(WorkflowInstance $instance): string
     {
-        return $this->content->json($instance->context, self::SEARCHABLE_CONTEXT, self::where($instance->id));
+        return $this->content->json($instance->context, self::SEARCHABLE_CONTEXT, self::purpose('context', $instance->id));
     }
 
     private function sealedError(WorkflowInstance $instance): ?string
     {
-        return $this->content->text($instance->lastError, self::where($instance->id), self::SEALED_ERROR_BYTES);
+        return $this->content->text($instance->lastError, self::purpose('last_error', $instance->id), self::SEALED_ERROR_BYTES);
     }
 
     /**
@@ -767,15 +772,31 @@ readonly class DatabaseWorkflowRepository implements
     private function listedError(array $row): ?string
     {
         try {
-            return $this->content->openText($row, 'last_error', self::where(Rows::str($row, 'id')));
+            return $this->content->openText($row, 'last_error', self::purpose('last_error', Rows::str($row, 'id')));
         } catch (ContentCipherException $e) {
             return $e->getMessage();
         }
     }
 
-    private static function where(string $instanceId): string
+    /**
+     * Ein unlesbarer Eintrag sperrt den übrigen Verlauf nicht; Art, Schritt und Zeit sind lesbar.
+     *
+     * @param array<string, mixed> $row
+     *
+     * @return array<string, mixed>
+     */
+    private function listedDetail(array $row): array
     {
-        return "Durchlauf {$instanceId}";
+        try {
+            return $this->content->openJson($row, 'detail', self::purpose('detail', Rows::str($row, 'instance_id')));
+        } catch (ContentCipherException $e) {
+            return ['unreadable' => $e->getMessage()];
+        }
+    }
+
+    private static function purpose(string $field, string $instanceId): ContentPurpose
+    {
+        return new ContentPurpose($field === 'detail' ? 'history' : 'instance', $field, $instanceId);
     }
 
     /**
@@ -790,12 +811,13 @@ readonly class DatabaseWorkflowRepository implements
             definitionVersion: Rows::int($row, 'definition_ver'),
             currentStep: Rows::str($row, 'current_step'),
             status: $this->instanceStatus($row),
-            context: $sealed ? Rows::stringKeys(Rows::json($row, 'context')) : $this->content->openJson($row, 'context', self::where(Rows::str($row, 'id'))),
+            context: $sealed ? Rows::stringKeys(Rows::json($row, 'context')) : $this->content->openJson($row, 'context', self::purpose('context', Rows::str($row, 'id'))),
             wakeAt: is_string($row['wake_at'] ?? null) ? $this->time($row['wake_at']) : null,
             subjectType: Rows::nullableText($row, 'subject_type'),
             subjectId: Rows::nullableText($row, 'subject_id'),
-            lastError: $sealed ? null : $this->content->openText($row, 'last_error', self::where(Rows::str($row, 'id'))),
+            lastError: $sealed ? null : $this->content->openText($row, 'last_error', self::purpose('last_error', Rows::str($row, 'id'))),
             attempts: Rows::int($row, 'attempts'),
+            unread: $sealed,
         );
     }
 

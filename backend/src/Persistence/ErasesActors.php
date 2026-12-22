@@ -6,6 +6,7 @@ namespace WorkflowEngine\Persistence;
 
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\QueryException;
+use WorkflowEngine\Exception\DatabaseFailure;
 
 /**
  * Gemeinsames beim Entfernen einer Person (ADR 21).
@@ -46,8 +47,8 @@ trait ErasesActors
     }
 
     /**
-     * `QueryException` nennt in der Meldung alle Werte der Abfrage, hier also ID und Name. Die
-     * Ursache darunter nennt sie nicht.
+     * `QueryException` nennt in der Meldung alle Werte der Abfrage, hier also ID und Name, und
+     * auch der Treiber nennt manchmal welche.
      *
      * @template T
      *
@@ -60,7 +61,7 @@ trait ErasesActors
         try {
             return $work();
         } catch (QueryException $e) {
-            throw $e->getPrevious() ?? $e;
+            throw DatabaseFailure::of($e);
         }
     }
 }

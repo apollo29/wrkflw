@@ -24,6 +24,7 @@ use WorkflowEngine\Definition\WorkflowDefinition;
 use WorkflowEngine\Exception\ActionFailedException;
 use WorkflowEngine\Exception\ApprovalDeniedException;
 use WorkflowEngine\Exception\ContentCipherException;
+use WorkflowEngine\Exception\DatabaseFailure;
 use WorkflowEngine\Exception\InputRejectedException;
 use WorkflowEngine\Exception\InvalidStateException;
 use WorkflowEngine\Exception\MissingInputException;
@@ -117,7 +118,15 @@ class WorkflowEngine implements WorkflowStarterInterface
     ): WorkflowInstance {
         $def = $this->repo->findDefinition($definitionId);
         $instance = $this->create($def, $context, $subjectType, $subjectId, $startedBy);
-        $this->advance($instance, $def);
+        try {
+            $this->advance($instance, $def);
+        } catch (ContentCipherException $e) {
+            // Ein Unter-Ablauf ist angelegt, und der Hintergrundlauf versucht ihn erneut. Ginge der Fehler an
+            // den Eltern-Ablauf, startete dieser jedes Mal einen weiteren (ADR 22).
+            if (!isset($instance->context[ContextKeys::SUB_DEPTH])) {
+                throw $e;
+            }
+        }
 
         return $instance;
     }
@@ -203,6 +212,9 @@ class WorkflowEngine implements WorkflowStarterInterface
      */
     public function advance(WorkflowInstance $instance, ?WorkflowDefinition $def = null): void
     {
+        if ($instance->unread) {
+            $instance = $this->load($instance->id); // wirft, wenn er weiterhin nicht lesbar ist
+        }
         if ($instance->isFinished() || $this->notYetDue($instance)) {
             return;
         }
@@ -243,7 +255,7 @@ class WorkflowEngine implements WorkflowStarterInterface
                 try {
                     $wakeAt = $this->wakeTimes->wakeAt($step, $instance);
                 } catch (\Throwable $e) {
-                    $this->fail($instance, $e->getMessage());
+                    $this->fail($instance, DatabaseFailure::messageOf($e));
 
                     return;
                 }
@@ -927,17 +939,18 @@ class WorkflowEngine implements WorkflowStarterInterface
     private function handleActionFailure(WorkflowInstance $instance, Step $step, \Throwable $e): void
     {
         $instance->attempts++;
-        $instance->lastError = $e->getMessage();
+        $message = DatabaseFailure::messageOf($e);
+        $instance->lastError = $message;
 
         if ($e instanceof PermanentFailureInterface) {
-            $this->fail($instance, "Aktion '{$step->action}' fehlgeschlagen: {$e->getMessage()}");
+            $this->fail($instance, "Aktion '{$step->action}' fehlgeschlagen: {$message}");
 
             return;
         }
 
         $delay = $this->retry->delayAfterAttempt($instance->attempts);
         if ($delay === null) {
-            $this->fail($instance, "Aktion '{$step->action}' nach {$instance->attempts} Versuch(en) fehlgeschlagen: {$e->getMessage()}");
+            $this->fail($instance, "Aktion '{$step->action}' nach {$instance->attempts} Versuch(en) fehlgeschlagen: {$message}");
 
             return;
         }

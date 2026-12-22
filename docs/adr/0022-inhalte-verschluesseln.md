@@ -13,6 +13,10 @@ Eine Unterklasse der Ablage reicht nicht: `forget` (ADR 21) speichert am üblich
 - **Ein freiwilliger Port:** `ContentCipherInterface` mit `seal()` und `open()`. Verfahren und Schlüssel bestimmt
   der Host. Alle vier Ablagen nehmen ihn als letzten Parameter: Durchläufe, Freigaben, Datenquellen (Protokoll)
   und Veröffentlichungen. In Laravel schaltet ihn `storage.encrypt` ein.
+- **An die Stelle gebunden:** `seal()` und `open()` erhalten den Zweck (`ContentPurpose`: Ablage, Feld, ID). Bindet
+  der Port ihn, lässt sich ein Inhalt nicht unbemerkt in einen anderen Durchlauf kopieren; die Umsetzung für Laravel
+  tut das. Für Verlauf und Protokoll steht die ID des Eintrags beim Schreiben noch nicht fest. Dort gelten der
+  Durchlauf und das Objekt des Eintrags; vertauschte Einträge desselben Durchlaufs oder Objekts fallen nicht auf.
 - **Alles ausser einer kurzen Liste.** Kontext, Verlauf und Protokoll werden als Ganzes verschlüsselt, nicht nur
   heikle Felder. Eine neue Angabe ist damit von selbst geschützt.
 - **Lesbar bleibt, wonach die Engine sucht:** im Kontext `__startedBy`, `__submittedBy`, `__parent` und
@@ -26,13 +30,24 @@ Eine Unterklasse der Ablage reicht nicht: `forget` (ADR 21) speichert am üblich
 ### Der Hintergrundlauf
 
 Ein einziger unlesbarer Durchlauf dürfte nicht alle anderen aufhalten. Er wird darum belegt und dem Lauf so
-übergeben, wie er gespeichert ist. Die Engine liest ihn vor dem ersten Schritt neu; dabei entsteht der Fehler für
-das Log. In den Verlauf kommt er nicht: Der Eintrag wäre mit dem falschen Schlüssel verschlüsselt und machte den
+übergeben, wie er gespeichert ist, mit dem Zeichen `unread`. Die Engine arbeitet nie mit diesem Stand, sondern lädt
+ihn vor dem ersten Schritt neu. Gelingt das, etwa nach einem kurzen Ausfall des Schlüsseldiensts, läuft er normal
+weiter; sonst entsteht dabei der Fehler für das Log. In den Verlauf kommt er nicht: Der Eintrag wäre mit dem falschen Schlüssel verschlüsselt und machte den
 Verlauf nach der Korrektur unlesbar. Speichern lehnt die Ablage bei ihm ab.
 
 Ein unlesbarer Inhalt gilt nie als Fehlschlag der Aktion, auch wenn er erst in ihr auffällt. Er verbraucht keinen
 Versuch und führt nicht zu `failed`. Nach Ablauf der Lease versucht es der Lauf erneut, mit dem richtigen Schlüssel
-geht es also von selbst weiter.
+geht es also von selbst weiter. In einem Unter-Ablauf bleibt der Fehler bei diesem; der Eltern-Ablauf startete sonst
+jedes Mal einen weiteren.
+
+Damit viele unlesbare Durchläufe die gesunden nicht verdrängen, belegt der Lauf gleich die nächsten, solange unter
+den belegten unlesbare waren, höchstens 20 Sekunden lang. Das Log erhält je Lauf eine Zeile (`workflow.unreadable`).
+
+### Listen und `forget`
+
+Verlauf, Protokoll, Freigaben und Veröffentlichungen zeigen einen unlesbaren Eintrag mit einem Hinweis; die übrigen
+bleiben sichtbar. `forget` ersetzt die lesbaren IDs auch ohne Schlüssel. Nur Kommentare im Protokoll lassen sich so
+nicht leeren: Mit `clearComments` prüft es sie vorher und bricht ab, bevor sich etwas ändert.
 
 ## Folgen
 
@@ -45,9 +60,12 @@ geht es also von selbst weiter.
   weiter lesen können.
 - Der Fehlertext am Durchlauf ist auf 16 000 Byte gekürzt, damit er verschlüsselt in die Spalte passt. Der ganze
   Text steht im Verlauf.
-- Der Port schützt die Tabellen der Engine, nicht das Log und nicht die Queue der Host-App. Das Log der Engine nennt
-  bei Datenbankfehlern nur die Ursache ohne die Werte der Abfrage; Mails gehen in Laravel als verschlüsselter Job in
+- Der Port schützt die Tabellen der Engine, nicht das Log und nicht die Queue der Host-App. Von
+  Datenbankfehlern stehen in Log und Verlauf nur Klasse, SQLSTATE und Fehlernummer (`DatabaseFailure`), denn auch
+  die Meldung des Treibers nennt Werte; Mails gehen in Laravel als verschlüsselter Job in
   die Queue (ADR 20). Was der Host selbst loggt oder einreiht, bleibt seine Sache (`docs/betrieb.md`).
+- Klartext nimmt die Ablage weiterhin an (alte Zeilen). Wer in die Datenbank schreiben kann, kann also einen
+  verschlüsselten Inhalt durch lesbaren ersetzen.
 - Die lesbaren IDs sind nicht gegen Änderungen in der Datenbank geschützt.
 - `ContentCipherTest` geht jeden schreibenden Weg und durchsucht danach alle Tabellen; eine neue Tabelle mit
   Inhalten fällt dort auf. `SealedActorEraserTest` wiederholt alle Tests von ADR 21 mit Verschlüsselung.

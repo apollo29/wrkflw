@@ -15,15 +15,16 @@ Wird 4.1.0. Alles Neue ist freiwillig; ohne Einschalten ändert sich nichts.
 
 - **Inhalte verschlüsselt ablegen (#103, ADR 22).** Mit dem freiwilligen Port `ContentCipherInterface` speichert die
   Engine Kontext, Fehlertexte, Verlauf, Kommentare, Protokoll und feste Eingaben veröffentlichter Abläufe
-  verschlüsselt. In Laravel genügt `WF_ENCRYPT=true` (`storage.encrypt`); verwendet wird der `APP_KEY`. Eine
+  verschlüsselt. In Laravel genügt `WF_ENCRYPT=true` (`storage.encrypt`); verwendet wird der `APP_KEY`. Jeder Inhalt
+  ist an seine Stelle gebunden; in einen anderen Durchlauf kopiert, gilt er nicht. Eine
   Migration braucht es nicht. Einschalten verschlüsselt nichts nachträglich: Alte, beendete Durchläufe und alte
   Verlaufszeilen bleiben im Klartext. Vor dem Einschalten [`docs/betrieb.md`](docs/betrieb.md) lesen, auch zum
   Wechsel des Schlüssels.
 
 ### Geändert
 
-- Der Hintergrundlauf schreibt bei Datenbankfehlern nur noch die Ursache in Log und Verlauf, nicht mehr die Abfrage
-  mit ihren Werten.
+- Datenbankfehler werden ohne Meldungstext des Treibers protokolliert: In Log und Verlauf stehen Klasse, SQLSTATE und
+  Fehlernummer (`DatabaseFailure`, weiterhin eine `PDOException`).
 
 ## [4.0.1] – 2026-12-22
 

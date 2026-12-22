@@ -1035,6 +1035,7 @@ components:
         starts: { type: integer, description: Starts über diese Adresse }
         updatedAt: { type: [string, 'null'], format: date-time }
         url: { type: string, format: uri, description: Fertige öffentliche Adresse }
+        unreadable: { type: boolean, const: true, description: 'Nur in der Liste und nur, wenn sich die festen Eingaben nicht entschlüsseln lassen; `fixedInputs` ist dann leer' }
     PublicationInput:
       type: object
       required: [name, definitionId]

@@ -119,19 +119,21 @@ final class WorkflowRunnerTest extends TestCase
         self::assertCount(2, $this->h->repo->allInstances());
     }
 
-    /** Laravel schreibt alle Werte der Abfrage in die Meldung; ins Log und in den Verlauf gehören sie nicht. */
+    /** Laravel und der Treiber nennen Werte in der Meldung; ins Log und in den Verlauf gehören sie nicht. */
     public function testADatabaseErrorIsLoggedWithoutTheValues(): void
     {
         $runner = $this->runner();
         $runner->addTrigger(new class () implements TriggerInterface {
             public function poll(): array
             {
-                throw new QueryException('app', 'insert into a values (?)', ['GEHEIM'], new \PDOException('server has gone away'));
+                $cause = new \PDOException("Duplicate entry 'GEHEIM@x' for key 'mail'");
+                $cause->errorInfo = ['23000', 1062, $cause->getMessage()];
+                throw new QueryException('app', 'insert into a values (?)', ['GEHEIM'], $cause);
             }
         }, 'kaputt');
 
         self::assertSame(1, $runner->tick()->errors);
-        self::assertSame('server has gone away', $this->logger->records[0]['context']['error'] ?? null);
+        self::assertSame('Datenbankfehler (Illuminate\Database\QueryException, SQLSTATE 23000, Fehler 1062)', $this->logger->records[0]['context']['error'] ?? null);
         self::assertStringNotContainsString('GEHEIM', serialize($this->logger->records));
     }
 }

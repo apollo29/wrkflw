@@ -7,7 +7,6 @@ namespace WorkflowEngine\Laravel\Tests;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Routing\Registrar;
-use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull;
 use Illuminate\Foundation\Http\Middleware\TrimStrings;
 use Illuminate\Routing\RouteCollection;
@@ -23,6 +22,7 @@ use WorkflowEngine\Contracts\TemplateRepositoryInterface;
 use WorkflowEngine\Contracts\TemplateType;
 use WorkflowEngine\Definition\DefinitionParser;
 use WorkflowEngine\Definition\DefinitionStatus;
+use WorkflowEngine\Exception\DatabaseFailure;
 use WorkflowEngine\Laravel\Access\WorkflowStart;
 use WorkflowEngine\Laravel\Http\ApiFormat;
 use WorkflowEngine\Laravel\Http\ApiRoutes;
@@ -258,7 +258,7 @@ final class ApiTest extends TestCase
         $response = $this->api('POST', '/templates/info', ['name' => 'Info', 'body' => 'streng geheim']);
         $response->assertStatus(500)->assertExactJson(['error' => ['code' => 'internal_error', 'message' => 'Interner Serverfehler.']]);
         Exceptions::assertReportedCount(1);
-        Exceptions::assertReported(static fn (\PDOException $e): bool => !$e instanceof QueryException && !str_contains($e->getMessage(), 'streng geheim'));
+        Exceptions::assertReported(static fn (DatabaseFailure $e): bool => !str_contains((string) $e, 'streng geheim'));
     }
 
     /** Auch wenn schon die Prüfung der Rechte scheitert, noch vor der Engine. */
@@ -271,7 +271,7 @@ final class ApiTest extends TestCase
         Schema::drop('wf_instance');
 
         $this->api('GET', '/instances/geheime-id')->assertStatus(500)->assertExactJson(['error' => ['code' => 'internal_error', 'message' => 'Interner Serverfehler.']]);
-        Exceptions::assertReported(static fn (\PDOException $e): bool => !$e instanceof QueryException && !str_contains($e->getMessage(), 'geheime-id'));
+        Exceptions::assertReported(static fn (DatabaseFailure $e): bool => !str_contains((string) $e, 'geheime-id'));
     }
 
     public function testOptionalParts(): void

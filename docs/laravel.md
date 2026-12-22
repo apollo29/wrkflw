@@ -136,7 +136,8 @@ abort_unless($access->mayView($request->user(), $id), 404);              // Work
 - Ein fremder Durchlauf ergibt 404, wie ein unbekannter. Wer ihn sehen, aber nicht weiterführen darf, bekommt 403.
 - Ohne Anmeldung 401, bei abgelaufener Sitzung 419 (`session_expired`), beides im Fehlerformat der API.
 - Schreibende Anfragen brauchen das CSRF-Token im Header `X-CSRF-TOKEN`, wie überall in Laravel.
-- Unerwartete Fehler stehen im Log der App, Datenbankfehler ohne die Werte der Abfrage.
+- Unerwartete Fehler stehen im Log der App, Datenbankfehler nur mit Klasse,
+  SQLSTATE und Fehlernummer (`DatabaseFailure`). Mehr steht im Log der Datenbank.
 
 ### Einstellungen
 

@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use WorkflowEngine\Approval\ApprovalDenial;
 use WorkflowEngine\Contracts\ApprovalListenerInterface;
 use WorkflowEngine\Contracts\ContentCipherInterface;
+use WorkflowEngine\Contracts\ContentPurpose;
 use WorkflowEngine\Definition\DefinitionParser;
 use WorkflowEngine\Definition\DefinitionStatus;
 use WorkflowEngine\Exception\ApprovalDeniedException;
@@ -476,21 +477,42 @@ class ActorEraserTest extends IntegrationTestCase
     {
         $dump = [];
         foreach ($this->connection()->getSchemaBuilder()->getTableListing($this->connection()->getSchemaBuilder()->getCurrentSchemaName(), schemaQualified: false) as $table) {
-            $dump[$table] = array_map(fn (array $row): array => array_map($this->readable(...), $row), Rows::all($this->connection()->table($table)->get()));
+            $dump[$table] = array_map(fn (array $row): array => $this->readableRow($table, $row), Rows::all($this->connection()->table($table)->get()));
         }
         ksort($dump);
 
         return $dump;
     }
 
-    private function readable(mixed $value): mixed
+    /**
+     * @param array<string, mixed> $row
+     *
+     * @return array<string, mixed>
+     */
+    private function readableRow(string $table, array $row): array
+    {
+        $id = match ($table) {
+            'wf_history' => Rows::text($row, 'instance_id'),
+            'wf_audit' => Rows::text($row, 'object_type') . ':' . Rows::text($row, 'object_id'),
+            'wf_instance' => Rows::text($row, 'id'),
+            'wf_approval' => (string) Rows::int($row, 'id'),
+            default => '',
+        };
+        foreach ($row as $column => $value) {
+            $row[$column] = $this->readable($value, new ContentPurpose(substr($table, 3), $column, $id));
+        }
+
+        return $row;
+    }
+
+    private function readable(mixed $value, ContentPurpose $purpose): mixed
     {
         if (is_string($value) && str_starts_with($value, 'wf-sealed:1:')) {
-            $value = $this->cipher()?->open(substr($value, strlen('wf-sealed:1:')));
+            $value = $this->cipher()?->open(substr($value, strlen('wf-sealed:1:')), $purpose);
         }
         $decoded = is_string($value) ? json_decode($value, true) : $value;
 
-        return is_array($decoded) ? array_map($this->readable(...), $decoded) : $value;
+        return is_array($decoded) ? array_map(fn (mixed $v): mixed => $this->readable($v, $purpose), $decoded) : $value;
     }
 
     /**

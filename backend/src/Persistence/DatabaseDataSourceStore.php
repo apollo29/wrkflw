@@ -11,12 +11,15 @@ use WorkflowEngine\Contracts\ActorEraserInterface;
 use WorkflowEngine\Contracts\AdminTriggerRepositoryInterface;
 use WorkflowEngine\Contracts\AuditLogInterface;
 use WorkflowEngine\Contracts\ContentCipherInterface;
+use WorkflowEngine\Contracts\ContentPurpose;
 use WorkflowEngine\Contracts\RestConnectionRepositoryInterface;
 use WorkflowEngine\Contracts\RestEndpointRepositoryInterface;
 use WorkflowEngine\Contracts\RestModelRepositoryInterface;
 use WorkflowEngine\Engine\SystemClock;
+use WorkflowEngine\Exception\ContentCipherException;
 use WorkflowEngine\Persistence\Schema\TableNames;
 use WorkflowEngine\Privacy\ActorErasure;
+use WorkflowEngine\Privacy\ErasureCheckInterface;
 use WorkflowEngine\Privacy\ErasureReport;
 use WorkflowEngine\Rest\Actor;
 use WorkflowEngine\Rest\AdminTrigger;
@@ -36,7 +39,8 @@ readonly class DatabaseDataSourceStore implements
     RestEndpointRepositoryInterface,
     AdminTriggerRepositoryInterface,
     AuditLogInterface,
-    ActorEraserInterface
+    ActorEraserInterface,
+    ErasureCheckInterface
 {
     use ErasesActors;
 
@@ -196,7 +200,7 @@ readonly class DatabaseDataSourceStore implements
             'action' => $entry->action,
             'object_type' => $entry->objectType,
             'object_id' => $entry->objectId,
-            'detail' => $this->content->json($entry->detail, [], 'Protokoll'),
+            'detail' => $this->content->json($entry->detail, [], self::purpose($entry->objectType, $entry->objectId)),
         ]);
     }
 
@@ -215,16 +219,32 @@ readonly class DatabaseDataSourceStore implements
             Rows::text($row, 'action'),
             Rows::text($row, 'object_type'),
             Rows::text($row, 'object_id'),
-            $this->content->openJson($row, 'detail', self::where($row)),
+            $this->listedDetail($row),
         ), $rows);
+    }
+
+    /** Der Kommentar steckt in den verschlüsselten Einzelheiten; ohne sie zu lesen, bleibt er stehen. */
+    public function assertErasable(ActorErasure $erasure): void
+    {
+        if (!$erasure->clearComments) {
+            return;
+        }
+        $this->withoutValues(function () use ($erasure): void {
+            foreach ($this->auditOf($erasure) as $rows) {
+                foreach ($rows as $row) {
+                    if ($row['actor_id'] === $erasure->actorId) {
+                        $this->content->openJson($row, 'detail', self::purposeOf($row));
+                    }
+                }
+            }
+        });
     }
 
     public function eraseActor(ActorErasure $erasure): ErasureReport
     {
         return $this->withoutValues(function () use ($erasure): ErasureReport {
             $report = new ErasureReport();
-            $portions = $this->portions('wf_audit', ['id', 'actor_id', 'detail'], static fn (Builder $q): Builder => $q->where('actor_id', $erasure->actorId));
-            foreach ($portions as $rows) {
+            foreach ($this->auditOf($erasure) as $rows) {
                 $report = $report->plus($this->db->transaction(function () use ($rows, $erasure): ErasureReport {
                     $changed = 0;
                     $comments = 0;
@@ -233,12 +253,16 @@ readonly class DatabaseDataSourceStore implements
                             continue; // die Spalte vergleicht ohne Gross- und Kleinschreibung
                         }
                         $update = ['actor_id' => $erasure->replacement->id, 'actor_name' => mb_substr($erasure->replacement->name, 0, 255)];
-                        $detail = $this->content->openJson($row, 'detail', self::where($row));
+                        try {
+                            $detail = $this->content->openJson($row, 'detail', self::purposeOf($row));
+                        } catch (ContentCipherException $e) {
+                            $detail = $erasure->clearComments ? throw $e : [];
+                        }
                         if (isset($detail['comment'])) {
                             ++$comments; // Kopie des Kommentars an der Freigabe
                             if ($erasure->clearComments) {
                                 unset($detail['comment']);
-                                $update['detail'] = $this->content->json($detail, [], self::where($row));
+                                $update['detail'] = $this->content->json($detail, [], self::purposeOf($row));
                             }
                         }
                         $changed += $this->table('wf_audit')->where('id', $row['id'])->update($update);
@@ -255,11 +279,45 @@ readonly class DatabaseDataSourceStore implements
     // ------------------------------------------------------------ Hilfen
 
     /**
+     * @return \Generator<int, non-empty-list<array<string, mixed>>>
+     */
+    private function auditOf(ActorErasure $erasure): \Generator
+    {
+        return $this->portions(
+            'wf_audit',
+            ['id', 'actor_id', 'object_type', 'object_id', 'detail'],
+            static fn (Builder $q): Builder => $q->where('actor_id', $erasure->actorId),
+        );
+    }
+
+    /**
+     * Ein unlesbarer Eintrag sperrt die übrigen nicht.
+     *
+     * @param array<string, mixed> $row
+     *
+     * @return array<string, mixed>
+     */
+    private function listedDetail(array $row): array
+    {
+        try {
+            return $this->content->openJson($row, 'detail', self::purposeOf($row));
+        } catch (ContentCipherException $e) {
+            return ['unreadable' => $e->getMessage()];
+        }
+    }
+
+    /**
      * @param array<string, mixed> $row
      */
-    private static function where(array $row): string
+    private static function purposeOf(array $row): ContentPurpose
     {
-        return 'Protokoll, Eintrag ' . Rows::int($row, 'id');
+        return self::purpose(Rows::text($row, 'object_type'), Rows::text($row, 'object_id'));
+    }
+
+    /** Die ID des Eintrags steht beim Schreiben noch nicht fest, darum das Objekt. */
+    private static function purpose(string $objectType, string $objectId): ContentPurpose
+    {
+        return new ContentPurpose('audit', 'detail', "{$objectType}:{$objectId}");
     }
 
     /**
