@@ -106,9 +106,16 @@ final class Routes
         ['POST', '/approvals/{id}/reject', 'reject'],
     ];
 
+    /** @var list<array{0: string, 1: string, 2: string}> Aufgaben (ADR 26); welche, entscheidet die Rolle */
+    public const array TASK = [
+        ['GET', '/tasks', 'list'],
+        ['GET', '/instances/{id}/tasks', 'ofInstance'],
+        ['POST', '/tasks/{id}/complete', 'complete'],
+    ];
+
     /**
      * Was ohne Guard der Host-App auch ohne Admin-Recht geht: an einem Durchlauf teilnehmen und
-     * über Freigaben entscheiden. Alles andere ist Verwaltung, auch jede neue Route, die hier fehlt
+     * über Freigaben entscheiden, Aufgaben erledigen. Alles andere ist Verwaltung, auch jede neue Route, die hier fehlt
      * (ADR 11, Nachtrag 4.0). `GET /templates/{id}` liefert dann nur Seitenvorlagen.
      *
      * @var list<string> Schlüssel «METHODE /pfad»
@@ -124,6 +131,9 @@ final class Routes
         'GET /approvals/{id}',
         'POST /approvals/{id}/approve',
         'POST /approvals/{id}/reject',
+        'GET /tasks',
+        'GET /instances/{id}/tasks',
+        'POST /tasks/{id}/complete',
     ];
 
     private function __construct()
@@ -135,15 +145,15 @@ final class Routes
      *
      * @return list<string>
      */
-    public static function routeList(bool $withDataSources = true, bool $withPublications = true, bool $withApprovals = true): array
+    public static function routeList(bool $withDataSources = true, bool $withPublications = true, bool $withApprovals = true, bool $withTasks = true): array
     {
-        return array_map(static fn (Route $r): string => $r->key, self::all($withDataSources, $withPublications, $withApprovals));
+        return array_map(static fn (Route $r): string => $r->key, self::all($withDataSources, $withPublications, $withApprovals, $withTasks));
     }
 
     /**
      * @return list<Route>
      */
-    public static function all(bool $withDataSources = true, bool $withPublications = true, bool $withApprovals = true): array
+    public static function all(bool $withDataSources = true, bool $withPublications = true, bool $withApprovals = true, bool $withTasks = true): array
     {
         $routes = [];
         foreach ([self::INSTANCE, self::DEFINITION, self::CATALOG, self::TEMPLATE] as $table) {
@@ -162,8 +172,8 @@ final class Routes
             }
         }
 
-        if ($withApprovals) {
-            foreach (self::APPROVAL as [$method, $path]) {
+        foreach ([[$withApprovals, self::APPROVAL], [$withTasks, self::TASK]] as [$with, $table]) {
+            foreach ($with ? $table : [] as [$method, $path]) {
                 $routes[] = new Route($method, $path);
             }
         }

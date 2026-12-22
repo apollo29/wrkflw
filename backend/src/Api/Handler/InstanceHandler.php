@@ -18,6 +18,7 @@ use WorkflowEngine\Instance\InstanceFilter;
 use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Instance\InstanceSummary;
 use WorkflowEngine\Instance\WorkflowInstance;
+use WorkflowEngine\Task\TaskProgress;
 
 /**
  * Durchläufe starten, anzeigen, weiterführen, abbrechen und auflisten.
@@ -62,8 +63,13 @@ final readonly class InstanceHandler
             offset: $request->queryInt('offset', 0, 0, PHP_INT_MAX),
         );
 
+        $instances = $this->s->instances->listInstances($filter);
+        $waiting = array_filter($instances, static fn (InstanceSummary $i): bool => $i->status === InstanceStatus::WaitingEvent);
+        $progress = $this->s->engine->tasks()?->repository->progressOf(array_values(array_map(static fn (InstanceSummary $i): string => $i->id, $waiting))) ?? [];
+
         return ApiResult::ok([
-            'instances' => array_map(self::summary(...), $this->s->instances->listInstances($filter)),
+            'instances' => array_map(static fn (InstanceSummary $i): array => self::summary($i)
+                + self::progress($progress[$i->id] ?? null, $i->status, $i->currentStep), $instances),
             'counts' => $this->s->instances->countByStatus($definition),
         ]);
     }
@@ -113,7 +119,8 @@ final readonly class InstanceHandler
             // Nur anbieten, was die Engine danach nicht mit 409 abweist.
             'canGoBack' => $this->s->engine->canGoBack($instance),
             'context' => (object) $instance->visibleContext($form ? $step->inputFieldNames() : []),
-        ] + ($approval === null ? [] : ['approval' => $approval]));
+        ] + ($approval === null ? [] : ['approval' => $approval])
+            + ($step->isTasks() ? self::progress($this->progressOf($instance), $instance->status, $step->name) : []));
     }
 
     public function postEvent(ApiRequest $request): ApiResult
@@ -149,15 +156,21 @@ final readonly class InstanceHandler
         $instance = $this->find($request);
 
         $decisions = $this->visibleDecisions($instance, $request->access());
+        $tasks = [];
+        foreach ($request->access()->admin ? $this->s->engine->tasks()?->repository->tasksOf($instance->id) ?? [] : [] as $task) {
+            $tasks[$task->id] = ['actorName' => $task->actor?->name, 'comment' => $task->comment];
+        }
 
         return ApiResult::ok([
             'instanceId' => $instance->id,
             'history' => array_map(static fn (HistoryEntry $e): array => [
                 'kind' => $e->kind->value,
                 'step' => $e->step,
-                'detail' => (object) (in_array($e->kind, [HistoryKind::Approved, HistoryKind::Rejected], true)
-                    ? self::decisionDetail($e->detail, $decisions)
-                    : $e->detail),
+                'detail' => (object) match ($e->kind) {
+                    HistoryKind::Approved, HistoryKind::Rejected => self::decisionDetail($e->detail, $decisions[self::idOf($e->detail, 'approvalId')] ?? null),
+                    HistoryKind::TaskDone => self::decisionDetail($e->detail, $tasks[self::idOf($e->detail, 'taskId')] ?? null),
+                    default => $e->detail,
+                },
                 'at' => ApiResult::time($e->at),
             ], $this->s->workflows->findHistory($instance->id)),
         ]);
@@ -191,19 +204,16 @@ final readonly class InstanceHandler
     }
 
     /**
-     * Name und Kommentar stehen an der Freigabe, nicht im Verlauf (F-91). Wer sie nicht sehen
-     * darf, sieht auch die ID der Person nicht.
+     * Name und Kommentar stehen an der Freigabe oder Aufgabe, nicht im Verlauf (F-91). Wer sie nicht
+     * sehen darf, sieht auch die ID der Person nicht.
      *
-     * @param array<string, mixed>                                    $detail
-     * @param array<int, array{actorName: ?string, comment: ?string}> $decisions
+     * @param array<string, mixed>                             $detail
+     * @param array{actorName: ?string, comment: ?string}|null $decision
      *
      * @return array<string, mixed>
      */
-    private static function decisionDetail(array $detail, array $decisions): array
+    private static function decisionDetail(array $detail, ?array $decision): array
     {
-        $id = $detail['approvalId'] ?? null;
-        $decision = is_int($id) ? $decisions[$id] ?? null : null;
-
         return $decision === null ? array_diff_key($detail, ['actorId' => true]) : $detail + $decision;
     }
 
@@ -224,6 +234,31 @@ final readonly class InstanceHandler
         }
 
         return null;
+    }
+
+    /**
+     * @param array<string, mixed> $detail
+     */
+    private static function idOf(array $detail, string $key): int
+    {
+        return is_int($detail[$key] ?? null) ? $detail[$key] : 0;
+    }
+
+    private function progressOf(WorkflowInstance $instance): ?TaskProgress
+    {
+        return $this->s->engine->tasks()?->repository->progressOf([$instance->id])[$instance->id] ?? null;
+    }
+
+    /**
+     * Nur solange der Durchlauf an diesem Schritt auf Aufgaben wartet.
+     *
+     * @return array{tasks?: array{done: int, total: int}}
+     */
+    private static function progress(?TaskProgress $progress, InstanceStatus $status, string $step): array
+    {
+        return $progress !== null && $status === InstanceStatus::WaitingEvent && $progress->step === $step && !$progress->isComplete()
+            ? ['tasks' => ['done' => $progress->done, 'total' => $progress->total]]
+            : [];
     }
 
     private function find(ApiRequest $request): WorkflowInstance

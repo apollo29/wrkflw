@@ -13,8 +13,9 @@ final readonly class ErasureReport
      * @param int  $approvals       Freigaben, die sie entschieden hat
      * @param int  $history         Einträge im Verlauf
      * @param int  $audit           Einträge im Protokoll
-     * @param int  $comments        Kommentare der Person, an Freigaben und als Kopie im Protokoll
+     * @param int  $comments        Kommentare der Person, an Freigaben und Aufgaben und als Kopie im Protokoll
      * @param bool $commentsCleared Kommentare geleert (true) oder stehen geblieben (false)
+     * @param int  $tasks           Aufgaben, die sie erledigt hat
      */
     public function __construct(
         public int $started = 0,
@@ -24,12 +25,13 @@ final readonly class ErasureReport
         public int $audit = 0,
         public int $comments = 0,
         public bool $commentsCleared = false,
+        public int $tasks = 0,
     ) {
     }
 
     public function isEmpty(): bool
     {
-        return $this->started + $this->submitted + $this->approvals + $this->history + $this->audit === 0;
+        return $this->started + $this->submitted + $this->approvals + $this->history + $this->audit + $this->tasks === 0;
     }
 
     public function plus(self $other): self
@@ -42,6 +44,7 @@ final readonly class ErasureReport
             $this->audit + $other->audit,
             $this->comments + $other->comments,
             $this->commentsCleared || $other->commentsCleared,
+            $this->tasks + $other->tasks,
         );
     }
 }

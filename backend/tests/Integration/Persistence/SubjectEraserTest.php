@@ -459,7 +459,7 @@ class SubjectEraserTest extends IntegrationTestCase
 
     protected function eraser(): SubjectEraser
     {
-        return new SubjectEraser($this->h->workflows, $this->h->approvals, $this->h->audit);
+        return new SubjectEraser($this->h->workflows, $this->h->approvals, $this->h->audit, $this->h->tasks);
     }
 
     protected function erase(string $id, string $reason = 'gelöscht'): SubjectErasureReport

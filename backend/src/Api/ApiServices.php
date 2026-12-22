@@ -17,7 +17,8 @@ use WorkflowEngine\Model\DataCatalog;
 /**
  * Was die API braucht, gebündelt. Die Host-App baut es einmal zusammen; ohne
  * Datenquellen-Teil fehlen die Routen `/data-sources/*`, ohne Veröffentlichungen die
- * Routen `/publications/*`. Die Routen `/approvals*` gibt es, wenn die Engine Freigaben kennt.
+ * Routen `/publications/*`. Die Routen `/approvals*` gibt es, wenn die Engine Freigaben kennt,
+ * jene der Aufgaben ebenso.
  */
 readonly class ApiServices
 {

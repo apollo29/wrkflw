@@ -403,7 +403,7 @@ class ActorEraserTest extends IntegrationTestCase
 
     private function eraser(): ActorEraser
     {
-        return new ActorEraser($this->h->workflows, $this->h->approvals, $this->h->audit);
+        return new ActorEraser($this->h->workflows, $this->h->approvals, $this->h->audit, $this->h->tasks);
     }
 
     /** Startet, reicht ein, entscheidet (mit Kommentar) und ändert eine Datenquelle. */

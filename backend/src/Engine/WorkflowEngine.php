@@ -14,6 +14,7 @@ use WorkflowEngine\Contracts\ActionResult;
 use WorkflowEngine\Contracts\ExpressionEvaluatorInterface;
 use WorkflowEngine\Contracts\InstanceLockInterface;
 use WorkflowEngine\Contracts\PermanentFailureInterface;
+use WorkflowEngine\Contracts\TaskListenerInterface;
 use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
 use WorkflowEngine\Contracts\WorkflowStarterInterface;
 use WorkflowEngine\Definition\ApprovalChain;
@@ -29,11 +30,16 @@ use WorkflowEngine\Exception\InputRejectedException;
 use WorkflowEngine\Exception\InvalidStateException;
 use WorkflowEngine\Exception\MissingInputException;
 use WorkflowEngine\Exception\NotFoundException;
+use WorkflowEngine\Exception\TaskDeniedException;
 use WorkflowEngine\Instance\ContextKeys;
 use WorkflowEngine\Instance\HistoryKind;
 use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Rest\Actor;
+use WorkflowEngine\Task\Task;
+use WorkflowEngine\Task\TaskGate;
+use WorkflowEngine\Task\TaskProgress;
+use WorkflowEngine\Task\TaskState;
 use WorkflowEngine\Rest\AuditEntry;
 
 /**
@@ -76,6 +82,7 @@ class WorkflowEngine implements WorkflowStarterInterface
         private readonly ClockInterface $clock = new SystemClock(),
         private readonly EngineOptions $options = new EngineOptions(),
         private readonly ?ApprovalGate $approvals = null,
+        private readonly ?TaskGate $tasks = null,
     ) {
         $this->transitions = new TransitionSelector($expressions, $clock);
         $this->payloadFilter = new EventPayloadFilter($options->payloadPolicy);
@@ -89,6 +96,12 @@ class WorkflowEngine implements WorkflowStarterInterface
     public function approvals(): ?ApprovalGate
     {
         return $this->approvals;
+    }
+
+    /** Aufgaben, falls eingerichtet (ADR 26). */
+    public function tasks(): ?TaskGate
+    {
+        return $this->tasks;
     }
 
     /**
@@ -288,6 +301,12 @@ class WorkflowEngine implements WorkflowStarterInterface
 
             if ($step->isApproval()) {
                 $this->requestApproval($instance, $def, $step);
+
+                return;
+            }
+
+            if ($step->isTasks()) {
+                $this->openTasks($instance, $step);
 
                 return;
             }
@@ -498,8 +517,8 @@ class WorkflowEngine implements WorkflowStarterInterface
             return true;
         }
 
-        if ($this->backTargets->hasPassedApproval($instance)) {
-            return false; // ein Kind mit Freigabe wird nicht mehr verworfen (ADR 18)
+        if ($this->backTargets->hasPassedDecision($instance)) {
+            return false; // ein Kind mit Freigabe oder erledigter Aufgabe wird nicht mehr verworfen (ADR 18, 26)
         }
         $parent = $this->parentOf($instance);
 
@@ -562,7 +581,7 @@ class WorkflowEngine implements WorkflowStarterInterface
      */
     private function exclusively(string $instanceId, \Closure $work): mixed
     {
-        $lock = $this->approvals->repository ?? ($this->repo instanceof InstanceLockInterface ? $this->repo : null);
+        $lock = $this->approvals->repository ?? ($this->repo instanceof InstanceLockInterface ? $this->repo : $this->tasks?->repository);
 
         return $lock === null ? $work() : $lock->exclusively($instanceId, $work);
     }
@@ -853,11 +872,7 @@ class WorkflowEngine implements WorkflowStarterInterface
             return $instance;
         }
         $this->tellListener($instance, $decided);
-        if ($instance->isFinished()) {
-            $this->notifyParent($instance);
-        } else {
-            $this->advance($instance);
-        }
+        $this->carryOn($instance);
 
         return $instance;
     }
@@ -889,9 +904,20 @@ class WorkflowEngine implements WorkflowStarterInterface
 
             return;
         }
-        $step = $this->definitionOf($instance)->step($decided->step);
+        $this->leave($instance, $this->definitionOf($instance)->step($decided->step));
+    }
+
+    /** Verlässt einen Schritt, an dem Personen entschieden haben: Der Durchlauf steht danach am nächsten oder ist zu Ende. */
+    private function leave(WorkflowInstance $instance, Step $step): void
+    {
         $next = $this->transitions->select($step, $instance, null);
         $next === null ? $this->complete($instance, $step) : $this->moveTo($instance, $step, $next);
+    }
+
+    /** Nach {@see leave()}, ausserhalb der Transaktion: weiterlaufen oder den Eltern-Ablauf wecken. */
+    private function carryOn(WorkflowInstance $instance): void
+    {
+        $instance->isFinished() ? $this->notifyParent($instance) : $this->advance($instance);
     }
 
     /** Hält am Freigabeschritt an; eine frühere, noch offene Anfrage gilt nicht mehr. */
@@ -954,6 +980,159 @@ class WorkflowEngine implements WorkflowStarterInterface
     private static function approval(ApprovalGate $gate, int $id): Approval
     {
         return $gate->repository->findApproval($id) ?? throw NotFoundException::approval($id);
+    }
+
+    /**
+     * Erledigt eine Aufgabe (ADR 26). Nach der letzten geht der Durchlauf weiter, genau einmal. Erledigen darf, wer
+     * die Rolle der Aufgabe hat; Ausnahmen nennt die Host-App. Dieselbe Person ein zweites Mal (Doppelklick)
+     * hat keine Wirkung.
+     *
+     * @throws NotFoundException      unbekannte Aufgabe
+     * @throws TaskDeniedException    Rolle fehlt
+     * @throws InvalidStateException  schon erledigt oder nicht mehr offen
+     * @throws InputRejectedException Kommentar zu lang
+     */
+    public function completeTask(int $taskId, Actor $actor, ?string $comment = null): WorkflowInstance
+    {
+        $gate = $this->tasks ?? throw new InvalidStateException('Aufgaben sind in dieser Anwendung nicht eingerichtet.');
+        $comment = trim($comment ?? '');
+        if (mb_strlen($comment) > Task::COMMENT_MAX) {
+            throw new InputRejectedException(['comment' => sprintf('Höchstens %d Zeichen.', Task::COMMENT_MAX)]);
+        }
+        $instanceId = ($gate->repository->findTask($taskId) ?? throw NotFoundException::task($taskId))->instanceId;
+
+        // Erledigen und Übergang unter der Sperre des Durchlaufs, wie ein Entscheid: Von zwei Personen mit den
+        // letzten zwei Aufgaben findet nur die zweite keine offene mehr.
+        [$instance, $done, $progress] = $this->exclusively(
+            $instanceId,
+            /** @return array{WorkflowInstance, ?Task, ?TaskProgress} */
+            function () use ($gate, $instanceId, $taskId, $actor, $comment): array {
+                // Erst unter der Sperre lesen: In einer Transaktion des Hosts gälte sonst ein alter Stand.
+                $tasks = array_column($gate->repository->tasksOf($instanceId), null, 'id');
+                $task = $tasks[$taskId] ?? throw NotFoundException::task($taskId);
+                $instance = $this->load($instanceId);
+                if ($task->state === TaskState::Done && $task->actor?->id === $actor->id) {
+                    return [$instance, null, null];
+                }
+                if (!$gate->mayComplete($task, $actor)) {
+                    throw new TaskDeniedException();
+                }
+                $done = $task->done($actor, $comment === '' ? null : $comment, $this->clock->now());
+                if ($instance->status !== InstanceStatus::WaitingEvent || $instance->currentStep !== $task->step || !$gate->repository->complete($done)) {
+                    throw new InvalidStateException('Diese Aufgabe ist nicht mehr offen.');
+                }
+                $tasks[$taskId] = $done;
+                $progress = TaskProgress::of($tasks) ?? throw new \LogicException('Stand der Aufgaben fehlt.');
+                $this->recordTask($gate, $done, $progress, $actor);
+                if ($progress->isComplete()) {
+                    $this->leave($instance, $this->definitionOf($instance)->step($task->step));
+                }
+
+                return [$instance, $done, $progress];
+            },
+        );
+
+        if ($done === null || $progress === null) {
+            return $instance;
+        }
+        $this->tellTaskListener($instance, $done->step, static fn (TaskListenerInterface $l) => $l->completed($done, $progress, $instance));
+        if ($progress->isComplete()) {
+            $this->carryOn($instance);
+        }
+
+        return $instance;
+    }
+
+    /** Im Verlauf nur die ID der Person, im Protokoll auch der Name; der Kommentar steht nur an der Aufgabe. */
+    private function recordTask(TaskGate $gate, Task $task, TaskProgress $progress, Actor $actor): void
+    {
+        $detail = ['task' => $task->key, 'role' => $task->role];
+        $this->repo->logHistory($task->instanceId, HistoryKind::TaskDone, $task->step, ['taskId' => $task->id] + $detail + [
+            'round' => $task->round,
+            'done' => $progress->done,
+            'total' => $progress->total,
+            'actorId' => $actor->id,
+        ]);
+        $gate->audit?->record(new AuditEntry(
+            $this->clock->now(),
+            $actor,
+            'completed',
+            'task',
+            (string) $task->id,
+            ['instanceId' => $task->instanceId, 'step' => $task->step] + $detail,
+        ));
+    }
+
+    /** Legt alle Aufgaben des Schritts an und hält; offene aus einer früheren Runde gelten nicht mehr. */
+    private function openTasks(WorkflowInstance $instance, Step $step): void
+    {
+        $gate = $this->tasks;
+        if ($gate === null) {
+            $this->fail($instance, "Schritt '{$step->name}': Aufgaben sind in dieser Anwendung nicht eingerichtet.");
+
+            return;
+        }
+        if ($step->tasks === []) {
+            $this->fail($instance, "Schritt '{$step->name}' hat keine Aufgaben."); // nur ohne die Prüfung möglich
+
+            return;
+        }
+
+        $tasks = $this->exclusively($instance->id, function () use ($gate, $instance, $step): array {
+            $saved = $this->load($instance->id);
+            if ($saved->isFinished()) {
+                // Unterdessen abgebrochen: nichts mehr öffnen.
+                self::adopt($instance, $saved);
+
+                return [];
+            }
+            $earlier = $gate->repository->tasksOf($instance->id);
+            if (array_any($earlier, static fn (Task $t): bool => $t->isOpen())) {
+                $gate->repository->skipOpen($instance->id);
+            }
+            $round = 1 + (TaskProgress::of($earlier)->round ?? 0);
+            $now = $this->clock->now();
+            $new = [];
+            foreach ($step->tasks as $index => $task) {
+                $new[] = new Task(
+                    id: 0,
+                    instanceId: $instance->id,
+                    step: $step->name,
+                    round: $round,
+                    position: $index + 1,
+                    key: $task->key,
+                    title: $task->title,
+                    role: $task->role,
+                    state: TaskState::Open,
+                    openedAt: $now,
+                    dueAt: $task->dueDays === null ? null : $now->modify("+{$task->dueDays} days"),
+                );
+            }
+            $tasks = $gate->repository->open($new);
+            $this->halt($instance, InstanceStatus::WaitingEvent, null, HistoryKind::WaitTasks, $step->name, ['round' => $round, 'total' => count($tasks)]);
+
+            return $tasks;
+        });
+        if ($tasks !== []) {
+            $this->tellTaskListener($instance, $step->name, static fn (TaskListenerInterface $l) => $l->opened($tasks, $instance));
+        }
+    }
+
+    /**
+     * Wie {@see tellListener()}.
+     *
+     * @param \Closure(TaskListenerInterface): void $tell
+     */
+    private function tellTaskListener(WorkflowInstance $instance, string $step, \Closure $tell): void
+    {
+        if ($this->tasks?->listener === null) {
+            return;
+        }
+        try {
+            $tell($this->tasks->listener);
+        } catch (\Throwable) {
+            $this->repo->logHistory($instance->id, HistoryKind::Error, $step, ['message' => 'Benachrichtigung zu einer Aufgabe fehlgeschlagen.']);
+        }
     }
 
     /**
@@ -1155,6 +1334,7 @@ class WorkflowEngine implements WorkflowStarterInterface
         }
 
         $this->approvals?->repository->skipOpen($instance->id);
+        $this->tasks?->repository->skipOpen($instance->id);
         $instance->status = InstanceStatus::Cancelled;
         $instance->wakeAt = null;
         $this->repo->saveInstance($instance);

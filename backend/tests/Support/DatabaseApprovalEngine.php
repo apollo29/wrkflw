@@ -19,7 +19,9 @@ use WorkflowEngine\Engine\WorkflowEngine;
 use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Persistence\DatabaseApprovalRepository;
 use WorkflowEngine\Persistence\DatabaseDataSourceStore;
+use WorkflowEngine\Persistence\DatabaseTaskRepository;
 use WorkflowEngine\Persistence\DatabaseWorkflowRepository;
+use WorkflowEngine\Task\TaskGate;
 
 /** Engine mit Freigaben auf einer echten Datenbank, auch für `approval-worker.php`. */
 final readonly class DatabaseApprovalEngine
@@ -29,6 +31,8 @@ final readonly class DatabaseApprovalEngine
     public DatabaseWorkflowRepository $workflows;
 
     public DatabaseApprovalRepository $approvals;
+
+    public DatabaseTaskRepository $tasks;
 
     public DatabaseDataSourceStore $audit;
 
@@ -48,7 +52,8 @@ final readonly class DatabaseApprovalEngine
         $this->workflows = new DatabaseWorkflowRepository($db, $this->clock, cipher: $cipher);
         $this->approvals = new DatabaseApprovalRepository($db, $this->clock, cipher: $cipher);
         $this->audit = new DatabaseDataSourceStore($db, $this->clock, cipher: $cipher);
-        $approvers = new FakeApprovers(['lea' => ['leitung'], 'leo' => ['leitung'], 'fin' => ['finanzen']]);
+        $approvers = new FakeApprovers(['lea' => ['leitung'], 'leo' => ['leitung'], 'fin' => ['finanzen'], 'ida' => ['it'], 'ivo' => ['it'], 'eva' => ['empfang']]);
+        $this->tasks = new DatabaseTaskRepository($db, $this->clock, cipher: $cipher);
         $actions = new ActionRegistry();
         $actions->register('send_email', new readonly class ($duringAction) implements ActionInterface {
             /** @param (\Closure(WorkflowInstance): void)|null $during */
@@ -74,6 +79,7 @@ final readonly class DatabaseApprovalEngine
             new SymfonyExpressionEvaluator($this->clock),
             $this->clock,
             approvals: $withApprovals ? new ApprovalGate($this->approvals, $approvers, $this->audit, $listener) : null,
+            tasks: new TaskGate($this->tasks, $approvers, $this->audit),
         );
     }
 

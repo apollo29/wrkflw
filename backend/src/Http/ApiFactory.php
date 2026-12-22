@@ -111,9 +111,9 @@ final class ApiFactory
      *
      * @return list<string>
      */
-    public static function routeList(bool $withDataSources = true, bool $withPublications = true, bool $withApprovals = true): array
+    public static function routeList(bool $withDataSources = true, bool $withPublications = true, bool $withApprovals = true, bool $withTasks = true): array
     {
-        return Routes::routeList($withDataSources, $withPublications, $withApprovals);
+        return Routes::routeList($withDataSources, $withPublications, $withApprovals, $withTasks);
     }
 
     /**
