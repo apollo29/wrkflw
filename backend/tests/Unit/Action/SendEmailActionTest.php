@@ -14,9 +14,11 @@ use WorkflowEngine\Engine\PlaceholderRenderer;
 use WorkflowEngine\Exception\WorkflowException;
 use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Instance\WorkflowInstance;
+use WorkflowEngine\Tests\Support\ArrayLogger;
 use WorkflowEngine\Tests\Support\ArrayMailer;
 use WorkflowEngine\Tests\Support\FrozenClock;
 use WorkflowEngine\Tests\Support\InMemoryTemplateRepository;
+use WorkflowEngine\Tests\Support\ThrowingLogger;
 
 final class SendEmailActionTest extends TestCase
 {
@@ -45,7 +47,7 @@ final class SendEmailActionTest extends TestCase
             '__parent' => ['instanceId' => 'x'],
         ]);
         $result = $this->action->execute($instance, new Step('s', StepType::Automatic, 'send_email', $config));
-        self::assertSame(['lastEmailTo' => $this->mailer->last()->to], $result->context);
+        self::assertSame($this->mailer->last()->to, $result->context['lastEmailTo']);
     }
 
     public function testInlineContentWithPlaceholders(): void
@@ -78,6 +80,111 @@ final class SendEmailActionTest extends TestCase
 
         self::assertSame('Für <script>x</script> & Co', $this->mailer->sent[0]->subject);
         self::assertSame('<p>Hallo &lt;script&gt;x&lt;/script&gt; &amp; Co</p>', $this->mailer->sent[0]->body);
+    }
+
+    public function testDangerousAddressesNeverReachTheMail(): void
+    {
+        $button = '<a data-email-button href="%s">x</a>';
+        $this->templates->saveTemplate(new Template('t', 'Vorlage', TemplateType::Email, 'B', sprintf($button, 'javascript:x()')));
+
+        $this->send(['to' => 'x@example.org', 'templateId' => 't']);
+        $this->send(['to' => 'x@example.org', 'body' => sprintf($button, 'java&#10;script:x()')]);
+
+        self::assertSame(sprintf($button, '#'), $this->mailer->sent[0]->body);
+        self::assertSame(sprintf($button, '#'), $this->mailer->sent[1]->body);
+    }
+
+    public function testAnAddressFromAPlaceholderIsCheckedAfterRendering(): void
+    {
+        $send = function (string $link): string {
+            $instance = new WorkflowInstance('i', 'w', 1, 's', InstanceStatus::Running, ['link' => $link]);
+            $this->action->execute($instance, new Step('s', StepType::Automatic, 'send_email', [
+                'to' => 'x@example.org',
+                'body' => '<a href="{{link}}">x</a>',
+            ]));
+
+            return $this->mailer->last()->body;
+        };
+
+        self::assertSame('<a href="#">x</a>', $send('javascript:x()'));
+        self::assertSame('<a href="https://example.org/?a=1&amp;b=2">x</a>', $send('https://example.org/?a=1&b=2'));
+    }
+
+    public function testTextFromAPlaceholderNeverBecomesAnAttribute(): void
+    {
+        $instance = new WorkflowInstance('i', 'w', 1, 's', InstanceStatus::Running, [
+            'name' => 'x href=a:b',
+            'ort' => ' onerror=alert(1) style=position:fixed ',
+        ]);
+        $this->action->execute($instance, new Step('s', StepType::Automatic, 'send_email', [
+            'to' => 'x@example.org',
+            'body' => '<img alt="{{name}}" title="{{ort}}" src="https://firma.example/logo.png">',
+        ]));
+
+        self::assertSame(
+            '<img alt="x href=a:b" title=" onerror=alert(1) style=position:fixed " src="https://firma.example/logo.png">',
+            $this->mailer->last()->body,
+        );
+    }
+
+    public function testTheResultTellsHowManyAddressesWereReplaced(): void
+    {
+        $instance = new WorkflowInstance('i', 'w', 1, 's', InstanceStatus::Running, []);
+        $run = fn (string $body): array => $this->action->execute(
+            $instance,
+            new Step('s', StepType::Automatic, 'send_email', ['to' => 'x@example.org', 'body' => $body]),
+        )->context;
+
+        self::assertSame(['lastEmailTo' => 'x@example.org'], $run('<a href="https://a.example">x</a>'));
+        self::assertSame(
+            ['lastEmailTo' => 'x@example.org', 'emailAddressesReplaced' => 2],
+            $run('<a href="msteams:/x">x</a><a href="webcal:x">x</a>'),
+        );
+    }
+
+    public function testAReplacementIsLoggedWithoutTheAddress(): void
+    {
+        $logger = new ArrayLogger();
+        $this->templates->saveTemplate(new Template(
+            't',
+            'Vorlage',
+            TemplateType::Email,
+            'x',
+            '<a href="java&Tab;script:geheim">x</a><a href="JAVASCRIPT:y">x</a><a href="{{link}}">x</a>',
+        ));
+        $action = new SendEmailAction($this->mailer, $this->templates, logger: $logger);
+        $send = static fn (string $templateId): mixed => $action->execute(
+            new WorkflowInstance('i', 'w', 1, 's', InstanceStatus::Running, ['link' => 'Muster:7300']),
+            new Step('s', StepType::Automatic, 'send_email', ['to' => 'x@example.org', 'templateId' => $templateId, 'body' => 'harmlos']),
+        );
+
+        $send('');
+        self::assertSame([], $logger->records);
+
+        $send('t');
+        self::assertSame([[
+            'level' => 'warning',
+            'message' => 'workflow.email_address_replaced',
+            'context' => [
+                'definition' => 'w',
+                'instanceId' => 'i',
+                'step' => 's',
+                'template' => 't',
+                'schemes' => ['javascript'],
+                'fromPlaceholder' => 1,
+            ],
+        ]], $logger->records);
+    }
+
+    public function testAFailingLoggerDoesNotStopTheMail(): void
+    {
+        $action = new SendEmailAction($this->mailer, logger: new ThrowingLogger());
+        $action->execute(
+            new WorkflowInstance('i', 'w', 1, 's', InstanceStatus::Running, []),
+            new Step('s', StepType::Automatic, 'send_email', ['to' => 'x@example.org', 'body' => '<a href="javascript:x">x</a>']),
+        );
+
+        self::assertSame('<a href="#">x</a>', $this->mailer->last()->body);
     }
 
     public function testATemplateOverridesSubjectAndBody(): void

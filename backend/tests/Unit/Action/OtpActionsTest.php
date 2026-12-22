@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Tests\Unit\Action;
 
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use WorkflowEngine\Action\OtpRequestAction;
 use WorkflowEngine\Action\OtpVerifyAction;
 use WorkflowEngine\Contracts\OtpThrottleInterface;
@@ -14,7 +16,9 @@ use WorkflowEngine\Exception\InputRejectedException;
 use WorkflowEngine\Instance\HistoryEntry;
 use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Model\DataModel;
+use WorkflowEngine\Tests\Support\ArrayLogger;
 use WorkflowEngine\Tests\Support\EngineHarness;
+use WorkflowEngine\Tests\Support\ThrowingLogger;
 
 /**
  * Bestätigungscode (ADR 13): Kennung eingeben, Code per Mail an die Adresse des
@@ -391,13 +395,13 @@ final class OtpActionsTest extends TestCase
 
     public function testATemplateCanCarryTheCode(): void
     {
-        $this->h->templates->saveTemplate(new Template('otp-mail', 'Code', TemplateType::Email, 'Ihr Code für {{name}}', '<p>Code: {{otpCode}}</p>'));
+        $this->h->templates->saveTemplate(new Template('otp-mail', 'Code', TemplateType::Email, 'Ihr Code für {{name}}', '<p>Code: {{otpCode}}</p><a href="javascript:x()">x</a>'));
         $id = $this->start(['templateId' => 'otp-mail']);
 
         $this->request($id, '4711');
 
         self::assertStringStartsWith('Ihr Code', $this->h->mailer->last()->subject);
-        self::assertStringContainsString('<p>Code: ' . $this->sentCode() . '</p>', $this->h->mailer->last()->body);
+        self::assertStringContainsString('<p>Code: ' . $this->sentCode() . '</p><a href="#">x</a>', $this->h->mailer->last()->body);
     }
 
     public function testVerifyNeedsARequestInTheSameFlow(): void
@@ -420,5 +424,77 @@ final class OtpActionsTest extends TestCase
     {
         $this->expectExceptionMessageMatches('/gibtsnicht/');
         $this->start(['emailField' => 'gibtsnicht']);
+    }
+
+    public function testAReplacedAddressIsLoggedWithoutTheCode(): void
+    {
+        $logger = new ArrayLogger();
+        $id = $this->startWithDangerousTemplate($logger);
+        $this->request($id, '4711');
+
+        self::assertStringContainsString('<a href="#">x</a>', $this->h->mailer->last()->body);
+        self::assertSame([[
+            'level' => 'warning',
+            'message' => 'workflow.email_address_replaced',
+            'context' => [
+                'definition' => 'otp',
+                'instanceId' => $id,
+                'step' => 'anfordern',
+                'template' => 'otp-mail',
+                'schemes' => ['javascript'],
+                'fromPlaceholder' => 0,
+            ],
+        ]], $logger->records);
+    }
+
+    public function testAFailingLoggerDoesNotTellWhetherTheRecordExists(): void
+    {
+        $known = $this->request($this->startWithDangerousTemplate(new ThrowingLogger()), '4711');
+        $unknown = $this->request($this->startWithDangerousTemplate(new ThrowingLogger()), '9999');
+
+        self::assertSame(1, $this->mailsSent());
+        self::assertSame($unknown->currentStep, $known->currentStep);
+        self::assertSame($unknown->publicContext()['otpRequested'], $known->publicContext()['otpRequested']);
+    }
+
+    /** Lässt sich die Mail nicht prüfen, geht sie nicht hinaus, und nach aussen sieht alles gleich aus. */
+    // Eigener Prozess: Schon mit JIT übersetzte Ausdrücke stossen nicht an die Grenze.
+    #[RunInSeparateProcess]
+    public function testAFailingCheckDoesNotTellWhetherTheRecordExists(): void
+    {
+        $logger = new ArrayLogger();
+        // Eine so lange Adresse, dass nur diese Prüfung an die Grenze stösst, nicht schon jene der Mailadresse.
+        $body = '<a href="' . str_repeat('x', 100_000) . '">x</a>';
+        $ids = [$this->startWithDangerousTemplate($logger, $body), $this->startWithDangerousTemplate($logger, $body)];
+        $jit = ini_set('pcre.jit', '0');
+        $limit = ini_set('pcre.backtrack_limit', '10000');
+        try {
+            $known = $this->request($ids[0], '4711');
+            $unknown = $this->request($ids[1], '9999');
+        } finally {
+            ini_set('pcre.jit', (string) $jit);
+            ini_set('pcre.backtrack_limit', (string) $limit);
+        }
+
+        self::assertSame(0, $this->mailsSent());
+        self::assertSame(['workflow.email_address_check_failed'], array_column($logger->records, 'message'));
+        self::assertSame('pruefen', $known->currentStep);
+        self::assertSame($unknown->currentStep, $known->currentStep);
+        self::assertSame($unknown->status, $known->status);
+        self::assertSame(array_keys($unknown->context), array_keys($known->context));
+    }
+
+    private function startWithDangerousTemplate(LoggerInterface $logger, string $more = ''): string
+    {
+        $this->h->templates->saveTemplate(new Template('otp-mail', 'Code', TemplateType::Email, 'Code', '{{otpCode}}<a href="javascript:x()">x</a>' . $more));
+        $this->h->actions->register('otp_request', new OtpRequestAction(
+            $this->h->data,
+            $this->h->mailer,
+            $this->h->templates,
+            clock: $this->h->clock,
+            logger: $logger,
+        ));
+
+        return $this->start(['templateId' => 'otp-mail']);
     }
 }

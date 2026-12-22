@@ -30,6 +30,7 @@ weiter. Die Datenbank hebt 4.0 direkt von 2.x, der Zwischenhalt bei 3.x ist nich
 | ruft die REST-API mit eigenem Code auf | Content-Type und Typen prüfen (Kapitel 1) |
 | wertet `InstanceStatus`, `StepType` oder `HistoryKind` mit `match` aus, oder in TypeScript mit `Record<InstanceStatus, …>` | neue Fälle ergänzen (Kapitel 4) |
 | setzt `TemplateRepositoryInterface` oder `DefinitionRepositoryInterface` selbst um | neue Methoden ergänzen (Kapitel 6) |
+| verschickt E-Mails mit Links auf Apps (`msteams:`, `whatsapp:`, `webcal:`) oder `host:port` ohne `https://` | Vorlagen und Abläufe prüfen, solche Adressen werden zu `#` (Kapitel 6) |
 | hat eigenes CSS oder eigene Tests für das Innere der Angular-Seiten | anpassen (Kapitel 7) |
 | hat `options` von Hand in Definitionen geschrieben | Listen prüfen (Kapitel 5) |
 | hat einen eigenen vollständigen Textkatalog (`WfMessages`) | neue Schlüssel ergänzen (Kapitel 7) |
@@ -42,7 +43,8 @@ weiter. Die Datenbank hebt 4.0 direkt von 2.x, der Zwischenhalt bei 3.x ist nich
 Engine und Client gehören in dasselbe Deployment. Zuerst auf einer Kopie der Datenbank durchspielen.
 
 1. **Vorbereiten, noch mit 3.x:** Rechte klären. Wer ruft Verwaltungs-Routen auf, und liefert der Resolver für
-   diese Personen `admin: true`? Definitionen nach `options` durchsuchen.
+   diese Personen `admin: true`? Definitionen nach `options` durchsuchen,
+   Vorlagen und Abläufe nach nicht erlaubten Adressen (Abfrage in Kapitel 6).
 2. **Anhalten:** den Cron des Hintergrundlaufs stoppen und die App in den Wartungsmodus setzen. Laufende
    Durchläufe dürfen warten; sie gehen mit 4.0 weiter.
 3. **Datenbank sichern.**
@@ -553,6 +555,44 @@ Wer `DefinitionRepositoryInterface` selbst umsetzt, ergänzt ebenso
 `saveIf(WorkflowDefinition $definition, DefinitionStatus $status, ?string $revision): ?SavedVersion`:
 verglichen mit `DefinitionRevision::of()` der neuesten Version; mit `null` darf es den Ablauf noch
 nicht geben.
+
+### Adressen in E-Mails
+
+Beim Versand ersetzt die Engine nicht erlaubte Adressen durch `#`. Das gilt für `send_email` und `otp_request`, für Vorlagen
+und für Inhalte direkt im Schritt, auch wenn die Adresse aus einem Platzhalter kommt. Gespeichertes ändert sich nicht.
+
+- **Links erlauben** `http`, `https`, `ftp`, `ftps`, `mailto`, `tel`, `callto`, `sms`, `cid`, `xmpp` und Adressen ohne Schema.
+- **Bilder erlauben** `http`, `https`, `cid`, in `<img>` eingebettete Bilder (`data:image/…`) und Adressen ohne Schema.
+- **Vor dem Umstieg prüfen:** Links auf Apps, etwa `msteams:` oder `whatsapp:`, Kalender-Abos (`webcal:`)
+  und `host:port` ohne `https://` werden zu `#`. Dafür die `https`-Adresse des Dienstes nehmen. Die Abfrage unten findet
+  betroffene Vorlagen und Abläufe.
+- **Nachher erkennen:** Die Engine warnt im Log mit `workflow.email_address_replaced`: Ablauf, Durchlauf, Schritt, Vorlage
+  und die Schemas aus der Vorlage. Die Adresse steht nicht dabei; `fromPlaceholder` zählt jene aus Platzhaltern. In Laravel
+  geht die Warnung in den Kanal `log.channel`. Sonst dem Konstruktor von `SendEmailAction` und `OtpRequestAction` einen
+  `logger` mitgeben, ohne ihn bleibt es still. Im Verlauf steht bei `send_email` zusätzlich `emailAddressesReplaced`.
+- **Scheitert die Prüfung selbst,** geht die Mail nicht hinaus. `send_email` schlägt dann fehl. `otp_request` läuft nach
+  aussen normal weiter, sonst wäre zu erkennen, dass es den Datensatz gibt; im Log steht
+  `workflow.email_address_check_failed`.
+- **Grenze:** Es ist kein vollständiger HTML-Filter. Geprüft sind `href`, `src`, `action` und `formaction`. Unverändert
+  bleiben unter anderem `<script>`, `on…`-Attribute, `style`, `srcset`, `background`, `<object data>`, `<meta>` und
+  SVG-Animationen. Wer Vorlagen schreiben darf, braucht weiterhin Vertrauen.
+
+Abfrage für MariaDB und MySQL, läuft schon mit 3.x:
+
+```sql
+SELECT 'Vorlage' AS art, id, NULL AS version FROM wf_template
+WHERE LOWER(body) REGEXP '(href|src|action)[[:space:]]*=[^a-z0-9/?#{&>]*(?!(https?|ftps?|mailto|tel|callto|sms|cid|xmpp):|data:image)[a-z][a-z0-9+.-]*:'
+UNION ALL
+SELECT 'Ablauf', id, version FROM wf_definition
+WHERE LOWER(CAST(definition AS CHAR)) REGEXP '(href|src|action)[[:space:]]*=[^a-z0-9/?#{&>]*(?!(https?|ftps?|mailto|tel|callto|sms|cid|xmpp):|data:image)[a-z][a-z0-9+.-]*:';
+```
+
+Sie findet Adressen, die in der Vorlage oder im Schritt stehen. Adressen aus Platzhaltern und verschleierte
+(`java&#115;cript:`) zeigt erst das Log.
+
+Der HTML-Editor wendet dieselbe Regel im Quelltext-Modus an. Die eigene Mail-Klasse (`MailerInterface`) bekommt den
+geprüften Text; schreibt sie selbst HTML dazu, prüft sie es selbst. Dasselbe gilt für Mails, die die Host-App bei
+Freigaben verschickt (`ApprovalListenerInterface`).
 
 ## 7. Angular-Client auf Web Components (#45, ADR 19)
 

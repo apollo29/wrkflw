@@ -6,6 +6,7 @@ namespace WorkflowEngine\Laravel\Tests;
 
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Encryption\Encrypter;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -58,6 +59,40 @@ final class MailTest extends TestCase
         self::assertSame('app@example.org', $sent[0]->getFrom()[0]->getAddress());
         self::assertSame(['Kim', ''], array_map(static fn ($a) => $a->getName(), $sent[0]->getCc()));
         self::assertSame(0, DB::table('jobs')->count());
+    }
+
+    /** Auch hinter dem Laravel-Mailer: Ersetzt wird vor der Queue, gewarnt ohne die Adresse. */
+    public function testDangerousAddressesAreReplacedAndLogged(): void
+    {
+        $this->define('gefahr', [
+            'senden' => [
+                'type' => 'automatic',
+                'action' => 'send_email',
+                'config' => [
+                    'to' => 'alex@example.org',
+                    'subject' => 'x',
+                    'body' => '<a title="{{ name }}" href="msteams:/l/x">a</a><a href="{{ link }}">b</a>',
+                ],
+            ],
+        ]);
+        $logged = [];
+        Event::listen(static function (MessageLogged $e) use (&$logged): void {
+            $logged[] = $e;
+        });
+        $sent = [];
+        Event::listen(static function (MessageSending $e) use (&$sent): void {
+            $sent[] = $e->message->getHtmlBody();
+        });
+
+        $this->engine()->start('gefahr', ['name' => 'x" href=a:b', 'link' => 'Muster:geheim-7300']);
+        $this->artisanOk('queue:work --stop-when-empty');
+
+        self::assertSame(['<a title="x&quot; href=a:b" href="#">a</a><a href="#">b</a>'], $sent);
+        $warnings = array_values(array_filter($logged, static fn (MessageLogged $e): bool => $e->message === 'workflow.email_address_replaced'));
+        self::assertCount(1, $warnings);
+        self::assertSame('warning', $warnings[0]->level);
+        self::assertSame(['msteams'], $warnings[0]->context['schemes']);
+        self::assertStringNotContainsString('uster', (string) json_encode($warnings[0]->context));
     }
 
     /** Der Job liegt lesbar in der Datenbank der Host-App, auch nach einem Fehlschlag. */

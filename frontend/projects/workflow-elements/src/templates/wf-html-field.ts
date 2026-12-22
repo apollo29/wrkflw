@@ -25,6 +25,7 @@ import {
   safeImageSrc,
   setHtml,
 } from '../../../workflow-client/src/lib/editor/html/html-document';
+import { checkAddresses } from '../../../workflow-client/src/lib/editor/html/email-addresses';
 import type { WfMessageParams } from '../../../workflow-client/src/lib/i18n/format-message';
 import { baseStyles } from '../styles';
 import { htmlFieldStyles } from './styles';
@@ -134,6 +135,8 @@ export class WfHtmlField extends LitElement {
   #bar: BarState | null = null;
   #custom = '';
   #source = false;
+  /** Der Quelltext, wie er getippt wurde; `value` ist derselbe mit geprüften Adressen. */
+  #typed: { readonly text: string; readonly value: string } | null = null;
   #preview = false;
   #uploadError = false;
 
@@ -285,8 +288,16 @@ export class WfHtmlField extends LitElement {
 
   // ------------------------------------------------------------ Quelltext und Vorschau
 
+  /** Gespeichert werden kann jederzeit, darum gilt die Prüfung der Adressen schon beim Tippen. */
+  #typeSource(text: string): void {
+    const value = checkAddresses(text);
+    this.#typed = { text, value };
+    this.#changed(value);
+  }
+
   #toggleSource(): void {
     this.#source = !this.#source;
+    this.#typed = null;
     const editor = this.#editor;
     if (!this.#source && editor !== null) {
       const before = emailifyHtml(editor.getHTML());
@@ -364,8 +375,12 @@ export class WfHtmlField extends LitElement {
                 spellcheck="false"
                 ?readonly=${this.readOnly}
                 aria-label=${this.t('html.source')}
-                .value=${live(this.value)}
-                @input=${(e: Event) => this.#changed((e.target as HTMLTextAreaElement).value)}
+                .value=${live(this.#typed?.value === this.value ? this.#typed.text : this.value)}
+                @input=${(e: Event) => this.#typeSource((e.target as HTMLTextAreaElement).value)}
+                @change=${() => {
+                  this.#typed = null;
+                  this.requestUpdate();
+                }}
               ></textarea>`
             : nothing
         }

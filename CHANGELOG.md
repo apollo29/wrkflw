@@ -25,7 +25,9 @@ unterstützt.
 3. **REST-API ohne Guard:** Prüfen, wer Admin-Recht hat. Alle anderen bekommen auf Verwaltungs-Routen neu 403.
 4. **Eigene Clients der REST-API:** JSON mit `Content-Type: application/json` und den richtigen Typen schicken.
 5. **Eigener Code:** neue Enum-Fälle ergänzen, eigene Ablagen für Vorlagen und Definitionen erweitern.
-6. **Angular-Apps:** eigenes CSS und eigene Tests anpassen, die in das Innere der Seiten greifen.
+6. **Eigene Links in E-Mails:** Vorlagen auf App-Links wie `msteams:` oder `webcal:` prüfen; sie werden zu `#`. Abfrage:
+   Leitfaden, Kapitel 6.
+7. **Angular-Apps:** eigenes CSS und eigene Tests anpassen, die in das Innere der Seiten greifen.
 
 Der übrige PHP-Code aus 3.x läuft weiter; veraltete Namen bleiben bis 5.0.
 
@@ -72,6 +74,12 @@ Der übrige PHP-Code aus 3.x läuft weiter; veraltete Namen bleiben bis 5.0.
 - **`options` an Feldern hat eine feste Bedeutung (#45):** Beschriftungen zu Werten. Ein einfacher Text in einer Liste
   gehört zum Wert seiner Position; aus `["Rot", "Blau"]` wird `[{"value": "Rot"}, {"value": "Blau"}]`.
   Leitfaden, Kapitel 5.
+
+**E-Mails**
+
+- **Nur noch erlaubte Adressen (#97):** `send_email` und `otp_request` ersetzen beim Versand Adressen mit `javascript:` und
+  anderen nicht erlaubten Schemas durch `#`, auch in bestehenden Vorlagen und aus Platzhaltern. Erlaubt sind unter anderem
+  `https:`, `http:`, `mailto:` und `tel:`. Ein vollständiger HTML-Filter ist das nicht. Liste und Grenzen: Leitfaden, Kapitel 6.
 
 **Angular-Client**
 
@@ -134,6 +142,9 @@ Der übrige PHP-Code aus 3.x läuft weiter; veraltete Namen bleiben bis 5.0.
 
 ### Behoben
 
+- **Gefährliche Adressen in E-Mails (#97):** Ein Link mit `javascript:` geht nicht mehr hinaus, und der HTML-Editor
+  speichert ihn auch im Quelltext-Modus nicht mehr. Ersetzt die Engine etwas, warnt sie im Log
+  (`workflow.email_address_replaced`), und bei `send_email` nennt es der Verlauf.
 - **Abbruch (#62):** Meldet er Erfolg, gilt er. In 3.x lief ein Ablauf weiter, wenn gleichzeitig sein Unter-Ablauf endete
   oder eine Aktion lief.
 - **Unter-Ablauf (#66):** Endet er sehr früh, bleibt der Eltern-Ablauf nicht mehr stehen. Durchläufe, die schon in
@@ -169,8 +180,6 @@ Bleibt bis 5.0:
   Browsers eine Seite (#72).
 - Bei Datei-Feldern prüft die Engine nur, dass etwas angegeben ist. Ob es die Datei gibt und ob sie der Person gehört,
   muss die Host-App prüfen (#74).
-- Wer eine Vorlage im Quelltext bearbeitet und direkt speichert, umgeht die Prüfung der Adressen: `javascript:` in einem
-  Button bleibt so gespeichert und ginge mit der E-Mail hinaus. Vor dem Speichern zurückschalten.
 - Weitere Feldtypen (#25), Auswertungen über alle Durchläufe (#26) und Schreibrechte je Zeile (#29) sind nicht enthalten.
 
 ### Installieren und zurück
