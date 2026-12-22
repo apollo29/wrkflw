@@ -50,6 +50,9 @@ interface FileState {
  * Seitenvorlage, Feldern und einem Knopf je Ereignis, sonst Warte- und Endzustände.
  * Ereignisse tragen einen Idempotenz-Schlüssel (Q-04).
  */
+/** «Zurück» als noch nicht bestätigte Handlung. */
+const BACK = 'back:';
+
 @Component({
   selector: 'wf-workflow-runner',
   imports: [WfBanner, WfButton, WfField, WfPill, WfTranslatePipe],
@@ -321,7 +324,7 @@ export class WfWorkflowRunner {
   protected retry(): void {
     this.error.set(null);
     if (this.pending && this.step()?.step === this.pending.step) {
-      void this.send(this.pending.event);
+      void (this.pending.event === BACK ? this.back() : this.send(this.pending.event));
     } else {
       void this.refresh();
     }
@@ -399,17 +402,21 @@ export class WfWorkflowRunner {
     }
   }
 
+  /** Wiederholt nach einem Netzfehler den Schlüssel: Der Server kann schon gehandelt haben. */
+  private keyFor(event: string, step: CurrentStep): string {
+    const p = this.pending;
+    const key = p?.event === event && p.step === step.step ? p.key : newEventKey();
+    this.pending = { event, key, step: step.step };
+    return key;
+  }
+
   /** Ereignis senden; ein Doppelklick wirkt einmal (Q-04). */
   async send(event: string): Promise<void> {
     const step = this.step();
     if (!step || this.busy()) {
       return;
     }
-    const key =
-      this.pending && this.pending.event === event && this.pending.step === step.step
-        ? this.pending.key
-        : newEventKey();
-    this.pending = { event, key, step: step.step };
+    const key = this.keyFor(event, step);
     this.busy.set(true);
     this.sending.set(event);
     this.error.set(null);
@@ -459,7 +466,10 @@ export class WfWorkflowRunner {
     }
     this.busy.set(true);
     try {
-      const { id } = await firstValueFrom(this.api.instances.back(step.instanceId, newEventKey()));
+      const { id } = await firstValueFrom(
+        this.api.instances.back(step.instanceId, this.keyFor(BACK, step)),
+      );
+      this.pending = null;
       if (id !== step.instanceId && step.instanceId === this.current()) {
         this.current.set(id); // lädt den Eltern-Ablauf
         this.instanceChange.emit(id);
@@ -467,7 +477,11 @@ export class WfWorkflowRunner {
       }
       await this.refresh(step.instanceId);
     } catch (error) {
-      this.error.set(this.errorText(error));
+      const apiError = WfApiError.from(error);
+      if (apiError.code !== 'network') {
+        this.pending = null;
+      }
+      this.error.set(this.errorText(apiError));
     } finally {
       this.busy.set(false);
     }
