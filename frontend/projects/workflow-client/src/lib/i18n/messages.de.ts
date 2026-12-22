@@ -1,6 +1,7 @@
 import { MESSAGES_ACTIONS_DE } from './messages.actions.de';
 import { MESSAGES_APPROVALS_DE } from './messages.approvals.de';
 import { MESSAGES_EDITOR_DE } from './messages.editor.de';
+import { MESSAGES_INSTANCES_DE } from './messages.instances.de';
 import { MESSAGES_OVERVIEW_DE } from './messages.overview.de';
 import { MESSAGES_RUNNER_DE } from './messages.runner.de';
 import { MESSAGES_TEMPLATES_DE } from './messages.templates.de';
@@ -18,6 +19,7 @@ export const MESSAGES_DE = {
   ...MESSAGES_TEMPLATES_DE,
   ...MESSAGES_EDITOR_DE,
   ...MESSAGES_APPROVALS_DE,
+  ...MESSAGES_INSTANCES_DE,
 
   // Navigation und Shell
   'elements.loadFailed':
@@ -31,33 +33,6 @@ export const MESSAGES_DE = {
   'nav.publications': 'Veröffentlichungen',
   'nav.backToWorkflows': '← Alle Workflows',
   'page.placeholder': 'Dieser Bereich folgt in Phase {phase}.',
-
-  // Instanzen
-  'instances.label': 'Durchläufe',
-  'instances.filter': 'Filter nach Status',
-  'instances.filter.all': 'Alle',
-  'instances.col.workflow': 'Workflow',
-  'instances.col.subject': 'Subjekt',
-  'instances.col.step': 'Schritt',
-  'instances.col.status': 'Status',
-  'instances.col.next': 'Nächster Lauf',
-  'instances.col.updated': 'Aktualisiert',
-  'instances.col.history': 'Verlauf',
-  'instances.history': 'Verlauf',
-  'instances.history.title': 'Verlauf · nur Feldnamen, keine Werte',
-  'instances.history.loading': 'Verlauf wird geladen …',
-  'instances.history.empty': 'Kein Verlauf.',
-  'instances.more': 'Weitere laden',
-  'instances.empty': 'Keine Durchläufe.',
-  'instances.emptyFiltered': 'Keine Durchläufe mit diesem Status.',
-  'instances.footer': '{total} Durchläufe, davon {running} laufend.',
-  'instances.cancel': 'Durchlauf abbrechen',
-  'instances.cancel.title': 'Durchlauf abbrechen?',
-  'instances.cancel.text':
-    'Der Durchlauf {id} wird beendet und lässt sich nicht fortsetzen. Unter-Abläufe, auf die er wartet, werden mit abgebrochen.',
-  'instances.cancel.confirm': 'Abbrechen',
-  'instances.cancel.keep': 'Weiterlaufen lassen',
-  'instances.cancelled': 'Durchlauf abgebrochen.',
 
   // Veröffentlichungen: öffentliche Adressen für den Start von Workflows
   'publications.label': 'Veröffentlichungen',
@@ -324,30 +299,6 @@ export const MESSAGES_DE = {
 
   'runner.page.back': '← Alle Durchläufe',
   'runner.page.subject': 'Subjekt: {subject}',
-  'instances.edit': 'Bearbeiten',
-
-  // Verlauf (history-text.ts)
-  'history.start': 'Gestartet · Startkontext: {keys}',
-  'history.action': '{step} ausgeführt',
-  'history.actionTo': '{step} ausgeführt → {to}',
-  'history.transition': '{step} → {to}',
-  'history.wait_event': 'Wartet in {step} auf eine Rückmeldung',
-  'history.wait_timer': 'Wartet in {step} auf den nächsten Termin',
-  'history.wait_approval': 'Wartet in {step} auf die Freigabe durch {role}',
-  'history.approved': '{step} freigegeben von {actor}',
-  'history.rejected': '{step} abgelehnt von {actor}',
-  'history.wait_subworkflow': 'Wartet in {step} auf einen Unter-Ablauf',
-  'history.subworkflow_done': 'Unter-Ablauf beendet: {status}',
-  'history.event': 'Ereignis {event} in {step} · Felder: {keys}',
-  'history.event_duplicate': 'Ereignis {event} doppelt – ignoriert',
-  'history.event_payload_rejected': 'Ereignis {event}: Felder verworfen: {keys}',
-  'history.retry': '{step}: Versuch {attempt} von {max} fehlgeschlagen, neuer Versuch geplant',
-  'history.error': 'Fehlgeschlagen: {message}',
-  'history.back': 'Ein Schritt zurück → {to}',
-  'history.cancelled': 'Abgebrochen',
-  'history.cancelled_parent': 'Abgebrochen mit dem übergeordneten Ablauf',
-  'history.complete': 'Abgeschlossen',
-  'history.other': '{kind} in {step}',
 
   // Meldungen
   'toast.region': 'Meldungen',

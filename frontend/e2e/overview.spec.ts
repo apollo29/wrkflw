@@ -62,28 +62,44 @@ test.describe('Instanzen', () => {
       .getByRole('button', { name: 'Fehlgeschlagen' })
       .click();
     await expect(page).toHaveURL(/status=failed/);
-    await expect(page.locator('tr[data-instance]')).toHaveCount(1);
-    await expect(page.getByTestId('instance-error')).toHaveText(
+    await expect(page.locator('[data-instance]')).toHaveCount(1);
+    await expect(page.locator('[data-instance] [data-error]')).toHaveText(
       'Mailversand: Zeitüberschreitung nach 3 Versuchen.',
     );
-    await page.getByTestId('instance-history').click();
-    await expect(page.locator('.wf-in-hist')).toContainText(
+    await page.locator('[data-instance] [data-history]').click();
+    await expect(page.locator('wf-instances .history')).toContainText(
       'Ereignis submit in pruefen · Felder: bemerkung',
     );
-    await expect(page.locator('.wf-in-hist')).toContainText('daten_laden ausgeführt → pruefen');
+    await expect(page.locator('wf-instances .history')).toContainText(
+      'daten_laden ausgeführt → pruefen',
+    );
   });
 
   test('Durchlauf abbrechen mit Rückfrage', async ({ page }) => {
     await page.goto('/admin/instanzen?status=waiting_event');
-    await page.getByTestId('instance-history').click();
-    await page.getByTestId('instance-cancel').click();
+    await page.locator('[data-instance] [data-history]').click();
+    await page.getByRole('button', { name: 'Durchlauf abbrechen' }).click();
     await page
       .getByRole('dialog', { name: 'Durchlauf abbrechen?' })
-      .getByRole('button', { name: 'Abbrechen' })
+      .getByRole('button', { name: 'Abbrechen', exact: true })
       .click();
-    await expect(page.getByRole('region', { name: 'Meldungen' })).toContainText(
-      'Durchlauf abgebrochen.',
-    );
+    await expect(page.getByText('Durchlauf abgebrochen.')).toBeVisible();
     await expect(page.getByText('Keine Durchläufe mit diesem Status.')).toBeVisible();
+  });
+
+  test('«Bearbeiten» öffnet den Durchlauf, Zurück führt zum Filter', async ({ page }) => {
+    await page.goto('/admin/instanzen');
+    await page
+      .getByRole('group', { name: 'Filter nach Status' })
+      .getByRole('button', { name: 'Wartet auf eine Rückmeldung' })
+      .click();
+    await expect(page).toHaveURL(/status=waiting_event$/);
+    await page.locator('[data-edit]').first().click();
+    await expect(page).toHaveURL(/\/admin\/instanzen\/[^?/]+\?status=waiting_event$/);
+    await page.goBack();
+    await expect(page.locator('[aria-pressed="true"]')).toHaveAttribute(
+      'data-status',
+      'waiting_event',
+    );
   });
 });

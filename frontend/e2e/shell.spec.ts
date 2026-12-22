@@ -34,7 +34,7 @@ test.describe('Shell der Admin-Oberfläche', () => {
     await expect(page).toHaveURL(/\/admin\/instanzen$/);
   });
 
-  test('Trusted Types: Übersicht, Vorlagen und Editor brauchen nur die Policies aus dem Leitfaden', async ({
+  test('Trusted Types: Übersicht, Instanzen, Vorlagen und Editor brauchen nur die Policies aus dem Leitfaden', async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -58,6 +58,9 @@ test.describe('Shell der Admin-Oberfläche', () => {
     });
     await page.goto('/admin');
     await expect(page.locator('[data-workflow="antrag-pruefung"]')).toBeVisible();
+    await page.getByRole('link', { name: 'Instanzen' }).click();
+    await page.locator('[data-history]').first().click();
+    await expect(page.locator('wf-instances .history li').first()).toBeVisible();
     await page.getByRole('link', { name: 'Vorlagen' }).click();
     await page.locator('[data-template="antrag-ok"]').click();
     await page.locator('[data-toggle=preview]').click();
@@ -81,9 +84,12 @@ test.describe('Shell der Admin-Oberfläche', () => {
     expect(errors).toEqual([]);
   });
 
-  test('Übersicht, Vorlagen und Editor sind barrierefrei (WCAG 2.1 AA)', async ({ page }) => {
+  test('Übersicht, Instanzen, Vorlagen und Editor sind barrierefrei (WCAG 2.1 AA)', async ({
+    page,
+  }) => {
     for (const [url, ready] of [
       ['/admin', '[data-workflow]'],
+      ['/admin/instanzen', '[data-instance]'],
       ['/admin/vorlagen?id=antrag-ok', '.usage a'],
       ['/admin/workflows/antrag-pruefung', '#step-name'],
     ] as const) {
