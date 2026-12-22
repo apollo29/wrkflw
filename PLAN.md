@@ -1,5 +1,8 @@
 # Plan: wrkflw v3 – Neubau von Engine und Client auf Branch `v3`
 
+> **Stand:** Alle Phasen dieses Plans sind mit 3.0.0 erledigt; er bleibt als Beleg stehen. Pfade und Pakete darin
+> gelten für 3.0. Aktuell ist 4.0.0 auf Branch `v4`, siehe [4.0](#40--host-neutral-47).
+
 ## Context
 Grundlage ist `docs/wrkflw-anforderungen.md` (coach-admin, Stand 31.10.2026) mit dem
 Design-Canvas «wrkflw Editor» (https://claude.ai/artifact/KXrLsRfSaLwM4VtVBhi2MG) als
@@ -150,6 +153,22 @@ docker/   docs/{openapi.yaml,adr/,migration-v3.md}  CLAUDE.md  PLAN.md  CHANGELO
   + 9.16, inkl. 375 px ohne waagrechtes Scrollen und Dunkelmodus.
 - README, CHANGELOG `3.0.0`, ADR 12 «Client-Architektur v3», Migrationsleitfaden für die
   Coach-Admin; Tags `v3.0.0` / `client-v3.0.0`.
+
+## 4.0 – Host-neutral (#47)
+
+Auf Branch `v4`, geplant und abgenommen über Issues statt Phasen. Tags `v4.0.0` / `client-v4.0.0`.
+
+| Teil | Issue | ADR |
+| --- | --- | --- |
+| Kern ohne Slim, REST-API als Adapter | #42 | 16 |
+| Ablage über Query- und Schema-Builder | #43, #44 | 17 |
+| Freigaben | #50 | 18 |
+| Web Components, Formulare ohne JavaScript, Angular als Rahmen | #45, #76 | 19 |
+| Laravel-Integration (`laravel/`) | #46 | 20 |
+| Personen entfernen | #46 | 21 |
+
+Nicht enthalten: #25, #26, #29, #72, #74. Umstieg: `docs/migration-v4.md`. Aktuelles Repo-Layout und Befehle:
+`CLAUDE.md`.
 
 ## Verifikation
 - Je Phase: `composer test`, `composer stan`, `composer cs` (Integration gegen

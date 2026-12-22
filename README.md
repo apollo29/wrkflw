@@ -1,36 +1,37 @@
-# Workflow Engine v3
+# Workflow Engine
 
 Eingebettete Workflow-Engine als PHP-Library mit REST-API (framework-frei, Adapter für
 Slim), MariaDB-Ablage und Angular-Client. Abläufe werden als Daten beschrieben und ohne Programmierung in einem
 visuellen Editor gepflegt; die Engine führt sie aus, auch über Wochen, und hält fest,
 was passiert ist. Hintergrundausführung über Cron + DB-Polling.
 
-> **Status:** 3.7.0 (Tags `vX.Y.Z` und `client-vX.Y.Z` auf Branch `v3`). Die Version 2.x
-> bleibt auf `main`, bis die Coach-Admin umgestellt hat ([Migration](docs/migration-v3.md)).
+> **Status:** 4.0.0 (Tags `vX.Y.Z` und `client-vX.Y.Z` auf Branch `v4`). Umstieg:
+> [von 3.x](docs/migration-v4.md), [von 2.x](docs/migration-v3.md). 3.x liegt auf Branch `v3`; 2.x
+> bleibt auf `main`, bis die Coach-Admin umgestellt hat.
 
 ## Pakete
 
 | Paket | Inhalt | Release |
 | --- | --- | --- |
 | `apollo29/workflow-engine` (Composer) | Engine, REST-API (Kern ohne Framework, Slim-Adapter über `suggest`), Ablage, Datenmodelle | Tag `vX.Y.Z` |
-| `@apollo29/workflow-client` (npm, GitHub Packages) | Angular: Übersicht, Editor, Runner, Vorlagen, Datenquellen | Tag `client-vX.Y.Z` |
-| `@apollo29/workflow-elements` (npm, GitHub Packages; Bundle am Release) | Web Components ohne Framework, ab 4.0: `<wf-runner>`, `<wf-approvals>`, `<wf-approval>`, `<wf-overview>`, `<wf-templates>`, `<wf-editor>`, `<wf-instances>`, `<wf-publication-manager>`, `<wf-source-manager>`, `<wf-admin-nav>` | mit dem Client |
+| `@apollo29/workflow-client` (npm, GitHub Packages) | Angular: Übersicht, Editor, Runner, Freigaben, Vorlagen, Datenquellen | Tag `client-vX.Y.Z` |
+| `@apollo29/workflow-elements` (npm, GitHub Packages; Bundle am Release) | Web Components ohne Framework: `<wf-runner>`, `<wf-approvals>`, `<wf-approval>`, `<wf-overview>`, `<wf-templates>`, `<wf-editor>`, `<wf-instances>`, `<wf-publication-manager>`, `<wf-source-manager>`, `<wf-admin-nav>` | mit dem Client |
 
 ## Installieren
 
 ```bash
 # Engine (Composer, aus dem Git-Repository)
 composer config repositories.wrkflw vcs https://github.com/apollo29/wrkflw
-composer require apollo29/workflow-engine:^3.7
+composer require apollo29/workflow-engine:^4.0
 ```
 
 ```bash
 # Client (GitHub Packages; .npmrc mit @apollo29:registry=https://npm.pkg.github.com)
-npm install @apollo29/workflow-client@^3.7.0
+npm install @apollo29/workflow-client@^4.0.0
 ```
 
-Ab 4.0 bringt die Engine Slim nicht mehr mit (ADR 16). Wer die REST-API über Slim
-anbietet (`ApiFactory`), verlangt es selbst: `composer require slim/slim slim/psr7`.
+Die Engine bringt Slim nicht mit (ADR 16). Wer die REST-API über Slim anbietet
+(`ApiFactory`), verlangt es selbst: `composer require slim/slim:^4.14 slim/psr7:^1.7`.
 In Laravel 13 meldet sich die Integration selbst an: [`docs/laravel.md`](docs/laravel.md).
 Andere Hosts ohne Slim nutzen `WorkflowEngine\Api\WorkflowApi`
 ([Migration 3.x → 4.0](docs/migration-v4.md)).
@@ -40,7 +41,7 @@ Web Components für Hosts ohne Angular (Blade, Hotwire):
 [`frontend/projects/workflow-elements/README.md`](frontend/projects/workflow-elements/README.md);
 Formulare ganz ohne JavaScript: [`docs/formulare-ohne-javascript.md`](docs/formulare-ohne-javascript.md).
 Verdrahten der Engine in einer Host-App: Vorlage `backend/demo/services.php` (nur im
-Repository, nicht im Composer-Paket), Schritte in [`docs/migration-v3.md`](docs/migration-v3.md).
+Repository, nicht im Composer-Paket).
 
 ## Demo
 
@@ -88,8 +89,9 @@ Voraussetzungen: PHP 8.4 (mit `pdo_mysql`, `sodium`), Composer 2, Node 22.
 
 - [`docs/abnahme.md`](docs/abnahme.md) — Abnahme 9.14–9.16 mit Belegen
 - [`docs/migration-v3.md`](docs/migration-v3.md) — Umstieg von 2.x
-- [`docs/migration-v4.md`](docs/migration-v4.md) — Umstieg von 3.x auf 4.0 (im Aufbau)
+- [`docs/migration-v4.md`](docs/migration-v4.md) — Umstieg von 3.x auf 4.0
 - [`docs/demo.md`](docs/demo.md) — Demo mit Ersatz- oder echtem Backend
+- [`docs/laravel.md`](docs/laravel.md) — Laravel-13-Integration
 - [`docs/freigaben.md`](docs/freigaben.md) — Freigaben einrichten, Beispiel «Formular mit Freigabe»
 - [`docs/schritt-ui.md`](docs/schritt-ui.md) — Vertrag der Schritt-UI für Oberflächen (JSON Schema)
 - [`docs/formulare-ohne-javascript.md`](docs/formulare-ohne-javascript.md) — Formulare in PHP, ohne JavaScript

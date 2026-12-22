@@ -1,8 +1,8 @@
 /** Version des Clients. Wird beim Release aus dem Tag `client-vX.Y.Z` gesetzt. */
-export const CLIENT_VERSION = '3.7.0';
+export const CLIENT_VERSION = '4.0.0';
 
 /** Hauptversion der HTTP-API, die dieser Client spricht. */
-export const API_VERSION = 3;
+export const API_VERSION = 4;
 
 /** Prüft, ob eine Engine-Version (z. B. aus `GET /version`) zu diesem Client passt. */
 export function isCompatibleEngine(engineVersion: string): boolean {
