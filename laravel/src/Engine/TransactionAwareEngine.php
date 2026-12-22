@@ -15,6 +15,7 @@ use WorkflowEngine\Engine\EngineOptions;
 use WorkflowEngine\Engine\WorkflowEngine;
 use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Laravel\Exception\OpenTransactionException;
+use WorkflowEngine\Laravel\Support\Reportable;
 use WorkflowEngine\Rest\Actor;
 
 /**
@@ -52,13 +53,14 @@ final class TransactionAwareEngine extends WorkflowEngine
         array $context = [],
         ?string $subjectType = null,
         ?string $subjectId = null,
+        ?Actor $startedBy = null,
     ): WorkflowInstance {
         $this->refuseOnQueue('start');
         if (!$this->transactions->onEngine()) {
-            return parent::start($definitionId, $context, $subjectType, $subjectId);
+            return parent::start($definitionId, $context, $subjectType, $subjectId, $startedBy);
         }
 
-        $instance = $this->prepareStart($definitionId, $context, $subjectType, $subjectId);
+        $instance = $this->prepareStart($definitionId, $context, $subjectType, $subjectId, $startedBy);
         $id = $instance->id;
         $this->transactions->afterCommit(function () use ($id): void {
             try {
@@ -66,7 +68,7 @@ final class TransactionAwareEngine extends WorkflowEngine
             } catch (\Throwable $e) {
                 // Der Commit ist gelungen; die Anfrage soll daran nicht scheitern. Der
                 // Hintergrundlauf übernimmt den Durchlauf nach Ablauf der Lease.
-                $this->exceptions->report($e);
+                $this->exceptions->report(Reportable::of($e));
             }
         });
 

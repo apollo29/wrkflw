@@ -7,10 +7,13 @@ namespace WorkflowEngine\Tests\Unit\Api;
 use PHPUnit\Framework\TestCase;
 use WorkflowEngine\Api\Access;
 use WorkflowEngine\Api\ApiError;
+use WorkflowEngine\Api\ApiRequest;
 use WorkflowEngine\Api\ApiResult;
+use WorkflowEngine\Api\ApiServices;
 use WorkflowEngine\Api\Routes;
 use WorkflowEngine\Api\WorkflowApi;
 use WorkflowEngine\Contracts\Template;
+use WorkflowEngine\Contracts\TemplateRepositoryInterface;
 use WorkflowEngine\Contracts\TemplateType;
 use WorkflowEngine\Tests\Support\ApiDefinitions;
 use WorkflowEngine\Tests\Support\CoreApiHarness;
@@ -250,6 +253,36 @@ final class WorkflowApiTest extends TestCase
         $deleted = self::ok($this->api->handle('DELETE /templates/{id}', ['id' => 'mail']));
         self::assertSame(204, $deleted->status);
         self::assertNull($deleted->payload);
+    }
+
+    /** Nur, was zu 500 wird, geht an die Host-App; dort gehört es ins Log. */
+    public function testUnexpectedErrorsAreReported(): void
+    {
+        $seen = [];
+        $s = $this->api->services;
+        $broken = self::createStub(TemplateRepositoryInterface::class);
+        $broken->method('listTemplates')->willThrowException($failure = new \RuntimeException('Datenbank weg'));
+        $api = new WorkflowApi(
+            new ApiServices($s->engine, $s->workflows, $s->definitions, $s->instances, $broken, $s->validator, $s->actions, $s->catalog),
+            report: static function (\Throwable $e) use (&$seen): void {
+                $seen[] = $e;
+            },
+        );
+        $admin = new ApiRequest(CoreApiHarness::access('admin'), ['def' => 'fehlt']);
+
+        self::assertSame(404, self::error($api->handle('GET /workflows/{def}', $admin))->status);
+        self::assertSame(500, self::error($api->handle('GET /templates', $admin))->status);
+        self::assertSame([$failure], $seen);
+    }
+
+    /** Die API nennt die startende Person selbst; über den Kontext lässt sie sich nicht vorgeben. */
+    public function testTheStarterIsTheRequestingPerson(): void
+    {
+        $this->api->h->define(['id' => 'kurz', 'startStep' => 'ende', 'steps' => ['ende' => ['type' => 'automatic']]]);
+        $started = self::payload(self::ok($this->api->handle('POST /workflows/{def}/instances', ['def' => 'kurz'], ['context' => ['__startedBy' => 'u-1']], 'user')));
+        self::assertIsString($started['id']);
+
+        self::assertSame('u-2', $this->api->h->reload($started['id'])->startedBy());
     }
 
     public function testUnexpectedErrorsRevealNothing(): void

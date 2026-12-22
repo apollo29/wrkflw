@@ -41,6 +41,7 @@ final readonly class InstanceHandler
             ContextKeys::stripInternal($request->object('context')),
             $request->string('subjectType'),
             $request->string('subjectId'),
+            $request->access()->actor,
         );
 
         return ApiResult::created(self::brief($instance));

@@ -13,6 +13,7 @@ use WorkflowEngine\Exception\MissingInputException;
 use WorkflowEngine\Exception\NotFoundException;
 use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Instance\WorkflowInstance;
+use WorkflowEngine\Rest\Actor;
 use WorkflowEngine\Tests\Support\EngineHarness;
 use WorkflowEngine\Tests\Support\InMemoryTriggerLock;
 
@@ -43,6 +44,21 @@ final class PrepareStartTest extends TestCase
                 'ende' => ['type' => 'automatic'],
             ],
         ]);
+    }
+
+    /** Die startende Person kommt nur aus dem eigenen Parameter, nie aus dem Kontext. */
+    public function testTheStarterIsRemembered(): void
+    {
+        $context = ['an' => 'a@example.com', '__startedBy' => 'user:9'];
+        $alex = new Actor('user:7', 'Alex');
+
+        self::assertSame('user:7', $this->h->engine->prepareStart('mail', $context, startedBy: $alex)->startedBy());
+        $started = $this->h->reload($this->h->engine->start('mail', $context, startedBy: $alex)->id);
+        self::assertSame('user:7', $started->startedBy());
+        self::assertArrayNotHasKey('__startedBy', $started->publicContext());
+        self::assertSame([], $started->submitters());
+        self::assertNull($this->h->engine->start('mail', $context)->startedBy());
+        self::assertNull($this->h->engine->prepareStart('mail', $context)->startedBy());
     }
 
     public function testPreparingSavesWithoutRunningAnyAction(): void

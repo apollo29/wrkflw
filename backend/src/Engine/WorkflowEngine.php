@@ -104,15 +104,18 @@ class WorkflowEngine implements WorkflowStarterInterface
      * kein Durchlauf (F-21).
      *
      * @param array<string, mixed> $context
+     * @param Actor|null           $startedBy für {@see WorkflowInstance::startedBy()}; die Engine leitet
+     *                                        daraus keine Rechte ab, das kann die Host-App
      */
     public function start(
         string $definitionId,
         array $context = [],
         ?string $subjectType = null,
         ?string $subjectId = null,
+        ?Actor $startedBy = null,
     ): WorkflowInstance {
         $def = $this->repo->findDefinition($definitionId);
-        $instance = $this->create($def, $context, $subjectType, $subjectId);
+        $instance = $this->create($def, $context, $subjectType, $subjectId, $startedBy);
         $this->advance($instance, $def);
 
         return $instance;
@@ -134,10 +137,11 @@ class WorkflowEngine implements WorkflowStarterInterface
         array $context = [],
         ?string $subjectType = null,
         ?string $subjectId = null,
+        ?Actor $startedBy = null,
     ): WorkflowInstance {
         $context[ContextKeys::START_PENDING] = true;
 
-        return $this->create($this->repo->findDefinition($definitionId), $context, $subjectType, $subjectId);
+        return $this->create($this->repo->findDefinition($definitionId), $context, $subjectType, $subjectId, $startedBy);
     }
 
     /**
@@ -160,8 +164,13 @@ class WorkflowEngine implements WorkflowStarterInterface
     /**
      * @param array<string, mixed> $context
      */
-    private function create(WorkflowDefinition $def, array $context, ?string $subjectType, ?string $subjectId): WorkflowInstance
+    private function create(WorkflowDefinition $def, array $context, ?string $subjectType, ?string $subjectId, ?Actor $startedBy): WorkflowInstance
     {
+        // Nur dieser Weg setzt die Person, nie der Kontext des Aufrufers.
+        unset($context[ContextKeys::STARTED_BY]);
+        if ($startedBy !== null) {
+            $context[ContextKeys::STARTED_BY] = $startedBy->id;
+        }
         $missing = $def->missingInputs($context);
         if ($missing !== []) {
             throw new MissingInputException($def->id, $missing);

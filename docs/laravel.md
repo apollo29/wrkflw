@@ -1,8 +1,8 @@
 # Laravel-Integration
 
 Für Laravel 13. Die Integration steckt im Paket `apollo29/workflow-engine` und meldet sich selbst an
-(ADR 20). Heute enthalten sind Ablage, Migrationen, Hintergrundlauf, Mail, Zugangsdaten und der Schutz
-offener Transaktionen. API, Rechte und Blade-Komponenten folgen in 4.0 (#46).
+(ADR 20). Enthalten sind Ablage, Migrationen, Hintergrundlauf, Mail, Zugangsdaten, der Schutz offener
+Transaktionen, die REST-API und ihre Rechte. Blade-Komponenten folgen in 4.0 (#46).
 
 ## Einrichten
 
@@ -28,10 +28,100 @@ public function store(Request $request, WorkflowEngine $engine)
     $antrag = DB::transaction(function () use ($request, $engine) {
         $antrag = Antrag::create($request->validated());
         $engine->start('antrag-pruefen', ['id' => $antrag->id], 'antrag', (string) $antrag->id);
+        // Soll die Person ihn danach selbst ausfüllen: siehe «Rechte», startedBy.
 
         return $antrag;
     });
 }
+```
+
+## API und Rechte
+
+Die REST-API (`docs/openapi.yaml`) liegt unter `/wrkflw/api`, hinter `web` und `auth`. Ohne Regeln der App
+ist sie zu, bis auf die eigenen Durchläufe und Freigaben:
+
+| Regel (Gate) | Erlaubt | Ohne Regel |
+| --- | --- | --- |
+| `wrkflw.admin` | Workflows, Vorlagen, Datenquellen, Veröffentlichungen, Liste, Verlauf und Abbruch aller Durchläufe | niemand |
+| `wrkflw.start` | einen Ablauf starten | niemand, auch die Verwaltung nicht |
+| `wrkflw.view` | einen Durchlauf samt offenem Formular sehen | wer ihn gestartet hat |
+| `wrkflw.continue` | absenden und zurückgehen (setzt `wrkflw.view` voraus) | wer ihn gestartet hat |
+
+```php
+// AppServiceProvider::boot()
+use WorkflowEngine\Instance\WorkflowInstance;
+use WorkflowEngine\Laravel\Access\WorkflowStart;
+
+Gate::define('wrkflw.admin', fn (User $user) => $user->is_admin);
+
+Gate::define('wrkflw.start', fn (User $user, WorkflowStart $start) => $start->definitionId === 'spesen'
+    && $start->subjectType === null);
+
+// Ein Team arbeitet gemeinsam: beide Regeln setzen
+$team = fn (User $user, WorkflowInstance $i) => $i->subjectType === 'team' && $i->subjectId === (string) $user->team_id;
+Gate::define('wrkflw.view', $team);
+Gate::define('wrkflw.continue', $team);
+```
+
+### Was die App selbst prüfen muss
+
+- **Der Start:** Workflow, Bezug (`subjectType`, `subjectId`) und Startangaben wählt der Browser. Die Regel
+  prüft, ob die Person diesen Ablauf für diesen Bezug starten darf. Entscheiden eigene Regeln später nach
+  dem Bezug, muss er hier stimmen.
+- **Spätere Schritte für andere Personen:** Die Vorgabe gilt für den ganzen Durchlauf. Wer ihn gestartet hat,
+  sieht und sendet auch ein internes Formular weiter hinten. Dann eigene Regeln setzen, etwa nach
+  `$instance->currentStep`, oder den Schritt als Freigabe modellieren.
+- **Freigaben:** Die Rollen liefert `approvers` ([Freigaben](freigaben.md)). `wrkflw.admin` sieht jede
+  Freigabe, entscheidet aber keine ohne Rolle.
+- **`Gate::before()`** mit `true`, etwa für Super-Admins, öffnet auch fremde Formulare samt heiklen Werten.
+- **Seitenvorlagen** kann jede angemeldete Person lesen; nichts Vertrauliches hineinschreiben.
+- **Eigene Seiten und eigener Code:** Die Regeln gelten für die API, nicht für direkte Aufrufe der Engine.
+
+### Was die Vorgabe einschränkt
+
+Sie lässt nur die startende Person an den Durchlauf. Eine eigene Regel brauchen:
+
+- **Übergabe:** Eine andere Person füllt weiter aus.
+- **Start durch eigenen Code, Trigger oder einen Ablauf, der nicht wartet:** Der Durchlauf gehört niemandem.
+  Eigener Code nennt die Person beim Start. Ein Unter-Ablauf, auf den der Ablauf wartet, zählt zum obersten.
+- **Durchläufe aus 3.x:** Wer sie gestartet hat, ist nicht bekannt.
+- **Verwaltung:** Sie sieht Liste, Verlauf und Angaben ohne heikle Werte, aber kein fremdes offenes Formular.
+- **Öffentliche Links:** Die API verlangt eine Anmeldung. Ein Formular ohne Anmeldung baut die App als eigene
+  Route mit [`StepForms`](formulare-ohne-javascript.md).
+
+```php
+use WorkflowEngine\Laravel\Access\{ActorResolverInterface, WorkflowAccess};
+
+$engine->start('spesen', startedBy: $actors->actor($request->user()));   // ActorResolverInterface $actors
+
+// Auf einer eigenen Seite; prüft bei einem Unter-Ablauf den obersten
+abort_unless($access->mayView($request->user(), $id), 404);              // WorkflowAccess $access
+```
+
+### Antworten
+
+- Ein fremder Durchlauf ergibt 404, wie ein unbekannter. Wer ihn sehen, aber nicht weiterführen darf, bekommt 403.
+- Ohne Anmeldung 401, bei abgelaufener Sitzung 419 (`session_expired`), beides im Fehlerformat der API.
+- Schreibende Anfragen brauchen das CSRF-Token im Header `X-CSRF-TOKEN`, wie überall in Laravel.
+- Unerwartete Fehler stehen im Log der App, Datenbankfehler ohne die Werte der Abfrage.
+
+### Einstellungen
+
+```php
+// config/wrkflw.php
+'api' => ['prefix' => 'intern/wrkflw', 'middleware' => ['web', 'auth:admin', 'throttle:api']],
+'actor' => App\Wrkflw\MyActor::class,                         // ActorResolverInterface
+'publications' => ['url' => 'https://app.example.org/w/'],    // schaltet Veröffentlichungen ein
+'uploads' => App\Wrkflw\Uploads::class,                       // UploadHandlerCatalogInterface
+```
+
+- **Actor:** Vorgabe ist die ID `user:<Schlüssel>` und der Name aus `name`. Melden sich Personen aus mehreren
+  Tabellen an, braucht es eine eigene Klasse, sonst teilen sich zwei Personen eine ID.
+- **Mandant in der Adresse:** `'api' => ['enabled' => false]` und eine eigene Gruppe:
+
+```php
+Route::middleware(['web', 'auth', 'tenant'])->prefix('t/{tenant}/wrkflw')
+    ->group(fn (Registrar $router) => WorkflowEngine\Laravel\Http\ApiRoutes::register($router));
 ```
 
 ## Hintergrundlauf und Queue
@@ -116,8 +206,9 @@ DB::transaction(function () use ($engine) {
 
 **Grenzen:** Die Engine erkennt nur Transaktionen, die über Laravel beginnen (`DB::transaction()`,
 `DB::beginTransaction()`), nicht solche direkt am PDO. Verglichen werden die Namen der Verbindungen: Zwei Namen
-für dieselbe Datenbank sind zwei getrennte Transaktionen und stören sich nicht, ausser die App teilt
-ihnen dasselbe PDO-Objekt zu. `after_commit` der Queue gilt für diese Mails nicht; sie gehen sofort in die Queue.
+für dieselbe Datenbank gelten als getrennte Transaktionen. Schreiben beide dieselbe Zeile, wartet die zweite
+bis zum `innodb_lock_wait_timeout` und scheitert dann; in SQLite sperrt jede schreibende Transaktion die ganze
+Datei. Teilt die App beiden Namen dasselbe PDO-Objekt zu, erkennt das Paket die Transaktion nicht. `after_commit` der Queue gilt für diese Mails nicht; sie gehen sofort in die Queue.
 
 ## Mails
 
@@ -145,6 +236,7 @@ Klassen stehen in `config/wrkflw.php`, der Container baut sie:
 | `models` | Datenmodelle (`DataModelSourceInterface`) |
 | `persistences` | eigene Ablagen für Datenmodelle; `db` und `rest` gibt es schon |
 | `triggers` | Trigger aus dem Code (`TriggerSourceInterface`) |
+| `actor`, `uploads` | siehe «API und Rechte» |
 | `approvers` | Rollen für Freigaben. Ohne sie kann niemand freigeben ([Freigaben](freigaben.md)) |
 
 Jeden anderen Anschluss ersetzt eine Bindung im Service Provider der App, als `scoped`:
@@ -187,7 +279,7 @@ $this->app->scoped(SecretStoreInterface::class, fn () => new SodiumSecretStore(c
 
 ## Bisher selbst verdrahtet?
 
-Mit der Anmeldung kommen Migrationen und Scheduler dazu. Entweder umstellen: gleiches Präfix setzen, eigene
+Mit der Anmeldung kommen Migrationen, Scheduler und die Routen unter `/wrkflw/api` dazu. Entweder umstellen: gleiches Präfix setzen, eigene
 Migrationen und den eigenen Cron entfernen (die Tabellen erkennt das Paket). Oder abschalten, in der
 `composer.json` der App:
 

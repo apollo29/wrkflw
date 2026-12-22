@@ -109,7 +109,8 @@ final class LaravelApprovers implements ApproverResolverInterface
 {
     public function rolesOf(Actor $actor): array
     {
-        return User::find($actor->id)?->roles->pluck('key')->values()->all() ?? [];
+        // Die Laravel-Integration schickt `user:7` (ohne sie: die ID, die du selbst vergibst).
+        return User::find(Str::after($actor->id, 'user:'))?->roles->pluck('key')->values()->all() ?? [];
     }
 
     public function isSamePerson(string $actorId, string $otherActorId): bool
