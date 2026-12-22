@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 /*
  * Demo-Host-App: verdrahtet die Engine so, wie es eine echte Anwendung täte, aber nur mit
- * Bordmitteln der Library. Wird von `demo/api.php` (HTTP) und `demo/seed.php` benutzt.
+ * Bordmitteln der Library. Wird von `demo/api.php` (HTTP), `demo/host/index.php`
+ * (Seiten ohne Framework) und `demo/seed.php` benutzt.
  *
  * Umgebung:
  *   WF_DB_DSN, WF_DB_USER, WF_DB_PASS   Datenbank (Standard: lokale MariaDB, `workflow_demo`)
@@ -27,6 +28,8 @@ use WorkflowEngine\Action\WriteDataAction;
 use WorkflowEngine\Api\ApiServices;
 use WorkflowEngine\Api\DataSources;
 use WorkflowEngine\Api\Publications;
+use WorkflowEngine\Approval\ApprovalGate;
+use WorkflowEngine\Contracts\ApproverResolverInterface;
 use WorkflowEngine\Contracts\EmailMessage;
 use WorkflowEngine\Contracts\MailerInterface;
 use WorkflowEngine\Contracts\UploadHandler;
@@ -43,6 +46,7 @@ use WorkflowEngine\Model\DataModel;
 use WorkflowEngine\Model\DataModelRegistry;
 use WorkflowEngine\Model\DataModelStepRule;
 use WorkflowEngine\Model\StaticDataModelSource;
+use WorkflowEngine\Persistence\DatabaseApprovalRepository;
 use WorkflowEngine\Persistence\DatabaseConnection;
 use WorkflowEngine\Persistence\DatabaseDataSourceStore;
 use WorkflowEngine\Persistence\DatabaseOtpThrottle;
@@ -53,6 +57,7 @@ use WorkflowEngine\Persistence\DatabaseWorkflowRepository;
 use WorkflowEngine\Persistence\PersistenceRegistry;
 use WorkflowEngine\Persistence\Schema\TableNames;
 use WorkflowEngine\Publication\PublicationAdmin;
+use WorkflowEngine\Rest\Actor;
 use WorkflowEngine\Rest\ApiCallStepRule;
 use WorkflowEngine\Rest\DataSourceAdmin;
 use WorkflowEngine\Rest\RestClient;
@@ -81,6 +86,28 @@ final class DemoFileMailer implements MailerInterface
             'body' => $message->body,
         ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
         file_put_contents($this->file, $line . PHP_EOL, FILE_APPEND | LOCK_EX);
+    }
+}
+
+/** Rollen für Freigaben. Eine echte Host-App liest sie aus ihrer Benutzerverwaltung. */
+final class DemoApprovers implements ApproverResolverInterface
+{
+    /** @var array<string, array{name: string, roles: list<string>, admin: bool}> nach Actor-ID */
+    public const array PEOPLE = [
+        'team' => ['name' => 'Alex (Team)', 'roles' => [], 'admin' => false],
+        'leitung' => ['name' => 'Kim (Leitung)', 'roles' => ['leitung'], 'admin' => false],
+        'finanzen' => ['name' => 'Robin (Finanzen)', 'roles' => ['finanzen'], 'admin' => false],
+        'admin' => ['name' => 'Sascha (Administration)', 'roles' => [], 'admin' => true],
+    ];
+
+    public function rolesOf(Actor $actor): array
+    {
+        return self::PEOPLE[$actor->id]['roles'] ?? [];
+    }
+
+    public function isSamePerson(string $actorId, string $otherActorId): bool
+    {
+        return false; // Jede Person der Demo hat genau eine ID.
     }
 }
 
@@ -128,7 +155,9 @@ function wf_demo_services(): array
     ]));
 
     $actions = new ActionRegistry();
-    $engine = new WorkflowEngine($repo, $actions, $expressions, $clock);
+    // Freigaben (ADR 18): alles auf derselben Verbindung, damit ein Entscheid ganz oder gar nicht gilt.
+    $approvals = new ApprovalGate(new DatabaseApprovalRepository($db, $clock, $names), new DemoApprovers(), $store);
+    $engine = new WorkflowEngine($repo, $actions, $expressions, $clock, approvals: $approvals);
     $actions->register('send_email', new SendEmailAction(new DemoFileMailer($mailLog), $templates, $renderer));
     $actions->register('start_workflow', new SubWorkflowAction(static fn (): WorkflowEngine => $engine, $renderer));
     $actions->register('check_data', new CheckDataAction($gateway, $renderer));

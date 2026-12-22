@@ -205,5 +205,49 @@
         "transitions": []
       }
     }
+  },
+  {
+    "id": "spesen",
+    "name": "Spesen",
+    "startStep": "formular",
+    "steps": {
+      "formular": {
+        "type": "interactive",
+        "ui": {
+          "title": "Spesen erfassen",
+          "description": "Die Leitung und danach die Finanzen geben die Spesen frei.",
+          "fields": [
+            { "name": "zweck", "label": "Zweck", "type": "text", "required": true },
+            { "name": "betrag", "label": "Betrag in Franken", "type": "number", "required": true },
+            { "name": "iban", "label": "IBAN", "type": "text", "sensitive": true }
+          ]
+        },
+        "transitions": [{ "to": "freigabe_leitung", "event": "einreichen", "label": "Einreichen" }]
+      },
+      "freigabe_leitung": {
+        "type": "approval",
+        "role": "leitung",
+        "dueDays": 7,
+        "ui": { "title": "Spesen: Freigabe Leitung" },
+        "transitions": [{ "to": "freigabe_finanzen" }]
+      },
+      "freigabe_finanzen": {
+        "type": "approval",
+        "role": "finanzen",
+        "dueDays": 3,
+        "ui": { "title": "Spesen: Freigabe Finanzen" },
+        "transitions": [{ "to": "auszahlen" }]
+      },
+      "auszahlen": {
+        "type": "automatic",
+        "action": "send_email",
+        "config": {
+          "to": "kasse@example.org",
+          "subject": "Spesen auszahlen: {{zweck}}",
+          "body": "<p>Betrag: {{betrag}} Franken</p>"
+        },
+        "transitions": []
+      }
+    }
   }
 ]

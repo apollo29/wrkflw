@@ -95,7 +95,7 @@ final class StepUiContractTest extends TestCase
             self::assertValid('', self::json($ui));
             ++$checked;
         }
-        self::assertGreaterThan(5, $checked);
+        self::assertGreaterThan(8, $checked);
     }
 
     /** PHP gibt leere Objekte und Schlüssel 0, 1, … als Liste aus; der Vertrag lässt beides zu. */
