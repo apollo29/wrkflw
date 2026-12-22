@@ -227,6 +227,7 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 - **Fehlermeldungen (#45):** Eigene Meldung bei abgelaufener Sitzung (419) in Client und Elementen.
 - **Release (#45):** Ein neuer Lauf überspringt bereits veröffentlichte npm-Pakete. Das Paket der
   Web Components enthält die Lizenztexte der mitgelieferten Bibliotheken.
+- **Release:** Scheitert der Vergleich der Versionen, bricht der Lauf ab, statt das Release als «Latest» zu markieren.
 - **Doku (#45):** ADR 19 (Client-Architektur 4.x: Web Components mit Lit, Angular-Wrapper,
   Formulare ohne JavaScript).
 
@@ -311,8 +312,6 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   `WorkflowEngine\Http`.
 - `WorkflowEngine\Persistence\Pdo*` (#43): bleiben bis 5.0 als Unterklassen der
   `Database*`-Klassen und nehmen weiter ein `\PDO`.
-
-## [Unreleased]
 
 ## [3.7.0] – 2026-12-22
 

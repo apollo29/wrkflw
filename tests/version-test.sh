@@ -53,6 +53,12 @@ git -C "$REPO" switch -q v3
 pruefe "v3, patch"                   3.6.1   naechste patch
 pruefe "v3, minor"                   3.7.0   naechste minor
 
+# Scheitert `git tag`, darf nicht «true» herauskommen (sonst wuerde ein 2.x-Release «Latest»).
+mkdir "$TMP/bin"
+printf '#!/bin/sh\ncase " $* " in *" tag "*) exit 128 ;; esac\nexec "%s" "$@"\n' "$(command -v git)" > "$TMP/bin/git"
+chmod +x "$TMP/bin/git"
+PATH="$TMP/bin:$PATH" pruefe "git tag scheitert" Abbruch ist-neueste 2.3.2
+
 # Ein flacher Klon sieht die Tags hinter seiner Grenze nicht als erreichbar.
 git -C "$REPO" switch -q main
 git -C "$REPO" commit -q --allow-empty -m weiter

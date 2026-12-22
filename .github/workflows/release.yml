@@ -28,7 +28,9 @@ jobs:
           if [ ! -s release-notes.md ]; then
             echo "Release ${GITHUB_REF_NAME}" > release-notes.md
           fi
-          echo "LATEST=$(scripts/version.sh ist-neueste "${GITHUB_REF_NAME#v}")" >> "$GITHUB_ENV"
+          # Eigene Zuweisung, damit ein Fehler den Lauf abbricht; ein leeres LATEST wuerde «Latest».
+          LATEST="$(scripts/version.sh ist-neueste "${GITHUB_REF_NAME#v}")"
+          echo "LATEST=$LATEST" >> "$GITHUB_ENV"
 
       - name: GitHub Release erstellen
         uses: softprops/action-gh-release@v2

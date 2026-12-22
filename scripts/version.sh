@@ -92,8 +92,10 @@ naechste() {
 # ALLEN v-Tags, auch denen anderer Branches: ein Patch auf 2.x nach 3.x soll
 # nicht als neuester Stand erscheinen.
 ist_neueste() {
-  local hoechste
-  hoechste="$( { versionen; echo "$1"; } | sort -rV)"
+  local alle hoechste
+  # Eigene Zuweisung: Scheitert `git tag`, bricht `set -e` hier ab. Sonst kaeme «true» heraus.
+  alle="$(versionen)"
+  hoechste="$(printf '%s\n' "$alle" "$1" | sort -rV)"
   if [ "${hoechste%%$'\n'*}" = "$1" ]; then echo true; else echo false; fi
 }
 

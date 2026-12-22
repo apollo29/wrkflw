@@ -145,7 +145,9 @@ jobs:
           if [ ! -s release-notes.md ]; then
             echo "Release v${VERSION}" > release-notes.md
           fi
-          echo "LATEST=$(scripts/version.sh ist-neueste "$VERSION")" >> "$GITHUB_ENV"
+          # Eigene Zuweisung, damit ein Fehler den Lauf abbricht; ein leeres LATEST wuerde «Latest».
+          LATEST="$(scripts/version.sh ist-neueste "$VERSION")"
+          echo "LATEST=$LATEST" >> "$GITHUB_ENV"
 
       - name: GitHub Release erstellen
         if: steps.version.outputs.version != ''
