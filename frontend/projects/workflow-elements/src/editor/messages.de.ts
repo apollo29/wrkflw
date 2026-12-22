@@ -25,6 +25,11 @@ export const MESSAGES_EDITOR = {
   'editor.approval.dueDays': 'Frist in Tagen (optional)',
   'editor.approval.dueDays.hint': 'Ab der Anfrage, 0 bis 365. Sie sortiert die Liste.',
 
+  'editor.order.up': '{name} nach oben',
+  'editor.order.down': '{name} nach unten',
+  'editor.order.field': 'Feld {name}',
+  'editor.order.transition': 'Übergang {n}',
+
   'editor.fields.sensitive': 'Heikles Feld',
   'editor.fields.sensitive.hint': 'Die API gibt den Wert nicht aus.',
   'editor.fields.options': 'Beschriftungen: {list}',

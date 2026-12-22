@@ -92,6 +92,10 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   Neu gegenüber dem Angular-Editor: Freigaben anlegen (Rolle, Frist), heikle Felder markieren,
   Beschriftungen (`options`) ansehen. Eine vergebene ID überschreibt er nicht,
   und vor dem Ersetzen einer fremden Änderung fragt er.
+  Felder und Übergänge lassen sich mit Knöpfen umordnen, auch nur mit der Tastatur.
+- **Demo ohne Framework (#45):** `backend/demo/host`, eine kleine Host-App mit allen Web Components,
+  CSRF-Schutz, strenger Content-Security-Policy und Rechten je Route. Der Seed bringt den Ablauf `spesen`
+  mit zwei Freigaben mit. Anleitung: `docs/demo.md`.
 - **Kontrast (#45):** `--wfb-primary` ist im dunklen Thema neu `#6a60ee` statt `#6d63f0`, damit weisse
   Schrift darauf 4,5:1 erreicht.
 - **Abläufe gleichzeitig bearbeiten (#45):** `POST /workflows/{id}` nimmt freiwillig `create` und
@@ -170,6 +174,7 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   Meldung am Feld statt eines Datenbankfehlers. Bestehende Vorlagen bleiben lesbar.
 - **HTML-Editor, Baustein «2 Spalten» (#45):** Bleibt beim nächsten Öffnen zweispaltig, statt zur
   gewöhnlichen Tabelle mit Rahmen zu werden.
+- **Workflows (#45):** Eine ID über 64 oder ein Name über 255 Zeichen ergibt 422 am Feld statt 500.
 - **Editor (#45):** Beim Speichern gingen `role`, `dueDays` und `ui` einer Freigabe sowie
   `sensitive` und `options` an Feldern verloren. Ohne `sensitive` hätte die API den Wert danach
   ausgegeben. Ebenso verschwanden `until` an Timern, `ui` an Hintergrundschritten ohne `public`

@@ -2,7 +2,8 @@
 
 Web Components der Workflow-Engine für Hosts mit und ohne Framework (Blade, Hotwire, Lit,
 Angular). Fertige ESM-Bundles, der Host baut nichts. Hintergrund:
-`docs/adr/0019-client-architektur-v4.md`.
+`docs/adr/0019-client-architektur-v4.md`. Eine lauffähige Host-App ohne Framework beschreibt
+`docs/demo.md`.
 
 | Datei | Import | Elemente |
 | --- | --- | --- |
@@ -164,7 +165,7 @@ Element sie nach. `version` zeigt eine ältere Fassung, schreibgeschützt.
 | Property | `dirty` (nur lesen): Es gibt ungespeicherte Änderungen |
 | Methoden | `save()`; `refresh()` holt die Auswahllisten neu, z. B. nach einer neuen Vorlage |
 | Ereignis | `wf-definition-saved`; `detail`: `{definitionId, version, status, created}`; bei `created` passt der Host die Adresse der Seite an |
-| `::part` | `actions`, `banner`, `button`, `button-danger`, `button-primary`, `button-remove`, `button-step`, `card`, `checkbox`, `detail`, `dialog`, `dialog-title`, `error`, `field`, `field-label`, `flow`, `flow-frame`, `group`, `head`, `hint`, `input`, `issues`, `item`, `layout`, `link`, `list`, `notice`, `pill`, `source`, `subtitle`, `text`, `tile`, `title`, `variables`; vom HTML-Editor dieselben wie bei `<wf-templates>` |
+| `::part` | `actions`, `banner`, `button`, `button-danger`, `button-primary`, `button-remove`, `button-order`, `button-step`, `card`, `checkbox`, `detail`, `dialog`, `dialog-title`, `error`, `field`, `field-label`, `flow`, `flow-frame`, `group`, `head`, `hint`, `input`, `issues`, `item`, `layout`, `link`, `list`, `notice`, `pill`, `source`, `subtitle`, `text`, `tile`, `title`, `variables`; vom HTML-Editor dieselben wie bei `<wf-templates>` |
 
 `wf-templates.js` liegt in derselben Version daneben. Das Element lädt es erst, wenn eine Aktion ein
 HTML-Feld hat; fehlt die Datei, lässt sich dort der Quelltext bearbeiten.

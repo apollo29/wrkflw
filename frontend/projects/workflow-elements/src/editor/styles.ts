@@ -184,6 +184,15 @@ export const editorStyles = css`
   .columns > .remove {
     grid-column: 1 / -1;
   }
+  .tools {
+    display: flex;
+    justify-content: end;
+    gap: var(--wfb-space-2, 0.5rem);
+  }
+  .order {
+    min-width: 2.75rem;
+    padding: 0.5rem;
+  }
   .message:not(:has(p, button, .banner)) {
     display: none;
   }
@@ -256,7 +265,7 @@ export const editorStyles = css`
     stroke-linejoin: round;
   }
   .icon,
-  .remove svg {
+  :is(.remove, .order) svg {
     width: 1.25rem;
     height: 1.25rem;
     margin-inline: auto;

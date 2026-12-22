@@ -47,7 +47,8 @@ Schritte in [`docs/migration-v3.md`](docs/migration-v3.md).
 cd frontend && npm ci && npx ng serve demo          # mit Ersatz-Backend im Browser
 ```
 
-Mit Engine und MariaDB (Beispieldaten 9.13): [`docs/demo.md`](docs/demo.md).
+Mit Engine und MariaDB (Beispieldaten 9.13) und ohne Framework, nur Web Components:
+[`docs/demo.md`](docs/demo.md).
 
 ## Entwickeln
 
@@ -58,7 +59,7 @@ composer test && composer stan && composer cs
 bash ../tools/check-core.sh   # Kern ohne Slim (ADR 16)
 
 # MariaDB für Integrationstests (Port 3307)
-docker compose -f docker/docker-compose.yml up -d
+docker compose -f docker/docker-compose.yml up -d --wait mariadb
 WF_DB_DSN='mysql:host=127.0.0.1;port=3307;dbname=workflow_test;charset=utf8mb4' WF_DB_PASS=root composer test
 
 # Frontend

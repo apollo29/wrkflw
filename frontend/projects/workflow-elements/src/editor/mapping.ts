@@ -289,13 +289,18 @@ export function apiCall(f: Form, step: EditorStep): TemplateResult {
                     variables,
                     set: (next) => patchQuery(i, key, next),
                   })}
-                  ${f.remove(t('editor.api.query.remove'), () =>
-                    setQuery(query.filter((_, x) => x !== i)),
+                  ${f.remove(
+                    t('editor.api.query.remove'),
+                    () => setQuery(query.filter((_, x) => x !== i)),
+                    'query-add',
                   )}
                 </div>`,
             )}
-            ${f.add('query-add', t('editor.api.query.add'), () =>
-              setQuery([...query, [freeParameter(), '']]),
+            ${f.add(
+              'query-add',
+              t('editor.api.query.add'),
+              () => setQuery([...query, [freeParameter(), '']]),
+              `query-${query.length}-name`,
             )}
           </fieldset>
           <fieldset class="wide columns" part="group">
@@ -493,14 +498,21 @@ function payloadList(
                         set: (next) => p.set(at, next),
                       })
                 }
-                ${f.remove(`${t('editor.api.array.remove')}: ${entry}`, () => {
-                  const next = entries.filter((_x, x) => x !== i);
-                  p.set(path, next.length === 0 ? undefined : { items: next });
-                })}
+                ${f.remove(
+                  `${t('editor.api.array.remove')}: ${entry}`,
+                  () => {
+                    const next = entries.filter((_x, x) => x !== i);
+                    p.set(path, next.length === 0 ? undefined : { items: next });
+                  },
+                  `${id}-add`,
+                )}
               </fieldset>`;
             })}
-            ${f.add(`${id}-add`, t('editor.api.array.add'), () =>
-              p.set([...path, 'items'], [...entries, item?.type === 'object' ? {} : '']),
+            ${f.add(
+              `${id}-add`,
+              t('editor.api.array.add'),
+              () => p.set([...path, 'items'], [...entries, item?.type === 'object' ? {} : '']),
+              `${id}-${entries.length}`,
             )}`
     }
   </fieldset>`;

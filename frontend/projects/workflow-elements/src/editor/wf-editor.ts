@@ -306,7 +306,12 @@ export class WfEditor extends WfElement {
                     ? html`<p class="hint" part="hint">${this.t('editor.loading')}</p>`
                     : nothing
                 }`
-            : keyed(store, this.#renderStore(new Form(store, this.#translate)))
+            : keyed(
+                store,
+                this.#renderStore(
+                  new Form(store, this.#translate, (...to) => this.moveFocus(...to)),
+                ),
+              )
         }
       </section>
       ${this.#confirm.render()}`;
@@ -482,7 +487,7 @@ export class WfEditor extends WfElement {
       }
       ${renderFlow(f, this.#collapsed, () => this.#toggleFlow())}
       <div class="layout" part="layout" @focusout=${() => this.requestUpdate()}>
-        <div>${renderSide(f, () => this.moveFocus('#steps-title'))}</div>
+        <div>${renderSide(f)}</div>
         <div class="detail" part="detail" role="region" aria-labelledby="step-title">
           ${
             step === null

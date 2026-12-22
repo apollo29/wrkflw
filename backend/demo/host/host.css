@@ -1,0 +1,54 @@
+/* Seite der Demo ohne Framework. Farben und Abstände kommen aus den Tokens der Library. */
+body {
+  margin: 0;
+  background: var(--wfb-page);
+  color: var(--wfb-text);
+  font-family: var(--wfb-font-sans);
+  line-height: 1.5;
+}
+header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--wfb-space-2) var(--wfb-space-4);
+  padding: var(--wfb-space-2) var(--wfb-space-4);
+  border-bottom: 1px solid var(--wfb-border);
+  background: var(--wfb-bg);
+}
+nav,
+label,
+header form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--wfb-space-2) var(--wfb-space-4);
+}
+main {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: var(--wfb-space-4);
+}
+a {
+  color: var(--wfb-primary-fg);
+}
+nav a,
+main > p > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--wfb-touch-h);
+}
+select,
+button {
+  min-height: var(--wfb-touch-h);
+  padding: 0 var(--wfb-space-3);
+  border: 1px solid var(--wfb-border-strong);
+  border-radius: var(--wfb-radius-sm);
+  background: var(--wfb-bg);
+  color: inherit;
+  font: inherit;
+}
+.primary {
+  border-color: var(--wfb-primary);
+  background: var(--wfb-primary);
+  color: var(--wfb-on-primary);
+}

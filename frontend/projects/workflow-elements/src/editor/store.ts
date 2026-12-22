@@ -576,6 +576,12 @@ export class EditorStore {
         this.#fail(this.t('editor.message.stale'));
         return 'stale';
       }
+      const tooLong = (['id', 'name'] as const).flatMap((key) =>
+        (error.fields[key] ?? []).map((reason) => `${this.t(`editor.${key}`)}: ${reason}`),
+      );
+      if (tooLong.length > 0) {
+        return this.#fail(tooLong.join(' '));
+      }
       if (error.errors.length === 0) {
         return this.#fail(this.errorText(error));
       }

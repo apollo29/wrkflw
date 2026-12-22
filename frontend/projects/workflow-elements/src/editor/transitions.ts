@@ -6,7 +6,7 @@ import {
   type EditorStep,
   type EditorTransition,
 } from '../../../workflow-client/src/lib/editor/model/definition-mapping';
-import type { Form, Html } from './form';
+import { type Form, type Html, moved } from './form';
 
 const OPS: readonly ConditionOp[] = ['==', '!=', '>', '<', '>=', '<='];
 
@@ -59,7 +59,10 @@ export function renderTransitions(f: Form, step: EditorStep): TemplateResult {
               type="button"
               part="button"
               data-condition
-              @click=${() => patch(i, { mode: 'assistant' })}
+              @click=${() => {
+                patch(i, { mode: 'assistant' });
+                f.focus(`#t${i}-field`);
+              }}
             >
               ${t('editor.transitions.addCondition')}
             </button>
@@ -194,13 +197,29 @@ export function renderTransitions(f: Form, step: EditorStep): TemplateResult {
               ...(x.to === '' ? { none: t('editor.transitions.target.none') } : {}),
               set: (to) => patch(i, { to }),
             })}
-            ${f.remove(t('editor.transitions.remove'), () =>
-              change((list) => list.filter((_, n) => n !== i)),
-            )}
+            <div class="tools">
+              ${f.order(
+                (n) => `t${n}`,
+                i,
+                step.transitions.length,
+                t('editor.order.transition', { n: i + 1 }),
+                (to) => change((list) => moved(list, i, to)),
+              )}
+              ${f.remove(
+                t('editor.transitions.remove'),
+                () => change((list) => list.filter((_, n) => n !== i)),
+                'transition-add',
+              )}
+            </div>
           </div>
         </div>`,
     )}
-    ${f.add('transition-add', t('editor.transitions.add'), add)}
+    ${f.add(
+      'transition-add',
+      t('editor.transitions.add'),
+      add,
+      `t${step.transitions.length}-${interactive ? 'event' : 'to'}`,
+    )}
     ${
       buttons.size === 0
         ? nothing

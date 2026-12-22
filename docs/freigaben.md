@@ -180,7 +180,7 @@ Oberflächen [`schritt-ui.md`](schritt-ui.md).
 Kommentar) stehen als Web Components bereit:
 [`workflow-elements`](../frontend/projects/workflow-elements/README.md). Eingereichte Dateien
 verlinken sie nur, wenn die Host-App mit `fileUrl` eine Adresse liefert; den Zugriff darauf prüft
-die Host-App.
+die Host-App. Ausprobieren: [Demo ohne Framework](demo.md#ohne-framework).
 
 ## Benachrichtigen
 
@@ -197,6 +197,6 @@ Freigaben mit `openFor($roles)` finden (älteste Frist zuerst, `isOverdue($now)`
   einen eingereicht hat, gibt aber auch im anderen nicht frei.
 - Wird ein verknüpfter Ablauf abgelehnt, geht der übergeordnete weiter; er erkennt es an
   `subWorkflow.status == "rejected"`.
-- Der Editor erhält `role`, `dueDays` und `sensitive` beim Speichern, zeigt sie aber noch nicht:
-  Eine Freigabe erscheint dort als «Automatisch». Wer dort eine andere Art wählt, verliert Rolle und Frist. Ändern lassen
-  sie sich im JSON.
+- `<wf-editor>` bearbeitet Freigaben und heikle Felder. Der Angular-Editor erhält `role`, `dueDays` und
+  `sensitive` beim Speichern, zeigt sie aber noch nicht: Eine Freigabe erscheint dort als «Automatisch».
+  Wer dort eine andere Art wählt, verliert Rolle und Frist. Ändern lassen sie sich im JSON.

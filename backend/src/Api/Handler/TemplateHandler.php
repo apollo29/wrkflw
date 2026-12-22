@@ -62,9 +62,9 @@ final readonly class TemplateHandler
         $name = trim(ApiRequest::stringOf($body, 'name') ?? '');
         $template = new Template(
             $id,
-            $name !== '' ? self::limited('name', $name, self::NAME_MAX) : $id,
+            $name !== '' ? RequestValidationException::limited('name', $name, self::NAME_MAX) : $id,
             self::type(ApiRequest::stringOf($body, 'type') ?? TemplateType::Email->value),
-            self::limited('subject', ApiRequest::stringOf($body, 'subject') ?? '', self::SUBJECT_MAX),
+            RequestValidationException::limited('subject', ApiRequest::stringOf($body, 'subject') ?? '', self::SUBJECT_MAX),
             ApiRequest::stringOf($body, 'body') ?? '',
         );
         $condition = SaveCondition::fromBody($body);
@@ -119,13 +119,6 @@ final readonly class TemplateHandler
                 $this->s->definitions->templateUsage($id),
             ),
         ]);
-    }
-
-    private static function limited(string $field, string $value, int $max): string
-    {
-        return mb_strlen($value, 'UTF-8') <= $max
-            ? $value
-            : throw RequestValidationException::field($field, "Höchstens {$max} Zeichen.");
     }
 
     private static function type(string $raw): TemplateType

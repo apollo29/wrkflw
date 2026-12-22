@@ -484,6 +484,63 @@ describe('<wf-editor>', () => {
     expect(has('#definition-id')).toBe(false);
   });
 
+  it('führt den Fokus nach Hinzufügen und Löschen nach', async () => {
+    await mount();
+    const focused = (): string | undefined => (el.renderRoot as ShadowRoot).activeElement?.id;
+    await click('#input-add');
+    expect(focused()).toBe('input-1-name');
+    await click('[data-input="1"] .remove');
+    expect(focused()).toBe('input-add');
+
+    await click('#field-add');
+    expect(focused()).toBe('field-4-name');
+    await click('[data-field="4"] .remove');
+    expect(focused()).toBe('field-add');
+
+    await click('#transition-add');
+    expect(focused()).toBe('t2-event');
+    await click('[data-condition]');
+    expect(focused()).toBe('t2-field');
+    await click('[role=group][data-transition]:last-of-type .remove');
+    expect(focused()).toBe('transition-add');
+
+    await open('aufruf');
+    await click('#query-add');
+    expect(focused()).toBe('query-1-name');
+    await click('fieldset .box:last-of-type .remove');
+    expect(focused()).toBe('query-add');
+  });
+
+  it('ordnet Felder und Übergänge um, verliert dabei nichts und behält den Fokus', async () => {
+    await mount();
+    const focused = (): string | undefined => (el.renderRoot as ShadowRoot).activeElement?.id;
+    const { ui, transitions } = (ALLES['steps'] as Record<string, any>)['formular'];
+    expect($('#field-0-up')).toHaveProperty('disabled', true);
+    expect($('#field-3-down')).toHaveProperty('disabled', true);
+    expect($('#field-1-up').getAttribute('aria-label')).toBe('Feld Art nach oben');
+
+    await click('#field-2-up');
+    expect(focused()).toBe('field-1-up');
+    await click('#field-1-up');
+    expect(focused()).toBe('field-0-down');
+    await click('#t0-down');
+    expect(focused()).toBe('t1-up');
+
+    const step = await savedStep('formular');
+    expect((step['ui'] as JsonObject)['fields']).toEqual([2, 0, 1, 3].map((n) => ui.fields[n]));
+    expect(step['transitions']).toEqual([transitions[1], transitions[0]]);
+  });
+
+  it('nennt zu lange Angaben beim Namen', async () => {
+    await mount();
+    await set('definition-status', 'draft');
+    api.saveDefinition.mockRejectedValueOnce(
+      new WfApiError(422, 'validation_failed', 'x', { name: ['Höchstens 255 Zeichen.'] }),
+    );
+    expect(await el.save()).toBe(false);
+    expect($('[role=alert]').textContent).toContain('Anzeigename: Höchstens 255 Zeichen.');
+  });
+
   it('fragt, bevor es eine fremde Änderung ersetzt', async () => {
     await mount();
     await set('definition-status', 'draft');

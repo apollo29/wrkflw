@@ -33,6 +33,9 @@ use WorkflowEngine\Exception\NotFoundException;
  */
 final readonly class DefinitionHandler
 {
+    private const int ID_MAX = 64;
+    private const int NAME_MAX = 255;
+
     public function __construct(private ApiServices $s)
     {
     }
@@ -100,6 +103,8 @@ final readonly class DefinitionHandler
         $status = self::status($body);
         $condition = SaveCondition::fromBody($body);
         $definition = $this->parse($body, $id);
+        RequestValidationException::limited('id', $id, self::ID_MAX);
+        RequestValidationException::limited('name', $definition->name, self::NAME_MAX);
 
         $report = $this->s->validator->check($definition);
         if ($status === DefinitionStatus::Active && !$report->isValid()) {

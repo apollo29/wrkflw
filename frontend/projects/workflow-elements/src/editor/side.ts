@@ -6,7 +6,7 @@ import { token } from './form';
 import { kindOf } from './store';
 
 /** Seitenspalte (9.6): Schritte, Start-Schritt, Startkontext, Kontext-Variablen. */
-export function renderSide(f: Form, removed: () => void): TemplateResult {
+export function renderSide(f: Form): TemplateResult {
   const { store, t } = f;
   const { model } = store;
   const unreachable = new Set(store.unreachable);
@@ -29,10 +29,7 @@ export function renderSide(f: Form, removed: () => void): TemplateResult {
         >
           <span class="dot" aria-hidden="true"></span>${name}
         </button>
-        ${f.remove(t('editor.steps.delete', { name }), () => {
-          store.remove(name);
-          removed();
-        })}
+        ${f.remove(t('editor.steps.delete', { name }), () => store.remove(name), 'steps-title')}
       </div>
       <span class="hint" part="hint">${about.join(' · ')}</span>
       ${reasons.map((r) => html`<span class="error" part="error">${r}</span>`)}
@@ -94,18 +91,24 @@ export function renderSide(f: Form, removed: () => void): TemplateResult {
                 checked: input.required,
                 set: (required) => setInput(i, { required }),
               })}
-              ${f.remove(t('editor.inputs.remove', { name: input.name }), () =>
-                store.update((m) => ({ ...m, inputs: m.inputs.filter((_, x) => x !== i) })),
+              ${f.remove(
+                t('editor.inputs.remove', { name: input.name }),
+                () => store.update((m) => ({ ...m, inputs: m.inputs.filter((_, x) => x !== i) })),
+                'input-add',
               )}
             </div>
           </div>`,
       )}
-      ${f.add('input-add', t('editor.inputs.add'), () =>
-        // Neue Angaben sind Pflicht (9.6).
-        store.update((m) => ({
-          ...m,
-          inputs: [...m.inputs, { name: '', label: '', required: true, beispiel: '' }],
-        })),
+      ${f.add(
+        'input-add',
+        t('editor.inputs.add'),
+        () =>
+          // Neue Angaben sind Pflicht (9.6).
+          store.update((m) => ({
+            ...m,
+            inputs: [...m.inputs, { name: '', label: '', required: true, beispiel: '' }],
+          })),
+        `input-${model.inputs.length}-name`,
       )}
     </section>
     <section class="block" aria-labelledby="vars-title">

@@ -45,6 +45,8 @@ export class Form {
   constructor(
     readonly store: EditorStore,
     readonly t: Translate,
+    /** Nach einer Handlung: Fokus auf den ersten Treffer. */
+    readonly focus: (...selectors: readonly string[]) => void,
   ) {}
 
   get readOnly(): boolean {
@@ -132,17 +134,64 @@ export class Form {
     return html`<p class="hint wide" part="hint">${text}</p>`;
   }
 
-  /** Knopf, der etwas anlegt; schreibgeschützt gibt es ihn nicht. */
-  add(id: string, label: string, click: () => void): Html {
+  /** Knopf, der etwas anlegt; `then` bekommt danach den Fokus. Schreibgeschützt gibt es ihn nicht. */
+  add(id: string, label: string, click: () => void, then: string): Html {
     return this.readOnly
       ? nothing
-      : html`<button type="button" class="add" part="button" id=${id} @click=${click}>
+      : html`<button
+          type="button"
+          class="add"
+          part="button"
+          id=${id}
+          @click=${() => {
+            click();
+            this.focus(byIdSelector(then), byIdSelector(id));
+          }}
+        >
           ${label}
         </button>`;
   }
 
-  /** Knopf mit ×; `label` nennt, was er entfernt. */
-  remove(label: string, click: () => void): Html {
+  /** Zwei Knöpfe, die den Eintrag `index` in seiner Liste verschieben; der Fokus wandert mit. */
+  order(
+    id: (index: number) => string,
+    index: number,
+    count: number,
+    name: string,
+    move: (to: number) => void,
+  ): Html {
+    const button = (direction: 'up' | 'down', to: number): TemplateResult => {
+      const label = this.t(`editor.order.${direction}`, { name });
+      const other = direction === 'up' ? 'down' : 'up';
+      return html`<button
+        type="button"
+        class="order"
+        part="button button-order"
+        id="${id(index)}-${direction}"
+        aria-label=${label}
+        title=${label}
+        ?disabled=${to < 0 || to >= count}
+        @click=${() => {
+          move(to);
+          // Am Rand ist derselbe Knopf gesperrt und nimmt keinen Fokus.
+          this.focus(
+            `${byIdSelector(`${id(to)}-${direction}`)}:not([disabled])`,
+            byIdSelector(`${id(to)}-${other}`),
+          );
+        }}
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          ${svg`<path d=${direction === 'up' ? 'M3 10l5-5 5 5' : 'M3 6l5 5 5-5'} />`}
+        </svg>
+      </button>`;
+    };
+    return this.readOnly || count < 2
+      ? nothing
+      : html`${button('up', index - 1)} ${button('down', index + 1)}`;
+  }
+
+  /** Knopf mit ×; `label` nennt, was er entfernt, `then` bekommt danach den Fokus. */
+  remove(label: string, click: () => void, then: string): Html {
     return this.readOnly
       ? nothing
       : html`<button
@@ -151,7 +200,10 @@ export class Form {
           part="button button-remove"
           aria-label=${label}
           title=${label}
-          @click=${click}
+          @click=${() => {
+            click();
+            this.focus(byIdSelector(then));
+          }}
         >
           <svg viewBox="0 0 16 16" aria-hidden="true">${svg`<path d="M4 4l8 8M12 4l-8 8" />`}</svg>
         </button>`;
@@ -172,6 +224,16 @@ export class Form {
     }
     ${c.hint ? html`<span id="${c.id}-hint" class="hint" part="hint">${c.hint}</span>` : nothing}`;
   }
+}
+
+/** IDs enthalten Schlüssel aus Definitionen, also auch Punkte und Klammern. */
+const byIdSelector = (id: string): string => `[id="${CSS.escape(id)}"]`;
+
+/** Verschiebt einen Eintrag; die Liste selbst bleibt, wie sie ist. */
+export function moved<T>(list: readonly T[], from: number, to: number): T[] {
+  const next = [...list];
+  next.splice(to, 0, ...next.splice(from, 1));
+  return next;
 }
 
 function describedBy(c: Control): string | typeof nothing {

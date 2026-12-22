@@ -21,4 +21,14 @@ final class RequestValidationException extends WorkflowException
     {
         return new self($message, [$field => [$message]]);
     }
+
+    /**
+     * Der Wert, wenn er in die Spalte passt; ein Umlaut zählt als ein Zeichen.
+     *
+     * @throws self
+     */
+    public static function limited(string $field, string $value, int $max): string
+    {
+        return mb_strlen($value, 'UTF-8') <= $max ? $value : throw self::field($field, "Höchstens {$max} Zeichen.");
+    }
 }

@@ -103,7 +103,7 @@ foreach (wf_demo_data('templates.json') as $t) {
     ));
 }
 
-// 3. Abläufe: archivierung aktiv, mahnung Entwurf, antrag-pruefung v1–v3
+// 3. Abläufe: archivierung und spesen (mit Freigaben) aktiv, mahnung Entwurf, antrag-pruefung v1–v3
 $definitions = [];
 foreach (wf_demo_data('definitions.json') as $d) {
     $definitions[wf_demo_str($d, 'id')] = $d;
@@ -116,6 +116,7 @@ $save = static function (array $d, DefinitionStatus $status) use ($s): int {
     return $s['repo']->save(DefinitionParser::fromArray($d), $status)->version;
 };
 $save($definition('archivierung'), DefinitionStatus::Active);
+$save($definition('spesen'), DefinitionStatus::Active);
 $save($definition('mahnung'), DefinitionStatus::Draft);
 
 $engine = $s['services']->engine;
@@ -141,6 +142,14 @@ foreach (range(1010, 1014) as $n) {
 $engine->cancel($start('A-1021')->id);
 $start('A-1023');
 $start('A-1024');
+
+// Eine offene Freigabe für die Leitung, eingereicht vom Team
+$engine->handleEvent(
+    $engine->start('spesen', [], 'person', 'team')->id,
+    'einreichen',
+    ['zweck' => 'Bahnfahrt nach Bern', 'betrag' => 86, 'iban' => 'CH93 0076 2011 6238 5295 7'],
+    actor: new Actor('team', DemoApprovers::PEOPLE['team']['name']),
+);
 
 // 4. Datenquellen: Verbindung, REST-Modell, Trigger auf dem Datenmodell der Host-App
 $actor = new Actor('demo', 'Demo');
