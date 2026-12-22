@@ -109,6 +109,10 @@ lesbare, die weiterliefen. Er muss danach zum Lesen weiter angegeben sein (`APP_
 `forget` funktioniert auch ohne passenden Schlüssel. Nur mit `--clear-comments` bricht es ab und nennt den Eintrag,
 bevor sich etwas ändert.
 
+Fällt der Dienst erst aus, nachdem `start()` den Durchlauf angelegt hat, wirft `start()` zwar, aber der
+Hintergrundlauf führt ihn weiter. Seine ID steht dann in `ContentCipherException::$createdInstanceId`. Ein zweiter
+Versuch legte einen weiteren Durchlauf an.
+
 Eine Ausnahme: Fällt ein Schlüsseldienst genau dann aus, wenn ein im Hintergrund beendeter Unter-Ablauf sein
 Ergebnis übergibt, wartet der Eltern-Ablauf weiter, ohne dass ihn jemand weckt. In der Übersicht steht er auf
 «wartet», der Unter-Ablauf ist beendet. Er lässt sich dann nur abbrechen.
