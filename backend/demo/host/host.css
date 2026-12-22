@@ -32,12 +32,13 @@ a {
   color: var(--wfb-primary-fg);
 }
 nav a,
-main > p > a {
+main p > a {
   display: inline-flex;
   align-items: center;
   min-height: var(--wfb-touch-h);
 }
 select,
+input:not([type='hidden'], [type='checkbox']),
 button {
   min-height: var(--wfb-touch-h);
   padding: 0 var(--wfb-space-3);
@@ -48,6 +49,46 @@ button {
   font: inherit;
 }
 .primary {
+  border-color: var(--wfb-primary);
+  background: var(--wfb-primary);
+  color: var(--wfb-on-primary);
+}
+
+/* Formulare ohne JavaScript: Klassen von WorkflowEngine\Form\FormTemplate */
+.wf-form,
+.wf-state {
+  display: grid;
+  gap: var(--wfb-space-4);
+  padding: var(--wfb-space-4);
+  border: 1px solid var(--wfb-border);
+  border-radius: var(--wfb-radius);
+  background: var(--wfb-bg);
+}
+.wf-form > *,
+.wf-state > * {
+  margin: 0;
+}
+.wf-status,
+.wf-hint {
+  color: var(--wfb-text-muted);
+}
+.wf-field {
+  display: grid;
+  gap: var(--wfb-space-1);
+}
+.wf-field input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.wf-field input[type='checkbox'] {
+  width: var(--wfb-space-6);
+  height: var(--wfb-space-6);
+}
+.wf-errors,
+.wf-error {
+  color: var(--wfb-err-fg);
+}
+.wf-actions button:first-of-type {
   border-color: var(--wfb-primary);
   background: var(--wfb-primary);
   color: var(--wfb-on-primary);

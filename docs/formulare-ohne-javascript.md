@@ -4,6 +4,7 @@
 HTML-Formular und nimmt es an. Gedacht für öffentliche Links und als Rückfall, wenn kein
 JavaScript läuft; sonst ist [`<wf-runner>`](../frontend/projects/workflow-elements/README.md)
 bequemer. Hintergrund: [ADR 19](adr/0019-client-architektur-v4.md).
+Lauffähiges Beispiel: [Demo ohne Framework](demo.md#ohne-framework), Adresse `/formular/{id}`.
 
 ## Einrichten
 

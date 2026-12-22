@@ -146,6 +146,39 @@ test('Ein fremder Durchlauf ist nicht zu sehen und nicht abzusenden', async ({ p
   await expect(page.getByRole('button', { name: 'Einreichen' })).toHaveCount(0);
 });
 
+test.describe('ohne JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('Spesen erfassen, Fehler am Feld, danach wartet die Freigabe', async ({ page }) => {
+    await as(page, 'team');
+    await page.getByRole('button', { name: 'Ohne JavaScript erfassen' }).click();
+    await expect(page).toHaveURL(/\/formular\/[0-9a-f-]{36}$/);
+    const url = page.url();
+
+    await page.getByRole('textbox', { name: 'Zweck' }).fill('<b>Taxi</b> & Zug');
+    await page.getByRole('button', { name: 'Einreichen' }).click();
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.getByLabel('Betrag in Franken')).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByRole('textbox', { name: 'Zweck' })).toHaveValue('<b>Taxi</b> & Zug');
+
+    await page.getByLabel('Betrag in Franken').fill('40');
+    await page.getByRole('button', { name: 'Einreichen' }).click();
+    await expect(page.getByRole('button', { name: 'Einreichen' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Aktualisieren' })).toBeVisible();
+
+    // Fremde Personen sehen auch dieses Formular nicht.
+    await as(page, 'admin');
+    expect((await page.goto(url))?.status()).toBe(404);
+  });
+
+  test('der Durchlauf mit JavaScript verweist auf das Formular', async ({ page }) => {
+    await as(page, 'team');
+    await page.getByRole('button', { name: 'Spesen erfassen' }).click();
+    await page.getByRole('link', { name: 'Ohne JavaScript weiter' }).click();
+    await expect(page.getByRole('textbox', { name: 'Zweck' })).toBeVisible();
+  });
+});
+
 test('Rechte und CSRF: Seiten und API weisen ab', async ({ page }) => {
   await as(page, 'team');
   await expect(page.getByRole('link', { name: 'Workflows' })).toHaveCount(0);
@@ -219,6 +252,9 @@ for (const width of [320, 1280]) {
     await check('wf-runner [part~=card]');
 
     await as(page, 'team');
+    await page.getByRole('button', { name: 'Ohne JavaScript erfassen' }).click();
+    await page.getByRole('button', { name: 'Einreichen' }).click();
+    await check('.wf-errors');
     await submitExpenses(page, `Barrierefrei ${width}`);
     await as(page, 'leitung');
     await page.goto('/freigaben');

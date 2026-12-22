@@ -68,6 +68,8 @@ check "nur Backend: kein Frontend" backend=true frontend=false -- \
     EVENT=pull_request DRAFT=false CHANGED=$'backend/src/A.php'
 check "composer.* zählt zum Backend" backend=true frontend=false -- \
     EVENT=pull_request DRAFT=false CHANGED=$'composer.json'
+check ".gitattributes bestimmt das Composer-Paket" backend=true frontend=false -- \
+    EVENT=pull_request DRAFT=false CHANGED=$'.gitattributes'
 check "CI-Änderung prüft beides" backend=true frontend=true -- \
     EVENT=pull_request DRAFT=false CHANGED=$'.github/workflows/ci.yml'
 check "Push (nach Squash-Merge): nur Pakete" scope=packages backend=false tests=false -- EVENT=push
