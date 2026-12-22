@@ -191,8 +191,9 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 ### Behoben
 
 - **`api/index.php` (#45):** Eine Bootstrap-Datei darf auch `WorkflowEngine\Http\AccessResolverInterface` liefern.
-  Bisher galt nur der veraltete Name aus `Contracts`; der neue wurde übergangen, und es galt `WF_API_KEY` oder
-  `WF_API_OPEN`.
+  Bisher galt nur der veraltete Name aus `Contracts`; der neue wurde übergangen. Liefert die Datei ein Array, muss
+  es genau `[ApiServices, Resolver]` sein, sonst antwortet jede Anfrage mit 500 `configuration`. Bisher galt bei
+  einem ungültigen Resolver still `WF_API_KEY` oder `WF_API_OPEN`.
 - **Vorlagen (#45):** Zu lange ID (über 64 Zeichen), Name (255) oder Betreff (1024) ergibt 422 mit
   Meldung am Feld statt eines Datenbankfehlers. Bestehende Vorlagen bleiben lesbar.
 - **HTML-Editor, Baustein «2 Spalten» (#45):** Bleibt beim nächsten Öffnen zweispaltig, statt zur
