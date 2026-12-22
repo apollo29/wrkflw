@@ -48,6 +48,8 @@ export const MESSAGES_RUNNER_DE = {
   'error.network': 'Der Server ist nicht erreichbar. Bitte die Verbindung prüfen.',
   'error.unauthorized': 'Bitte anmelden.',
   'error.forbidden': 'Dafür fehlt das Recht.',
+  'error.session_expired':
+    'Die Sitzung ist abgelaufen. Bitte die Seite neu laden und es nochmals versuchen.',
   'error.not_found': 'Nicht gefunden.',
   'error.internal_error': 'Auf dem Server ist ein Fehler aufgetreten.',
   'error.unknown': 'Etwas hat nicht geklappt.',

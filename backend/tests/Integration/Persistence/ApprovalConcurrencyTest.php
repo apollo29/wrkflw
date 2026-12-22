@@ -107,6 +107,45 @@ final class ApprovalConcurrencyTest extends IntegrationTestCase
     }
 
     /**
+     * @return iterable<string, array{string}>
+     */
+    public static function backs(): iterable
+    {
+        yield 'mit Freigaben' => ['back'];
+        yield 'ohne Freigaben' => ['back-ohne-freigaben'];
+    }
+
+    /** «Zurück» mit demselben Schlüssel aus fünf Prozessen zugleich: ein Schritt, fünfmal dieselbe Antwort. */
+    #[DataProvider('backs')]
+    public function testBackWithTheSameKeyCountsOnce(string $command): void
+    {
+        $form = static fn (string $to): array => ['type' => 'interactive', 'ui' => ['back' => true], 'transitions' => [['to' => $to, 'event' => 'weiter']]];
+        $this->h->workflows->save(DefinitionParser::fromArray(['id' => 'kind', 'name' => 'K', 'startStep' => 'x', 'steps' => ['x' => $form('y'), 'y' => []]]), DefinitionStatus::Active);
+        $this->h->workflows->save(DefinitionParser::fromArray(['id' => 'eltern', 'name' => 'E', 'startStep' => 'a', 'steps' => [
+            'a' => $form('b'),
+            'b' => $form('kind'),
+            'kind' => ['action' => 'start_workflow', 'config' => ['workflowId' => 'kind', 'waitForCompletion' => true], 'transitions' => [['to' => 'ende']]],
+            'ende' => [],
+        ]]), DefinitionStatus::Active);
+        $children = $expected = [];
+        for ($i = 0; $i < self::INSTANCES; ++$i) {
+            $id = $this->h->engine->start('eltern')->id;
+            $this->h->engine->handleEvent($id, 'weiter');
+            $children[] = (string) $this->h->engine->handleEvent($id, 'weiter')->awaitedChildId();
+            $expected[] = "{$id} b";
+        }
+
+        foreach ($this->workers(array_fill(0, 5, [$command, 'k1', $children])) as $result) {
+            self::assertSame($expected, $result);
+        }
+        foreach ($expected as $line) {
+            $id = explode(' ', $line)[0];
+            self::assertSame('b', $this->h->workflows->findInstance($id)?->currentStep);
+            self::assertCount(1, array_keys($this->kinds($id), HistoryKind::Back, true));
+        }
+    }
+
+    /**
      * @return list<HistoryKind>
      */
     private function kinds(string $instanceId): array
@@ -138,10 +177,22 @@ final class ApprovalConcurrencyTest extends IntegrationTestCase
      */
     private function race(array $approvals, array $a, array $b): array
     {
+        $ids = static fn (string $decision): array => array_map(static fn (Approval $x): string => $decision === 'cancel' ? $x->instanceId : (string) $x->id, $approvals);
+        $results = $this->workers([[...$a, $ids($a[0])], [...$b, $ids($b[0])]]);
+
+        return [$results[0], $results[1]];
+    }
+
+    /**
+     * @param list<array{string, string, list<string>}> $calls Befehl, Person, IDs je Prozess
+     *
+     * @return list<list<string>>
+     */
+    private function workers(array $calls): array
+    {
         $start = (string) (microtime(true) + 0.5);
         $workers = [];
-        foreach ([$a, $b] as [$decision, $person]) {
-            $ids = array_map(static fn (Approval $x): string => $decision === 'cancel' ? $x->instanceId : (string) $x->id, $approvals);
+        foreach ($calls as [$decision, $person, $ids]) {
             $process = proc_open(
                 [PHP_BINARY, dirname(__DIR__, 2) . '/Support/approval-worker.php', $decision, $person, $start, implode(',', $ids)],
                 [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
@@ -161,6 +212,6 @@ final class ApprovalConcurrencyTest extends IntegrationTestCase
             $results[] = array_values(array_filter($decoded, is_string(...)));
         }
 
-        return [$results[0], $results[1]];
+        return $results;
     }
 }

@@ -8,21 +8,8 @@ use WorkflowEngine\Approval\Approval;
 use WorkflowEngine\Approval\OpenApproval;
 
 /** Ablage der Freigaben (ADR 18). */
-interface ApprovalRepositoryInterface
+interface ApprovalRepositoryInterface extends InstanceLockInterface
 {
-    /**
-     * Führt `$work` in einer Transaktion aus, in der dieser Durchlauf gesperrt ist: andere
-     * Aufrufe für denselben Durchlauf warten. `$work` liest seinen Stand selbst (erst nach
-     * der Sperre) und kann bei einem Deadlock wiederholt werden.
-     *
-     * @template T
-     *
-     * @param \Closure(): T $work
-     *
-     * @return T
-     */
-    public function exclusively(string $instanceId, \Closure $work): mixed;
-
     /** Speichert eine neue, offene Freigabe und gibt sie mit ihrer ID zurück. */
     public function request(Approval $approval): Approval;
 

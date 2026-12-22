@@ -2,7 +2,7 @@ import { html, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import { WfApiError, type WfApprovalApi } from '../api';
 import { WfElement } from '../element';
-import { baseStyles } from '../styles';
+import { baseStyles, listStyles } from '../styles';
 import { type ApprovalItem, type ApprovalList, subjectText } from './model';
 import { approvalStyles } from './styles';
 import type { WfApproval } from './wf-approval';
@@ -23,7 +23,7 @@ const DETAIL_PARTS =
  * Element die Freigabe an Ort und Stelle mit `<wf-approval>`, dessen Ereignisse weitersteigen.
  */
 export class WfApprovals extends WfElement {
-  static override readonly styles = [baseStyles, approvalStyles];
+  static override readonly styles = [baseStyles, listStyles, approvalStyles];
 
   static override readonly properties = {
     detailUrl: { attribute: 'detail-url' },
@@ -143,16 +143,7 @@ export class WfApprovals extends WfElement {
     }
     const list = this.#list;
     return html`
-      ${
-        this.#error === null
-          ? nothing
-          : html`<div class="banner" part="banner" role="alert">
-              <span>${this.t('runner.error', { message: this.#error })}</span>
-              <button type="button" part="button" @click=${() => void this.refresh()}>
-                ${this.t('runner.retry')}
-              </button>
-            </div>`
-      }
+      ${this.renderBanner(this.#error, () => this.refresh())}
       <section
         class="card"
         part="card"

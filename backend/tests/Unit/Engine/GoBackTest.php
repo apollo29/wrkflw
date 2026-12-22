@@ -116,4 +116,25 @@ final class GoBackTest extends TestCase
         // Der Rücksprung weckt den Eltern-Ablauf nicht über das Ende des Kindes.
         self::assertNotContains('subworkflow_done', $this->h->repo->historyKinds($parentId));
     }
+
+    /** Ein alter Schlüssel nennt den Durchlauf, der weitergeht, auch über mehrere Ebenen. */
+    public function testALateRepeatFollowsUpToTheRunningAncestor(): void
+    {
+        $form = static fn (string $to): array => ['type' => 'interactive', 'ui' => ['back' => true], 'transitions' => [['to' => $to, 'event' => 'weiter']]];
+        $sub = static fn (string $id): array => ['action' => 'start_workflow', 'config' => ['workflowId' => $id, 'waitForCompletion' => true], 'transitions' => [['to' => 'ende']]];
+        $this->h->define(['id' => 'enkel', 'name' => 'E', 'startStep' => 'x', 'steps' => ['x' => $form('ende'), 'ende' => []]]);
+        $this->h->define(['id' => 'kind', 'name' => 'K', 'startStep' => 'x', 'steps' => ['x' => $form('sub'), 'sub' => $sub('enkel'), 'ende' => []]]);
+        $this->h->define(['id' => 'eltern', 'name' => 'P', 'startStep' => 'a', 'steps' => ['a' => $form('sub'), 'sub' => $sub('kind'), 'ende' => []]]);
+        $parent = $this->h->engine->start('eltern')->id;
+        $child = (string) $this->h->engine->handleEvent($parent, 'weiter')->awaitedChildId();
+        $grandchild = (string) $this->h->engine->handleEvent($child, 'weiter')->awaitedChildId();
+
+        self::assertSame($child, $this->h->engine->goBack($grandchild, 'k1')->id);
+        self::assertSame($child, $this->h->engine->goBack($grandchild, 'k1')->id);
+        self::assertSame($parent, $this->h->engine->goBack($child, 'k2')->id);
+        self::assertSame($parent, $this->h->engine->goBack($grandchild, 'k1')->id);
+
+        $this->h->engine->cancel($parent);
+        self::assertSame($parent, $this->h->engine->goBack($grandchild, 'k1')->id);
+    }
 }

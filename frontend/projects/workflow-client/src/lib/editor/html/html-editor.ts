@@ -12,70 +12,23 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { Editor } from '@tiptap/core';
-import Image from '@tiptap/extension-image';
-import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
-import TextAlign from '@tiptap/extension-text-align';
-import StarterKit from '@tiptap/starter-kit';
+import type { Editor } from '@tiptap/core';
 import { WF_CONFIG } from '../../config/config';
 import { WfI18n, WfTranslatePipe } from '../../i18n/i18n';
 import { WfButton } from '../../ui/button';
 import { WfIcon } from '../../ui/icon';
+import { emailifyHtml, previewDocument, previewHtml } from './email-extensions';
 import {
-  Column,
-  Columns,
-  EmailButton,
-  emailifyHtml,
-  PlaceholderHighlight,
-  previewDocument,
-  previewHtml,
-} from './email-extensions';
+  createHtmlEditor,
+  type HtmlCommand,
+  PLACEHOLDER_NAME,
+  runHtmlCommand,
+  safeHref,
+  safeImageSrc,
+  setHtml,
+} from './html-document';
 
 type Bar = 'link' | 'button' | 'image' | null;
-type Command =
-  | 'bold'
-  | 'italic'
-  | 'underline'
-  | 'strike'
-  | 'h2'
-  | 'h3'
-  | 'bulletList'
-  | 'orderedList'
-  | 'blockquote'
-  | 'left'
-  | 'center'
-  | 'right'
-  | 'clear'
-  | 'undo'
-  | 'redo'
-  | 'rule'
-  | 'columns'
-  | 'table'
-  | 'rowAdd'
-  | 'rowDelete'
-  | 'colAdd'
-  | 'colDelete'
-  | 'headerRow'
-  | 'tableDelete';
-
-/** Nur http(s), mailto und Platzhalter als Ziel; alles andere wird nicht übernommen. */
-export function safeHref(raw: string): string | null {
-  const href = raw.trim();
-  if (href === '') {
-    return null;
-  }
-  return /^(https?:\/\/|mailto:|\{\{[\w.]+\}\})/i.test(href) ? href : null;
-}
-
-/** Bilder nur über `https:` (oder Platzhalter); keine Daten-URLs in E-Mails. */
-export function safeImageSrc(raw: string): string | null {
-  const src = raw.trim();
-  return /^(https:\/\/|\/(?!\/)|\{\{[\w.]+\}\})/i.test(src) ? src : null;
-}
-
-/** Erlaubte Namen für «eigener Platzhalter». */
-export const PLACEHOLDER_NAME = /^[\w.]+$/;
-
 /**
  * HTML-Editor für Vorlagen und E-Mail-Inhalte (9.11, TipTap 3): Werkzeugleiste in Gruppen,
  * Platzhalter, Bild, Button, Trenner, «2 Spalten», E-Mail-taugliche Tabellen, HTML-Quelltext
@@ -515,30 +468,13 @@ export class WfHtmlEditor {
       }
     });
     afterNextRender(() => {
-      this.editor = new Editor({
+      this.editor = createHtmlEditor({
         element: this.host().nativeElement,
         editable: !this.disabled(),
-        extensions: [
-          StarterKit.configure({ link: { openOnClick: false, autolink: true } }),
-          TextAlign.configure({ types: ['heading', 'paragraph'] }),
-          Image.configure({
-            inline: false,
-            allowBase64: false,
-            HTMLAttributes: { style: 'max-width:100%;height:auto;' },
-          }),
-          Table.configure({ resizable: false }),
-          TableRow,
-          TableHeader,
-          TableCell,
-          PlaceholderHighlight,
-          EmailButton,
-          Columns,
-          Column,
-        ],
-        content: this.value() || '<p></p>',
-        onUpdate: ({ editor }) => {
+        html: this.value(),
+        onUpdate: (html) => {
           if (!this.applying) {
-            this.value.set(emailifyHtml(editor.getHTML()));
+            this.value.set(html);
           }
           this.tick.update((n) => n + 1);
         },
@@ -550,7 +486,7 @@ export class WfHtmlEditor {
       const editor = this.editor;
       if (editor && emailifyHtml(editor.getHTML()) !== value) {
         this.applying = true;
-        editor.commands.setContent(value || '<p></p>', { emitUpdate: false });
+        setHtml(editor, value);
         this.applying = false;
         this.tick.update((n) => n + 1);
       }
@@ -572,86 +508,9 @@ export class WfHtmlEditor {
       : this.editor.isActive(nameOrAttrs);
   }
 
-  run(command: Command): void {
-    const c = this.editor?.chain().focus();
-    if (!c) {
-      return;
-    }
-    switch (command) {
-      case 'bold':
-        c.toggleBold().run();
-        break;
-      case 'italic':
-        c.toggleItalic().run();
-        break;
-      case 'underline':
-        c.toggleUnderline().run();
-        break;
-      case 'strike':
-        c.toggleStrike().run();
-        break;
-      case 'h2':
-        c.toggleHeading({ level: 2 }).run();
-        break;
-      case 'h3':
-        c.toggleHeading({ level: 3 }).run();
-        break;
-      case 'bulletList':
-        c.toggleBulletList().run();
-        break;
-      case 'orderedList':
-        c.toggleOrderedList().run();
-        break;
-      case 'blockquote':
-        c.toggleBlockquote().run();
-        break;
-      case 'left':
-      case 'center':
-      case 'right':
-        c.setTextAlign(command).run();
-        break;
-      case 'clear':
-        c.unsetAllMarks().clearNodes().run();
-        break;
-      case 'undo':
-        c.undo().run();
-        break;
-      case 'redo':
-        c.redo().run();
-        break;
-      case 'rule':
-        c.setHorizontalRule().run();
-        break;
-      case 'columns':
-        c.insertContent({
-          type: 'columns',
-          content: [
-            { type: 'column', content: [{ type: 'paragraph' }] },
-            { type: 'column', content: [{ type: 'paragraph' }] },
-          ],
-        }).run();
-        break;
-      case 'table':
-        c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
-        break;
-      case 'rowAdd':
-        c.addRowAfter().run();
-        break;
-      case 'rowDelete':
-        c.deleteRow().run();
-        break;
-      case 'colAdd':
-        c.addColumnAfter().run();
-        break;
-      case 'colDelete':
-        c.deleteColumn().run();
-        break;
-      case 'headerRow':
-        c.toggleHeaderRow().run();
-        break;
-      case 'tableDelete':
-        c.deleteTable().run();
-        break;
+  run(command: HtmlCommand): void {
+    if (this.editor) {
+      runHtmlCommand(this.editor, command);
     }
   }
 
@@ -748,7 +607,9 @@ export class WfHtmlEditor {
     }
     this.source.set(false);
     const html = this.sourceDraft();
-    this.editor?.commands.setContent(html || '<p></p>', { emitUpdate: false });
+    if (this.editor) {
+      setHtml(this.editor, html);
+    }
     this.value.set(emailifyHtml(this.editor?.getHTML() ?? html));
   }
 

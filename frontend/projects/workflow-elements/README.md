@@ -1,12 +1,17 @@
 # @apollo29/workflow-elements
 
 Web Components der Workflow-Engine für Hosts mit und ohne Framework (Blade, Hotwire, Lit,
-Angular). Ein ESM-Bundle, Lit und DOMPurify inbegriffen; der Host baut nichts. Bisher enthalten:
-`<wf-runner>`, `<wf-approvals>` und `<wf-approval>`. Hintergrund: `docs/adr/0019-client-architektur-v4.md`.
+Angular). Fertige ESM-Bundles, der Host baut nichts. Hintergrund:
+`docs/adr/0019-client-architektur-v4.md`.
+
+| Datei | Import | Elemente |
+| --- | --- | --- |
+| `wf-elements.js` | `@apollo29/workflow-elements` | `<wf-runner>`, `<wf-approvals>`, `<wf-approval>`, `<wf-overview>` |
+| `wf-templates.js` | `@apollo29/workflow-elements/templates` | `<wf-templates>` mit HTML-Editor (TipTap), fünfmal so gross |
 
 ## Einbinden
 
-Das Bundle `wf-elements.js` hängt mit Prüfsumme an jedem GitHub-Release `client-vX.Y.Z` und steckt im
+Die Bundles hängen mit Prüfsummen an jedem GitHub-Release `client-vX.Y.Z` und stecken im
 npm-Paket (GitHub Packages, Token mit `read:packages`). Selbst ausliefern, z. B. unter `public/`:
 
 ```blade
@@ -27,12 +32,13 @@ npm-Paket (GitHub Packages, Token mit `read:packages`). Selbst ausliefern, z. B.
 
 `headers` ist eine Funktion, damit das Token nach einer Turbo-Navigation nicht veraltet. Die Header
 gehen nur an `api-base`. Stile liegen in `adoptedStyleSheets`; eine strenge Content-Security-Policy
-braucht dafür keine Ausnahme.
+braucht dafür keine Ausnahme. Die Lizenztexte der enthaltenen Bibliotheken stehen in
+`THIRD-PARTY-LICENSES.txt`; wer die Bundles weitergibt, liefert sie mit.
 
 ## Einstellungen
 
 `configureWorkflowElements()` gilt für die ganze Seite, die Property `config` für ein Element (sie
-geht vor). Beides darf nach dem Einhängen kommen.
+geht vor). Beides darf nach dem Einhängen kommen und gilt für beide Bundles.
 
 | Einstellung | Bedeutung |
 | --- | --- |
@@ -40,9 +46,10 @@ geht vor). Beides darf nach dem Einhängen kommen.
 | `headers` | `() => ({…})`, auch asynchron |
 | `credentials` | Cookies, Standard `same-origin` |
 | `uploadFile` | `(file, {handler, instanceId, step, field}) => Promise<{value} \| {rejected}>`; ohne sie zeigt ein Datei-Feld nur einen Hinweis |
-| `messages` | ersetzt einzelne Texte; Schlüssel in `MESSAGES_ELEMENTS_DE` |
+| `messages` | ersetzt einzelne Texte; Schlüssel in `MESSAGES_ELEMENTS_DE` und `MESSAGES_TEMPLATES` |
+| `uploadImage` | `(file) => Promise<string>`: Adresse eines Bildes für eine Vorlage, `https://…` oder `/…`; ohne sie gibt es nur «Bild-URL» |
 | `fileUrl` | `({approvalId, instanceId, step, field, value}) => string \| null`: Adresse einer eingereichten Datei für `<wf-approval>`; ohne sie steht nur «Datei vorhanden» |
-| `api` | eigener Zugang zur API statt `fetch`; es genügt, was die Elemente der Seite brauchen (`WfRunnerApi`, `WfApprovalApi`) |
+| `api` | eigener Zugang zur API statt `fetch`; es genügt, was die Elemente der Seite brauchen (`WfRunnerApi`, `WfApprovalApi`, `WfOverviewApi`, `WfTemplatesApi`) |
 
 ## `<wf-runner>`
 
@@ -58,7 +65,15 @@ Die Ereignisse steigen auf und verlassen das Shadow DOM, z. B. für Stimulus:
 `data-action="wf-finished->order#reload"`.
 
 «Ein Schritt zurück» kann aus einem Unter-Ablauf in den Eltern-Ablauf führen. Das Element zeigt ihn
-dann an und setzt sein Attribut `instance-id` darauf.
+dann an und setzt sein Attribut `instance-id` darauf. Lädt die Person die Seite neu und der Host
+rendert sie wieder mit der alten ID, steht dort «Der Ablauf wurde abgebrochen.» Steht die ID in der
+Adresse, passt der Host sie darum an; `wf-step-change` nennt die neue:
+
+```js
+document.addEventListener('wf-step-change', ({ detail }) => {
+  history.replaceState(history.state, '', `/antraege/${encodeURIComponent(detail.instanceId)}`);
+});
+```
 
 ## `<wf-approvals>` und `<wf-approval>`
 
@@ -85,6 +100,49 @@ Rückfrage und Kommentar.
 Rolle, Vier-Augen-Prinzip und verborgene Felder prüft der Server; das Element zeigt nur, was er
 liefert. Auch den Zugriff auf eine Datei hinter `fileUrl` muss der Host prüfen.
 
+## `<wf-overview>`
+
+```html
+<wf-overview api-base="/api/wrkflw" new-url="/workflows/neu"
+  editor-url="/workflows/{id}" version-url="/workflows/{id}/v/{version}"></wf-overview>
+```
+
+Alle Abläufe mit Suche, Status, Durchläufen und älteren Versionen; entfernen lässt sich, worauf kein
+Durchlauf mehr verweist. Die Adressen sind freiwillig: Ohne sie stehen Texte statt Links da. Die API
+verlangt hier und bei `<wf-templates>` das Admin-Recht; Seiten damit schützt der Host zusätzlich.
+
+| | |
+| --- | --- |
+| Attribute | `api-base`, `editor-url`, `version-url`, `new-url` |
+| Methode | `refresh()` |
+| `::part` | `card`, `title`, `link`, `link-new`, `filters`, `field`, `field-label`, `input`, `list`, `item`, `row`, `thumbnail`, `name`, `pill`, `older`, `text`, `hint`, `error`, `notice`, `actions`, `button`, `button-older`, `button-remove`, `button-danger`, `dialog`, `dialog-title`, `banner` |
+
+## `<wf-templates>`
+
+```html
+<script type="module" src="/vendor/wrkflw/wf-templates.js" nonce="{{ $nonce }}"></script>
+<wf-templates api-base="/api/wrkflw" type="email" template-id="antrag-ok"
+  editor-url="/workflows/{id}" version-url="/workflows/{id}/v/{version}"></wf-templates>
+```
+
+Vorlagen für E-Mails und Seiten: Liste, HTML-Editor, Vorschau mit Beispielwerten und die Abläufe, die
+eine Vorlage verwenden. `type` und `template-id` nennen, was offen ist; das Element führt sie nach.
+
+| | |
+| --- | --- |
+| Attribute | `api-base`, `type` (`email`, `page`), `template-id`, `editor-url`, `version-url` |
+| Property | `dirty` (nur lesen): Es gibt ungespeicherte Änderungen |
+| Methoden | `save()`, `refresh()` |
+| Ereignis | `wf-template-change`; `detail`: `{templateId, type}`, z. B. für die Adresse der Seite |
+| `::part` | `card`, `title`, `layout`, `list`, `item`, `link`, `form`, `subtitle`, `field`, `field-label`, `input`, `hint`, `error`, `text`, `usage`, `notice`, `actions`, `button`, `button-new`, `button-primary`, `button-danger`, `dialog`, `dialog-title`, `banner`; vom HTML-Editor `editor`, `toolbar`, `content`, `source`, `bar`, `preview`, `label` |
+
+Ungespeicherte Änderungen schützt eine Rückfrage beim Wechsel der Vorlage, beim Schliessen der Seite
+und bei einem Turbo-Besuch. Den Zurück-Knopf des Browsers kann Turbo nicht aufhalten. Andere Router
+fragen vorher `dirty` ab.
+
+Bilder zeigt der Browser nur, wenn die Content-Security-Policy ihre Adressen erlaubt (`img-src`).
+Aus der Zwischenablage eingefügte Inline-Stile verwirft der Browser unter einer strengen Policy.
+
 ## Gestalten
 
 Schrift und Textfarbe erbt das Element; ohne Tokens gelten die Systemfarben des Browsers.
@@ -100,7 +158,13 @@ wf-runner::part(title) { font-size: 1.5rem; }
 
 Weitere Tokens: `--wfb-bg`, `--wfb-text`, `--wfb-text-muted`, `--wfb-primary-fg`, `--wfb-border`,
 `--wfb-border-strong`, `--wfb-radius-sm`, `--wfb-err-fg`, `--wfb-err-bg`, `--wfb-err-bd`,
-`--wfb-space-1` bis `--wfb-space-4`.
+`--wfb-space-1` bis `--wfb-space-4`; in der Übersicht `--wfb-radius-full`, `--wfb-ok-*` und die Farben
+der Schritt-Arten (`--wfb-auto-fg`, `--wfb-int-fg`, …), im HTML-Editor `--wfb-primary-soft`.
+
+## Abgelaufene Sitzung
+
+Antwortet der Host mit 419 (Laravel, CSRF-Token abgelaufen), bitten die Elemente, die Seite neu zu
+laden. Eingaben im Element gehen dabei verloren.
 
 ## Turbo
 
@@ -111,4 +175,4 @@ Eingabe wird nicht abgebrochen. Ohne JavaScript:
 ## Entwickeln
 
 `npm run build:elements` und `npm run test:elements` in `frontend/`; im Browser prüft
-`e2e/elements.spec.ts` das fertige Bundle.
+`e2e/elements*.spec.ts` die fertigen Bundles.

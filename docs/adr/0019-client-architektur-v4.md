@@ -57,7 +57,11 @@ Bis Teil 5 laufen die Angular-Komponenten unverändert; die Demo bleibt nach jed
 - Fertiges ESM-Bundle, Lit inbegriffen, einbindbar über `<script type="module">` oder eine
   Import-Map; dazu das npm-Paket. Ein Host baut nichts. Das Bundle hängt samt
   SHA-256-Prüfsumme auch am GitHub-Release, weil GitHub Packages selbst zum Lesen ein Token verlangt.
-- Der Editor (TipTap) ist ein eigener Einstieg; wer nur den Runner braucht, lädt ihn nicht.
+- Was TipTap braucht, ist ein eigener Einstieg: `wf-templates.js` (rund 530 KB, 165 KB gezippt)
+  neben `wf-elements.js` (rund 110 KB). Wer nur den Runner braucht, lädt es nicht. Jeder Einstieg ist
+  eine Datei für sich und bringt Lit selbst mit; das kostet wenig, und ein Host liefert keine
+  Teildateien mit wechselnden Namen aus. Die Einstellungen liegen deshalb auf der Seite
+  (`Symbol.for`), nicht im Modul: Ein Aufruf gilt für alle Einstiege.
 - Engine, Elemente und Angular-Client tragen dieselbe Hauptversion.
 
 ### Einbinden
@@ -80,6 +84,7 @@ Bis Teil 5 laufen die Angular-Komponenten unverändert; die Demo bleibt nach jed
   Token gelten die Systemfarben des Browsers (`Field`, `ButtonFace`, …).
 - Spalten über Container Queries wie in ADR 12, nutzbar ab 320 px Breite.
 - Stile über `adoptedStyleSheets`, damit eine strenge Content-Security-Policy keine Ausnahme braucht.
+  Inline-Stile aus Vorlagen (Ausrichtung, Tabellenrahmen) setzt der HTML-Editor über das CSSOM.
 
 ### Sicherheit
 
@@ -87,6 +92,8 @@ Bis Teil 5 laufen die Angular-Komponenten unverändert; die Demo bleibt nach jed
 - Einzige Stelle mit HTML ist die Seitenvorlage (`ui.template`). Angular bereinigt sie heute
   selbst, Lit nicht. Platzhalterwerte werden escapt, danach geht das Ergebnis durch DOMPurify.
   Ein Test lässt `unsafeHTML` an keiner anderen Stelle zu.
+- Die Vorschau in `<wf-templates>` zeigt den Inhalt einer Vorlage unverändert, aber in einem
+  `iframe` mit `sandbox` ohne `allow-scripts`; darin läuft nichts.
 - Heikle Felder zeigt die Oberfläche als verborgen. Den Wert bekommt sie gar nicht erst (ADR 18).
 
 ### Formulare ohne JavaScript
@@ -149,5 +156,6 @@ laufen im bestehenden Frontend-Job, ohne neuen CI-Job (#53).
   beiden Stellen zu beheben.
 - Datenquellen, Veröffentlichungen, Instanzliste und Rahmen (`wf-admin-shell`) bleiben in 4.0
   Angular; #45 nennt sie nicht. Hosts ohne Angular haben dafür nur die API.
-- Neue Abhängigkeiten im Client: `lit` und `dompurify`, fest versioniert und im Bundle enthalten.
+- Neue Abhängigkeiten im Client: `lit` und `dompurify`, fest versioniert und im Bundle enthalten; TipTap
+  steckt nur in `wf-templates.js`. Die Lizenztexte liegen dem Paket bei.
 - Wer eine eigene Oberfläche baut, hat mit dem Vertrag eine feste Grundlage.

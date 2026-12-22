@@ -291,6 +291,24 @@ describe('WfWorkflowRunner', () => {
     http.verify();
   });
 
+  it('wiederholt «Zurück» nach verlorener Antwort mit demselben Schlüssel', async () => {
+    const { fixture, el } = setup();
+    await answerStep(fixture, { ...STEP, ui: {}, canGoBack: true });
+    el.querySelector<HTMLButtonElement>('[data-testid="runner-back"]')!.click();
+    const first = http.expectOne('/api/instances/i-1/back');
+    first.error(new ProgressEvent('error'));
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+    el.querySelector<HTMLButtonElement>('wf-banner button')!.click();
+    const second = http.expectOne('/api/instances/i-1/back');
+    expect(second.request.headers.get('Idempotency-Key')).toBe(
+      first.request.headers.get('Idempotency-Key'),
+    );
+    second.flush({ id: 'i-1', status: 'waiting_event', currentStep: 'vorher' });
+    await answerStep(fixture, { ...STEP, step: 'vorher', ui: { title: 'Vorher' } });
+    expect(el.querySelector('h2')?.textContent).toBe('Vorher');
+  });
+
   it('marks a required checkbox and shows the rejection next to it (ADR 15)', async () => {
     const { fixture, el } = setup();
     const step: CurrentStep = {

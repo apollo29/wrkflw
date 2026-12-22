@@ -286,6 +286,24 @@ describe('<wf-runner>', () => {
     expect((el.renderRoot as ShadowRoot).activeElement).toBe($('h2'));
   });
 
+  it('wiederholt «Zurück» nach verlorener Antwort mit demselben Schlüssel', async () => {
+    const parent = { ...STEP, instanceId: 'eltern', step: 'frage', ui: { title: 'Frage' } };
+    const api = fakeApi({ ...STEP, canGoBack: true }, parent);
+    api.back
+      .mockRejectedValueOnce(new WfApiError(0, 'network'))
+      .mockResolvedValueOnce({ id: 'eltern' });
+    await mount(api);
+    $('.back').click();
+    await settle();
+    $('[role="alert"] button').click();
+    await settle();
+    await settle();
+    const [first, second] = api.back.mock.calls;
+    expect(second).toEqual(first);
+    expect(api.sendEvent).not.toHaveBeenCalled();
+    expect($('h2').textContent).toBe('Frage');
+  });
+
   it('wartet auf Einstellungen, die erst nach dem Einhängen kommen', async () => {
     el = document.createElement('wf-runner');
     el.setAttribute('instance-id', 'i-1');

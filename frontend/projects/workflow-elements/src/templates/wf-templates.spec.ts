@@ -1,0 +1,373 @@
+import './index';
+import type { DefinitionSummary, Template } from '../../../workflow-client/src/lib/api/models';
+import { WfApiError, type WfElementsApi } from '../api';
+import type { WfElementsConfig } from '../config';
+import type { WfTemplateEventDetail, WfTemplates } from './wf-templates';
+
+// jsdom misst nichts; ProseMirror fragt beim Scrollen zur Auswahl nach Rechtecken.
+for (const proto of [Range.prototype, Text.prototype, Element.prototype] as unknown as Range[]) {
+  proto.getClientRects ??= () => [] as unknown as DOMRectList;
+  proto.getBoundingClientRect ??= () => new DOMRect();
+}
+// ProseMirror hält jsdom für Safari und fragt die Auswahl darüber ab.
+document.execCommand ??= () => false;
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.setAttribute('open', '');
+};
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+  if (this.open) {
+    this.removeAttribute('open');
+    this.dispatchEvent(new Event('close'));
+  }
+};
+
+const OK: Template = {
+  id: 'antrag-ok',
+  name: 'Antrag <b>ok</b>',
+  type: 'email',
+  subject: 'Hallo {{name}} & {{x}}',
+  body: '<p style="text-align: right">Text</p>',
+};
+const PAGE: Template = { id: 'info', name: 'Info', type: 'page', subject: '', body: '<p>Info</p>' };
+
+function fakeApi() {
+  const store = new Map([OK, PAGE].map((t) => [t.id, t]));
+  return {
+    store,
+    templates: vi.fn<WfElementsApi['templates']>((type) =>
+      Promise.resolve({ templates: [...store.values()].filter((t) => t.type === type) }),
+    ),
+    loadTemplate: vi.fn<WfElementsApi['loadTemplate']>((id) => {
+      const t = store.get(id);
+      return t ? Promise.resolve(t) : Promise.reject(new WfApiError(404, 'not_found'));
+    }),
+    saveTemplate: vi.fn<WfElementsApi['saveTemplate']>((id, t) => {
+      store.set(id, { id, ...t });
+      return Promise.resolve({ id, ...t });
+    }),
+    deleteTemplate: vi.fn<WfElementsApi['deleteTemplate']>((id) => {
+      store.delete(id);
+      return Promise.resolve();
+    }),
+    templateUsage: vi.fn<WfElementsApi['templateUsage']>((id) =>
+      Promise.resolve({
+        usage:
+          id === OK.id
+            ? [
+                { definitionId: 'antrag', version: 3, step: 'mail' },
+                { definitionId: 'antrag', version: 2, step: 'mail' },
+              ]
+            : [],
+      }),
+    ),
+    definitions: vi.fn<WfElementsApi['definitions']>(() =>
+      Promise.resolve({
+        definitions: [{ id: 'antrag', name: 'Antrag', version: 3 } as DefinitionSummary],
+      }),
+    ),
+    definitionVersion: vi.fn<WfElementsApi['definitionVersion']>((id, version) =>
+      version === 3
+        ? Promise.resolve({
+            id,
+            version,
+            status: 'active',
+            readOnly: false,
+            updatedAt: '',
+            definition: {
+              name: 'Antrag',
+              startStep: 'a',
+              inputs: [{ name: 'name', label: 'Name', beispiel: 'Anna' }],
+              steps: [{ name: 'a', type: 'automatic', transitions: [] }],
+            },
+          })
+        : Promise.reject(new WfApiError(500, 'internal_error')),
+    ),
+  };
+}
+
+const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 5));
+
+afterEach(() => document.body.replaceChildren());
+
+describe('<wf-templates>', () => {
+  let el: WfTemplates;
+  let events: WfTemplateEventDetail[];
+  const $ = <T extends Element = HTMLElement>(selector: string): T =>
+    el.renderRoot.querySelector<T>(selector)!;
+  const field = () => $('wf-html-field');
+  const inField = <T extends Element = HTMLElement>(selector: string): T =>
+    (field() as HTMLElement).shadowRoot!.querySelector<T>(selector)!;
+  const text = (): string => (el.renderRoot.textContent ?? '').replace(/\s+/g, ' ');
+  const type = (selector: string, value: string): void => {
+    const input = $<HTMLInputElement>(selector);
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+  };
+  /** Ändert den Inhalt über den Quelltext. */
+  async function source(html: string): Promise<void> {
+    if (!inField('textarea')) {
+      inField('[data-toggle=source]').click();
+      await settle();
+    }
+    const area = inField<HTMLTextAreaElement>('textarea');
+    area.value = html;
+    area.dispatchEvent(new Event('input'));
+  }
+  const save = async (): Promise<void> => {
+    $('form').dispatchEvent(new Event('submit', { cancelable: true }));
+    await settle();
+  };
+
+  async function mount(
+    api: Partial<WfElementsApi>,
+    attributes: Record<string, string> = {},
+    config: WfElementsConfig = {},
+  ): Promise<void> {
+    events = [];
+    el = document.createElement('wf-templates');
+    Object.entries(attributes).forEach(([k, v]) => el.setAttribute(k, v));
+    el.config = { ...config, api };
+    el.addEventListener('wf-template-change', (e) =>
+      events.push((e as CustomEvent<WfTemplateEventDetail>).detail),
+    );
+    document.body.append(el);
+    await settle();
+  }
+
+  it('öffnet eine Vorlage aus der Liste mit Verwendung, Vorschlägen und Betreff', async () => {
+    await mount(fakeApi(), { 'version-url': '/w/{id}/v/{version}' });
+    expect(text()).toContain('Wähle eine Vorlage');
+    expect($('[data-template]').textContent.trim()).toBe('Antrag <b>ok</b>');
+    $('[data-template]').click();
+    await settle();
+    expect(events).toEqual([{ templateId: 'antrag-ok', type: 'email' }]);
+    expect(el.getAttribute('template-id')).toBe('antrag-ok');
+    expect($('[data-template]').getAttribute('aria-current')).toBe('true');
+    expect($<HTMLInputElement>('#template-id').readOnly).toBe(true);
+    expect($('[data-subject-preview]').textContent.trim()).toBe(
+      'Betreff: Hallo Anna & [Beispielwert x]',
+    );
+    expect($('.usage').textContent.replace(/\s+/g, ' ')).toContain('Antrag · v2 · mail');
+    expect(
+      [...el.renderRoot.querySelectorAll('.usage a')].map((a) => a.getAttribute('href')),
+    ).toEqual(['/w/antrag/v/2']);
+    expect([...inField('select').querySelectorAll('option')].map((o) => o.value)).toEqual([
+      '',
+      'name',
+    ]);
+    expect(el.dirty).toBe(false);
+  });
+
+  it('zeigt mit template-id gleich die Vorlage, auch wenn die Art nicht stimmt', async () => {
+    const api = fakeApi();
+    await mount(api, { 'template-id': 'info' });
+    expect(el.getAttribute('type')).toBe('page');
+    expect(el.renderRoot.querySelector('#template-subject')).toBeNull();
+    expect($('[data-template]').dataset['template']).toBe('info');
+    expect(api.loadTemplate).toHaveBeenCalledTimes(1);
+    expect(events).toEqual([]);
+  });
+
+  it('formatiert über die Werkzeuge und fügt Platzhalter ein', async () => {
+    await mount(fakeApi(), { 'template-id': 'antrag-ok' });
+    const right = inField('[data-command=right]');
+    expect(right.getAttribute('aria-pressed')).toBe('true');
+    inField('[data-command=center]').click();
+    await settle();
+    expect(right.getAttribute('aria-pressed')).toBe('false');
+    const select = inField<HTMLSelectElement>('select');
+    select.value = 'name';
+    select.dispatchEvent(new Event('change'));
+    await settle();
+    expect(inField('.wf-ph').textContent).toBe('{{name}}');
+    expect(el.dirty).toBe(true);
+    inField('[data-toggle=source]').click();
+    await settle();
+    expect(inField<HTMLTextAreaElement>('textarea').value).toContain('text-align: center');
+  });
+
+  it('nimmt nur sichere Adressen an und nutzt den Bild-Upload des Hosts', async () => {
+    const uploadImage = vi.fn(() => Promise.resolve('javascript:x()'));
+    await mount(fakeApi(), { 'template-id': 'info' }, { uploadImage });
+    inField('[data-bar=image]').click();
+    await settle();
+    const url = inField<HTMLInputElement>('#bar-url');
+    url.value = 'data:image/png;base64,AAA';
+    url.dispatchEvent(new Event('input'));
+    inField('form').dispatchEvent(new Event('submit', { cancelable: true }));
+    await settle();
+    expect(url.getAttribute('aria-invalid')).toBe('true');
+    const file = inField<HTMLInputElement>('input[type=file]');
+    Object.defineProperty(file, 'files', { value: [new File(['x'], 'a.png')] });
+    file.dispatchEvent(new Event('change'));
+    await settle();
+    expect(uploadImage).toHaveBeenCalledTimes(1);
+    expect(inField('.content img')).toBeNull();
+    expect(inField('p.error')).not.toBeNull();
+  });
+
+  it('speichert, was im Quelltext steht, ohne ihn erst zu schliessen', async () => {
+    const api = fakeApi();
+    await mount(api, { 'template-id': 'info' });
+    await source('<p>Neu</p>');
+    await save();
+    expect(api.saveTemplate).toHaveBeenCalledExactlyOnceWith('info', {
+      name: 'Info',
+      type: 'page',
+      subject: '',
+      body: '<p>Neu</p>',
+    });
+    expect($('[part=notice]').textContent).toBe('Gespeichert: info.');
+    expect(el.dirty).toBe(false);
+  });
+
+  it('legt eine neue Vorlage an und überschreibt keine bestehende', async () => {
+    const api = fakeApi();
+    await mount(api);
+    $('[data-new]').click();
+    await settle();
+    await save();
+    expect($('#id-error').textContent).toBe('Bitte eine ID angeben.');
+    type('#template-id', 'mit leer');
+    await save();
+    expect($('#id-error').textContent).toContain('Buchstaben, Ziffern');
+    // `info` ist eine Seite und steht darum nicht in der Liste der E-Mails.
+    type('#template-id', 'info');
+    await save();
+    expect($('#id-error').textContent).toBe('Diese ID gibt es schon.');
+    expect(api.saveTemplate).not.toHaveBeenCalled();
+    type('#template-id', 'neu');
+    await save();
+    expect(api.saveTemplate).toHaveBeenCalledTimes(1);
+    expect(api.store.get('neu')).toMatchObject({ name: 'neu', type: 'email' });
+    expect(events.at(-1)).toEqual({ templateId: 'neu', type: 'email' });
+    expect($('[data-template="neu"]').getAttribute('aria-current')).toBe('true');
+    expect($<HTMLInputElement>('#template-id').readOnly).toBe(true);
+  });
+
+  it('prüft die ID nicht als frei, wenn die Prüfung scheitert', async () => {
+    const api = fakeApi();
+    await mount(api);
+    $('[data-new]').click();
+    await settle();
+    type('#template-id', 'neu');
+    api.loadTemplate.mockRejectedValueOnce(new WfApiError(0, 'network'));
+    await save();
+    expect(api.saveTemplate).not.toHaveBeenCalled();
+    expect($('[role=alert]').textContent).toContain('nicht erreichbar');
+  });
+
+  it('behält, was während des Speicherns dazukam', async () => {
+    const api = fakeApi();
+    let done!: () => void;
+    api.saveTemplate.mockImplementationOnce(
+      (id, t) => new Promise((resolve) => (done = () => resolve({ id, ...t }))),
+    );
+    await mount(api, { 'template-id': 'info' });
+    type('#template-name', 'Eins');
+    await save();
+    type('#template-name', 'Zwei');
+    done();
+    await settle();
+    expect($<HTMLInputElement>('#template-name').value).toBe('Zwei');
+    expect(el.dirty).toBe(true);
+  });
+
+  it('fragt vor einem Wechsel nach offenen Änderungen, auch wenn der Host wechselt', async () => {
+    const api = fakeApi();
+    await mount(api, { 'template-id': 'antrag-ok' });
+    type('#template-name', 'Anders');
+    const select = $<HTMLSelectElement>('#type');
+    select.value = 'page';
+    select.dispatchEvent(new Event('change'));
+    await settle();
+    expect($('dialog').textContent).toContain('noch nicht gespeichert');
+    $('[data-cancel]').click();
+    await settle();
+    expect(select.value).toBe('email');
+    expect($<HTMLInputElement>('#template-name').value).toBe('Anders');
+
+    el.templateId = 'info';
+    await settle();
+    $('[data-cancel]').click();
+    await settle();
+    expect(el.templateId).toBe('antrag-ok');
+    expect(el.renderRoot.querySelector('dialog')).toBeNull();
+
+    el.templateId = 'info';
+    await settle();
+    $('[data-confirm]').click();
+    await settle();
+    expect($<HTMLInputElement>('#template-name').value).toBe('Info');
+    expect(el.type).toBe('page');
+  });
+
+  it('hält eine Turbo-Navigation und das Schliessen auf, solange etwas offen ist', async () => {
+    const visit = vi.fn();
+    vi.stubGlobal('Turbo', { visit });
+    const leave = (): Event => {
+      const event = new CustomEvent('turbo:before-visit', {
+        cancelable: true,
+        detail: { url: '/weg' },
+      });
+      document.dispatchEvent(event);
+      return event;
+    };
+    const unload = (): boolean =>
+      window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    await mount(fakeApi(), { 'template-id': 'info' });
+    expect(leave().defaultPrevented).toBe(false);
+    expect(unload()).toBe(true);
+    type('#template-name', 'Anders');
+    await settle();
+    expect(unload()).toBe(false);
+    expect(leave().defaultPrevented).toBe(true);
+    await settle();
+    $('[data-confirm]').click();
+    await settle();
+    expect(visit).toHaveBeenCalledExactlyOnceWith('/weg');
+    el.remove();
+    expect(unload()).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
+  it('löscht nach Rückfrage und nennt die Verwendungen', async () => {
+    const api = fakeApi();
+    await mount(api, { 'template-id': 'antrag-ok' });
+    api.deleteTemplate.mockRejectedValueOnce(new WfApiError(409, 'in_use', 'Wird noch verwendet.'));
+    $('[data-delete]').click();
+    await settle();
+    expect($('dialog').textContent).toContain('noch von 2 Schritt(en) verwendet');
+    $('[data-confirm]').click();
+    await settle();
+    expect($('[role=alert]').textContent).toBe('Wird noch verwendet.');
+    $('[data-delete]').click();
+    await settle();
+    $('[data-confirm]').click();
+    await settle();
+    expect($('[part=notice]').textContent).toBe('Gelöscht: antrag-ok.');
+    expect(events.at(-1)).toEqual({ templateId: null, type: 'email' });
+    expect(text()).toContain('Noch keine Vorlagen.');
+  });
+
+  it('behält offene Änderungen, wenn das Element auf der Seite verschoben wird', async () => {
+    await mount(fakeApi(), { 'template-id': 'info' });
+    await source('<p>Offen</p>');
+    const box = document.body.appendChild(document.createElement('div'));
+    box.append(el);
+    await settle();
+    expect(el.dirty).toBe(true);
+    expect(inField<HTMLTextAreaElement>('textarea').value).toBe('<p>Offen</p>');
+    expect(inField('.ProseMirror').textContent).toBe('Offen');
+  });
+
+  it('teilt die Einstellungen mit dem anderen Einstieg', async () => {
+    const a = await import('../config');
+    vi.resetModules();
+    const b = await import('../config');
+    expect(a.configureWorkflowElements).not.toBe(b.configureWorkflowElements);
+    a.configureWorkflowElements({ apiBase: '/geteilt' });
+    expect(b.sharedConfig().apiBase).toBe('/geteilt');
+    a.configureWorkflowElements({ apiBase: undefined });
+  });
+});

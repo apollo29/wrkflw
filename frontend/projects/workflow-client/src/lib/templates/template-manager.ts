@@ -11,12 +11,16 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom, map } from 'rxjs';
 import { WfApiError } from '../api/api-error';
-import type { DefinitionSummary, TemplateSummary, TemplateType, Usage } from '../api/models';
+import type {
+  DefinitionSummary,
+  DefinitionVersion,
+  TemplateSummary,
+  TemplateType,
+  Usage,
+} from '../api/models';
 import { WorkflowApi } from '../api/workflow-api';
-import { contextVariables } from '../editor/model/context-vars';
-import { fromDefinition } from '../editor/model/definition-mapping';
 import { WfHtmlEditor } from '../editor/html/html-editor';
-import { previewHtml } from '../editor/html/email-extensions';
+import { previewText } from '../editor/html/email-extensions';
 import { WfI18n, WfTranslatePipe } from '../i18n/i18n';
 import { wfBeforeUnload, wfConfirmDiscard, WfUnsavedChanges } from '../shell/unsaved-changes';
 import { WfBanner } from '../ui/banner';
@@ -25,9 +29,7 @@ import { WfDialogService } from '../ui/dialog';
 import { WfField } from '../ui/field';
 import { WfPill } from '../ui/pill';
 import { WfSegment, WfSegmentOption } from '../ui/segment';
-
-/** Wie im Backend (`TemplateController`). */
-export const TEMPLATE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
+import { TEMPLATE_ID_PATTERN, templateSuggestions } from './template-rules';
 
 interface Draft {
   readonly id: string;
@@ -267,11 +269,8 @@ export class WfTemplateManager implements WfUnsavedChanges {
   ]);
 
   protected readonly subjectPreview = computed(() =>
-    previewHtml(this.draft().subject, this.samples(), (name) =>
+    previewText(this.draft().subject, this.samples(), (name) =>
       this.i18n.t('html.sample', { name }),
-    ).replace(
-      /&(amp|lt|gt|quot|#39);/g,
-      (m) => ({ '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" })[m] ?? m,
     ),
   );
 
@@ -351,25 +350,18 @@ export class WfTemplateManager implements WfUnsavedChanges {
       const versions = [
         ...new Map(usage.map((u) => [`${u.definitionId}|${u.version}`, u])).values(),
       ];
-      const names = new Set<string>();
-      const samples: Record<string, string> = {};
+      const loaded: DefinitionVersion[] = [];
       for (const u of versions) {
         try {
-          const loaded = await firstValueFrom(
-            this.api.definitions.version(u.definitionId, u.version),
+          loaded.push(
+            await firstValueFrom(this.api.definitions.version(u.definitionId, u.version)),
           );
-          const model = fromDefinition({ ...loaded.definition, id: loaded.id });
-          contextVariables(model).forEach((v) => names.add(v.name));
-          model.inputs.forEach((i) => {
-            if (i.beispiel) {
-              samples[i.name] = i.beispiel;
-            }
-          });
         } catch {
           // Ohne Definition bleibt die Verwendung sichtbar, nur ohne Vorschläge.
         }
       }
-      this.placeholders.set([...names]);
+      const { placeholders, samples } = templateSuggestions(loaded);
+      this.placeholders.set(placeholders);
       this.samples.set(samples);
     } catch {
       this.usage.set([]);

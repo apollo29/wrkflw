@@ -25,27 +25,15 @@ use WorkflowEngine\Rest\Actor;
  */
 final readonly class DatabaseApprovalRepository implements ApprovalRepositoryInterface
 {
-    private const string FORMAT = 'Y-m-d H:i:s';
+    use LocksInstances;
 
-    /** Versuche bei Deadlock; `$work` liest seinen Stand jedes Mal neu. */
-    private const int ATTEMPTS = 3;
+    private const string FORMAT = 'Y-m-d H:i:s';
 
     public function __construct(
         private Connection $db,
         private ClockInterface $clock = new SystemClock(),
         private TableNames $names = new TableNames(),
     ) {
-    }
-
-    public function exclusively(string $instanceId, \Closure $work): mixed
-    {
-        return $this->db->transaction(function () use ($instanceId, $work): mixed {
-            // Schreiben statt `lockForUpdate()`: sperrt auf InnoDB die Zeile und nimmt auf
-            // SQLite die Schreibsperre gleich zu Beginn (dort sperrt ein SELECT nichts).
-            $this->db->table($this->names->of('wf_instance'))->where('id', $instanceId)->update(['id' => $instanceId]);
-
-            return $work();
-        }, self::ATTEMPTS);
     }
 
     public function request(Approval $approval): Approval

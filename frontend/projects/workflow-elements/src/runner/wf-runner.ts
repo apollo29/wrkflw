@@ -43,6 +43,8 @@ interface Session {
 }
 
 const OTP_CODE = 'otpCode';
+/** «Zurück» in `#pending`; Ereignisse heissen nie so (kein Doppelpunkt am Ende). */
+const BACK = 'back:';
 
 /**
  * `<wf-runner api-base="/api/wrkflw" instance-id="…">`: ein Durchlauf für Endnutzer (F-50, F-85).
@@ -258,12 +260,7 @@ export class WfRunner extends WfElement {
     if (session === null || step === null || this.#busy) {
       return;
     }
-    const p = this.#pending;
-    const key =
-      p?.instanceId === session.instanceId && p.step === step.step && p.event === event
-        ? p.key
-        : newEventKey();
-    this.#pending = { instanceId: session.instanceId, step: step.step, event, key };
+    const key = this.#keyFor(session, step, event);
     this.#fieldErrors = {};
     await this.#act(session, event, async () => {
       const payload = payloadFor(this.#ui.fields, this.#values);
@@ -272,11 +269,24 @@ export class WfRunner extends WfElement {
     });
   }
 
+  /** Wiederholt nach einem Netzfehler den Schlüssel: Der Server kann schon gehandelt haben. */
+  #keyFor(session: Session, step: CurrentStep, event: string): string {
+    const { instanceId } = session;
+    const p = this.#pending;
+    const same = p?.instanceId === instanceId && p.step === step.step && p.event === event;
+    const key = same ? p.key : newEventKey();
+    this.#pending = { instanceId, step: step.step, event, key };
+    return key;
+  }
+
   async #back(): Promise<void> {
     const session = this.#session;
-    if (session !== null && this.#step?.canGoBack && !this.#busy) {
-      await this.#act(session, 'back:', async () => {
-        const { id } = await session.api.back(session.instanceId, newEventKey());
+    const step = this.#step;
+    if (session !== null && step?.canGoBack && !this.#busy) {
+      const key = this.#keyFor(session, step, BACK);
+      await this.#act(session, BACK, async () => {
+        const { id } = await session.api.back(session.instanceId, key);
+        this.#pending = null;
         if (id !== session.instanceId && this.instanceId === session.instanceId) {
           // Aus einem Unter-Ablauf in den Eltern-Ablauf. Als Attribut, damit auch eine Kopie
           // der Seite im Turbo-Cache den richtigen Durchlauf zeigt.
@@ -350,7 +360,7 @@ export class WfRunner extends WfElement {
     this.#error = null;
     this.requestUpdate();
     if (this.#pending !== null && this.#pending.step === this.#step?.step) {
-      void this.#send(this.#pending.event);
+      void (this.#pending.event === BACK ? this.#back() : this.#send(this.#pending.event));
     } else {
       this.#moveFocus = true;
       void this.refresh();

@@ -61,6 +61,7 @@ export const baseStyles = css`
     font-weight: 600;
   }
   input:not([type='checkbox']),
+  select,
   textarea {
     width: 100%;
     min-width: 0;
@@ -100,6 +101,14 @@ export const baseStyles = css`
     background: var(--wfb-primary, ButtonText);
     color: var(--wfb-on-primary, ButtonFace);
   }
+  button.danger {
+    border-color: var(--wfb-err-fg, ButtonBorder);
+    color: var(--wfb-err-fg, ButtonText);
+  }
+  button:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
   button[aria-disabled='true'] {
     opacity: 0.6;
     cursor: progress;
@@ -136,5 +145,61 @@ export const baseStyles = css`
     .actions {
       flex-direction: column;
     }
+  }
+`;
+
+/** Für die Elemente mit Listen und Rückfragen; der Runner zeigt fremde Listen aus Vorlagen. */
+export const listStyles = css`
+  h3 {
+    margin: 0;
+    font-size: 1.05em;
+  }
+  ol,
+  ul {
+    display: grid;
+    gap: var(--wfb-space-3, 0.75rem);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    display: grid;
+    gap: var(--wfb-space-1, 0.25rem);
+    min-width: 0;
+    padding-block-start: var(--wfb-space-3, 0.75rem);
+    border-block-start: 1px solid var(--wfb-border, ButtonBorder);
+  }
+  a,
+  button.link {
+    color: var(--wfb-primary-fg, LinkText);
+    text-decoration: underline;
+  }
+  .open {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    min-height: 2.75rem;
+    font-weight: 600;
+  }
+  button.link {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    text-align: start;
+  }
+  dialog {
+    width: min(32rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+    margin: auto;
+    padding: var(--wfb-space-4, 1rem);
+    border: 1px solid var(--wfb-border-strong, ButtonBorder);
+    border-radius: var(--wfb-radius, 0.5rem);
+    background: var(--wfb-bg, Canvas);
+    color: var(--wfb-text, CanvasText);
+    overflow-wrap: anywhere;
+  }
+  dialog form {
+    display: grid;
+    gap: var(--wfb-space-4, 1rem);
   }
 `;

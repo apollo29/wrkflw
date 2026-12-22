@@ -1,8 +1,15 @@
 import type {
   ApiErrorBody,
   CurrentStep,
+  DefinitionSummary,
+  DefinitionVersion,
   InstanceStatus,
   JsonObject,
+  Template,
+  TemplateSummary,
+  TemplateType,
+  Usage,
+  VersionSummary,
 } from '../../workflow-client/src/lib/api/models';
 import type { Approval, ApprovalList, Decision } from './approvals/model';
 import type { WfElementsConfig } from './config';
@@ -33,8 +40,36 @@ export interface WfApprovalApi {
   ): Promise<{ readonly status: InstanceStatus }>;
 }
 
+/** Was die Übersicht braucht; Antworten wie in `docs/openapi.yaml`. */
+export interface WfOverviewApi {
+  definitions(signal: AbortSignal): Promise<{ readonly definitions: readonly DefinitionSummary[] }>;
+  versions(
+    definitionId: string,
+    signal: AbortSignal,
+  ): Promise<{ readonly versions: readonly VersionSummary[] }>;
+  deleteVersion(definitionId: string, version: number): Promise<unknown>;
+}
+
+/** Was die Vorlagen brauchen; Antworten wie in `docs/openapi.yaml`. */
+export interface WfTemplatesApi extends Pick<WfOverviewApi, 'definitions'> {
+  templates(
+    type: TemplateType,
+    signal: AbortSignal,
+  ): Promise<{ readonly templates: readonly TemplateSummary[] }>;
+  /** Die ganze Vorlage; der Runner begnügt sich mit {@link WfRunnerApi.template}. */
+  loadTemplate(id: string, signal: AbortSignal): Promise<Template>;
+  saveTemplate(id: string, template: Omit<Template, 'id'>): Promise<Template>;
+  deleteTemplate(id: string): Promise<unknown>;
+  templateUsage(id: string, signal: AbortSignal): Promise<{ readonly usage: readonly Usage[] }>;
+  definitionVersion(
+    definitionId: string,
+    version: number,
+    signal: AbortSignal,
+  ): Promise<DefinitionVersion>;
+}
+
 /** Zugang zur API für alle Elemente. */
-export interface WfElementsApi extends WfRunnerApi, WfApprovalApi {}
+export interface WfElementsApi extends WfRunnerApi, WfApprovalApi, WfOverviewApi, WfTemplatesApi {}
 
 /**
  * Ein Fehler der Engine-API (ADR 11). `code` ist `network`, wenn der Server nicht
@@ -71,6 +106,11 @@ function path(...parts: readonly string[]): string {
   return parts.map((p) => '/' + encodeURIComponent(p)).join('');
 }
 
+/** Antworten ohne Fehlerformat der Engine; 419 meldet Laravel bei abgelaufenem CSRF-Token. */
+function codeOf(status: number): string {
+  return status >= 500 ? 'internal_error' : status === 419 ? 'session_expired' : 'unknown';
+}
+
 async function errorOf(response: Response): Promise<WfApiError> {
   let body: Partial<ApiErrorBody> | null = null;
   try {
@@ -81,7 +121,7 @@ async function errorOf(response: Response): Promise<WfApiError> {
   const error = body?.error;
   return typeof error?.code === 'string'
     ? new WfApiError(response.status, error.code, error.message, error.details?.fields ?? {})
-    : new WfApiError(response.status, response.status >= 500 ? 'internal_error' : 'unknown');
+    : new WfApiError(response.status, codeOf(response.status));
 }
 
 /** Zugang über `fetch`. */
@@ -92,7 +132,7 @@ export function fetchApi(
   const base = apiBase.trim().replace(/\/+$/, '');
 
   async function send<T>(
-    method: 'GET' | 'POST',
+    method: 'GET' | 'POST' | 'DELETE',
     url: string,
     init: { body?: JsonObject; headers?: Record<string, string>; signal?: AbortSignal } = {},
   ): Promise<T> {
@@ -119,7 +159,7 @@ export function fetchApi(
     if (!response.ok) {
       throw await errorOf(response);
     }
-    return (await response.json()) as T;
+    return (response.status === 204 ? undefined : await response.json()) as T;
   }
 
   return {
@@ -137,5 +177,16 @@ export function fetchApi(
     approval: (id, signal) => send('GET', path('approvals', id), { signal }),
     decide: (id, decision, comment) =>
       send('POST', path('approvals', id, decision), { body: { comment } }),
+    definitions: (signal) => send('GET', '/workflows', { signal }),
+    versions: (id, signal) => send('GET', path('workflows', id, 'versions'), { signal }),
+    definitionVersion: (id, version, signal) =>
+      send('GET', path('workflows', id, 'versions', String(version)), { signal }),
+    deleteVersion: (id, version) =>
+      send('DELETE', path('workflows', id, 'versions', String(version))),
+    templates: (type, signal) => send('GET', `/templates?type=${type}`, { signal }),
+    loadTemplate: (id, signal) => send('GET', path('templates', id), { signal }),
+    saveTemplate: (id, template) => send('POST', path('templates', id), { body: { ...template } }),
+    deleteTemplate: (id) => send('DELETE', path('templates', id)),
+    templateUsage: (id, signal) => send('GET', path('templates', id, 'usage'), { signal }),
   };
 }

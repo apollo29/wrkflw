@@ -1,11 +1,11 @@
 /**
- * Baut `@apollo29/workflow-elements` nach `dist/workflow-elements`: ein ESM-Bundle samt Lit
- * und DOMPurify, dazu Typen und Prüfsumme (ADR 19). `--ohne-typen` baut nur das Bundle
+ * Baut `@apollo29/workflow-elements` nach `dist/workflow-elements`: ESM-Bundles samt Lit,
+ * DOMPurify und TipTap, dazu Typen und Prüfsummen (ADR 19). `--ohne-typen` baut nur das Bundle
  * (für die End-to-End-Tests).
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -16,14 +16,19 @@ const out = join(root, '../../dist/workflow-elements');
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
-await build({
-  entryPoints: { 'wf-elements': join(root, 'src/index.ts') },
+const { metafile } = await build({
+  // Jeder Einstieg ist eine Datei für sich; gemeinsame Teile wären sonst eine dritte.
+  entryPoints: {
+    'wf-elements': join(root, 'src/index.ts'),
+    'wf-templates': join(root, 'src/templates/index.ts'),
+  },
   outdir: out,
   bundle: true,
   format: 'esm',
   target: 'es2022',
   minify: true,
   sourcemap: true,
+  metafile: true,
   // Lizenzhinweise von Lit und DOMPurify bleiben im Bundle.
   legalComments: 'eof',
   tsconfig: join(root, 'tsconfig.json'),
@@ -40,7 +45,27 @@ if (!process.argv.includes('--ohne-typen')) {
 for (const file of ['package.json', 'README.md']) {
   cpSync(join(root, file), join(out, file));
 }
-const hash = createHash('sha256')
-  .update(readFileSync(join(out, 'wf-elements.js')))
-  .digest('hex');
-writeFileSync(join(out, 'wf-elements.js.sha256'), `${hash}  wf-elements.js\n`);
+// TipTap und ProseMirror tragen keinen Lizenzhinweis im Code; die MIT-Lizenz verlangt ihn.
+const nodeModules = join(root, '../../node_modules');
+const packages = new Set(
+  Object.keys(metafile.inputs)
+    .map((file) => /.*node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(file)?.[1])
+    .filter((name) => name !== undefined),
+);
+const licenses = [...packages].sort().map((name) => {
+  const dir = join(nodeModules, name);
+  const { version, license } = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+  const file = readdirSync(dir).find((f) => /^licen[cs]e(\.\w+)?$/i.test(f));
+  if (!file) {
+    throw new Error(`${name} hat keine Lizenzdatei.`);
+  }
+  return `${name} ${version} (${license})\n\n${readFileSync(join(dir, file), 'utf8').trim()}\n`;
+});
+writeFileSync(join(out, 'THIRD-PARTY-LICENSES.txt'), licenses.join(`\n${'-'.repeat(80)}\n\n`));
+
+for (const file of ['wf-elements.js', 'wf-templates.js']) {
+  const hash = createHash('sha256')
+    .update(readFileSync(join(out, file)))
+    .digest('hex');
+  writeFileSync(join(out, `${file}.sha256`), `${hash}  ${file}\n`);
+}
