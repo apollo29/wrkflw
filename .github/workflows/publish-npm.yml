@@ -22,6 +22,9 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v5
+        with:
+          # Alle Tags, `npm-tag` vergleicht mit den anderen Linien.
+          fetch-depth: 0
 
       - name: Setup Node (GitHub Packages)
         uses: actions/setup-node@v5
@@ -39,8 +42,8 @@ jobs:
         run: |
           VERSION="${GITHUB_REF_NAME#client-v}"
           VORAB="$("$GITHUB_WORKSPACE/scripts/version.sh" ist-vorab "$VERSION")"
-          # Eine Vorabversion darf `npm install` ohne Versionsangabe nicht bekommen.
-          if [ "$VORAB" = true ]; then NPM_TAG=next; else NPM_TAG=latest; fi
+          # Nur die hoechste Version aller Linien bekommt `latest`, eine Vorabversion nie.
+          NPM_TAG="$("$GITHUB_WORKSPACE/scripts/version.sh" npm-tag "$VERSION")"
           { echo "CLIENT_VERSION=$VERSION"; echo "VORAB=$VORAB"; echo "NPM_TAG=$NPM_TAG"; } >> "$GITHUB_ENV"
           npm version "$VERSION" --no-git-tag-version --allow-same-version
         working-directory: frontend/projects/workflow-client
@@ -120,7 +123,7 @@ jobs:
             @apollo29:registry=https://npm.pkg.github.com
             //npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}
             ```
-            (GITHUB_TOKEN = PAT mit `read:packages`), dann `npm install @apollo29/workflow-client`.
+            (GITHUB_TOKEN = PAT mit `read:packages`), dann `npm install @apollo29/workflow-client@${{ env.CLIENT_VERSION }}`.
 
             Das angehängte `.tgz` ist dasselbe Paket zum lokalen Einbinden ohne Registry
             (`npm install ./apollo29-workflow-client-${{ env.CLIENT_VERSION }}.tgz`).

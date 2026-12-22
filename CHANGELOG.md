@@ -7,6 +7,20 @@ HTTP-API ist eine neue Hauptversion (Q-10).
 
 Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 
+## [4.0.1] – 2026-12-22
+
+### Geändert
+
+- **Bestätigungscode:** Ein Fehler beim Versand steht neu im Log (`workflow.otp_mail_failed`) statt im Verlauf; das Log
+  überwachen. In Laravel ist es der Kanal `log.channel`; sonst `OtpRequestAction` einen
+  `logger` mitgeben, ohne ihn geht der Eintrag ins Fehlerprotokoll von PHP.
+
+### Behoben
+
+- **`otp_request` (ADR 13):** Fehler beim Versand behandelt die Engine einheitlich; Hosts mit diesem Schritt sollen bald aktualisieren.
+- **Release:** Ein Client-Patch auf 4.x übernimmt auf npm `latest` nicht mehr, sobald es eine höhere Hauptversion gibt; er
+  bekommt `latest-4`.
+
 ## [4.0.0] – 2026-12-22
 
 Die Engine läuft jetzt in jeder PHP-App, nicht nur mit Slim: Laravel 13 meldet sie selbst an, die Oberfläche
@@ -42,6 +56,7 @@ Der übrige PHP-Code aus 3.x läuft weiter; veraltete Namen bleiben bis 5.0.
 - **Laravel erst ab 13 (#46).** Laravel 12 lehnt Composer ab. In Laravel meldet sich die Integration selbst an
   und trägt Migrationen, Scheduler und Routen ein; wer die Engine schon selbst verdrahtet hat, liest zuerst
   [`docs/laravel.md`](https://github.com/apollo29/wrkflw/blob/v4.0.0/docs/laravel.md).
+- **Composer-Paket ohne `backend/demo/`:** Die Demo steht nur noch im Repository.
 - **Untergrenzen:** PHP 8.4, Symfony 7.4 oder 8, MariaDB 10.6 und Angular 22.2 bleiben. MySQL neu ab 8.4.
 
 **REST-API**
@@ -89,7 +104,6 @@ Der übrige PHP-Code aus 3.x läuft weiter; veraltete Namen bleiben bis 5.0.
 - **Seitenvorlagen im Runner** bereinigt DOMPurify mit engerer Liste; `class`, `video`, `audio` und `picture` entfallen.
 - **Runner:** `refresh()` nimmt keine ID mehr, `upload()` entfällt.
 - **Neue Texte:** Eigene vollständige Kataloge (`WfMessages`) brauchen 92 neue Schlüssel. Liste: Leitfaden, Kapitel 7.
-- **Composer-Paket ohne `backend/demo/`:** Die Demo steht nur noch im Repository.
 - **Entfallene Exporte:** `PLACEHOLDER_NAME`, `TEMPLATE_ID_PATTERN`, `editorContent`, `safeHref`, `safeImageSrc`. Wer
   mit den letzten beiden Adressen prüft, braucht eine eigene Prüfung. Ersatz je Export: Leitfaden, Kapitel 7.
 - **Erweiterte Typen:** `InstanceStatus` kennt `'rejected'`, `StepType` kennt `'approval'`.

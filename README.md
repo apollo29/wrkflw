@@ -5,7 +5,7 @@ Slim), MariaDB-Ablage und Angular-Client. Abläufe werden als Daten beschrieben 
 visuellen Editor gepflegt; die Engine führt sie aus, auch über Wochen, und hält fest,
 was passiert ist. Hintergrundausführung über Cron + DB-Polling.
 
-> **Status:** 4.0.0 (Tags `vX.Y.Z` und `client-vX.Y.Z` auf Branch `v4`). Umstieg:
+> **Status:** 4.0.1 (Tags `vX.Y.Z` und `client-vX.Y.Z` auf Branch `v4`). Umstieg:
 > [von 3.x](docs/migration-v4.md), [von 2.x](docs/migration-v3.md). 3.x liegt auf Branch `v3`; 2.x
 > bleibt auf `main`, bis die Coach-Admin umgestellt hat.
 
