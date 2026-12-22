@@ -33,7 +33,8 @@ der Angular-Client unverändert weiterläuft.
      (`{error: {code, message, details?}}`, ADR 11), samt `ApiError::fromThrowable()` als
      der einen Stelle, die Ausnahmen übersetzt;
    - der Zugriff: 401 ohne `Access`, 403 ohne Admin-Recht unter `/data-sources` und
-     `/publications`, danach der optionale Guard der Host-App (ADR 11, Nachtrag 3.1);
+     `/publications`, danach der optionale Guard der Host-App (ADR 11, Nachtrag 3.1), ohne ihn das
+     Admin-Recht für die ganze Verwaltung (ADR 11, Nachtrag 4.0 vom 2026-12-22);
    - je Bereich ein Handler (`Api\Handler\*`), die frühere Logik der Controller.
 3. **Adapter**, die nur übersetzen. Mitgeliefert wird der Slim-Adapter in
    `WorkflowEngine\Http`: `ApiFactory::create()` und `::mount()` tragen `routes()` ein;

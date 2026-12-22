@@ -57,6 +57,8 @@ Arbeitsspeicher oder eigene der Host-App).
 
 - Backend (`cd backend`): `composer install`, `composer test`, `composer stan`,
   `composer cs` / `composer cs:fix`
+- Laravel-Paket (`cd laravel`, ADR 20): `composer install`, `composer test`, `composer stan`; den Stil
+  prüft `composer cs` in `backend/` mit
 - MariaDB für Integrationstests: `docker compose -f docker/docker-compose.yml up -d`,
   dann `WF_DB_DSN=…` setzen (siehe `.env.example`); ohne Docker geht SQLite
   (`WF_DB_DSN=sqlite:/tmp/wf_test.db`), einzelne Tests verlangen MariaDB/MySQL
@@ -94,8 +96,9 @@ Arbeitsspeicher oder eigene der Host-App).
 ```
 backend/   src/{Contracts,Definition,Instance,Engine,Approval,Action,Model,Persistence,Rest,Security,Trigger,Api,Form,Http,Exception}
            bin/  tests/{Unit,Integration,Support,Fixtures}
+laravel/   src/  config/  database/migrations/  tests/      Laravel-Integration
 frontend/  projects/workflow-client/  projects/workflow-elements/  projects/demo/  e2e/
 docker/    docker-compose.yml
-docs/      adr/  schema/  schritt-ui.md  formulare-ohne-javascript.md  migration-v3.md  migration-v4.md  freigaben.md  branch-protection.md  crontab.example  openapi.yaml
+docs/      adr/  schema/  schritt-ui.md  formulare-ohne-javascript.md  migration-v3.md  migration-v4.md  freigaben.md  branch-protection.md  laravel.md  crontab.example  openapi.yaml
 tools/     ci-scope.sh  check-local.sh  check-core.sh        tests/  ci-scope-test.sh
 ```

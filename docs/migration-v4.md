@@ -8,8 +8,45 @@ enthält Kapitel 1 (#42), 2 (#43), 3 (#44), 4 (#50), 5 und 6 (#45).
 
 ## 1. Kern ohne Slim, REST-API als Adapter (#42, ADR 16)
 
-Der Vertrag der REST-API (`docs/openapi.yaml`) bleibt gleich: Routen, Statuscodes,
-Fehlerformat und Antworten. Der Angular-Client braucht keine Änderung.
+Der Vertrag der REST-API (`docs/openapi.yaml`) bleibt gleich: Routen, Fehlerformat und
+Antworten. Neu verlangt die Verwaltung ohne Guard das Admin-Recht (nächster Abschnitt).
+Der Angular-Client braucht keine Änderung.
+
+### Verwaltung nur mit Admin-Recht (#83, ADR 11)
+
+**Betrifft Hosts ohne Guard,** also mit `ApiFactory::create()`, `api/index.php` oder
+`ApiFactory::mount()` ohne letztes Argument. Dort antwortet die API Personen ohne
+Admin-Recht (`Access::$admin`) neu mit 403 `forbidden`, ausser bei diesen Routen
+(`WorkflowEngine\Api\Routes::WITHOUT_ADMIN`):
+
+| Ohne Admin-Recht | Routen |
+| --- | --- |
+| Starten | `POST /workflows/{def}/instances` |
+| Ein Durchlauf | `GET /instances/{id}`, dazu `/current-step`, `/events`, `/back` |
+| Vorlage eines Schritts | `GET /templates/{id}`, nur Seitenvorlagen; Vorlagen für Mails ergeben 404 |
+| Freigaben | `/approvals*` (welche, entscheidet die Rolle) |
+
+Was zu tun ist:
+
+- **Alle, die Abläufe pflegen, sind Admins:** nichts. `ApiKeyAccessResolver` und
+  `OpenAccessResolver` geben das Admin-Recht schon.
+- **Personen lesen den Verlauf ihres Durchlaufs** (`GET /instances/{id}/history`, etwa den Grund einer
+  Ablehnung): Das ging bisher ohne Guard. Neu gibt ihn der Guard frei.
+- **Eigene Rollen dazwischen:** einen Guard setzen. Er entscheidet dann allein, wie in 3.x;
+  Datenquellen und Veröffentlichungen verlangen das Admin-Recht weiterhin immer.
+  `ApiFactory::create()` nimmt ihn neu als drittes Argument. `api/index.php` kennt keinen
+  Guard; wer einen braucht, schreibt einen eigenen Einstieg mit `ApiFactory::create()`.
+
+```php
+use WorkflowEngine\Api\Access;
+use WorkflowEngine\Api\Routes;
+
+ApiFactory::create($services, $resolver, static fn (string $route, Access $access): bool => $access->admin
+    || in_array($route, [...Routes::WITHOUT_ADMIN, 'GET /workflows', 'GET /instances'], true));
+```
+
+**Nicht abgedeckt, das prüft weiterhin der Host:** wem ein Durchlauf gehört. Mit
+eigenem Guard auch, welche Vorlagen offen sind (der Guard kennt nur die Route). Ein Beispiel steht in `backend/demo/host/index.php`.
 
 ### Slim-Hosts (`ApiFactory::create()` oder `::mount()`)
 
@@ -22,7 +59,7 @@ Fehlerformat und Antworten. Der Angular-Client braucht keine Änderung.
 
    Ohne diese beiden Pakete scheitert das Laden von `WorkflowEngine\Http\ApiFactory`.
    Dasselbe gilt für den Einstieg `backend/api/index.php`.
-2. **Sonst nichts Pflicht.** `ApiFactory::create()`, `ApiFactory::mount()`, Guard,
+2. **Ohne Guard:** den Abschnitt oben beachten. Sonst nichts Pflicht: `ApiFactory::create()`, `ApiFactory::mount()`, Guard,
    `ApiKeyAccessResolver`, `OpenAccessResolver` und die Konstanten `ApiFactory::*_ROUTES`
    bleiben, wie sie sind.
    Ausnahme `backend/api/index.php`: Gibt die Bootstrap-Datei ein Array zurück, muss es genau
@@ -65,12 +102,17 @@ Nur relevant, wer diese Klassen direkt benutzt hat:
 
 ### Hosts ohne Slim (z. B. Laravel)
 
+Für Laravel 13 bringt das Paket Ablage, Migrationen, Hintergrundlauf und Mail fertig mit:
+[`docs/laravel.md`](laravel.md). **Achtung:** Es meldet sich selbst an und trägt Migrationen und Scheduler
+ein. Wer schon selbst verdrahtet hat, setzt vor dem nächsten `artisan migrate` dasselbe Präfix
+(`WF_TABLE_PREFIX`) oder schaltet die Anmeldung ab. Laravel 12 ist nicht mehr möglich.
+
 Die Engine lässt sich ohne `slim/*` und ohne PSR-7 installieren. Die Endpunkte bietet der
 Host über eigene Routen an: je Eintrag aus `WorkflowApi::routes()` eine Route, die die
 Anfrage in ein `ApiRequest` übersetzt und das Ergebnis als JSON schreibt. Zugriff,
 Admin-Bereiche, Guard, Prüfung der Eingaben und Fehlerformat erledigt `WorkflowApi`.
 
-Skizze für Laravel (das Integrationspaket folgt mit #46):
+Skizze für die REST-API in Laravel (fertige Routen folgen mit #46):
 
 ```php
 use Illuminate\Http\Request;
@@ -198,7 +240,8 @@ Indizes). JSON-Spalten sind auf MariaDB weiterhin `LONGTEXT` mit Prüfung.
 | --- | --- |
 | Eigenständig (Slim, Cron) | `bin/migrate.php` beim Deployment, mehrfach ausführbar |
 | Eigenes PHP-Skript | `(new SchemaMigrator($connection, $names))->migrate()` |
-| Laravel und andere mit eigenen Migrationen | je Name eine Migration des Hosts (unten) |
+| Laravel 13 | nichts, das Paket bringt die Migrationen mit ([`docs/laravel.md`](laravel.md)) |
+| Andere mit eigenen Migrationen | je Name eine Migration des Hosts (unten) |
 
 Alle Wege erkennen eine leere, eine 2.x- und eine 3.x-Datenbank selbst und behalten die
 Daten. Vor dem Heben einer 2.x- oder 3.x-Datenbank eine Sicherung anlegen: MariaDB und MySQL
@@ -214,10 +257,10 @@ ab, hilft ein zweiter; er macht dort weiter.
   `utf8mb4_unicode_ci`. Die Engine verknüpft nur Tabellen gleicher Herkunft; wer in eigenen
   Abfragen mischt, gibt die Kollation an.
 
-### In die Migrationen des Hosts einreihen (Laravel)
+### In die Migrationen des Hosts einreihen
 
-Das Paket aus #46 bringt diese Dateien mit. Bis dahin legt der Host je Name aus
-`Migrations::names()` eine an, in derselben Reihenfolge:
+In Laravel 13 sind diese Dateien dabei. Ein anderer Host legt je Name aus
+`Migrations::names()` eine an, in derselben Reihenfolge (hier in der Form von Laravel):
 
 ```php
 // database/migrations/2026_12_21_000008_wrkflw_3_4_0_001_rest_endpoint.php
@@ -321,7 +364,8 @@ $engine->continueStart($id); // erst nach dem Commit
 
 Stirbt der Prozess zwischen Commit und `continueStart()`, übernimmt der Hintergrundlauf den Durchlauf nach
 Ablauf der Lease (Standard: 5 Minuten). Der Start läuft auch dann nur einmal, wenn beide zugleich kommen.
-`start()` verhält sich unverändert.
+`start()` verhält sich unverändert. In Laravel erledigt das Paket beides: `start()` erkennt die offene
+Transaktion selbst ([`docs/laravel.md`](laravel.md)).
 
 Für Ereignisse und Freigaben gibt es das nicht. Ruft der Host `handleEvent()` nach seinem Commit auf und
 stirbt der Prozess dazwischen, weiss die Engine nichts davon, und der Durchlauf wartet weiter. Darf das

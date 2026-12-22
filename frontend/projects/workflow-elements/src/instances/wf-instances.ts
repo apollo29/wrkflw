@@ -52,8 +52,8 @@ interface OpenHistory {
  * `<wf-instances api-base="/api/wrkflw">`: alle Durchläufe mit Status, Verlauf und Abbrechen (F-90 bis
  * F-92).
  *
- * **Nur für die Verwaltung:** Die API verlangt für Liste, Verlauf und Abbrechen kein Admin-Recht. Wer
- * sie nutzen darf, entscheidet allein der Host über seinen Guard.
+ * **Nur für die Verwaltung:** Die API verlangt für Liste, Verlauf und Abbrechen das Admin-Recht. Setzt
+ * der Host einen Guard, entscheidet allein er.
  *
  * `status` nennt den Filter, leer heisst alle; das Element führt ihn nach. `instance-url` ist die Seite
  * des Hosts zu einem Durchlauf, z. B. `/durchlaeufe/{id}`; ohne sie fehlt «Bearbeiten».

@@ -15,6 +15,12 @@ echo "== Backend: PHPStan =="
 (cd backend && composer stan)
 echo "== Backend: PHPUnit =="
 (cd backend && composer test)
+if [ -d laravel/vendor ]; then
+    echo "== Laravel-Paket: PHPStan und PHPUnit =="
+    (cd laravel && composer stan && composer test)
+else
+    echo "== Laravel-Paket: übersprungen, zuerst (cd laravel && composer install) =="
+fi
 echo "== Backend: Kern ohne Slim =="
 bash tools/check-core.sh
 

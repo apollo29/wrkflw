@@ -1,0 +1,432 @@
+<?php
+
+declare(strict_types=1);
+
+namespace WorkflowEngine\Laravel;
+
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Config\Repository;
+use Illuminate\Contracts\Debug\ExceptionHandler;
+use Illuminate\Contracts\Encryption\Encrypter;
+use Illuminate\Contracts\Mail\Factory as MailFactory;
+use Illuminate\Database\DatabaseManager;
+use Illuminate\Database\DatabaseTransactionsManager;
+use Illuminate\Foundation\Application;
+use Illuminate\Log\LogManager;
+use Illuminate\Support\ServiceProvider;
+use WorkflowEngine\Action\ActionRegistry;
+use WorkflowEngine\Action\ApiCallAction;
+use WorkflowEngine\Action\CheckDataAction;
+use WorkflowEngine\Action\OtpRequestAction;
+use WorkflowEngine\Action\OtpVerifyAction;
+use WorkflowEngine\Action\SendEmailAction;
+use WorkflowEngine\Action\SubWorkflowAction;
+use WorkflowEngine\Action\WriteDataAction;
+use WorkflowEngine\Approval\ApprovalGate;
+use WorkflowEngine\Contracts\ActionInterface;
+use WorkflowEngine\Contracts\AdminTriggerRepositoryInterface;
+use WorkflowEngine\Contracts\ApprovalListenerInterface;
+use WorkflowEngine\Contracts\ApprovalRepositoryInterface;
+use WorkflowEngine\Contracts\ApproverResolverInterface;
+use WorkflowEngine\Contracts\AuditLogInterface;
+use WorkflowEngine\Contracts\DefinitionRepositoryInterface;
+use WorkflowEngine\Contracts\ExpressionCheckerInterface;
+use WorkflowEngine\Contracts\ExpressionEvaluatorInterface;
+use WorkflowEngine\Contracts\InstanceQueryInterface;
+use WorkflowEngine\Contracts\MailerInterface;
+use WorkflowEngine\Contracts\ModelUsageQueryInterface;
+use WorkflowEngine\Contracts\OtpThrottleInterface;
+use WorkflowEngine\Contracts\PersistenceInterface;
+use WorkflowEngine\Contracts\PublicationRepositoryInterface;
+use WorkflowEngine\Contracts\RequestOriginInterface;
+use WorkflowEngine\Contracts\RestConnectionRepositoryInterface;
+use WorkflowEngine\Contracts\RestEndpointRepositoryInterface;
+use WorkflowEngine\Contracts\RestModelRepositoryInterface;
+use WorkflowEngine\Contracts\SecretStoreInterface;
+use WorkflowEngine\Contracts\TemplateRepositoryInterface;
+use WorkflowEngine\Contracts\TriggerLockInterface;
+use WorkflowEngine\Contracts\TriggerSourceInterface;
+use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
+use WorkflowEngine\Contracts\WorkflowStarterInterface;
+use WorkflowEngine\Definition\DefinitionValidator;
+use WorkflowEngine\Definition\KnownActionRule;
+use WorkflowEngine\Engine\PlaceholderRenderer;
+use WorkflowEngine\Engine\SymfonyExpressionEvaluator;
+use WorkflowEngine\Engine\WorkflowEngine;
+use WorkflowEngine\Engine\WorkflowRunner;
+use WorkflowEngine\Laravel\Approval\NoApprovers;
+use WorkflowEngine\Laravel\Console\MigrateCommand;
+use WorkflowEngine\Laravel\Console\RotateSecretsCommand;
+use WorkflowEngine\Laravel\Console\RunCommand;
+use WorkflowEngine\Laravel\Engine\OpenTransactions;
+use WorkflowEngine\Laravel\Engine\TransactionAwareEngine;
+use WorkflowEngine\Laravel\Exception\ConfigurationException;
+use WorkflowEngine\Laravel\Mail\MailQueue;
+use WorkflowEngine\Laravel\Mail\QueuedMailer;
+use WorkflowEngine\Laravel\Security\LaravelSecretStore;
+use WorkflowEngine\Laravel\Storage\ConfigStorageLocator;
+use WorkflowEngine\Laravel\Storage\StorageLocatorInterface;
+use WorkflowEngine\Laravel\Storage\StorageSwitch;
+use WorkflowEngine\Laravel\Storage\WorkflowStorage;
+use WorkflowEngine\Laravel\Support\LaravelClock;
+use WorkflowEngine\Laravel\Support\LaravelRequestOrigin;
+use WorkflowEngine\Laravel\Support\Settings;
+use WorkflowEngine\Model\DataGateway;
+use WorkflowEngine\Model\DataModelRegistry;
+use WorkflowEngine\Model\DataModelSourceInterface;
+use WorkflowEngine\Model\DataModelStepRule;
+use WorkflowEngine\Persistence\DatabaseApprovalRepository;
+use WorkflowEngine\Persistence\DatabaseDataSourceStore;
+use WorkflowEngine\Persistence\DatabaseOtpThrottle;
+use WorkflowEngine\Persistence\DatabasePublicationRepository;
+use WorkflowEngine\Persistence\DatabaseTablePersistence;
+use WorkflowEngine\Persistence\DatabaseTemplateRepository;
+use WorkflowEngine\Persistence\DatabaseTriggerLock;
+use WorkflowEngine\Persistence\DatabaseWorkflowRepository;
+use WorkflowEngine\Persistence\PersistenceRegistry;
+use WorkflowEngine\Persistence\Schema\TableNames;
+use WorkflowEngine\Rest\AdminTriggerSource;
+use WorkflowEngine\Rest\ApiCallStepRule;
+use WorkflowEngine\Rest\RestClient;
+use WorkflowEngine\Rest\RestDataModelSource;
+use WorkflowEngine\Rest\RestOptions;
+use WorkflowEngine\Rest\RestPersistence;
+use WorkflowEngine\Security\SafeHttpClient;
+use WorkflowEngine\Security\SecretRotation;
+use WorkflowEngine\Security\UrlGuard;
+
+/**
+ * Verdrahtet die Engine in Laravel (ADR 20). Alle Dienste sind `scoped`, also neu je Anfrage und
+ * Job, damit unter Octane und im Worker nichts von einer Person zur nächsten hängen bleibt. Die
+ * Host-App ersetzt jeden Anschluss (`WorkflowEngine\Contracts\…`) mit einer eigenen Bindung in
+ * ihrem Service Provider.
+ */
+final class WrkflwServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        $this->mergeConfigFrom(self::path('config/wrkflw.php'), 'wrkflw');
+
+        $services = $this->services();
+        foreach ($services as $abstract => $factory) {
+            $this->app->scoped($abstract, $factory);
+        }
+        $this->app->scoped(StorageSwitch::class, static fn (Application $app): StorageSwitch => new StorageSwitch(
+            $app,
+            $app->make(DatabaseManager::class),
+            // Den Listener bindet die Host-App; er liest oft aus der Ablage.
+            [...array_keys($services), ApprovalListenerInterface::class],
+        ));
+
+        // Erst füllen, wenn das Verzeichnis im Container liegt: So darf eine Aktion der Host-App
+        // die Engine im Konstruktor verlangen, ohne dass sich beide im Kreis bauen.
+        $this->app->resolving(ActionRegistry::class, self::registerActions(...));
+    }
+
+    public function boot(): void
+    {
+        // Nicht aus dem Container: Octane klont die gestartete App samt allem, was darin schon liegt.
+        $settings = new Settings($this->app->make(Repository::class));
+        if ($settings->bool('storage.migrations', true)) {
+            $this->loadMigrationsFrom(self::path('database/migrations'));
+        }
+        if (!$this->app->runningInConsole()) {
+            return;
+        }
+
+        $this->publishes([self::path('config/wrkflw.php') => $this->app->configPath('wrkflw.php')], 'wrkflw-config');
+        $this->commands([RunCommand::class, MigrateCommand::class, RotateSecretsCommand::class]);
+        $this->callAfterResolving(Schedule::class, self::schedule(...));
+    }
+
+    private static function schedule(Schedule $schedule, Application $app): void
+    {
+        $settings = $app->make(Settings::class);
+        if ($settings->bool('runner.schedule', true)) {
+            // Nach einem Absturz gälte die Sperre ohne Angabe 24 Stunden. Doppelt verarbeitet wird
+            // auch ohne sie nichts (ADR 4); sie verhindert nur, dass sich Läufe stauen.
+            $schedule->command(RunCommand::class)->everyMinute()->withoutOverlapping(10);
+        }
+        if ($settings->bool('runner.queue_worker', false)) {
+            $connection = $settings->text('mail.queue_connection');
+            $queue = $settings->text('mail.queue');
+            $schedule->command('queue:work', array_filter([
+                $connection,
+                $queue === null ? null : "--queue={$queue}",
+                '--stop-when-empty',
+                '--max-time=50',
+            ]))->everyMinute()->withoutOverlapping(10);
+        }
+    }
+
+    private static function registerActions(ActionRegistry $actions, Application $app): void
+    {
+        $clock = $app->make(LaravelClock::class);
+        $data = $app->make(DataGateway::class);
+        $mailer = $app->make(MailerInterface::class);
+        $templates = $app->make(TemplateRepositoryInterface::class);
+        $renderer = $app->make(PlaceholderRenderer::class);
+
+        $actions->register('send_email', new SendEmailAction($mailer, $templates, $renderer));
+        $actions->register('start_workflow', new SubWorkflowAction(static fn (): WorkflowEngine => $app->make(WorkflowEngine::class), $renderer));
+        $actions->register('check_data', new CheckDataAction($data, $renderer));
+        $actions->register('write_data', new WriteDataAction($data, $renderer, $app->make(ExpressionEvaluatorInterface::class)));
+        $actions->register('otp_request', new OtpRequestAction(
+            $data,
+            $mailer,
+            $templates,
+            $renderer,
+            $clock,
+            $app->make(OtpThrottleInterface::class),
+            $app->make(RequestOriginInterface::class),
+        ));
+        $actions->register('otp_verify', new OtpVerifyAction($data, $clock));
+        $actions->register('api_call', new ApiCallAction(
+            $app->make(RestEndpointRepositoryInterface::class),
+            $app->make(RestConnectionRepositoryInterface::class),
+            $app->make(RestClient::class),
+            $renderer,
+            $app->make(RestOptions::class),
+        ));
+        foreach ($app->make(Settings::class)->named('actions') as $key => $class) {
+            $actions->register($key, self::make($app, "actions.{$key}", $class, ActionInterface::class));
+        }
+    }
+
+    /**
+     * @return array<class-string, \Closure(Application): object>
+     */
+    private function services(): array
+    {
+        $workflows = static fn (Application $app): DatabaseWorkflowRepository => $app->make(DatabaseWorkflowRepository::class);
+        $dataSources = static fn (Application $app): DatabaseDataSourceStore => $app->make(DatabaseDataSourceStore::class);
+
+        return [
+            // ------------------------------------------------------------ Ablage
+            Settings::class => static fn (Application $app): Settings => new Settings($app->make(Repository::class)),
+            StorageLocatorInterface::class => static function (Application $app): StorageLocatorInterface {
+                $class = $app->make(Settings::class)->text('storage.locator') ?? ConfigStorageLocator::class;
+
+                return self::make($app, 'storage.locator', $class, StorageLocatorInterface::class);
+            },
+            WorkflowStorage::class => static function (Application $app): WorkflowStorage {
+                $current = $app->make(StorageSwitch::class)->current();
+                if ($current !== null) {
+                    return $current;
+                }
+                $locator = $app->make(StorageLocatorInterface::class);
+
+                return new WorkflowStorage(
+                    $app->make(DatabaseManager::class)->connection($locator->connection()),
+                    new TableNames($locator->prefix()),
+                );
+            },
+            DatabaseWorkflowRepository::class => static function (Application $app): DatabaseWorkflowRepository {
+                $s = $app->make(WorkflowStorage::class);
+
+                return new DatabaseWorkflowRepository($s->connection, $app->make(LaravelClock::class), names: $s->names);
+            },
+            WorkflowRepositoryInterface::class => $workflows,
+            DefinitionRepositoryInterface::class => $workflows,
+            InstanceQueryInterface::class => $workflows,
+            ModelUsageQueryInterface::class => $workflows,
+            DatabaseDataSourceStore::class => static function (Application $app): DatabaseDataSourceStore {
+                $s = $app->make(WorkflowStorage::class);
+
+                return new DatabaseDataSourceStore($s->connection, $app->make(LaravelClock::class), $s->names);
+            },
+            RestConnectionRepositoryInterface::class => $dataSources,
+            RestModelRepositoryInterface::class => $dataSources,
+            RestEndpointRepositoryInterface::class => $dataSources,
+            AdminTriggerRepositoryInterface::class => $dataSources,
+            AuditLogInterface::class => $dataSources,
+            TemplateRepositoryInterface::class => static function (Application $app): TemplateRepositoryInterface {
+                $s = $app->make(WorkflowStorage::class);
+
+                return new DatabaseTemplateRepository($s->connection, $s->names);
+            },
+            ApprovalRepositoryInterface::class => static function (Application $app): ApprovalRepositoryInterface {
+                $s = $app->make(WorkflowStorage::class);
+
+                return new DatabaseApprovalRepository($s->connection, $app->make(LaravelClock::class), $s->names);
+            },
+            PublicationRepositoryInterface::class => static function (Application $app): PublicationRepositoryInterface {
+                $s = $app->make(WorkflowStorage::class);
+
+                return new DatabasePublicationRepository($s->connection, $app->make(LaravelClock::class), $s->names);
+            },
+            OtpThrottleInterface::class => static function (Application $app): OtpThrottleInterface {
+                $s = $app->make(WorkflowStorage::class);
+
+                return new DatabaseOtpThrottle($s->connection, $s->names);
+            },
+            TriggerLockInterface::class => static function (Application $app): TriggerLockInterface {
+                $s = $app->make(WorkflowStorage::class);
+
+                return new DatabaseTriggerLock($s->connection, $s->names);
+            },
+
+            // ------------------------------------------------------------ Anschlüsse an Laravel
+            LaravelClock::class => static fn (): LaravelClock => new LaravelClock(),
+            RequestOriginInterface::class => static fn (Application $app): RequestOriginInterface => new LaravelRequestOrigin(
+                $app,
+                $app->runningInConsole() && !$app->runningUnitTests(),
+            ),
+            SecretStoreInterface::class => static function (Application $app): SecretStoreInterface {
+                $cipher = $app->make(Repository::class)->get('app.cipher');
+
+                return new LaravelSecretStore($app->make(Encrypter::class), is_string($cipher) ? $cipher : 'AES-256-CBC');
+            },
+            MailQueue::class => static fn (Application $app): MailQueue => new MailQueue($app->make(Settings::class), $app->make(Repository::class)),
+            MailerInterface::class => static fn (Application $app): MailerInterface => new QueuedMailer(
+                $app->make(MailFactory::class),
+                $app->make(Settings::class),
+                $app->make(MailQueue::class),
+            ),
+            ApproverResolverInterface::class => static function (Application $app): ApproverResolverInterface {
+                $class = $app->make(Settings::class)->text('approvers') ?? NoApprovers::class;
+
+                return self::make($app, 'approvers', $class, ApproverResolverInterface::class);
+            },
+
+            // ------------------------------------------------------------ Datenmodelle
+            RestOptions::class => static fn (Application $app): RestOptions => $app->make(Settings::class)->restOptions(),
+            UrlGuard::class => static fn (Application $app): UrlGuard => new UrlGuard(allowedHosts: $app->make(RestOptions::class)->allowedHosts),
+            SafeHttpClient::class => static fn (Application $app): SafeHttpClient => new SafeHttpClient(
+                null,
+                $app->make(UrlGuard::class),
+                $app->make(RestOptions::class),
+            ),
+            RestClient::class => static fn (Application $app): RestClient => new RestClient(
+                $app->make(SafeHttpClient::class),
+                $app->make(SecretStoreInterface::class),
+            ),
+            SecretRotation::class => static fn (Application $app): SecretRotation => new SecretRotation(
+                $app->make(RestConnectionRepositoryInterface::class),
+                $app->make(SecretStoreInterface::class),
+            ),
+            DataModelRegistry::class => static function (Application $app): DataModelRegistry {
+                $sources = [];
+                foreach ($app->make(Settings::class)->strings('models') as $class) {
+                    $sources[] = self::make($app, 'models', $class, DataModelSourceInterface::class);
+                }
+                $sources[] = new RestDataModelSource($app->make(RestModelRepositoryInterface::class), $app->make(RestOptions::class));
+
+                return new DataModelRegistry($sources);
+            },
+            PersistenceRegistry::class => static function (Application $app): PersistenceRegistry {
+                $registry = new PersistenceRegistry([
+                    'db' => new DatabaseTablePersistence($app->make(WorkflowStorage::class)->connection),
+                    'rest' => new RestPersistence(
+                        $app->make(SafeHttpClient::class),
+                        $app->make(RestConnectionRepositoryInterface::class),
+                        $app->make(RestModelRepositoryInterface::class),
+                        $app->make(SecretStoreInterface::class),
+                        $app->make(RestOptions::class),
+                    ),
+                ]);
+                foreach ($app->make(Settings::class)->named('persistences') as $name => $class) {
+                    $registry->register($name, self::make($app, "persistences.{$name}", $class, PersistenceInterface::class));
+                }
+
+                return $registry;
+            },
+            DataGateway::class => static fn (Application $app): DataGateway => new DataGateway(
+                $app->make(DataModelRegistry::class),
+                $app->make(PersistenceRegistry::class),
+            ),
+
+            // ------------------------------------------------------------ Engine
+            ExpressionEvaluatorInterface::class => static fn (Application $app): SymfonyExpressionEvaluator => new SymfonyExpressionEvaluator($app->make(LaravelClock::class)),
+            PlaceholderRenderer::class => static fn (Application $app): PlaceholderRenderer => new PlaceholderRenderer($app->make(LaravelClock::class)),
+            ActionRegistry::class => static fn (): ActionRegistry => new ActionRegistry(),
+            DefinitionValidator::class => static function (Application $app): DefinitionValidator {
+                $expressions = $app->make(ExpressionEvaluatorInterface::class);
+
+                return new DefinitionValidator($expressions instanceof ExpressionCheckerInterface ? $expressions : null, [
+                    new KnownActionRule($app->make(ActionRegistry::class)),
+                    new DataModelStepRule($app->make(DataModelRegistry::class)),
+                    new ApiCallStepRule($app->make(RestEndpointRepositoryInterface::class)),
+                ]);
+            },
+            ApprovalGate::class => static fn (Application $app): ApprovalGate => new ApprovalGate(
+                $app->make(ApprovalRepositoryInterface::class),
+                $app->make(ApproverResolverInterface::class),
+                $app->make(AuditLogInterface::class),
+                $app->bound(ApprovalListenerInterface::class) ? $app->make(ApprovalListenerInterface::class) : null,
+            ),
+            WorkflowEngine::class => static fn (Application $app): WorkflowEngine => new TransactionAwareEngine(
+                self::openTransactions($app),
+                $app->make(ExceptionHandler::class),
+                $app->make(WorkflowRepositoryInterface::class),
+                $app->make(ActionRegistry::class),
+                $app->make(ExpressionEvaluatorInterface::class),
+                $app->make(LaravelClock::class),
+                $app->make(Settings::class)->engineOptions(),
+                $app->make(ApprovalGate::class),
+            ),
+            WorkflowStarterInterface::class => static fn (Application $app): WorkflowStarterInterface => $app->make(WorkflowEngine::class),
+            WorkflowRunner::class => static function (Application $app): WorkflowRunner {
+                $settings = $app->make(Settings::class);
+                $runner = new WorkflowRunner(
+                    $app->make(WorkflowEngine::class),
+                    $app->make(DatabaseWorkflowRepository::class),
+                    $app->make(TriggerLockInterface::class),
+                    $app->make(LaravelClock::class),
+                    $app->make(LogManager::class)->channel($settings->text('log.channel')),
+                    max(1, $settings->int('runner.batch_size', 50)),
+                    max(1, $settings->int('runner.lease_seconds', 300)),
+                );
+                $runner->addTriggerSource(new AdminTriggerSource(
+                    $app->make(AdminTriggerRepositoryInterface::class),
+                    $app->make(DataGateway::class),
+                    $app->make(RestOptions::class),
+                ));
+                foreach ($settings->strings('triggers') as $class) {
+                    $runner->addTriggerSource(self::make($app, 'triggers', $class, TriggerSourceInterface::class));
+                }
+
+                return $runner;
+            },
+        ];
+    }
+
+    private static function openTransactions(Application $app): OpenTransactions
+    {
+        return new OpenTransactions(
+            $app->make(WorkflowStorage::class)->connection->getName(),
+            $app->make(MailQueue::class)->databases(...),
+            self::transactions($app),
+        );
+    }
+
+    private static function transactions(Application $app): DatabaseTransactionsManager
+    {
+        $manager = $app->make('db.transactions');
+
+        return $manager instanceof DatabaseTransactionsManager
+            ? $manager
+            : throw new \LogicException("'db.transactions' ist nicht der Transaktions-Verwalter von Laravel.");
+    }
+
+    /**
+     * @template T of object
+     *
+     * @param class-string<T> $interface
+     *
+     * @return T
+     */
+    private static function make(Application $app, string $key, string $class, string $interface): object
+    {
+        if (!is_a($class, $interface, true)) {
+            throw ConfigurationException::notA($key, $class, $interface);
+        }
+
+        return $app->make($class);
+    }
+
+    private static function path(string $path): string
+    {
+        return dirname(__DIR__) . '/' . $path;
+    }
+}

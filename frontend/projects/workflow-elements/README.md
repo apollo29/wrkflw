@@ -121,10 +121,10 @@ Absenden, dass die Datei von ihm stammt ([Freigaben](../../../docs/freigaben.md#
 Alle Abläufe mit Suche, Status, Durchläufen und älteren Versionen; entfernen lässt sich, worauf kein
 Durchlauf mehr verweist. Die Adressen sind freiwillig: Ohne sie stehen Texte statt Links da.
 
-**Rechte:** Hier, bei `<wf-templates>`, `<wf-editor>` und `<wf-instances>` prüft die API von sich aus nur die
-Anmeldung. Wer Abläufe, Vorlagen und Durchläufe sehen und ändern darf, entscheidet der Guard des Hosts (Parameter
-`guard` von `WorkflowApi` und `ApiFactory`). Ohne Guard darf es jede angemeldete Person; die Seite zu
-schützen, genügt nicht.
+**Rechte:** Hier, bei `<wf-templates>`, `<wf-editor>` und `<wf-instances>` verlangt die API seit 4.0 das
+Admin-Recht, sonst antwortet sie mit 403. Setzt der Host einen Guard (Parameter `guard` von `WorkflowApi` und
+`ApiFactory`), entscheidet allein er, wer Abläufe, Vorlagen und Durchläufe sehen und ändern darf. Die Seite zu
+schützen, genügt dann nicht.
 
 | | |
 | --- | --- |
@@ -198,10 +198,9 @@ Alle Durchläufe mit Filter nach Status, Verlauf und Abbrechen. `status` nennt d
 alle; das Element führt ihn nach. `instance-url` ist die Seite des Hosts zu einem wartenden Durchlauf,
 etwa mit `<wf-runner>`; ohne sie fehlt «Bearbeiten».
 
-**Nur für die Verwaltung freigeben.** Die API verlangt für `/instances*` kein Admin-Recht, weil auch der
-Runner sie braucht. Ohne Guard des Hosts sieht jede angemeldete Person über `GET /instances` alle Durchläufe,
-auch fremde, und kann sie abbrechen. Mindestens `GET /instances`, `GET /instances/{id}/history` und
-`POST /instances/{id}/cancel` lässt der Guard darum nur für die Verwaltung zu.
+**Nur für die Verwaltung.** `GET /instances`, `GET /instances/{id}/history` und `POST /instances/{id}/cancel`
+verlangen ohne Guard das Admin-Recht. Ein eigener Guard lässt sie ebenfalls nur für die Verwaltung zu: Sie zeigen
+alle Durchläufe, auch fremde, und brechen sie ab.
 
 | | |
 | --- | --- |
@@ -210,7 +209,7 @@ auch fremde, und kann sie abbrechen. Mindestens `GET /instances`, `GET /instance
 | Ereignis | `wf-instances-change`; `detail`: `{status}`, `null` für alle |
 | `::part` | `card`, `title`, `bar`, `filters`, `button`, `button-filter`, `button-more`, `button-history`, `button-danger`, `table`, `row`, `name`, `pill`, `link`, `history`, `subtitle`, `list`, `item`, `text`, `hint`, `error`, `notice`, `actions`, `dialog`, `dialog-title`, `banner` |
 
-Die Farbe je Schritt-Art kommt aus `GET /workflows`; lässt der Guard das nicht zu, fehlt nur die Farbe.
+Die Farbe je Schritt-Art kommt aus `GET /workflows`; fehlt das Recht dazu, fehlt nur die Farbe.
 
 ## `<wf-publication-manager>`
 
