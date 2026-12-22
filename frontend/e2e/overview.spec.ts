@@ -129,6 +129,56 @@ test.describe('Übersicht', () => {
     await expect(version).toHaveText(aktiv);
   });
 
+  test('Workflow löschen in Übersicht und Editor, mit Rückfrage und Tastatur', async ({ page }) => {
+    await page.goto('/admin');
+    await expect(page.locator('[data-delete="antrag-pruefung"]')).toHaveCount(0);
+    // Noch verwendet: nichts geschieht, die Meldung nennt, wo.
+    await page.goto('/admin/workflows/archivierung');
+    await expect(page.locator('[data-delete]')).toHaveCount(0);
+    await page.locator('#definition-status').selectOption('inactive');
+    await page.locator('[data-save]').click();
+    await page.locator('[data-delete]').press('Enter');
+    await page.getByRole('dialog').locator('[data-confirm]').press('Enter');
+    await expect(page.locator('wf-editor [role=alert]')).toContainText(
+      'wird noch verwendet: Workflow',
+    );
+
+    await page.goto('/admin');
+    const loeschen = page.locator('[data-delete="mahnung"]');
+    await loeschen.press('Enter');
+    const frage = page.getByRole('dialog', { name: /löschen\?/ });
+    await expect(frage).toContainText('mit allen Versionen');
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expectNoAxeViolations(page);
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+    ).toBeLessThanOrEqual(0);
+    await page.keyboard.press('Escape');
+    await expect(loeschen).toBeFocused();
+    await page.keyboard.press('Enter');
+    await frage.locator('[data-confirm]').press('Enter');
+    await expect(page.locator('wf-overview [part=notice]')).toContainText('gelöscht.');
+    await expect(page.locator('wf-overview [part=notice]')).toBeInViewport();
+    await expect(page.locator('[data-workflow="mahnung"]')).toHaveCount(0);
+    await expect(page.locator('wf-overview h2')).toBeFocused();
+    await page.reload();
+    await expect(page.locator('[data-workflow="antrag-pruefung"]')).toBeVisible();
+    await expect(page.locator('[data-workflow="mahnung"]')).toHaveCount(0);
+
+    // Im Editor führt es zur Übersicht.
+    await page.goto('/admin/workflows/neu');
+    await page.locator('#definition-id').fill('wegwerf');
+    await page.locator('#definition-status').selectOption('draft');
+    await page.locator('[data-save]').click();
+    await expect(page).toHaveURL(/workflows\/wegwerf$/);
+    await page.locator('[data-delete]').press('Enter');
+    await page.getByRole('dialog').locator('[data-confirm]').press('Enter');
+    await expect(page).toHaveURL(/\/admin$/);
+    await expect(page.locator('[data-workflow="wegwerf"]')).toHaveCount(0);
+  });
+
   test('Zeile und «+ Neuer Workflow» öffnen den Editor, auch per Tastatur', async ({ page }) => {
     await page.goto('/admin');
     await page.getByRole('link', { name: 'Antrag prüfen' }).focus();

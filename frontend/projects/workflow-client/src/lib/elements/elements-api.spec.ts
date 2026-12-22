@@ -109,6 +109,7 @@ describe('elementsConfig', () => {
       [api.templateUsage!('t', signal), 'GET', '/api/templates/t/usage'],
       [api.definition!('a b', signal), 'GET', '/api/workflows/a%20b'],
       [api.saveDefinition!('a', { definition: {}, revision: 'r' }), 'POST', '/api/workflows/a'],
+      [api.deleteDefinition!('a b', 'r1'), 'DELETE', '/api/workflows/a%20b?revision=r1'],
       [api.discardDraft!('a', 'r'), 'POST', '/api/workflows/a/discard-draft'],
       [api.validateDefinition!({}), 'POST', '/api/workflows/validate'],
       [api.actions!(signal), 'GET', '/api/actions'],

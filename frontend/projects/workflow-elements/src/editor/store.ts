@@ -42,6 +42,7 @@ import {
 } from '../../../workflow-client/src/lib/editor/model/operations';
 import type { StepKind } from '../../../workflow-client/src/lib/ui/step-kinds';
 import { WfApiError, type WfEditorApi } from '../api';
+import { deleteRefusal } from '../delete-workflow';
 import type { Translate } from '../form/fields';
 
 /** Prüfung beim Server, nach der letzten Änderung (ms). */
@@ -166,6 +167,9 @@ export class EditorStore {
   activeVersion: number | null | undefined;
   #revision: string | undefined;
   #discardable: boolean;
+  #deletable: boolean;
+  /** Durchläufe über alle Versionen; ohne die Angabe 0. */
+  totalInstances: number;
   readonly readOnly: boolean;
 
   #catalogs = EMPTY_CATALOGS;
@@ -194,6 +198,8 @@ export class EditorStore {
       loaded === null ? null : loaded.readOnly ? loaded.activeVersion : activeVersionOf(loaded);
     this.#revision = loaded?.revision;
     this.#discardable = loaded?.discardable ?? false;
+    this.#deletable = loaded?.deletable ?? false;
+    this.totalInstances = loaded?.totalInstances ?? 0;
     this.readOnly = loaded?.readOnly ?? false;
     this.#selected = orderedStepNames(this.model)[0] ?? null;
     this.#snapshot = canonical(toDefinition(this.model), this.status);
@@ -226,6 +232,15 @@ export class EditorStore {
       !this.readOnly &&
       this.#revision !== undefined &&
       this.#api?.discardDraft !== undefined
+    );
+  }
+
+  get deletable(): boolean {
+    return (
+      this.#deletable &&
+      !this.readOnly &&
+      this.#revision !== undefined &&
+      this.#api?.deleteDefinition !== undefined
     );
   }
 
@@ -592,6 +607,8 @@ export class EditorStore {
       this.activeVersion = activeVersionOf(saved);
       this.#revision = saved.revision;
       this.#discardable = saved.discardable ?? false;
+      this.#deletable = saved.deletable ?? false;
+      this.totalInstances = saved.totalInstances ?? 0;
       if (this.model.steps === model.steps || view === 'json') {
         this.#serverErrors = saved.validation;
         this.#checked = this.model;
@@ -628,6 +645,32 @@ export class EditorStore {
         this.#checked = model;
       }
       return this.#fail(error.errors.map((x) => x.message).join('; '));
+    } finally {
+      this.saving = false;
+      this.changed();
+    }
+  }
+
+  /** Löscht den Workflow mit allen Versionen. */
+  async delete(): Promise<boolean> {
+    const api = this.#api;
+    const id = this.savedId;
+    if (!this.deletable || this.saving || api?.deleteDefinition === undefined || id === null) {
+      return false;
+    }
+    this.saving = true;
+    this.message = null;
+    this.changed();
+    try {
+      await api.deleteDefinition(id, this.#revision ?? '');
+      return true;
+    } catch (e) {
+      const error = WfApiError.from(e);
+      if (error.status === 404) {
+        return true; // Schon weg, etwa weil die Antwort eines ersten Versuchs verloren ging.
+      }
+      this.#fail(deleteRefusal(this.t, error) ?? this.errorText(error));
+      return false;
     } finally {
       this.saving = false;
       this.changed();

@@ -11,7 +11,9 @@ use WorkflowEngine\Api\ApiServices;
 use WorkflowEngine\Api\ConflictException;
 use WorkflowEngine\Api\RequestValidationException;
 use WorkflowEngine\Api\SaveCondition;
+use WorkflowEngine\Contracts\DefinitionDeleteInterface;
 use WorkflowEngine\Contracts\DraftDiscardInterface;
+use WorkflowEngine\Definition\DefinitionDeleteBlock;
 use WorkflowEngine\Definition\DefinitionParser;
 use WorkflowEngine\Definition\DefinitionRevision;
 use WorkflowEngine\Definition\DefinitionStatus;
@@ -21,6 +23,7 @@ use WorkflowEngine\Definition\SavedVersion;
 use WorkflowEngine\Definition\VersionDeleteBlock;
 use WorkflowEngine\Definition\VersionSummary;
 use WorkflowEngine\Definition\WorkflowDefinition;
+use WorkflowEngine\Definition\WorkflowRemover;
 use WorkflowEngine\Exception\InvalidDefinitionException;
 use WorkflowEngine\Exception\NotFoundException;
 
@@ -45,7 +48,7 @@ final readonly class DefinitionHandler
     public function list(ApiRequest $request): ApiResult
     {
         return ApiResult::ok([
-            'definitions' => array_map(static fn (DefinitionSummary $d): array => [
+            'definitions' => array_map(fn (DefinitionSummary $d): array => [
                 'id' => $d->id,
                 'name' => $d->name,
                 'version' => $d->version,
@@ -58,6 +61,7 @@ final readonly class DefinitionHandler
                 'olderRunning' => $d->olderRunning,
                 // Eine eigene Ablage der Host-App füllt beide erst, wenn sie die Regel von 4.1 kennt.
                 'activeVersion' => $d->activeVersion ?? ($d->status->isStartable() ? $d->version : null),
+                'deletable' => $this->isDeletable($d->activeVersion ?? ($d->status->isStartable() ? $d->version : null), $d->runningInstances),
                 'activeInputs' => $d->activeInputs ?? ($d->status->isStartable() ? $d->structure['inputs'] ?? null : null),
             ], $this->s->definitions->listDefinitions()),
         ]);
@@ -66,12 +70,19 @@ final readonly class DefinitionHandler
     public function get(ApiRequest $request): ApiResult
     {
         $id = $request->arg('def');
-        $versions = $this->s->definitions->versions($id);
-        if ($versions === []) {
-            throw NotFoundException::definition($id);
+        for ($again = true; ; $again = false) {
+            $versions = $this->s->definitions->versions($id);
+            if ($versions === []) {
+                throw NotFoundException::definition($id);
+            }
+            try {
+                return $this->version($id, $versions[0], $versions);
+            } catch (NotFoundException $e) {
+                if (!$again) {
+                    throw $e; // Sonst wurde die neueste Version eben verworfen: die darunter lesen.
+                }
+            }
         }
-
-        return $this->version($id, $versions[0], $versions);
     }
 
     public function getVersion(ApiRequest $request): ApiResult
@@ -120,14 +131,19 @@ final readonly class DefinitionHandler
             ? $this->saveIf($definition, $status, $condition)
             : $this->s->definitions->save($definition, $status);
 
+        $versions = $this->s->definitions->versions($saved->id);
+        $active = $this->activeVersion($saved->id);
+
         return ApiResult::created([
             'id' => $saved->id,
             'version' => $saved->version,
             'status' => $saved->status->value,
             'newVersion' => $saved->newVersion,
             'revision' => DefinitionRevision::of($saved->version, $saved->status, DefinitionRevision::json($definition)),
-            'activeVersion' => $this->activeVersion($saved->id),
-            'discardable' => $saved->status === DefinitionStatus::Draft && $this->isDiscardable($this->s->definitions->versions($saved->id)),
+            'activeVersion' => $active,
+            'deletable' => $this->isDeletable($active, array_sum(array_column($versions, 'runningInstances'))),
+            'totalInstances' => array_sum(array_column($versions, 'totalInstances')),
+            'discardable' => $this->isDiscardable($versions),
             'validation' => $report->toArray(),
         ]);
     }
@@ -171,10 +187,7 @@ final readonly class DefinitionHandler
     public function discardDraft(ApiRequest $request): ApiResult
     {
         $id = $request->arg('def');
-        $revision = ApiRequest::stringOf($request->body, 'revision') ?? '';
-        if ($revision === '') {
-            throw RequestValidationException::field('revision', "Das Feld 'revision' ist erforderlich: der Stand aus der gelesenen Fassung.");
-        }
+        $revision = self::revision($request->body);
         $repo = $this->s->definitions;
         if (!$repo instanceof DraftDiscardInterface) {
             throw new NotFoundException('Diese Anwendung kann Entwürfe nicht verwerfen.');
@@ -188,6 +201,44 @@ final readonly class DefinitionHandler
         }
 
         return $this->get($request);
+    }
+
+    public function delete(ApiRequest $request): ApiResult
+    {
+        $id = $request->arg('def');
+        $revision = self::revision($request->query);
+        $remover = $this->remover() ?? throw new NotFoundException('Diese Anwendung kann Workflows nicht löschen.');
+        $refusal = $remover->delete($id, $revision);
+        if ($refusal?->reason === DefinitionDeleteBlock::NotFound) {
+            throw NotFoundException::definition($id);
+        }
+        if ($refusal !== null) {
+            throw $refusal->reason === DefinitionDeleteBlock::Stale
+                ? new ConflictException($refusal->message(), 'stale')
+                : new ConflictException($refusal->message(), 'not_deletable', $refusal->details());
+        }
+
+        return ApiResult::noContent();
+    }
+
+    private function remover(): ?WorkflowRemover
+    {
+        $repo = $this->s->definitions;
+
+        return $this->s->remover ?? ($repo instanceof DefinitionDeleteInterface
+            ? new WorkflowRemover($repo, $this->s->instances, $this->s->dataSources?->triggers, $this->s->publications?->repo)
+            : null);
+    }
+
+    /**
+     * @param array<string, mixed> $from
+     */
+    private static function revision(array $from): string
+    {
+        $revision = ApiRequest::stringOf($from, 'revision') ?? '';
+
+        return $revision !== '' ? $revision
+            : throw RequestValidationException::field('revision', "Das Feld 'revision' ist erforderlich: der Stand aus der gelesenen Fassung.");
     }
 
     public function deleteVersion(ApiRequest $request): ApiResult
@@ -252,6 +303,12 @@ final readonly class DefinitionHandler
         }
     }
 
+    /** Ob sich Löschen anbieten lässt. Was sonst noch im Weg steht, sagt erst der Versuch. */
+    private function isDeletable(?int $activeVersion, int $running): bool
+    {
+        return $activeVersion === null && $running === 0 && $this->remover() !== null;
+    }
+
     /**
      * Ob sich die neueste Version verwerfen lässt; entschieden wird beim Verwerfen.
      *
@@ -271,6 +328,7 @@ final readonly class DefinitionHandler
     private function version(string $id, VersionSummary $version, array $versions): ApiResult
     {
         $json = $this->s->definitions->findJson($id, $version->version) ?? throw NotFoundException::definition($id, $version->version);
+        $active = $this->activeVersion($id);
 
         return ApiResult::ok([
             'id' => $id,
@@ -278,7 +336,9 @@ final readonly class DefinitionHandler
             'status' => $version->status->value,
             // Ältere Versionen sind schreibgeschützt (E-65).
             'readOnly' => $version->version !== $versions[0]->version,
-            'activeVersion' => $this->activeVersion($id),
+            'activeVersion' => $active,
+            'deletable' => $version->version === $versions[0]->version && $this->isDeletable($active, array_sum(array_column($versions, 'runningInstances'))),
+            'totalInstances' => array_sum(array_column($versions, 'totalInstances')),
             'discardable' => $version->version === $versions[0]->version && $this->isDiscardable($versions),
             'updatedAt' => ApiResult::time($version->updatedAt),
             'revision' => DefinitionRevision::of($version->version, $version->status, $json),

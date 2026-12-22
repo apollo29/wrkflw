@@ -235,6 +235,27 @@ describe('WfWorkflowEditor', () => {
     expect(page().hasUnsavedChanges()).toBe(false);
   });
 
+  it('führt nach dem Löschen zur Übersicht', async () => {
+    const { harness, root, url } = await setup();
+    http
+      .expectOne('/api/workflows/antrag')
+      .flush({ ...loaded('antrag'), status: 'inactive', deletable: true, totalInstances: 2 });
+    lists();
+    await settle(harness);
+    root().querySelector<HTMLButtonElement>('[data-delete]')!.click();
+    await settle(harness);
+    root().querySelector<HTMLButtonElement>('[data-confirm]')!.click();
+    await settle(harness);
+    http
+      .expectOne(
+        (r) => r.method === 'DELETE' && r.urlWithParams === '/api/workflows/antrag?revision=r1',
+      )
+      .flush(null, { status: 204, statusText: 'No Content' });
+    await settle(harness);
+    expect(url()).toBe('/admin');
+    expect(asked).toBe(0);
+  });
+
   it('fragt beim Wechsel zu einem anderen Workflow nur einmal', async () => {
     const { harness, root, elements } = await setup();
     http.expectOne('/api/workflows/antrag').flush(loaded('antrag'));

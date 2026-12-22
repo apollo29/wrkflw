@@ -63,8 +63,19 @@ export interface WfApprovalApi {
   ): Promise<{ readonly status: InstanceStatus }>;
 }
 
-/** Was die Übersicht braucht; Antworten wie in `docs/openapi.yaml`. */
-export interface WfOverviewApi {
+/** Workflow mit allen Versionen löschen, in Übersicht und Editor. */
+export interface WfDeleteApi {
+  /**
+   * Freiwillig (seit 4.1): Fehlt es, bieten Übersicht und Editor «Workflow löschen» nicht an. Abgelehnt als
+   * {@link WfApiError} `not_deletable` mit den Gründen in `details`.
+   */
+  deleteDefinition?(id: string, revision: string): Promise<unknown>;
+}
+
+/** Was `<wf-overview>` braucht; Antworten wie in `docs/openapi.yaml`. */
+export interface WfOverviewApi extends WfDeleteApi {
+  /** Freiwillig (seit 4.1): für «Workflow löschen», mit `revision` der neuesten Version. */
+  definition?(id: string, signal: AbortSignal): Promise<DefinitionVersion>;
   definitions(signal: AbortSignal): Promise<{ readonly definitions: readonly DefinitionSummary[] }>;
   versions(
     definitionId: string,
@@ -93,10 +104,8 @@ export interface WfTemplatesApi extends Pick<WfOverviewApi, 'definitions'> {
 }
 
 /** Was der Editor braucht; Antworten wie in `docs/openapi.yaml`. */
-export interface WfEditorApi extends Pick<
-  WfTemplatesApi,
-  'definitions' | 'definitionVersion' | 'templates'
-> {
+export interface WfEditorApi
+  extends Pick<WfTemplatesApi, 'definitions' | 'definitionVersion' | 'templates'>, WfDeleteApi {
   definition(id: string, signal: AbortSignal): Promise<DefinitionVersion>;
   /** Abgelehnt als {@link WfApiError} mit `errors`, wenn eine aktive Fassung Fehler hat. */
   saveDefinition(id: string, request: SaveDefinitionRequest): Promise<SavedDefinition>;
@@ -208,7 +217,9 @@ export interface WfElementsApi
     WfEditorApi,
     WfInstancesApi,
     WfPublicationsApi,
-    WfDataSourcesApi {}
+    WfDataSourcesApi {
+  definition: WfEditorApi['definition'];
+}
 
 /**
  * Ein Fehler der Engine-API (ADR 11). `code` ist `network`, wenn der Server nicht
@@ -222,6 +233,8 @@ export class WfApiError extends Error {
     readonly fields: Readonly<Record<string, readonly string[]>> = {},
     /** Prüfbericht einer abgelehnten Definition. */
     readonly errors: readonly ValidationError[] = [],
+    /** Weitere Angaben der Engine, z. B. warum sich ein Workflow nicht löschen lässt. */
+    readonly details: JsonObject = {},
   ) {
     super(message);
     this.name = 'WfApiError';
@@ -239,6 +252,7 @@ export class WfApiError extends Error {
       typeof e.message === 'string' ? e.message : '',
       e.fields ?? {},
       e.errors ?? [],
+      e.details ?? {},
     );
   }
 }
@@ -268,6 +282,7 @@ async function errorOf(response: Response): Promise<WfApiError> {
         error.message,
         error.details?.fields ?? {},
         error.details?.errors ?? [],
+        error.details,
       )
     : new WfApiError(response.status, codeOf(response.status));
 }
@@ -334,6 +349,8 @@ export function fetchApi(
       send('DELETE', path('workflows', id, 'versions', String(version))),
     definition: (id, signal) => send('GET', path('workflows', id), { signal }),
     saveDefinition: (id, request) => send('POST', path('workflows', id), { body: { ...request } }),
+    deleteDefinition: (id, revision) =>
+      send('DELETE', `${path('workflows', id)}?revision=${encodeURIComponent(revision)}`),
     discardDraft: (id, revision) =>
       send('POST', path('workflows', id, 'discard-draft'), { body: { revision } }),
     validateDefinition: (definition) =>

@@ -24,6 +24,7 @@ export type {
 export { WfApproval, WfApprovals, WfOverview, WfRunner };
 export type { WfApprovalEventDetail } from './approvals/wf-approval';
 export type { Approval, ApprovalItem, ApprovalList, Decision } from './approvals/model';
+export type { WfDefinitionDeletedDetail } from './delete-workflow';
 export type { WfStepEventDetail } from './runner/wf-runner';
 export type { CurrentStep } from '../../workflow-client/src/lib/api/models';
 export { MESSAGES_ELEMENTS_DE } from './messages.de';

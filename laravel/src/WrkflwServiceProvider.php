@@ -39,6 +39,7 @@ use WorkflowEngine\Contracts\ApprovalRepositoryInterface;
 use WorkflowEngine\Contracts\ApproverResolverInterface;
 use WorkflowEngine\Contracts\AuditLogInterface;
 use WorkflowEngine\Contracts\ContentCipherInterface;
+use WorkflowEngine\Contracts\DefinitionDeleteInterface;
 use WorkflowEngine\Contracts\DefinitionRepositoryInterface;
 use WorkflowEngine\Contracts\ExpressionCheckerInterface;
 use WorkflowEngine\Contracts\ExpressionEvaluatorInterface;
@@ -61,6 +62,7 @@ use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
 use WorkflowEngine\Contracts\WorkflowStarterInterface;
 use WorkflowEngine\Definition\DefinitionValidator;
 use WorkflowEngine\Definition\KnownActionRule;
+use WorkflowEngine\Definition\WorkflowRemover;
 use WorkflowEngine\Engine\PlaceholderRenderer;
 use WorkflowEngine\Engine\SymfonyExpressionEvaluator;
 use WorkflowEngine\Engine\WorkflowEngine;
@@ -550,7 +552,21 @@ final class WrkflwServiceProvider extends ServiceProvider
                 $app->make(PublicationRepositoryInterface::class),
                 rtrim($url, '/') . '/',
             ),
+            remover: self::remover($app),
         ), report: static fn (\Throwable $e) => $app->make(ExceptionHandler::class)->report(Reportable::of($e)));
+    }
+
+    /** Kennt Trigger und Veröffentlichungen auch, wenn ihre Verwaltung abgeschaltet ist: Starten können sie trotzdem. */
+    private static function remover(Application $app): ?WorkflowRemover
+    {
+        $definitions = $app->make(DefinitionRepositoryInterface::class);
+
+        return $definitions instanceof DefinitionDeleteInterface ? new WorkflowRemover(
+            $definitions,
+            $app->make(InstanceQueryInterface::class),
+            $app->make(AdminTriggerRepositoryInterface::class),
+            $app->make(PublicationRepositoryInterface::class),
+        ) : null;
     }
 
     private static function stepForms(Application $app): StepForms

@@ -8,6 +8,7 @@ import type {
 import { ADDABLE_KINDS } from '../../../workflow-client/src/lib/ui/step-kinds';
 import { WfApiError, type WfEditorApi } from '../api';
 import { ConfirmController } from '../confirm';
+import { deleteQuestion, type WfDefinitionDeletedDetail } from '../delete-workflow';
 import { WfElement } from '../element';
 import { MESSAGES_ELEMENTS_DE } from '../messages.de';
 import { formStyles } from '../form/styles';
@@ -54,11 +55,12 @@ export type WfDefinitionDiscardedDetail = Omit<WfDefinitionEventDetail, 'created
  * 9.10). Der Zugang braucht das Admin-Recht der Engine-API.
  *
  * Ohne `definition-id` beginnt ein neuer. `version` zeigt eine ältere Fassung, schreibgeschützt.
- * `overview-url` verlinkt die Übersicht. Offene Änderungen schützt das Element wie
+ * `overview-url` verlinkt die Übersicht, `hide-delete` blendet «Workflow löschen» aus. Offene Änderungen schützt das Element wie
  * `<wf-templates>`; andere Router fragen {@link dirty}.
  *
  * @fires wf-definition-saved - gespeichert, {@link WfDefinitionEventDetail}
  * @fires wf-definition-discarded - Entwurf verworfen, {@link WfDefinitionDiscardedDetail}
+ * @fires wf-definition-deleted - Workflow gelöscht, {@link WfDefinitionDeletedDetail}
  */
 export class WfEditor extends WfElement {
   static override readonly styles = [baseStyles, listStyles, formStyles, editorStyles];
@@ -67,11 +69,14 @@ export class WfEditor extends WfElement {
     definitionId: { attribute: 'definition-id', reflect: true },
     version: { reflect: true },
     overviewUrl: { attribute: 'overview-url' },
+    hideDelete: { type: Boolean, attribute: 'hide-delete' },
   };
 
   declare definitionId: string | null;
   declare version: string | null;
   declare overviewUrl: string | null;
+  /** Blendet «Workflow löschen» aus. */
+  declare hideDelete: boolean;
 
   readonly #confirm = new ConfirmController(this);
   readonly #unsaved = new UnsavedController(this, {
@@ -95,6 +100,8 @@ export class WfEditor extends WfElement {
   #catalogs: EditorCatalogs = EMPTY_CATALOGS;
   #listsFailed = false;
   #loadError: string | null = null;
+  /** Name des eben gelöschten Workflows; bis der Host einen anderen wählt, steht nur das da. */
+  #deleted: string | null = null;
   #draft: StepDraft = { step: '' };
   #collapsed = readCollapsed();
   #html: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
@@ -104,6 +111,7 @@ export class WfEditor extends WfElement {
     this.definitionId = null;
     this.version = null;
     this.overviewUrl = null;
+    this.hideDelete = false;
   }
 
   protected override get catalog(): Readonly<Record<string, string>> {
@@ -196,6 +204,23 @@ export class WfEditor extends WfElement {
     });
   }
 
+  /** Löscht den Workflow nach Rückfrage; danach führt nur noch der Weg zur Übersicht weiter. */
+  async #delete(store: EditorStore): Promise<void> {
+    const id = store.savedId ?? '';
+    const name = store.model.name.trim() || id;
+    const ok = await this.#confirm.ask(deleteQuestion(this.#translate, name, store.totalInstances));
+    if (!ok || this.#store !== store || !(await store.delete())) {
+      return;
+    }
+    if (this.#store === store) {
+      this.#open(null);
+      this.#deleted = name;
+      this.requestUpdate();
+      this.moveFocus('h2');
+    }
+    this.emit<WfDefinitionDeletedDetail>('wf-definition-deleted', { definitionId: id });
+  }
+
   /** Holt die Auswahllisten neu, etwa nach einer neuen Vorlage; der Workflow bleibt, wie er ist. */
   async refresh(): Promise<void> {
     const api = this.#api;
@@ -286,6 +311,7 @@ export class WfEditor extends WfElement {
   #open(store: EditorStore | null): void {
     this.#store?.connect(null);
     this.#store = store;
+    this.#deleted = null;
     this.#draft = { step: '' };
     if (store !== null) {
       store.catalogs = this.#catalogs;
@@ -359,12 +385,16 @@ export class WfEditor extends WfElement {
         }
         ${
           store === null
-            ? html`<h2 id="title" part="title">${this.#id ?? this.t('editor.newTitle')}</h2>
-                ${
-                  this.#loadError === null
-                    ? html`<p class="hint" part="hint">${this.t('editor.loading')}</p>`
-                    : nothing
-                }`
+            ? this.#deleted !== null
+              ? html`<h2 id="title" part="title" tabindex="-1">
+                  ${this.t('workflow.delete.done', { name: this.#deleted })}
+                </h2>`
+              : html`<h2 id="title" part="title">${this.#id ?? this.t('editor.newTitle')}</h2>
+                  ${
+                    this.#loadError === null
+                      ? html`<p class="hint" part="hint">${this.t('editor.loading')}</p>`
+                      : nothing
+                  }`
             : keyed(
                 store,
                 this.#renderStore(
@@ -476,6 +506,19 @@ export class WfEditor extends WfElement {
                 @click=${() => void this.#discard(store)}
               >
                 ${t('editor.discard')}
+              </button>`
+            : nothing
+        }
+        ${
+          store.deletable && !this.hideDelete && this.settings.hideDelete !== true
+            ? html`<button
+                type="button"
+                part="button button-delete"
+                data-delete
+                aria-disabled=${store.saving ? 'true' : nothing}
+                @click=${() => void this.#delete(store)}
+              >
+                ${t('workflow.delete')}
               </button>`
             : nothing
         }

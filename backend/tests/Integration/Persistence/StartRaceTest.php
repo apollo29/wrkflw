@@ -6,6 +6,7 @@ namespace WorkflowEngine\Tests\Integration\Persistence;
 
 use WorkflowEngine\Definition\DefinitionParser;
 use WorkflowEngine\Definition\DefinitionStatus;
+use WorkflowEngine\Definition\DefinitionSummary;
 use WorkflowEngine\Persistence\DatabaseWorkflowRepository;
 use WorkflowEngine\Persistence\Rows;
 use WorkflowEngine\Tests\Support\IntegrationTestCase;
@@ -17,10 +18,7 @@ final class StartRaceTest extends IntegrationTestCase
     public function testARunNeverStartsOnAnOverwrittenVersion(): void
     {
         $repo = new DatabaseWorkflowRepository($this->connection());
-        $ids = array_map(static fn (int $i): string => "r{$i}", range(1, 60));
-        foreach ($ids as $id) {
-            $repo->save(DefinitionParser::fromArray(['id' => $id, 'startStep' => 'alt', 'steps' => ['alt' => ['type' => 'interactive']]]), DefinitionStatus::Active);
-        }
+        $ids = $this->workflows($repo);
 
         $this->race(['off', 'start', 'start', 'start'], $ids);
 
@@ -32,6 +30,31 @@ final class StartRaceTest extends IntegrationTestCase
         foreach ($repo->listDefinitions() as $definition) {
             self::assertNull($definition->activeVersion);
         }
+    }
+
+    /** Ausschalten und löschen gegen Starts: Entweder läuft etwas und der Ablauf bleibt, oder er ist weg und nichts läuft. */
+    public function testEitherTheStartOrTheDeletionWins(): void
+    {
+        $repo = new DatabaseWorkflowRepository($this->connection());
+        $ids = $this->workflows($repo);
+
+        $this->race(['delete', 'start', 'start', 'start'], $ids);
+
+        $kept = array_map(static fn (DefinitionSummary $d): string => $d->id, $repo->listDefinitions());
+        $running = $this->connection()->table('wf_instance')->distinct()->pluck('definition_id')->all();
+        self::assertEqualsCanonicalizing($running, $kept);
+        self::assertLessThan(count($ids), count($kept), 'mindestens einmal war das Löschen schneller');
+    }
+
+    /** @return list<string> */
+    private function workflows(DatabaseWorkflowRepository $repo): array
+    {
+        $ids = array_map(static fn (int $i): string => "r{$i}", range(1, 60));
+        foreach ($ids as $id) {
+            $repo->save(DefinitionParser::fromArray(['id' => $id, 'startStep' => 'alt', 'steps' => ['alt' => ['type' => 'interactive']]]), DefinitionStatus::Active);
+        }
+
+        return $ids;
     }
 
     /**

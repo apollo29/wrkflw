@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace WorkflowEngine\Tests\Support;
 
 use Psr\Clock\ClockInterface;
+use WorkflowEngine\Contracts\DefinitionDeleteInterface;
 use WorkflowEngine\Contracts\DefinitionRepositoryInterface;
 use WorkflowEngine\Contracts\DraftDiscardInterface;
 use WorkflowEngine\Contracts\InstanceQueryInterface;
@@ -12,11 +13,13 @@ use WorkflowEngine\Contracts\InstanceQueueInterface;
 use WorkflowEngine\Contracts\ModelUsageQueryInterface;
 use WorkflowEngine\Contracts\TemplateUsage;
 use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
+use WorkflowEngine\Definition\DefinitionDeleteBlock;
 use WorkflowEngine\Definition\DefinitionParser;
 use WorkflowEngine\Definition\DefinitionRevision;
 use WorkflowEngine\Definition\DefinitionStatus;
 use WorkflowEngine\Definition\DefinitionStructure;
 use WorkflowEngine\Definition\DefinitionSummary;
+use WorkflowEngine\Definition\DefinitionUsage;
 use WorkflowEngine\Definition\DraftDiscardBlock;
 use WorkflowEngine\Definition\SavedVersion;
 use WorkflowEngine\Definition\VersionDeleteBlock;
@@ -43,6 +46,7 @@ final class InMemoryWorkflowRepository implements
     WorkflowRepositoryInterface,
     DefinitionRepositoryInterface,
     DraftDiscardInterface,
+    DefinitionDeleteInterface,
     InstanceQueryInterface,
     InstanceQueueInterface,
     ModelUsageQueryInterface
@@ -52,6 +56,9 @@ final class InMemoryWorkflowRepository implements
 
     /** @var array<string, array<int, array{status: DefinitionStatus, created: \DateTimeImmutable, updated: \DateTimeImmutable}>> */
     private array $meta = [];
+
+    /** @var array<string, int> bis zu dieser Version gehört alles zu einem gelöschten Ablauf */
+    private array $deletedUpTo = [];
 
     /** @var array<string, \DateTimeImmutable> */
     private array $createdAt = [];
@@ -78,7 +85,7 @@ final class InMemoryWorkflowRepository implements
     {
         $versions = $this->definitions[$id] ?? [];
         if ($version === null) {
-            if ($versions === []) {
+            if ($this->visible($id) === []) {
                 throw NotFoundException::definition($id);
             }
 
@@ -92,7 +99,7 @@ final class InMemoryWorkflowRepository implements
 
     public function save(WorkflowDefinition $definition, DefinitionStatus $status): SavedVersion
     {
-        $current = array_key_last($this->definitions[$definition->id] ?? []);
+        $current = array_key_last($this->visible($definition->id));
         $replaceable = $status === DefinitionStatus::Inactive
             || ($status === DefinitionStatus::Draft && $current !== null && $this->meta[$definition->id][$current]['status'] === DefinitionStatus::Draft);
         if ($current !== null && $replaceable && $this->countInstances($definition->id, $current) === 0) {
@@ -100,7 +107,7 @@ final class InMemoryWorkflowRepository implements
 
             return new SavedVersion($definition->id, $current, $status, false);
         }
-        $version = ($current ?? 0) + 1;
+        $version = ($current ?? $this->deletedUpTo[$definition->id] ?? 0) + 1;
         $this->put(DefinitionParser::fromArray($definition->toArray(), $version), $status);
 
         return new SavedVersion($definition->id, $version, $status, true);
@@ -113,25 +120,68 @@ final class InMemoryWorkflowRepository implements
 
     public function discardDraft(string $id, string $revision): ?DraftDiscardBlock
     {
-        $current = array_key_last($this->definitions[$id] ?? []);
+        $versions = $this->visible($id);
+        $current = array_key_last($versions);
         $block = match (true) {
             $current === null => DraftDiscardBlock::NotFound,
             $this->revision($id) !== $revision => DraftDiscardBlock::Stale,
             $this->meta[$id][$current]['status'] !== DefinitionStatus::Draft => DraftDiscardBlock::NotDraft,
             $this->countInstances($id, $current) > 0 => DraftDiscardBlock::Referenced,
-            count($this->definitions[$id]) === 1 => DraftDiscardBlock::OnlyVersion,
+            count($versions) === 1 => DraftDiscardBlock::OnlyVersion,
+            default => null,
+        };
+        if ($block !== null) {
+            return $block;
+        }
+        unset($this->definitions[$id][$current], $this->meta[$id][$current]);
+
+        return null;
+    }
+
+    public function deleteDefinition(string $id, string $revision): ?DefinitionDeleteBlock
+    {
+        $versions = $this->visible($id);
+        $open = array_filter($this->instances, static fn (WorkflowInstance $i): bool => $i->definitionId === $id && (!$i->status->isFinished() || $i->status === InstanceStatus::Failed));
+        $block = match (true) {
+            $versions === [] => DefinitionDeleteBlock::NotFound,
+            $this->revision($id) !== $revision => DefinitionDeleteBlock::Stale,
+            $this->active($id) !== null => DefinitionDeleteBlock::Active,
+            $open !== [] => DefinitionDeleteBlock::OpenInstances,
+            $this->definitionUsage($id) !== [] => DefinitionDeleteBlock::Used,
             default => null,
         };
         if ($block === null) {
-            unset($this->definitions[$id][$current], $this->meta[$id][$current]);
+            $this->deletedUpTo[$id] = (int) array_key_last($versions);
         }
 
         return $block;
     }
 
+    /** Vereinfacht: nur die neueste Version der anderen Abläufe. */
+    public function definitionUsage(string $id): array
+    {
+        $usage = [];
+        foreach (array_keys($this->definitions) as $other) {
+            $other = (string) $other;
+            $json = $this->findJson($other);
+            $steps = $json === null ? null : ((array) json_decode($json, true))['steps'] ?? null;
+            if ($other !== $id && is_array($steps)) {
+                array_push($usage, ...DefinitionUsage::scan($id, $other, (int) array_key_last($this->definitions[$other]), $steps));
+            }
+        }
+
+        return $usage;
+    }
+
+    /** @return array<int, WorkflowDefinition> ohne die Versionen eines gelöschten Ablaufs */
+    private function visible(string $id): array
+    {
+        return array_filter($this->definitions[$id] ?? [], fn (int $version): bool => $version > ($this->deletedUpTo[$id] ?? 0), ARRAY_FILTER_USE_KEY);
+    }
+
     private function revision(string $id): ?string
     {
-        $current = array_key_last($this->definitions[$id] ?? []);
+        $current = array_key_last($this->visible($id));
 
         return $current === null ? null : DefinitionRevision::of($current, $this->meta[$id][$current]['status'], (string) $this->findJson($id));
     }
@@ -139,8 +189,12 @@ final class InMemoryWorkflowRepository implements
     public function listDefinitions(): array
     {
         $out = [];
-        foreach ($this->definitions as $id => $versions) {
+        foreach (array_keys($this->definitions) as $id) {
             $id = (string) $id;
+            $versions = $this->visible($id);
+            if ($versions === []) {
+                continue;
+            }
             $latest = (int) array_key_last($versions);
             $definition = $versions[$latest];
             $mine = array_filter($this->instances, static fn (WorkflowInstance $i): bool => $i->definitionId === $id);
@@ -167,7 +221,7 @@ final class InMemoryWorkflowRepository implements
     public function versions(string $id): array
     {
         $out = [];
-        $versions = array_reverse($this->definitions[$id] ?? [], true);
+        $versions = array_reverse($this->visible($id), true);
         $first = true;
         foreach ($versions as $version => $definition) {
             $mine = array_filter(
@@ -213,7 +267,7 @@ final class InMemoryWorkflowRepository implements
 
     public function findJson(string $id, ?int $version = null): ?string
     {
-        $versions = $this->definitions[$id] ?? [];
+        $versions = $version === null ? $this->visible($id) : $this->definitions[$id] ?? [];
         $definition = $version === null ? ($versions === [] ? null : $versions[(int) array_key_last($versions)]) : ($versions[$version] ?? null);
         if ($definition === null) {
             return null;
@@ -308,7 +362,7 @@ final class InMemoryWorkflowRepository implements
     private function governing(string $id): ?int
     {
         foreach (array_reverse($this->meta[$id] ?? [], true) as $version => $meta) {
-            if ($meta['status'] !== DefinitionStatus::Draft) {
+            if ($meta['status'] !== DefinitionStatus::Draft && $version > ($this->deletedUpTo[$id] ?? 0)) {
                 return $version;
             }
         }

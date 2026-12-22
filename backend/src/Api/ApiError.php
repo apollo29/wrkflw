@@ -80,7 +80,7 @@ final readonly class ApiError
             $e instanceof PublicationClosedException => new self(410, 'gone', $e->getMessage()),
             $e instanceof RestSpecException, $e instanceof DataModelException, $e instanceof ExpressionException => new self(422, 'validation_error', $e->getMessage()),
             $e instanceof InvalidStateException => new self(409, 'invalid_state', $e->getMessage()),
-            $e instanceof ConflictException => new self(409, $e->errorCode, $e->getMessage()),
+            $e instanceof ConflictException => new self(409, $e->errorCode, $e->getMessage(), $e->details),
             default => new self(500, 'internal_error', 'Interner Serverfehler.'),
         };
     }

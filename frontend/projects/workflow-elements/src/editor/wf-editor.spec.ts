@@ -463,6 +463,91 @@ describe('<wf-editor>', () => {
     });
   });
 
+  describe('Workflow löschen', () => {
+    const off = (more: object = {}) => ({
+      id: 'alles',
+      version: 4,
+      status: 'inactive',
+      readOnly: false,
+      updatedAt: '2026-01-02T08:00:00+00:00',
+      revision: 'r4',
+      activeVersion: null,
+      deletable: true,
+      totalInstances: 1,
+      definition: ALLES,
+      ...more,
+    });
+    const deleteDefinition = vi.fn();
+    const button = () => (el.renderRoot as ShadowRoot).querySelector('[data-delete]');
+    let deleted: unknown[];
+
+    const open = async (more: object = {}, offered = true): Promise<void> => {
+      deleted = [];
+      deleteDefinition.mockReset().mockResolvedValue(undefined);
+      Object.assign(api, { deleteDefinition: offered ? deleteDefinition : undefined });
+      api.definition.mockImplementation(() => Promise.resolve(off(more)) as never);
+      await mount();
+      el.addEventListener('wf-definition-deleted', (e) =>
+        deleted.push((e as CustomEvent<unknown>).detail),
+      );
+    };
+
+    it('fragt nach, löscht und lässt nur den Weg zur Übersicht', async () => {
+      await open();
+      el.overviewUrl = '/workflows';
+      await click('[data-delete]');
+      expect($('dialog').textContent).toContain('Sein beendeter Durchlauf bleibt samt Verlauf');
+      await click('dialog [data-cancel]');
+      expect(deleteDefinition).not.toHaveBeenCalled();
+
+      await set('definition-name', 'Vertan');
+      await click('[data-delete]');
+      await click('dialog [data-confirm]');
+      await settle();
+      expect(deleteDefinition).toHaveBeenCalledExactlyOnceWith('alles', 'r4');
+      expect(el.dirty).toBe(false);
+      expect($('h2').textContent).toContain('«Vertan» gelöscht.');
+      expect((el.renderRoot as ShadowRoot).activeElement?.id).toBe('title');
+      expect($('a[href="/workflows"]')).not.toBeNull();
+      expect((el.renderRoot as ShadowRoot).querySelector('[data-save]')).toBeNull();
+      expect(deleted).toEqual([{ definitionId: 'alles' }]);
+    });
+
+    it('behält alles, wenn es nicht geht', async () => {
+      await open();
+      deleteDefinition.mockRejectedValueOnce(new WfApiError(409, 'stale'));
+      await click('[data-delete]');
+      await click('dialog [data-confirm]');
+      await settle();
+      expect($('[role=alert]').textContent).toContain('Nicht gelöscht: Jemand hat');
+      expect(button()).not.toBeNull();
+      expect(deleted).toEqual([]);
+    });
+
+    it('gilt nach einer verlorenen Antwort als gelöscht', async () => {
+      await open();
+      deleteDefinition.mockRejectedValueOnce(new WfApiError(404, 'not_found'));
+      await click('[data-delete]');
+      await click('dialog [data-confirm]');
+      await settle();
+      expect(deleted).toEqual([{ definitionId: 'alles' }]);
+    });
+
+    it('steht nur da, wo Engine, Anbindung und Host es wollen', async () => {
+      await open({ deletable: false });
+      expect(button()).toBeNull();
+      await open({ readOnly: true });
+      expect(button()).toBeNull();
+      await open({}, false);
+      expect(button()).toBeNull();
+      await open();
+      expect(button()).not.toBeNull();
+      el.hideDelete = true;
+      await el.updateComplete;
+      expect(button()).toBeNull();
+    });
+  });
+
   it('nennt in einer schreibgeschützten Fassung, ob sie die aktive ist', async () => {
     api.definitionVersion.mockImplementation((_, version) =>
       Promise.resolve({

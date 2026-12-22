@@ -9,7 +9,11 @@ import {
   viewChild,
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import type { WfDefinitionEventDetail, WfEditor } from '@apollo29/workflow-elements/editor';
+import type {
+  WfDefinitionDeletedDetail,
+  WfDefinitionEventDetail,
+  WfEditor,
+} from '@apollo29/workflow-elements/editor';
 import { WfElementLoading } from '../../elements/element-loading';
 import { elementLinks } from '../../elements/element-links';
 import { elementsConfig } from '../../elements/elements-api';
@@ -39,6 +43,7 @@ import type { WfUnsavedChanges } from '../../shell/unsaved-changes';
           [version]="open.version"
           [overviewUrl]="open.version === null ? overviewUrl() : versionOverviewUrl()"
           (wf-definition-saved)="onSaved($any($event).detail)"
+          (wf-definition-deleted)="onDeleted($any($event).detail)"
           (click)="links.follow($event)"
         />
       }
@@ -73,6 +78,13 @@ export class WfWorkflowEditor implements WfUnsavedChanges {
   /** Für den Schutz vor Verlust (E-08). */
   async save(): Promise<boolean> {
     return (await this.element()?.nativeElement.save()) ?? false;
+  }
+
+  /** Den Workflow gibt es nicht mehr; seine Adresse bleibt auch nicht im Verlauf des Browsers. */
+  protected onDeleted({ definitionId }: WfDefinitionDeletedDetail): void {
+    if (definitionId === this.id() && this.router.currentNavigation() === null) {
+      void this.router.navigate(['../..'], { relativeTo: this.route, replaceUrl: true });
+    }
   }
 
   /** Der neue Workflow bekommt seine eigene Adresse (E-07), ausser die Person verlässt ihn gerade. */

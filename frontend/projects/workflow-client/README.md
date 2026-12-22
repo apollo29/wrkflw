@@ -127,7 +127,10 @@ Ohne `uploadFile` zeigt der Runner bei Datei-Feldern nur einen Hinweis.
 meist keinen Zugang zur Admin-Oberfläche, darum sind es eigene Routen:
 
 ```ts
-provideRouter([{ path: 'freigaben', children: workflowApprovalRoutes }], withComponentInputBinding());
+provideRouter(
+  [{ path: 'freigaben', children: workflowApprovalRoutes }],
+  withComponentInputBinding(),
+);
 ```
 
 Den Rahmen stellt die Host-App; er braucht die Klasse `wf`. Einzeln verwendbar:
@@ -151,6 +154,11 @@ anderer Herkunft wird nur verlinkt, wenn `fileOrigins` sie nennt, z. B.
 `fileOrigins: ['https://dateien.example.org']`.
 
 Rolle, Vier-Augen-Prinzip und verborgene Felder prüft der Server.
+
+## Workflow löschen
+
+Übersicht und Editor bieten es bei ausgeschalteten Workflows an (seit 4.1). `provideWorkflowAdmin({ …, hideDelete: true })`
+blendet den Knopf aus. Ein Schutz ist das nicht: Was erlaubt ist, entscheidet der Server.
 
 ## Vorlagen
 

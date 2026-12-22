@@ -11,6 +11,7 @@ import { WorkflowApi } from '../api/workflow-api';
 import { provideWorkflowAdmin, resolveConfig, WF_CONFIG } from '../config/config';
 import { WF_MESSAGES } from '../i18n/i18n';
 import { MESSAGES_DE } from '../i18n/messages.de';
+import { elementsConfig } from '../elements/elements-api';
 import { stubDialog } from '../elements/jsdom-dialog.testing';
 import { WfWorkflowOverview } from './workflow-overview';
 
@@ -37,6 +38,19 @@ const V2 = {
   deletable: true,
   deleteBlockedBy: null,
 };
+
+describe('hideDelete', () => {
+  it('gilt über die Einstellungen der Host-App für die Elemente', () => {
+    expect(resolveConfig({ apiBaseUrl: '/api' }).hideDelete).toBe(false);
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideWorkflowAdmin({ apiBaseUrl: '/api', hideDelete: true }),
+      ],
+    });
+    expect(TestBed.runInInjectionContext(elementsConfig).hideDelete).toBe(true);
+  });
+});
 
 describe('WfWorkflowOverview', () => {
   let http: HttpTestingController;

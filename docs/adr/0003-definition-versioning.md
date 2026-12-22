@@ -86,3 +86,28 @@ Prüfen und Entfernen geschehen in einem Zug und nur zum gelesenen Stand (`revis
 
 Erwogen: ein gespeicherter Zähler je Ablauf, damit Nummern nie zweimal vorkommen. Er bräuchte eine Migration und
 schützte nur Verweise, die es nicht gibt.
+
+## Nachtrag 4.1 (2026-12-22, #115): Ablauf mit allen Versionen löschen
+
+Löschen lässt sich ein ausgeschalteter Ablauf (oder einer, der nur aus Entwürfen besteht), wenn kein Durchlauf
+offen ist und nichts mehr auf ihn zeigt. Prüfen und Löschen geschehen in einem Zug, zum gelesenen Stand (`revision`).
+
+- **Beendete Durchläufe und Verlauf bleiben lesbar.** Sie zeigen auf ihre Version, darum bleibt diese stehen,
+  gekennzeichnet mit `wf_definition.deleted_at`. Liste, Starts, Auswahl und Verwendungsnachweise kennen sie nicht mehr;
+  nur `findDefinition()` und `findJson()` mit genannter Version liefern sie. Alle übrigen Versionen verschwinden.
+- **Gleiche ID später:** Die neueste Version bleibt immer als Merker stehen, auch ohne Durchläufe. Ein neuer Ablauf
+  beginnt mit der nächsten Nummer, und kein alter Durchlauf zeigt auf neuen Inhalt. Der Merker bleibt auch, wenn die
+  alten Durchläufe später gelöscht werden. Einzig ein Ablauf aus lauter Entwürfen ohne Durchlauf verschwindet ganz.
+- **Offen** sind laufende, wartende und fehlgeschlagene Durchläufe: Einen fehlgeschlagenen schaut sich noch jemand an.
+- **Verweise:** Trigger der Verwaltung und Veröffentlichungen, auch ausgeschaltete, und Schritte `start_workflow`
+  anderer Abläufe (neueste und startende Version, dazu jede mit offenen Durchläufen). Trigger und Starts im Code der
+  Host-App kennt die Engine nicht. Zeigt einer ins Leere, steht `workflow.trigger_start_failed` im Log, und die
+  übrigen laufen weiter. Dasselbe gilt für einen Verweis, der im selben Moment entsteht.
+- **Start gegen Löschen:** Ein Start hält den Ablauf mit einer geteilten Sperre fest (`DefinitionLockInterface`, #113).
+  Alle Änderungen sperren die Versionen aufsteigend; so gewinnt genau eines, ohne Verklemmung.
+- **Rückschritt auf 4.0:** Gekennzeichnete Versionen stehen auf «Inaktiv» mit `active` = 0. Dort erscheint der Ablauf
+  wieder in der Übersicht, startet aber nicht.
+- **Eigene Ablagen:** `DefinitionDeleteInterface` ist freiwillig. Ohne ihn fehlt der Knopf.
+
+Erwogen: beendete Durchläufe mitlöschen (Verlauf verschwände, oft ein Nachweis) und ein eigener Status «gelöscht»
+(4.0 bricht an unbekannten Werten ab).

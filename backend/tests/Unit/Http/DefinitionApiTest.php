@@ -32,7 +32,7 @@ final class DefinitionApiTest extends TestCase
     {
         $saved = $this->save(ApiDefinitions::antrag());
         self::assertSame(201, $saved->getStatusCode(), (string) $saved->getBody());
-        self::assertSame(['id' => 'antrag', 'version' => 1, 'status' => 'active', 'newVersion' => true, 'activeVersion' => 1, 'discardable' => false, 'validation' => []], array_diff_key(ApiHarness::json($saved), ['revision' => true]));
+        self::assertSame(['id' => 'antrag', 'version' => 1, 'status' => 'active', 'newVersion' => true, 'activeVersion' => 1, 'deletable' => false, 'totalInstances' => 0, 'discardable' => false, 'validation' => []], array_diff_key(ApiHarness::json($saved), ['revision' => true]));
 
         $list = $this->api->send('GET', '/workflows');
         self::assertSame('antrag', ApiHarness::at($list, 'definitions.0.id'));
@@ -244,6 +244,51 @@ final class DefinitionApiTest extends TestCase
         self::assertSame([409, 'not_deletable'], [$active->getStatusCode(), ApiHarness::at($active, 'error.code')]);
         self::assertSame('Verwerfen lässt sich nur ein Entwurf.', ApiHarness::at($active, 'error.message'));
         self::assertSame(404, $this->api->send('POST', '/workflows/fehlt/discard-draft', ['revision' => 'x'])->getStatusCode());
+    }
+
+    public function testDeleteAWorkflowWithAllVersions(): void
+    {
+        $saved = $this->save(ApiDefinitions::antrag());
+        self::assertSame([false, 0], [ApiHarness::at($saved, 'deletable'), ApiHarness::at($saved, 'totalInstances')]);
+        $delete = fn (mixed $revision): \Psr\Http\Message\ResponseInterface => $this->api->send('DELETE', '/workflows/antrag' . (is_string($revision) ? "?revision={$revision}" : ''));
+        self::assertSame(422, $delete(null)->getStatusCode());
+        $stale = $delete('anders');
+        self::assertSame([409, 'stale'], [$stale->getStatusCode(), ApiHarness::at($stale, 'error.code')]);
+        $active = $delete(ApiHarness::at($saved, 'revision'));
+        self::assertSame([409, 'not_deletable', 'active'], [$active->getStatusCode(), ApiHarness::at($active, 'error.code'), ApiHarness::at($active, 'error.details.reason')]);
+
+        $run = $this->api->h->engine->start('antrag', ['antragId' => 'A-1']);
+        $off = $this->save(ApiDefinitions::antrag(), 'inactive');
+        self::assertFalse(ApiHarness::at($off, 'deletable'));
+        $open = $delete(ApiHarness::at($off, 'revision'));
+        self::assertSame(['open_instances', 1, 0], [ApiHarness::at($open, 'error.details.reason'), ApiHarness::at($open, 'error.details.running'), ApiHarness::at($open, 'error.details.failed')]);
+        self::assertSame('Es gibt noch offene Durchläufe: 1 laufend oder wartend.', ApiHarness::at($open, 'error.message'));
+
+        $this->api->h->engine->cancel($run->id);
+        $read = $this->api->send('GET', '/workflows/antrag');
+        self::assertSame([true, 1], [ApiHarness::at($read, 'deletable'), ApiHarness::at($read, 'totalInstances')]);
+        self::assertTrue(ApiHarness::at($this->api->send('GET', '/workflows'), 'definitions.0.deletable'));
+
+        $this->save(['id' => 'eltern', 'startStep' => 'kind', 'steps' => ['kind' => ['action' => 'start_workflow', 'config' => ['workflowId' => 'antrag']]]], 'inactive', 'eltern');
+        $used = $delete(ApiHarness::at($off, 'revision'));
+        self::assertSame('Der Workflow wird noch verwendet: Workflow eltern v1 (kind).', ApiHarness::at($used, 'error.message'));
+        self::assertSame([['definitionId' => 'eltern', 'version' => 1, 'step' => 'kind']], ApiHarness::at($used, 'error.details.workflows'));
+        self::assertSame(204, $this->api->send('DELETE', '/workflows/eltern?revision=' . $this->text($this->api->send('GET', '/workflows/eltern')))->getStatusCode());
+
+        $gone = $delete(ApiHarness::at($off, 'revision'));
+        self::assertSame(204, $gone->getStatusCode(), (string) $gone->getBody());
+        self::assertSame(404, $delete(ApiHarness::at($off, 'revision'))->getStatusCode());
+        self::assertSame(404, $this->api->send('GET', '/workflows/antrag')->getStatusCode());
+        self::assertSame([], ApiHarness::at($this->api->send('GET', '/workflows'), 'definitions'));
+        self::assertSame(200, $this->api->send('GET', "/instances/{$run->id}")->getStatusCode());
+        self::assertSame(3, ApiHarness::at($this->save(ApiDefinitions::antrag()), 'version'), 'die Nummern davor bleiben vergeben');
+    }
+
+    private function text(\Psr\Http\Message\ResponseInterface $read): string
+    {
+        $revision = ApiHarness::at($read, 'revision');
+
+        return is_string($revision) ? $revision : '';
     }
 
     public function testValidateOnlyReports(): void

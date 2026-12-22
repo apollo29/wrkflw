@@ -41,6 +41,24 @@ export const MESSAGES_OVERVIEW_DE = {
   'overview.version.confirm.text':
     'Die Version {id} v{version} wird endgültig entfernt. Das lässt sich nicht rückgängig machen.',
   'overview.version.removed': '{id} v{version} entfernt.',
+  'workflow.delete': 'Workflow löschen',
+  'workflow.delete.title': '«{name}» löschen?',
+  'workflow.delete.text':
+    'Der Workflow wird mit allen Versionen gelöscht. Das lässt sich nicht rückgängig machen.',
+  'workflow.delete.run': 'Sein beendeter Durchlauf bleibt samt Verlauf lesbar.',
+  'workflow.delete.runs': 'Seine {n} beendeten Durchläufe bleiben samt Verlauf lesbar.',
+  'workflow.delete.done': '«{name}» gelöscht.',
+  'workflow.delete.stale':
+    'Nicht gelöscht: Jemand hat den Workflow inzwischen geändert. Seine Fassung zeigt die Seite nach dem Neuladen.',
+  'workflow.delete.active':
+    'Nicht gelöscht: Der Workflow ist aktiv. Bitte zuerst als «Inaktiv» speichern.',
+  'workflow.delete.open': 'Nicht gelöscht: Es gibt noch offene Durchläufe ({list}).',
+  'workflow.delete.open.running': '{n} laufend oder wartend',
+  'workflow.delete.open.failed': '{n} fehlgeschlagen',
+  'workflow.delete.used': 'Nicht gelöscht: Der Workflow wird noch verwendet: {list}.',
+  'workflow.delete.used.workflow': 'Workflow {id} v{version}, Schritt {step}',
+  'workflow.delete.used.trigger': 'Trigger «{name}»',
+  'workflow.delete.used.publication': 'Veröffentlichung {name}',
   'overview.thumb.alt': '{steps} Schritte, {branches} Verzweigung(en)',
   'overview.thumb.altNone': '{steps} Schritte, keine Verzweigung',
   'overview.empty': 'Noch keine Workflows.',

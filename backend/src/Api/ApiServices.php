@@ -11,13 +11,15 @@ use WorkflowEngine\Contracts\TemplateRepositoryInterface;
 use WorkflowEngine\Contracts\UploadHandlerCatalogInterface;
 use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
 use WorkflowEngine\Definition\DefinitionValidator;
+use WorkflowEngine\Definition\WorkflowRemover;
 use WorkflowEngine\Engine\WorkflowEngine;
 use WorkflowEngine\Model\DataCatalog;
 
 /**
  * Was die API braucht, gebündelt. Die Host-App baut es einmal zusammen; ohne
  * Datenquellen-Teil fehlen die Routen `/data-sources/*`, ohne Veröffentlichungen die
- * Routen `/publications/*`. Die Routen `/approvals*` gibt es, wenn die Engine Freigaben kennt.
+ * Routen `/publications/*`. Gibt es Trigger oder Veröffentlichungen ausserhalb dieser Teile, gehört ein
+ * `remover` dazu, der sie kennt: Er verhindert das Löschen eines Ablaufs, der noch gebraucht wird. Die Routen `/approvals*` gibt es, wenn die Engine Freigaben kennt.
  */
 readonly class ApiServices
 {
@@ -33,6 +35,7 @@ readonly class ApiServices
         public ?UploadHandlerCatalogInterface $uploadHandlers = null,
         public ?DataSources $dataSources = null,
         public ?Publications $publications = null,
+        public ?WorkflowRemover $remover = null,
     ) {
     }
 }
