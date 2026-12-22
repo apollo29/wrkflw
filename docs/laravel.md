@@ -92,13 +92,32 @@ Hat der Formularschritt eine Aktion und stirbt der Prozess, während sie läuft,
 nochmals aus. Davor schützt die `eventId` nicht; solche Aktionen wiederholbar machen
 ([Migrationsleitfaden](migration-v4.md), Kapitel 4).
 
-Als offen zählt eine Transaktion auf der Verbindung der Engine und auf der Verbindung, in der die Queue ihre
-Jobs ablegt (Treiber `database`, auch hinter `failover`): Deren Rollback nähme eingereihte Mails still mit.
 Andere Verbindungen und `RefreshDatabase` in Tests stören nicht.
 
-**Engine auf eigener Verbindung** (`WF_DB_CONNECTION`): Der Durchlauf gehört dann nicht zur Transaktion der
-App. Rollt sie zurück, gibt es ihn trotzdem, und der Hintergrundlauf führt ihn nach Ablauf der Lease aus
-(Standard: 5 Minuten). Soll ein Start mit den eigenen Daten verschwinden, braucht beides dieselbe Verbindung.
+### Engine auf eigener Verbindung
+
+Mit `WF_DB_CONNECTION` gehört der Durchlauf nicht zur Transaktion der App: Rollt sie zurück, gibt es ihn
+trotzdem. Soll er mit den eigenen Daten verschwinden, braucht beides dieselbe Verbindung.
+
+Liegen dabei die Jobs der Queue (Treiber `database`, auch hinter `failover`) auf der Verbindung der App, nähme
+deren Rollback eingereihte Mails still mit. Solange dort eine Transaktion offen ist, wirft darum **auch
+`start()`** die `OpenTransactionException`. Zwei Auswege:
+
+- Der Queue eine eigene Datenbankverbindung geben, etwa die der Engine
+  (`queue.connections.….connection`).
+- Den Start teilen:
+
+```php
+DB::transaction(function () use ($engine) {
+    $id = $engine->prepareStart('antrag-pruefen')->id;
+    DB::afterCommit(fn () => $engine->continueStart($id));
+});
+```
+
+**Grenzen:** Die Engine erkennt nur Transaktionen, die über Laravel beginnen (`DB::transaction()`,
+`DB::beginTransaction()`), nicht solche direkt am PDO. Verglichen werden die Namen der Verbindungen: Zwei Namen
+für dieselbe Datenbank sind zwei getrennte Transaktionen und stören sich nicht, ausser die App teilt
+ihnen dasselbe PDO-Objekt zu. `after_commit` der Queue gilt für diese Mails nicht; sie gehen sofort in die Queue.
 
 ## Mails
 

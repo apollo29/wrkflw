@@ -107,49 +107,58 @@ final class TransactionTest extends TestCase
     }
 
     /** Die Tabelle `jobs` liegt bei der Host-App: Deren Rollback nähme eingereihte Mails mit. */
-    public function testATransactionOnTheConnectionOfTheQueueCountsToo(): void
+    public function testATransactionOnTheConnectionOfTheQueueIsRefused(): void
     {
         $form = $this->engine()->start('formular')->id;
         $this->laravel()->make(Repository::class)->set('queue.connections.database.connection', 'andere');
-        $this->laravel()->forgetScopedInstances();
+        $before = [DB::table('wf_instance')->count(), DB::table('wf_history')->count()];
 
         DB::connection('andere')->beginTransaction();
-        $id = $this->engine()->start('kurz')->id;
-        self::assertSame(0, RecordingAction::count());
-        try {
-            $this->engine()->handleEvent($form, 'weiter');
-            self::fail('Die Transaktion der Queue blieb unbemerkt.');
-        } catch (OpenTransactionException) {
+        foreach (['start' => 'prepareStart()', 'handleEvent' => 'DB::afterCommit(fn () => $engine->handleEvent('] as $method => $way) {
+            try {
+                $method === 'start' ? $this->engine()->start('kurz') : $this->engine()->handleEvent($form, 'weiter');
+                self::fail('Die Transaktion der Queue blieb unbemerkt.');
+            } catch (OpenTransactionException $e) {
+                self::assertStringContainsString("::{$method}()", $e->getMessage());
+                self::assertStringContainsString("'andere'", $e->getMessage());
+                self::assertStringContainsString($way, $e->getMessage());
+            }
         }
+
+        self::assertSame(0, RecordingAction::count());
+        self::assertSame($before, [DB::table('wf_instance')->count(), DB::table('wf_history')->count()]);
+        DB::connection('andere')->commit();
+        self::assertSame(InstanceStatus::Completed, $this->engine()->start('kurz')->status);
+    }
+
+    /** Der Weg, den die Meldung nennt. */
+    public function testAStartInTwoPartsWorksThere(): void
+    {
+        $this->laravel()->make(Repository::class)->set('queue.connections.database.connection', 'andere');
+        $id = DB::connection('andere')->transaction(function (): string {
+            $id = $this->engine()->prepareStart('kurz')->id;
+            DB::afterCommit(fn () => $this->engine()->continueStart($id));
+
+            return $id;
+        });
+
+        self::assertSame(InstanceStatus::Completed, $this->saved($id)?->status);
+        self::assertSame(1, RecordingAction::count());
+    }
+
+    /** Nach dem Start beginnt noch eine Transaktion bei der Queue: Es geht erst nach beiden weiter. */
+    public function testAStartAlsoWaitsForALaterTransactionOfTheQueue(): void
+    {
+        $this->laravel()->make(Repository::class)->set('queue.connections.database.connection', 'andere');
+        DB::beginTransaction();
+        $id = $this->engine()->start('kurz')->id;
+        DB::connection('andere')->beginTransaction();
+        DB::commit();
+        self::assertSame(0, RecordingAction::count());
+
         DB::connection('andere')->commit();
         self::assertSame(1, RecordingAction::count());
         self::assertSame(InstanceStatus::Completed, $this->saved($id)?->status);
-
-        // Beide offen, in beiden Reihenfolgen: Erst nach dem letzten Commit geht es weiter.
-        foreach ([[null, 'andere'], ['andere', null]] as $i => [$first, $second]) {
-            DB::connection($first)->beginTransaction();
-            DB::connection($second)->beginTransaction();
-            $this->engine()->start('kurz');
-            DB::connection($second)->commit();
-            self::assertSame($i + 1, RecordingAction::count());
-            DB::connection($first)->commit();
-            self::assertSame($i + 2, RecordingAction::count());
-        }
-    }
-
-    /** Der Durchlauf liegt nicht in der zurückgerollten Transaktion; der Hintergrundlauf übernimmt ihn. */
-    public function testARollbackOnTheConnectionOfTheQueueOnlyDelaysTheStart(): void
-    {
-        $this->laravel()->make(Repository::class)->set('queue.connections.database.connection', 'andere');
-        DB::connection('andere')->beginTransaction();
-        $id = $this->engine()->start('kurz')->id;
-        DB::connection('andere')->rollBack();
-        self::assertSame(InstanceStatus::Running, $this->saved($id)?->status);
-
-        $this->travel(6)->minutes();
-        $this->artisanOk('wrkflw:run');
-        self::assertSame(InstanceStatus::Completed, $this->saved($id)->status);
-        self::assertSame(1, RecordingAction::count());
     }
 
     /**
@@ -176,8 +185,12 @@ final class TransactionTest extends TestCase
         $config->set('wrkflw.mail.queue_connection', 'eigene');
 
         DB::connection('andere')->beginTransaction();
-        $this->engine()->start('kurz');
-        self::assertSame($counts ? 0 : 1, RecordingAction::count());
+        try {
+            $this->engine()->start('kurz');
+            self::assertFalse($counts);
+        } catch (OpenTransactionException) {
+            self::assertTrue($counts);
+        }
         DB::connection('andere')->rollBack();
     }
 

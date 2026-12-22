@@ -393,11 +393,9 @@ final class WrkflwServiceProvider extends ServiceProvider
 
     private static function openTransactions(Application $app): OpenTransactions
     {
-        $engine = $app->make(WorkflowStorage::class)->connection->getName();
-        $queue = $app->make(MailQueue::class);
-
         return new OpenTransactions(
-            static fn (): array => [...($engine === null ? [] : [$engine]), ...$queue->databases()],
+            $app->make(WorkflowStorage::class)->connection->getName(),
+            $app->make(MailQueue::class)->databases(...),
             self::transactions($app),
         );
     }

@@ -19,15 +19,28 @@ use Illuminate\Database\DatabaseTransactionsManager;
 final readonly class OpenTransactions
 {
     /**
-     * @param \Closure(): list<string> $connections Namen der Verbindungen, die zählen
+     * @param \Closure(): list<string> $queues Verbindungen, in denen die Queue ihre Jobs ablegt
      */
-    public function __construct(private \Closure $connections, private DatabaseTransactionsManager $manager)
-    {
+    public function __construct(
+        private ?string $engine,
+        private \Closure $queues,
+        private DatabaseTransactionsManager $manager,
+    ) {
     }
 
-    public function any(): bool
+    public function onEngine(): bool
     {
-        return $this->innermost() !== null;
+        return $this->innermost([$this->engine]) !== null;
+    }
+
+    /** Name der Verbindung, wenn nur die Queue betroffen ist. */
+    public function onQueue(): ?string
+    {
+        if ($this->manager->callbackApplicableTransactions()->isEmpty()) {
+            return null;
+        }
+
+        return $this->innermost(array_diff(($this->queues)(), [$this->engine]))?->connection;
     }
 
     /**
@@ -39,18 +52,16 @@ final readonly class OpenTransactions
      */
     public function afterCommit(\Closure $work): void
     {
-        $transaction = $this->innermost();
+        $transaction = $this->innermost([$this->engine, ...($this->queues)()]);
         $transaction === null ? $work() : $transaction->addCallback(fn () => $this->afterCommit($work));
     }
 
-    private function innermost(): ?DatabaseTransactionRecord
+    /**
+     * @param array<array-key, string|null> $connections
+     */
+    private function innermost(array $connections): ?DatabaseTransactionRecord
     {
-        $open = $this->manager->callbackApplicableTransactions();
-        if ($open->isEmpty()) {
-            return null;
-        }
-        $names = ($this->connections)();
-
-        return $open->last(static fn (DatabaseTransactionRecord $t): bool => in_array($t->connection, $names, true));
+        return $this->manager->callbackApplicableTransactions()
+            ->last(static fn (DatabaseTransactionRecord $t): bool => in_array($t->connection, $connections, true));
     }
 }

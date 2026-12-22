@@ -45,7 +45,8 @@ darum `TransactionAwareEngine`:
 
 - Als offen zählt eine Transaktion auf der Verbindung der Engine oder dort, wo die Queue der Mails ihre
   Jobs ablegt. Sonst nähme der Rollback einer Transaktion der App eingereihte Mails mit, während der
-  Durchlauf weiterliefe. `start()` wartet, bis keine davon mehr offen ist. Gefragt wird der
+  Durchlauf weiterliefe. Liegt die Queue auf einer anderen Verbindung als die Engine, wirft dort auch
+  `start()`, denn der Rollback nähme den Durchlauf nicht zurück. Gefragt wird der
   Transaktions-Verwalter von Laravel, nicht `transactionLevel()`: So zählt die Transaktion nicht, die
   `RefreshDatabase` um jeden Test legt.
 - Ein Fehler beim Weiterlaufen nach dem Commit geht an den Exception-Handler, nicht an den Aufrufer.

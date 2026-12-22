@@ -22,6 +22,8 @@ use WorkflowEngine\Rest\Actor;
  *
  * - `start()` legt den Durchlauf in der Transaktion an und lässt ihn nach dem Commit laufen.
  *   Nach einem Rollback gibt es ihn nicht, und nichts ging nach aussen.
+ * - Ist nur dort eine Transaktion offen, wo die Queue der Mails ihre Jobs ablegt, wirft auch
+ *   `start()`: Der Rollback nähme die Mails mit, den Durchlauf nicht.
  * - Alles andere (Ereignis, Zurück, Entscheid, Abbruch) wirft {@see OpenTransactionException}.
  *
  * Der Container liefert diese Klasse für {@see WorkflowEngine}.
@@ -51,7 +53,8 @@ final class TransactionAwareEngine extends WorkflowEngine
         ?string $subjectType = null,
         ?string $subjectId = null,
     ): WorkflowInstance {
-        if (!$this->transactions->any()) {
+        $this->refuseOnQueue('start');
+        if (!$this->transactions->onEngine()) {
             return parent::start($definitionId, $context, $subjectType, $subjectId);
         }
 
@@ -120,8 +123,17 @@ final class TransactionAwareEngine extends WorkflowEngine
 
     private function refuse(string $method): void
     {
-        if ($this->transactions->any()) {
+        if ($this->transactions->onEngine()) {
             throw OpenTransactionException::during($method);
+        }
+        $this->refuseOnQueue($method);
+    }
+
+    private function refuseOnQueue(string $method): void
+    {
+        $connection = $this->transactions->onQueue();
+        if ($connection !== null) {
+            throw OpenTransactionException::onQueue($method, $connection);
         }
     }
 }
