@@ -27,7 +27,7 @@ const BUNDLES: readonly (readonly [tags: string, load: () => Promise<unknown>])[
   ['wf-runner wf-approvals wf-approval wf-overview', () => import('../index')],
   ['wf-templates', () => import('../templates')],
   ['wf-editor', () => import('../editor')],
-  ['wf-instances wf-publication-manager wf-source-manager', () => import('../admin')],
+  ['wf-admin-nav wf-instances wf-publication-manager wf-source-manager', () => import('../admin')],
 ];
 
 /** Immer neu gelesen: Turbo tauscht das Element bei jeder Navigation aus. */
@@ -121,10 +121,42 @@ for (const [name, values] of Object.entries(EVENTS)) {
     }
     const next = new URL(fill(url, { ...detail }), location.href);
     if (next.origin === location.origin && next.href !== location.href) {
-      history.replaceState(history.state, '', next);
+      if (name === 'wf-source-change') {
+        followSource(event.target as HTMLElement, detail as SourceEntry, next);
+      } else {
+        history.replaceState(history.state, '', next);
+      }
     }
   });
 }
+
+/** Was bei den Datenquellen offen ist, steht im Verlauf; aus der Adresse liesse es sich nicht lesen. */
+interface SourceEntry {
+  readonly area: string;
+  readonly id: string | null;
+}
+const entry = (source: SourceEntry) => ({ ...(history.state as object | null), wrkflw: source });
+
+/** Ein anderer Bereich ist ein eigener Eintrag im Verlauf: «Zurück» führt vom Modell zur Verbindung. */
+function followSource(el: HTMLElement, source: SourceEntry, url: URL): void {
+  // Das Element führt seine Attribute erst nach dem Ereignis nach; noch steht da, was vorher offen war.
+  const area = el.getAttribute('area') || 'connections';
+  if (area === source.area) {
+    history.replaceState(entry(source), '', url);
+  } else {
+    history.replaceState(entry({ area, id: el.getAttribute('source-id') }), '');
+    history.pushState(entry(source), '', url);
+  }
+}
+window.addEventListener('popstate', ({ state }: PopStateEvent) => {
+  const { wrkflw, turbo } = (state ?? {}) as { wrkflw?: SourceEntry; turbo?: unknown };
+  const el = document.querySelector('wf-source-manager[data-url]');
+  // Mit Turbo kommt die Seite zu dieser Adresse vom Server.
+  if (el && wrkflw && !turbo) {
+    el.setAttribute('area', wrkflw.area);
+    el.setAttribute('source-id', wrkflw.id ?? '');
+  }
+});
 
 new MutationObserver(scan).observe(document.documentElement, { childList: true, subtree: true });
 // Andere Seite, andere Einstellungen.

@@ -173,7 +173,8 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   mehr. Lässt sich der Startkontext nicht laden, steht das da, statt «erwartet keine Eingaben».
 - **Navigation der Verwaltung ohne Angular (#76, ADR 19):** `<wf-admin-nav>` in `wf-admin.js`, gewöhnliche Links
   zu den Seiten des Hosts; nicht eingerichtete Teile lässt es weg. Die Demo ohne Framework (`backend/demo/host`)
-  zeigt damit die ganze Verwaltung.
+  zeigt damit die ganze Verwaltung. Das Skript für Laravel lädt sie mit, und «Zurück» führt dort bei den
+  Datenquellen zum vorigen Bereich.
 - **Wechsel der API bei offenen Eingaben (#76):** Zeigt ein Element auf eine andere API (`api-base`, `config`),
   verwirft es offene Eingaben mit einem Hinweis. Bisher schickte «Speichern» sie an die neue und konnte dort einen
   gleichnamigen Eintrag ersetzen. Eine offene Rückfrage, etwa zum Löschen, schliesst sich. Neuer Text `state.discarded`.

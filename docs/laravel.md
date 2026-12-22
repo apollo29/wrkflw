@@ -223,12 +223,21 @@ Fehler, sonst höchstens einmal am Tag eine Warnung im Log. Node und Vite brauch
 | `<x-wrkflw::publication-manager>` | Veröffentlichungen | `publication` |
 | `<x-wrkflw::source-manager>` | Datenquellen | `area`, `source-id` |
 
-Jede schreibt das gleichnamige Element (`<wf-runner>` …) und reicht alle Attribute weiter, auch `class`. Ereignisse,
+Die Verwaltung läuft damit ganz ohne Angular und ohne eigenes Bundle. Für die Reiter zwischen ihren Seiten gibt es noch
+keine Blade-Komponente; das Element geht direkt, `<x-wrkflw::scripts>` lädt es mit:
+
+```blade
+<wf-admin-nav api-base="/wrkflw/api" current="instances" overview-url="/workflows" instances-url="/durchlaeufe"
+    templates-url="/vorlagen" publications-url="/oeffentlich" data-sources-url="/datenquellen"></wf-admin-nav>
+```
+
+Jede Komponente schreibt das gleichnamige Element (`<wf-runner>` …) und reicht alle Attribute weiter, auch `class`. Ereignisse,
 Farben und `::part` stehen im [README der Elemente](../frontend/projects/workflow-elements/README.md).
 
 - **Seiten der Verwaltung** schützt die App selbst, etwa mit `->can('wrkflw.admin')`. Die Daten schützt die API.
 - **Eigene Gruppe der API:** `api-base="/t/{{ $tenant }}/wrkflw"` angeben.
-- **`data-url`** hält die Adresse der Seite aktuell, wenn sich im Element etwas öffnet:
+- **`data-url`** hält die Adresse der Seite aktuell, wenn sich im Element etwas öffnet. Bei den Datenquellen ist ein
+  anderer Bereich ein eigener Eintrag im Verlauf; «Zurück» führt also vom Modell zur Verbindung:
 
 ```blade
 <x-wrkflw::runner :instance-id="$id" data-url="/antraege/{id}" />
