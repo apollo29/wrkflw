@@ -93,6 +93,7 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   Beschriftungen (`options`) ansehen. Eine vergebene ID überschreibt er nicht,
   und vor dem Ersetzen einer fremden Änderung fragt er.
   Felder und Übergänge lassen sich mit Knöpfen umordnen, auch nur mit der Tastatur.
+- **Composer-Paket (#45):** ohne `backend/demo`; die Demo startet nur im Repository.
 - **Demo ohne Framework (#45):** `backend/demo/host`, eine kleine Host-App mit allen Web Components,
   CSRF-Schutz, strenger Content-Security-Policy und Rechten je Route. Der Seed bringt den Ablauf `spesen`
   mit zwei Freigaben mit. Anleitung: `docs/demo.md`.

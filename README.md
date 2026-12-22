@@ -38,7 +38,8 @@ Einbinden des Clients: [`frontend/projects/workflow-client/README.md`](frontend/
 Web Components für Hosts ohne Angular (Blade, Hotwire):
 [`frontend/projects/workflow-elements/README.md`](frontend/projects/workflow-elements/README.md);
 Formulare ganz ohne JavaScript: [`docs/formulare-ohne-javascript.md`](docs/formulare-ohne-javascript.md).
-Verdrahten der Engine in einer Host-App: Vorlage `backend/demo/services.php`,
+Verdrahten der Engine in einer Host-App: Vorlage `backend/demo/services.php` (im Repository,
+nicht im Composer-Paket),
 Schritte in [`docs/migration-v3.md`](docs/migration-v3.md).
 
 ## Demo
