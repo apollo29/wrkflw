@@ -10,9 +10,11 @@ declare(strict_types=1);
  * optional Datenquellen). Die Engine kennt die Host-App nicht (ADR 1).
  *
  * Zugriff (ADR 11):
- *  - WF_API_KEY gesetzt   → `Authorization: Bearer <key>`, Actor «api» mit Admin-Recht
- *  - WF_API_OPEN=1        → ohne Anmeldung (nur Entwicklung und Demo)
- *  - sonst                → die Bootstrap-Datei gibt [ApiServices, AccessResolverInterface] zurück
+ *  - die Bootstrap-Datei gibt [ApiServices, AccessResolverInterface] zurück
+ *    → nur dieser Resolver gilt; ist er ungültig, antwortet jede Anfrage mit 500
+ *  - sonst WF_API_KEY gesetzt → `Authorization: Bearer <key>`, Actor «api» mit Admin-Recht
+ *  - sonst WF_API_OPEN=1      → ohne Anmeldung (nur Entwicklung und Demo)
+ *  - sonst                    → 500, kein Zugriff eingerichtet
  */
 
 use WorkflowEngine\Contracts\AccessResolverInterface;
@@ -42,12 +44,18 @@ if (!is_string($bootstrap) || !is_file($bootstrap)) {
 }
 
 $result = require $bootstrap;
-[$services, $access] = is_array($result) ? $result + [null, null] : [$result, null];
+$services = is_array($result) ? $result[0] ?? null : $result;
 if (!$services instanceof ApiServices) {
     $fail('Die Bootstrap-Datei hat kein ApiServices zurückgegeben.');
 }
 
-if (!$access instanceof AccessResolverInterface) {
+if (is_array($result)) {
+    // Die Host-App bestimmt den Zugriff selbst. Stimmt daran etwas nicht, gilt nie WF_API_KEY oder WF_API_OPEN.
+    $access = $result[1] ?? null;
+    if (count($result) !== 2 || !$access instanceof AccessResolverInterface) {
+        $fail('Die Bootstrap-Datei muss [ApiServices, WorkflowEngine\Contracts\AccessResolverInterface] zurückgeben.');
+    }
+} else {
     $key = getenv('WF_API_KEY');
     $access = match (true) {
         is_string($key) && $key !== '' => new ApiKeyAccessResolver($key),

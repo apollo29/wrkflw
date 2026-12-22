@@ -28,6 +28,11 @@ Symfony 8 / Laravel 13 (#41).
 
 ### Behoben
 
+- **`api/index.php`, Zugriff:** Gibt die Bootstrap-Datei ein Array zurück, muss es genau
+  `[ApiServices, AccessResolver]` sein, sonst antwortet jede Anfrage mit 500 `configuration`. Bisher galt
+  bei einem ungültigen Resolver still `WF_API_KEY` oder `WF_API_OPEN`, mit `WF_API_OPEN=1` war die API
+  also ohne Anmeldung offen. **Vor dem Update prüfen:** Wer `[$services]` oder `[$services, null]`
+  zurückgibt und sich auf den Rückfall verlässt, gibt künftig nur `$services` zurück.
 - **Client, HTML-Editor, Baustein «Button»:** Eine gespeicherte oder eingefügte Adresse mit
   `javascript:` wird zu `#`; bisher lief sie beim Klick im Editor, wenn die
   Content-Security-Policy der Host-App es zuliess. Erlaubt sind `http:`, `https:`, `mailto:`,
