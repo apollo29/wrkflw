@@ -106,5 +106,22 @@ sind da.
 - Meldungen an den Listener können nach einem Absturz fehlen, werden aber nie doppelt gesendet.
 - `ApprovalConcurrencyTest` lässt zwei Prozesse um je 25 Freigaben laufen (Freigabe gegen
   Freigabe, Ablehnung, Abbruch und Doppelklick), auf MariaDB, MySQL und SQLite.
-- Bestehende Grenze, nicht Teil dieses Entscheids: Ein `cancel()`, während eine **Aktion**
-  läuft, kann vom Ende dieser Aktion überschrieben werden.
+- ~~Bestehende Grenze: Ein `cancel()`, während eine **Aktion** läuft, kann vom Ende dieser Aktion
+  überschrieben werden.~~ Behoben, siehe Nachtrag.
+
+## Nachtrag 4.0 (2026-12-22, #62): Abbruch über mehrere Ebenen
+
+Ein Abbruch, der Erfolg meldet, gilt; ein beendeter Durchlauf läuft nie weiter.
+
+- **Speichern:** Jedes Ergebnis eines Schritts speichert die Engine unter der Sperre des
+  Durchlaufs und nur, wenn er unterdessen nicht beendet wurde. Sonst gilt der gespeicherte
+  Stand. Eine Aktion, die beim Abbruch schon läuft, läuft zu Ende; danach folgt kein Schritt mehr.
+- **Eltern-Ablauf wecken:** Er wird erst unter seiner Sperre gelesen. Ist er beendet oder wartet er
+  nicht mehr auf dieses Kind, bleibt er unverändert.
+- **Reihenfolge der Sperren:** immer der Eltern-Ablauf vor dem Kind. `cancel()` sperrt den Durchlauf
+  und die Kinder, auf die er wartet; «Zurück» sperrt ihn und seine Eltern-Abläufe. Gesperrt wird
+  alles, bevor der erste Stand gelesen wird: Auf MariaDB und MySQL gälte sonst der Stand des
+  ersten Lesens auch für die später gesperrten Zeilen.
+- **Kind, das während des Abbruchs startet:** wird gleich mit abgebrochen.
+- `CancelConcurrencyTest` prüft das mit zwei und drei Prozessen über drei Ebenen, mit und ohne
+  Freigaben.

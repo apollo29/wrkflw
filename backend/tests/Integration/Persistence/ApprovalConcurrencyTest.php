@@ -15,6 +15,7 @@ use WorkflowEngine\Rest\Actor;
 use WorkflowEngine\Tests\Support\ApprovalDefinitions;
 use WorkflowEngine\Tests\Support\DatabaseApprovalEngine;
 use WorkflowEngine\Tests\Support\IntegrationTestCase;
+use WorkflowEngine\Tests\Support\RunsWorkers;
 
 /**
  * Gleichzeitige Entscheide aus zwei Prozessen (#50, ADR 18): je Freigabe gilt genau einer,
@@ -22,6 +23,8 @@ use WorkflowEngine\Tests\Support\IntegrationTestCase;
  */
 final class ApprovalConcurrencyTest extends IntegrationTestCase
 {
+    use RunsWorkers;
+
     private const int INSTANCES = 25;
 
     private DatabaseApprovalEngine $h;
@@ -181,37 +184,5 @@ final class ApprovalConcurrencyTest extends IntegrationTestCase
         $results = $this->workers([[...$a, $ids($a[0])], [...$b, $ids($b[0])]]);
 
         return [$results[0], $results[1]];
-    }
-
-    /**
-     * @param list<array{string, string, list<string>}> $calls Befehl, Person, IDs je Prozess
-     *
-     * @return list<list<string>>
-     */
-    private function workers(array $calls): array
-    {
-        $start = (string) (microtime(true) + 0.5);
-        $workers = [];
-        foreach ($calls as [$decision, $person, $ids]) {
-            $process = proc_open(
-                [PHP_BINARY, dirname(__DIR__, 2) . '/Support/approval-worker.php', $decision, $person, $start, implode(',', $ids)],
-                [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-                $pipes,
-            );
-            self::assertIsResource($process);
-            $workers[] = [$process, $pipes[1], $pipes[2]];
-        }
-
-        $results = [];
-        foreach ($workers as [$process, $stdout, $stderr]) {
-            $output = (string) stream_get_contents($stdout);
-            $errors = (string) stream_get_contents($stderr);
-            self::assertSame(0, proc_close($process), $output . $errors);
-            $decoded = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
-            self::assertIsArray($decoded);
-            $results[] = array_values(array_filter($decoded, is_string(...)));
-        }
-
-        return $results;
     }
 }

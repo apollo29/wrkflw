@@ -289,6 +289,11 @@ beachten:
   `handleEvent()` `InvalidStateException` (409), statt den Durchlauf zurückzusetzen.
 - **`GET /capabilities`** enthält zusätzlich `approvals`.
 
+Wer `ApprovalRepositoryInterface` oder `InstanceLockInterface` selbst umsetzt: Aufrufe von
+`exclusively()` liegen ineinander, für denselben und für verschiedene Durchläufe (#62). Mit
+Transaktionen heisst das Savepoints, wie sie `illuminate/database` von selbst setzt. Eine Ablage ohne
+`InstanceLockInterface` und ohne Freigaben schützt gleichzeitige Aufrufe nicht voreinander.
+
 ## 5. Beschriftungen in `options` (#45)
 
 Ab 4.0 hat `options` an Feldern eine feste Bedeutung: Beschriftungen zu Werten. Runner, Formulare
