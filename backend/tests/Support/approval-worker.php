@@ -7,8 +7,9 @@ declare(strict_types=1);
  * ein anderer Prozess, je Freigabe zu einem gemeinsamen Zeitpunkt, und gibt je Freigabe das
  * Ergebnis (`ok` oder den Namen der Ausnahme) als JSON aus.
  *
- * Aufruf: php approval-worker.php <approve|reject|cancel> <Person> <Startzeitpunkt (microtime)> <id,id,…>
- * Bei `cancel` sind es IDs von Durchläufen. Verbindung aus WF_DB_DSN / WF_DB_USER / WF_DB_PASS.
+ * Aufruf: php approval-worker.php <approve|reject|cancel|back|back-ohne-freigaben> <Person> <Startzeitpunkt (microtime)> <id,id,…>
+ * Bei `cancel` und `back` sind es IDs von Durchläufen; bei `back` ist die Person der Schlüssel, und
+ * das Ergebnis nennt Durchlauf und Schritt, an dem es weitergeht. Verbindung aus WF_DB_DSN / WF_DB_USER / WF_DB_PASS.
  */
 
 use WorkflowEngine\Persistence\DatabaseConnection;
@@ -24,7 +25,7 @@ $env = static fn (string $name, string $default): string => is_string($v = geten
 
 $db = DatabaseConnection::fromDsn($env('WF_DB_DSN', ''), $env('WF_DB_USER', 'root'), $env('WF_DB_PASS', ''));
 $db->getPdo();
-$engine = (new DatabaseApprovalEngine($db))->engine;
+$engine = (new DatabaseApprovalEngine($db, $decision !== 'back-ohne-freigaben'))->engine;
 
 $out = [];
 foreach ($ids as $index => $id) {
@@ -32,12 +33,13 @@ foreach ($ids as $index => $id) {
         usleep(100);
     }
     try {
-        match ($decision) {
+        $instance = match ($decision) {
             'approve' => $engine->approve((int) $id, new Actor($person, $person)),
             'reject' => $engine->reject((int) $id, new Actor($person, $person)),
+            'back', 'back-ohne-freigaben' => $engine->goBack($id, $person),
             default => $engine->cancel($id),
         };
-        $out[] = 'ok';
+        $out[] = str_starts_with($decision, 'back') ? "{$instance->id} {$instance->currentStep}" : 'ok';
     } catch (\Throwable $e) {
         $out[] = (new \ReflectionClass($e))->getShortName();
     }

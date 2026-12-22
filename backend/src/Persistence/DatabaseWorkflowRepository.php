@@ -9,6 +9,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Psr\Clock\ClockInterface;
 use WorkflowEngine\Contracts\DefinitionRepositoryInterface;
+use WorkflowEngine\Contracts\InstanceLockInterface;
 use WorkflowEngine\Contracts\InstanceQueryInterface;
 use WorkflowEngine\Contracts\InstanceQueueInterface;
 use WorkflowEngine\Contracts\ModelUsageQueryInterface;
@@ -47,8 +48,11 @@ readonly class DatabaseWorkflowRepository implements
     DefinitionRepositoryInterface,
     InstanceQueryInterface,
     InstanceQueueInterface,
+    InstanceLockInterface,
     ModelUsageQueryInterface
 {
+    use LocksInstances;
+
     private const string FORMAT = 'Y-m-d H:i:s';
 
     /**

@@ -6,10 +6,12 @@ namespace WorkflowEngine\Tests\Support;
 
 use Illuminate\Database\Connection;
 use WorkflowEngine\Action\ActionRegistry;
+use WorkflowEngine\Action\SubWorkflowAction;
 use WorkflowEngine\Approval\ApprovalGate;
 use WorkflowEngine\Contracts\ActionInterface;
 use WorkflowEngine\Contracts\ActionResult;
 use WorkflowEngine\Definition\Step;
+use WorkflowEngine\Engine\PlaceholderRenderer;
 use WorkflowEngine\Engine\SymfonyExpressionEvaluator;
 use WorkflowEngine\Engine\WorkflowEngine;
 use WorkflowEngine\Instance\WorkflowInstance;
@@ -30,7 +32,7 @@ final readonly class DatabaseApprovalEngine
 
     public FrozenClock $clock;
 
-    public function __construct(Connection $db)
+    public function __construct(Connection $db, bool $withApprovals = true)
     {
         $this->clock = new FrozenClock('2026-10-31 09:00:00');
         $this->workflows = new DatabaseWorkflowRepository($db, $this->clock);
@@ -44,12 +46,20 @@ final readonly class DatabaseApprovalEngine
                 return ActionResult::of();
             }
         });
+        $actions->register('start_workflow', new SubWorkflowAction(function (): WorkflowEngine {
+            return $this->engine();
+        }, new PlaceholderRenderer($this->clock)));
         $this->engine = new WorkflowEngine(
             $this->workflows,
             $actions,
             new SymfonyExpressionEvaluator($this->clock),
             $this->clock,
-            approvals: new ApprovalGate($this->approvals, $approvers, $this->audit),
+            approvals: $withApprovals ? new ApprovalGate($this->approvals, $approvers, $this->audit) : null,
         );
+    }
+
+    private function engine(): WorkflowEngine
+    {
+        return $this->engine;
     }
 }

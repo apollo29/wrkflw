@@ -12,6 +12,7 @@ use WorkflowEngine\Approval\ApprovalGate;
 use WorkflowEngine\Approval\ApprovalState;
 use WorkflowEngine\Contracts\ActionResult;
 use WorkflowEngine\Contracts\ExpressionEvaluatorInterface;
+use WorkflowEngine\Contracts\InstanceLockInterface;
 use WorkflowEngine\Contracts\PermanentFailureInterface;
 use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
 use WorkflowEngine\Contracts\WorkflowStarterInterface;
@@ -328,7 +329,7 @@ final class WorkflowEngine implements WorkflowStarterInterface
 
             return null;
         };
-        $moved = $this->approvals === null ? $work() : $this->approvals->repository->exclusively($instance->id, $work);
+        $moved = $this->exclusively($instance->id, $work);
         if ($moved === null) {
             return null;
         }
@@ -386,23 +387,55 @@ final class WorkflowEngine implements WorkflowStarterInterface
      */
     public function goBack(string $instanceId, ?string $eventId = null): WorkflowInstance
     {
-        $instance = $this->load($instanceId);
-        if ($eventId !== null && $this->idempotency->isApplied($instance, $eventId)) {
-            while ($instance->status === InstanceStatus::Cancelled && ($parent = $this->parentOf($instance)) !== null) {
-                $instance = $parent;
+        return $this->exclusively($instanceId, function () use ($instanceId, $eventId): WorkflowInstance {
+            $instance = $this->load($instanceId);
+            if ($eventId !== null && $this->idempotency->isApplied($instance, $eventId)) {
+                return $this->continuingFrom($instance);
+            }
+            if (!$this->canGoBack($instance)) {
+                throw new InvalidStateException("Von Schritt '{$instance->currentStep}' aus gibt es kein Zurück.");
             }
 
-            return $instance;
-        }
-        if (!$this->canGoBack($instance)) {
-            throw new InvalidStateException("Von Schritt '{$instance->currentStep}' aus gibt es kein Zurück.");
+            if ($eventId !== null) {
+                $this->idempotency->markApplied($instance, $eventId);
+            }
+
+            return $this->stepBack($instance);
+        });
+    }
+
+    /**
+     * Der Durchlauf, bei dem es nach einem abgebrochenen Unter-Ablauf weitergeht, auch über
+     * mehrere Ebenen; ist inzwischen alles abgebrochen, der oberste.
+     */
+    private function continuingFrom(WorkflowInstance $instance): WorkflowInstance
+    {
+        while ($instance->status === InstanceStatus::Cancelled && ($parentId = $instance->parentId()) !== null) {
+            $parent = $this->repo->findInstance($parentId);
+            if ($parent === null) {
+                break;
+            }
+            $instance = $parent;
         }
 
-        if ($eventId !== null) {
-            $this->idempotency->markApplied($instance, $eventId);
-        }
+        return $instance;
+    }
 
-        return $this->stepBack($instance);
+    /**
+     * Sperrt den Durchlauf, wenn die Ablage es kann. Mit Freigaben über deren Ablage, damit
+     * Entscheid und Abbruch gegeneinander sperren (ADR 18).
+     *
+     * @template T
+     *
+     * @param \Closure(): T $work
+     *
+     * @return T
+     */
+    private function exclusively(string $instanceId, \Closure $work): mixed
+    {
+        $lock = $this->approvals->repository ?? ($this->repo instanceof InstanceLockInterface ? $this->repo : null);
+
+        return $lock === null ? $work() : $lock->exclusively($instanceId, $work);
     }
 
     /**
@@ -421,7 +454,7 @@ final class WorkflowEngine implements WorkflowStarterInterface
             return $instance;
         };
         // Mit derselben Sperre wie ein Entscheid: es gilt, wer zuerst kommt (ADR 18).
-        $instance = $this->approvals === null ? $cancel() : $this->approvals->repository->exclusively($instanceId, $cancel);
+        $instance = $this->exclusively($instanceId, $cancel);
         $this->notifyParent($instance);
 
         return $instance;
