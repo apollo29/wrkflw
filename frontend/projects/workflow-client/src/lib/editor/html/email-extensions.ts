@@ -46,6 +46,28 @@ export const EMAIL_BUTTON_STYLE =
   'display:inline-block;padding:12px 22px;background:#4338ca;color:#ffffff;border-radius:6px;text-decoration:none;font-weight:600;';
 
 /**
+ * Adresse eines gespeicherten oder eingefügten Knopfs. Erlaubt sind die üblichen Schemas und
+ * Adressen ohne Schema (relativ, Platzhalter); `javascript:` und Ähnliches werden zu `#`. Browser
+ * übergehen Leer- und Steuerzeichen im Schema, darum zählt die Adresse ohne sie.
+ */
+function buttonHref(raw: unknown): string {
+  const href = typeof raw === 'string' ? raw : '#';
+  // eslint-disable-next-line no-control-regex
+  const scheme = /^([^/?#{]*?):/.exec(href.replace(/[\u0000-\u0020]/g, ''))?.[1];
+  return scheme === undefined || /^(https?|mailto|tel|sms)$/i.test(scheme) ? href : '#';
+}
+
+/**
+ * Inhalt für den Editor. Nach einem Knopf am Ende hängt TipTap einen leeren Absatz an, aber erst
+ * beim ersten Fokus. Das gälte als Änderung, und ein Klick auf den Knopf liefe ins Leere.
+ */
+export function editorContent(html: string): string {
+  return /<a\s[^>]*data-email-button[^>]*>[^<]*<\/a>\s*$/i.test(html)
+    ? `${html}<p></p>`
+    : html || '<p></p>';
+}
+
+/**
  * E-Mail-tauglicher Knopf (atomarer Block). `getHTML()` liefert einen inline gestylten Link,
  * der auch in E-Mail-Clients funktioniert. Port aus 2.x.
  */
@@ -64,13 +86,26 @@ export const EmailButton = Node.create({
       },
       href: {
         default: '#',
-        parseHTML: (el) => el.getAttribute('href') ?? '#',
+        parseHTML: (el) => buttonHref(el.getAttribute('href')),
+        renderHTML: (attributes) => ({ href: buttonHref(attributes['href']) }),
       },
     };
   },
 
   parseHTML() {
-    return [{ tag: 'a[data-email-button]' }];
+    // Vor der Regel für Links (`a[href]`), sonst wird der Knopf beim Öffnen zum Link.
+    return [{ tag: 'a[data-email-button]', priority: 60 }];
+  },
+
+  addProseMirrorPlugins() {
+    // Der Knopf ist nicht editierbar; einem Klick darauf würde der Browser folgen.
+    const stay = (_: unknown, event: Event): boolean => {
+      if (event.target instanceof Element && event.target.closest('a[data-email-button]')) {
+        event.preventDefault();
+      }
+      return false;
+    };
+    return [new Plugin({ props: { handleDOMEvents: { click: stay, auxclick: stay } } })];
   },
 
   renderHTML({ node, HTMLAttributes }) {
