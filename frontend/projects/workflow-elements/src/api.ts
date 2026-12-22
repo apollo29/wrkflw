@@ -1,0 +1,117 @@
+import type {
+  ApiErrorBody,
+  CurrentStep,
+  JsonObject,
+} from '../../workflow-client/src/lib/api/models';
+import type { WfElementsConfig } from './config';
+
+/** Was der Runner von der Engine-API braucht. Fehler kommen als {@link WfApiError}. */
+export interface WfRunnerApi {
+  currentStep(instanceId: string, signal: AbortSignal): Promise<CurrentStep>;
+  sendEvent(
+    instanceId: string,
+    event: string,
+    payload: JsonObject,
+    idempotencyKey: string,
+  ): Promise<unknown>;
+  back(instanceId: string): Promise<unknown>;
+  template(id: string, signal: AbortSignal): Promise<{ readonly body: string }>;
+}
+
+/**
+ * Ein Fehler der Engine-API (ADR 11). `code` ist `network`, wenn der Server nicht
+ * antwortet, sonst der Code aus `{error: {code}}`.
+ */
+export class WfApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message = '',
+    readonly fields: Readonly<Record<string, readonly string[]>> = {},
+  ) {
+    super(message);
+    this.name = 'WfApiError';
+  }
+
+  /** Auch für einen eigenen {@link WfRunnerApi}, der Fehler mit denselben Angaben wirft. */
+  static from(error: unknown): WfApiError {
+    if (error instanceof WfApiError) {
+      return error;
+    }
+    const e = (error ?? {}) as Partial<WfApiError>;
+    return new WfApiError(
+      typeof e.status === 'number' ? e.status : 0,
+      typeof e.code === 'string' ? e.code : 'unknown',
+      typeof e.message === 'string' ? e.message : '',
+      e.fields ?? {},
+    );
+  }
+}
+
+/** Pfad aus Teilen; jeder Teil wird kodiert. */
+function path(...parts: readonly string[]): string {
+  return parts.map((p) => '/' + encodeURIComponent(p)).join('');
+}
+
+async function errorOf(response: Response): Promise<WfApiError> {
+  let body: Partial<ApiErrorBody> | null = null;
+  try {
+    body = (await response.json()) as Partial<ApiErrorBody> | null;
+  } catch {
+    // Kein JSON, z. B. eine Fehlerseite des Webservers.
+  }
+  const error = body?.error;
+  return typeof error?.code === 'string'
+    ? new WfApiError(response.status, error.code, error.message, error.details?.fields ?? {})
+    : new WfApiError(response.status, response.status >= 500 ? 'internal_error' : 'unknown');
+}
+
+/** Zugang über `fetch`. */
+export function fetchApi(
+  apiBase: string,
+  config: Pick<WfElementsConfig, 'headers' | 'credentials'>,
+): WfRunnerApi {
+  const base = apiBase.trim().replace(/\/+$/, '');
+
+  async function send<T>(
+    method: 'GET' | 'POST',
+    url: string,
+    init: { body?: JsonObject; headers?: Record<string, string>; signal?: AbortSignal } = {},
+  ): Promise<T> {
+    const own = (await config.headers?.()) ?? {};
+    let response: Response;
+    try {
+      response = await fetch(base + url, {
+        method,
+        headers: {
+          Accept: 'application/json',
+          ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}),
+          ...own,
+          ...init.headers,
+        },
+        credentials: config.credentials ?? 'same-origin',
+        // Eine Umleitung trüge die Header des Hosts sonst an eine andere Adresse.
+        redirect: 'manual',
+        ...(method === 'POST' ? { body: JSON.stringify(init.body ?? {}) } : {}),
+        ...(init.signal ? { signal: init.signal } : {}),
+      });
+    } catch (error) {
+      throw new WfApiError(0, 'network', error instanceof Error ? error.message : '');
+    }
+    if (!response.ok) {
+      throw await errorOf(response);
+    }
+    return (await response.json()) as T;
+  }
+
+  return {
+    currentStep: (id, signal) => send('GET', path('instances', id, 'current-step'), { signal }),
+    sendEvent: (id, event, payload, key) =>
+      send('POST', path('instances', id, 'events'), {
+        body: { event, payload },
+        headers: { 'Idempotency-Key': key },
+      }),
+    back: (id) => send('POST', path('instances', id, 'back')),
+    template: (id, signal) => send('GET', path('templates', id), { signal }),
+  };
+}

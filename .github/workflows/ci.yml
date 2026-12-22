@@ -318,6 +318,10 @@ jobs:
         if: needs.scope.outputs.frontend == 'true'
         run: npx ng build workflow-client
 
+      - name: Build Elemente (Web Components)
+        if: needs.scope.outputs.frontend == 'true'
+        run: npm run build:elements
+
       - name: Build Demo
         if: needs.scope.outputs.frontend == 'true'
         run: npx ng build demo

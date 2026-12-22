@@ -1,0 +1,34 @@
+import DOMPurify from 'dompurify';
+import type { TemplateResult } from 'lit';
+import { html } from 'lit';
+import { unsafeHTML } from 'lit/directives/unsafe-html.js';
+import type { JsonObject } from '../../workflow-client/src/lib/api/models';
+import { renderTemplate } from '../../workflow-client/src/lib/runner/runner-model';
+
+/**
+ * Was in einer Seitenvorlage erlaubt ist: Text, Tabellen, Bilder und Links. Kein `style`,
+ * kein `class`, keine Formulare: Eine Vorlage soll die Bedienung nicht nachahmen können.
+ */
+const ALLOWED_TAGS =
+  'a abbr b blockquote br caption code col colgroup div em figcaption figure h1 h2 h3 h4 h5 h6 hr i img li ol p pre s small span strong sub sup table tbody td tfoot th thead tr u ul'.split(
+    ' ',
+  );
+const ALLOWED_ATTR =
+  'href src alt title width height colspan rowspan scope lang dir start target'.split(' ');
+
+export function sanitizePage(markup: string): string {
+  return DOMPurify.sanitize(markup, {
+    ALLOWED_TAGS,
+    ALLOWED_ATTR,
+    ALLOW_DATA_ATTR: false,
+    ALLOW_ARIA_ATTR: false,
+  });
+}
+
+/**
+ * Seitenvorlage (F-53): Platzhalterwerte werden escapt, danach geht das Ganze durch DOMPurify.
+ * Die einzige Stelle im Paket, die HTML aus Definitionen einsetzt (ADR 19); ein Test hält das fest.
+ */
+export function pageTemplate(body: string, context: JsonObject): TemplateResult {
+  return html`${unsafeHTML(sanitizePage(renderTemplate(body, context)))}`;
+}
