@@ -7,7 +7,6 @@ namespace WorkflowEngine\Api\Handler;
 use WorkflowEngine\Api\ApiRequest;
 use WorkflowEngine\Api\ApiResult;
 use WorkflowEngine\Api\ApiServices;
-use WorkflowEngine\Api\RequestValidationException;
 use WorkflowEngine\Approval\Approval;
 use WorkflowEngine\Approval\ApprovalDenial;
 use WorkflowEngine\Approval\ApprovalGate;
@@ -122,20 +121,29 @@ final readonly class ApprovalHandler
     {
         $id = $request->intArg('id');
         try {
-            return self::brief($decide($id, $request->access()->actor, self::comment($request)));
+            return self::brief($decide($id, $request->access()->actor, $request->string('comment')));
         } catch (ApprovalDeniedException $e) {
             throw $e->reason === ApprovalDenial::Role && !$request->access()->admin ? NotFoundException::approval($id) : $e;
         }
     }
 
-    private static function comment(ApiRequest $request): ?string
+    /**
+     * Dieselben Antworten wie beim Entscheiden, ohne zu entscheiden: 404, wer die Freigabe nicht
+     * sehen darf, 403 ohne Rolle oder beim Vier-Augen-Prinzip.
+     */
+    public function assertMayDecide(ApiRequest $request): void
     {
-        $comment = $request->body['comment'] ?? null;
-        if ($comment !== null && !is_string($comment)) {
-            throw RequestValidationException::field('comment', "'comment' muss ein Text sein.");
+        $id = $request->intArg('id');
+        $access = $request->access();
+        $approval = $this->gate->repository->findApproval($id) ?? throw NotFoundException::approval($id);
+        if (!$access->admin && !$this->gate->hasRole($approval, $access->actor)) {
+            throw NotFoundException::approval($id);
         }
-
-        return $comment;
+        $instance = $this->s->workflows->findInstance($approval->instanceId) ?? throw NotFoundException::instance($approval->instanceId);
+        $denial = $this->gate->denial($approval, $instance, $access->actor);
+        if ($denial !== null) {
+            throw new ApprovalDeniedException($denial);
+        }
     }
 
     private static function brief(WorkflowInstance $instance): ApiResult

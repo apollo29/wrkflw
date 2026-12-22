@@ -22,11 +22,14 @@ final readonly class ApiRequest
     /** @var array<string, mixed> */
     public array $body;
 
+    /** Der Body ist da, aber nicht lesbar; schreibende Routen lehnen ihn ab (422). */
+    public ?BodyError $bodyError;
+
     /**
      * @param Access|null          $access         null = nicht angemeldet (401)
      * @param array<mixed>         $args           Platzhalter des Pfads, z. B. `id` aus `/instances/{id}`
      * @param array<mixed>         $query          Query-Parameter
-     * @param mixed                $body           geparster JSON-Body; alles ausser einem Objekt gilt als leer
+     * @param mixed                $body           Ergebnis von {@see decodeBody()} oder ein schon gelesenes JSON-Objekt; null = kein Body
      * @param string|null          $idempotencyKey Header `Idempotency-Key`
      */
     public function __construct(
@@ -38,7 +41,35 @@ final readonly class ApiRequest
     ) {
         $this->args = array_map(static fn (mixed $v): string => is_scalar($v) ? (string) $v : '', self::assoc($args));
         $this->query = self::assoc($query);
-        $this->body = self::assoc($body);
+        $this->bodyError = match (true) {
+            $body instanceof BodyError => $body,
+            $body === null, $body === [], is_array($body) && !array_is_list($body) => null,
+            default => BodyError::Unreadable,
+        };
+        $this->body = $this->bodyError === null ? self::assoc($body) : [];
+    }
+
+    /**
+     * Liest den rohen Body, für alle Adapter gleich. Ein leerer Body ist erlaubt und ergibt `[]`.
+     *
+     * @param bool $form die Anfrage trägt Formularfelder oder Dateien, die nicht im rohen Body stehen (multipart)
+     *
+     * @return array<string, mixed>|BodyError
+     */
+    public static function decodeBody(string $raw, string $contentType, bool $form = false): array|BodyError
+    {
+        $raw = trim($raw);
+        if ($raw === '' && !$form) {
+            return [];
+        }
+        // Kein Raten bei fehlendem Typ: Fremde Seiten dürfen ohne Rückfrage nur andere Typen als JSON schicken.
+        if (preg_match('~^application/(?:[\w.!#$&^-]+\+)?json\s*(?:;|$)~i', trim($contentType)) !== 1) {
+            return BodyError::NotJson;
+        }
+        $data = json_decode($raw, true);
+
+        // `[]` ist, was PHP aus einem leeren Array macht; darin kann nichts verloren gehen.
+        return $data === [] || (is_array($data) && $raw[0] === '{') ? self::assoc($data) : BodyError::Unreadable;
     }
 
     /** Die handelnde Person; die Anwendungsschicht ruft Handler nur mit Zugriff auf. */

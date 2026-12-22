@@ -36,7 +36,7 @@ final readonly class RouteAction
             $this->access->resolve($request),
             $args,
             $request->getQueryParams(),
-            $request->getParsedBody(),
+            JsonIo::readBody($request),
             $key !== '' ? $key : null,
         );
 
