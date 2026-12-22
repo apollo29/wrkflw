@@ -9,6 +9,7 @@ import {
   inject,
   Injector,
   input,
+  linkedSignal,
   output,
   signal,
   untracked,
@@ -215,6 +216,12 @@ export class WfWorkflowRunner {
   readonly finished = output<CurrentStep>();
   /** Ein neuer Schritt ist da. */
   readonly stepChange = output<CurrentStep>();
+  /**
+   * «Zurück» führte aus einem Unter-Ablauf in den Eltern-Ablauf; der Runner zeigt ihn schon.
+   * Die Host-App passt hier Adresse und `instanceId` an.
+   */
+  readonly instanceChange = output<string>();
+  private readonly current = linkedSignal(() => this.instanceId());
 
   private readonly api = inject(WorkflowApi);
   private readonly i18n = inject(WfI18n);
@@ -260,7 +267,7 @@ export class WfWorkflowRunner {
 
   constructor() {
     effect(() => {
-      const id = this.instanceId();
+      const id = this.current();
       untracked(() => {
         this.step.set(null);
         this.pending = null;
@@ -298,11 +305,11 @@ export class WfWorkflowRunner {
     this.values.update((v) => ({ ...v, [name]: value }));
   }
 
-  async refresh(id = this.instanceId()): Promise<void> {
+  async refresh(id = this.current()): Promise<void> {
     this.stopPolling();
     try {
       const step = await firstValueFrom(this.api.instances.currentStep(id));
-      if (!this.destroyed && id === this.instanceId()) {
+      if (!this.destroyed && id === this.current()) {
         this.error.set(null);
         this.apply(step);
       }
@@ -452,7 +459,12 @@ export class WfWorkflowRunner {
     }
     this.busy.set(true);
     try {
-      await firstValueFrom(this.api.instances.back(step.instanceId));
+      const { id } = await firstValueFrom(this.api.instances.back(step.instanceId, newEventKey()));
+      if (id !== step.instanceId && step.instanceId === this.current()) {
+        this.current.set(id); // lädt den Eltern-Ablauf
+        this.instanceChange.emit(id);
+        return;
+      }
       await this.refresh(step.instanceId);
     } catch (error) {
       this.error.set(this.errorText(error));

@@ -266,6 +266,31 @@ describe('WfWorkflowRunner', () => {
     expect(el.querySelector<HTMLInputElement>('[data-field="otpCode"]')!.value).toBe('');
   });
 
+  it('folgt mit «Zurück» aus einem Unter-Ablauf in den Eltern-Ablauf', async () => {
+    const { fixture, el } = setup();
+    const changes: string[] = [];
+    fixture.componentInstance.instanceChange.subscribe((id) => changes.push(id));
+    await answerStep(fixture, { ...STEP, ui: {}, canGoBack: true });
+    el.querySelector<HTMLButtonElement>('[data-testid="runner-back"]')!.click();
+    const req = http.expectOne('/api/instances/i-1/back');
+    expect(req.request.headers.get('Idempotency-Key')).toBeTruthy();
+    req.flush({ id: 'eltern', status: 'waiting_event', currentStep: 'frage' });
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+    http
+      .expectOne('/api/instances/eltern/current-step')
+      .flush({ ...STEP, instanceId: 'eltern', step: 'frage', ui: { title: 'Frage' } });
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+    expect(el.querySelector('h2')?.textContent).toBe('Frage');
+    expect(changes).toEqual(['eltern']);
+
+    // Die Host-App zieht nach: nichts lädt nochmals.
+    fixture.componentRef.setInput('instanceId', 'eltern');
+    await fixture.whenStable();
+    http.verify();
+  });
+
   it('marks a required checkbox and shows the rejection next to it (ADR 15)', async () => {
     const { fixture, el } = setup();
     const step: CurrentStep = {

@@ -1,5 +1,5 @@
-import type { WfRunnerMessages } from '../../workflow-client/src/lib/i18n/messages.runner.de';
-import type { WfRunnerApi } from './api';
+import type { WfElementsApi } from './api';
+import type { WfElementMessages } from './messages.de';
 
 /** Ergebnis eines Uploads: gespeicherter Wert (z. B. Datei-ID) oder Ablehnung mit Grund (F-54). */
 export type WfUploadResult = { readonly value: string } | { readonly rejected: string };
@@ -14,6 +14,15 @@ export interface WfUploadContext {
 
 /** Nimmt eine Datei für ein Datei-Feld an. Die Engine selbst nimmt keine Dateien an. */
 export type WfUploadFile = (file: File, context: WfUploadContext) => Promise<WfUploadResult>;
+
+/** Eine eingereichte Datei in einer Freigabe; `value` ist, was `uploadFile` geliefert hat. */
+export interface WfSubmittedFile {
+  readonly approvalId: number;
+  readonly instanceId: string;
+  readonly step: string;
+  readonly field: string;
+  readonly value: string;
+}
 
 type HeaderMap = Readonly<Record<string, string>>;
 
@@ -30,10 +39,19 @@ export interface WfElementsConfig {
   readonly credentials?: RequestCredentials;
   /** Upload für Datei-Felder; ohne ihn zeigt der Runner nur einen Hinweis. */
   readonly uploadFile?: WfUploadFile;
+  /**
+   * Adresse, unter der eine freigebende Person eine eingereichte Datei öffnet; `null`, wenn es
+   * keine gibt. Den Zugriff darauf prüft der Host. Ohne diese Angabe steht nur, dass eine Datei
+   * vorhanden ist.
+   */
+  readonly fileUrl?: (file: WfSubmittedFile) => string | null;
   /** Ersetzt einzelne Texte des deutschen Katalogs oder alle. */
-  readonly messages?: Partial<WfRunnerMessages>;
-  /** Eigener Zugang zur API statt `fetch`; `apiBase`, `headers` und `credentials` gelten dann nicht. */
-  readonly api?: WfRunnerApi;
+  readonly messages?: Partial<WfElementMessages>;
+  /**
+   * Eigener Zugang zur API statt `fetch`; `apiBase`, `headers` und `credentials` gelten dann
+   * nicht. Es genügt, was die Elemente der Seite brauchen.
+   */
+  readonly api?: Partial<WfElementsApi>;
 }
 
 let shared: WfElementsConfig = {};

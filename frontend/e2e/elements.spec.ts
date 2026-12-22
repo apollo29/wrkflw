@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect, Page, test } from '@playwright/test';
 
 /**
- * `<wf-runner>` auf einer Seite ohne Framework (#45): fertiges Bundle über eine Import-Map,
+ * Die Elemente auf einer Seite ohne Framework (#45): fertiges Bundle über eine Import-Map,
  * strenge Content-Security-Policy, API und Seite liefert der Test selbst.
  */
 const HOST = 'http://localhost:4999';
@@ -123,6 +123,77 @@ async function serve(page: Page, html: string): Promise<{ polls: () => number; e
   return { polls: () => polls, errors };
 }
 
+/** «Meine Freigaben» mit einer offenen Freigabe; nach dem Entscheid ist die Liste leer. */
+async function serveApprovals(page: Page): Promise<{ errors: string[]; decisions: unknown[] }> {
+  const errors: string[] = [];
+  const decisions: unknown[] = [];
+  page.on('console', (m) => void (m.type() === 'error' && errors.push(m.text())));
+  page.on('pageerror', (e) => errors.push(e.message));
+  const item = {
+    id: 7,
+    instanceId: 'i-1',
+    definitionId: 'spesen',
+    definitionName: 'Spesen',
+    step: 'freigabe_1',
+    title: 'Freigabe Leitung',
+    role: 'leitung',
+    level: 1,
+    subjectType: null,
+    subjectId: null,
+    requestedAt: '2026-01-02T08:00:00+00:00',
+    dueAt: '2026-01-09T08:00:00+00:00',
+    overdue: true,
+  };
+  const submitted = { step: 'formular', type: 'text' };
+  await page.route(`${HOST}/**`, async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const decided = decisions.length > 0;
+    switch (path) {
+      case '/':
+        return route.fulfill({
+          contentType: 'text/html',
+          headers: { 'Content-Security-Policy': CSP },
+          body: page$('<wf-approvals api-base="/api"></wf-approvals>'),
+        });
+      case '/wf-elements.js':
+        return route.fulfill({ contentType: 'text/javascript', body: BUNDLE });
+      case '/app.js':
+        return route.fulfill({ contentType: 'text/javascript', body: APP });
+      case '/api/approvals':
+        return route.fulfill({
+          json: decided ? { approvals: [], total: 0 } : { approvals: [item], total: 1 },
+        });
+      case '/api/approvals/7/approve':
+        expect(request.headers()['x-csrf-token']).toBe('geheim');
+        decisions.push(request.postDataJSON());
+        return route.fulfill({ json: { id: 'i-1', status: 'completed', currentStep: 'ende' } });
+      case '/api/approvals/7':
+        return route.fulfill({
+          json: {
+            ...item,
+            state: decided ? 'approved' : 'open',
+            decidedAt: decided ? '2026-01-10T08:00:00+00:00' : null,
+            decidedBy: decided ? { id: 'lea', name: 'Lea' } : null,
+            comment: decided ? 'In Ordnung' : null,
+            instanceStatus: decided ? 'completed' : 'waiting_event',
+            canDecide: !decided,
+            blockedReason: decided ? 'not_open' : null,
+            fields: [
+              { ...submitted, name: 'zweck', label: 'Zweck', value: 'a'.repeat(200) },
+              { ...submitted, name: 'iban', label: 'IBAN', hidden: true },
+            ],
+            previous: [],
+          },
+        });
+      default:
+        return route.fulfill({ status: 404, body: '' });
+    }
+  });
+  await page.goto(`${HOST}/`);
+  return { errors, decisions };
+}
+
 test.describe('Web Components ohne Framework', () => {
   test('Formular ausfüllen, ablehnen, absenden – unter strenger CSP', async ({ page }) => {
     const { errors } = await serve(page, page$(RUNNER));
@@ -197,5 +268,56 @@ test.describe('Web Components ohne Framework', () => {
     await expect(page.getByRole('button', { name: 'Senden' })).toBeVisible();
     expect(polls()).toBe(2);
     expect(errors).toEqual([]);
+  });
+
+  test('Freigabe: Liste, Angaben, Rückfrage mit Fokusfalle und Entscheid', async ({ page }) => {
+    const { errors, decisions } = await serveApprovals(page);
+    await expect(page.getByRole('heading', { level: 2, name: 'Meine Freigaben' })).toBeVisible();
+    await page.getByRole('button', { name: 'Freigabe Leitung' }).click();
+    const title = page.getByRole('heading', { level: 2, name: 'Freigabe Leitung' });
+    await expect(title).toBeFocused();
+    await expect(page.getByRole('definition').filter({ hasText: 'Verborgen' })).toBeVisible();
+
+    const approve = page.getByRole('button', { name: 'Freigeben' });
+    await approve.click();
+    const dialog = page.getByRole('dialog', { name: '«Freigabe Leitung» freigeben?' });
+    const comment = dialog.getByRole('textbox', { name: 'Kommentar (freiwillig)' });
+    await expect(comment).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(approve).toBeFocused();
+    expect(decisions).toEqual([]);
+
+    await approve.click();
+    await comment.fill('In Ordnung');
+    await dialog.getByRole('button', { name: 'Freigeben' }).click();
+    await expect(page.getByText('Freigegeben von Lea')).toBeVisible();
+    await expect(title).toBeFocused();
+    expect(decisions).toEqual([{ comment: 'In Ordnung' }]);
+
+    await page.getByRole('button', { name: 'Zurück zur Liste' }).click();
+    await expect(page.getByText('Zurzeit wartet nichts auf eine Freigabe.')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test('Freigabe bei 320 px: nichts ragt hinaus, Ziele sind gross genug', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await serveApprovals(page);
+    const check = async (): Promise<void> => {
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+      ).toBeLessThanOrEqual(0);
+      for (const button of await page.getByRole('button').all()) {
+        expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
+    };
+    await page.getByRole('button', { name: 'Freigabe Leitung' }).waitFor();
+    await check();
+    await page.getByRole('button', { name: 'Freigabe Leitung' }).click();
+    await page.getByRole('button', { name: 'Ablehnen' }).click();
+    const box = (await page.getByRole('dialog').boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(320);
+    await check();
   });
 });

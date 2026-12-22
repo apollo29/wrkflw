@@ -7,7 +7,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import type { Instance } from '../api/models';
 import { WorkflowApi } from '../api/workflow-api';
@@ -34,18 +34,33 @@ import { WfWorkflowRunner } from './workflow-runner';
         }
       }
     </div>
-    <wf-workflow-runner [instanceId]="id()" (stepChange)="reload()" />
+    <wf-workflow-runner
+      [instanceId]="id()"
+      (stepChange)="reload()"
+      (instanceChange)="follow($event)"
+    />
   `,
 })
 export class WfRunnerPage {
   readonly id = input.required<string>();
   private readonly api = inject(WorkflowApi);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   protected readonly instance = signal<Instance | null>(null);
 
   constructor() {
     effect(() => {
       this.id();
       untracked(() => this.reload());
+    });
+  }
+
+  /** Der abgebrochene Unter-Ablauf gehört nicht in den Browser-Verlauf. */
+  protected follow(id: string): void {
+    void this.router.navigate(['..', id], {
+      relativeTo: this.route,
+      queryParamsHandling: 'preserve',
+      replaceUrl: true,
     });
   }
 

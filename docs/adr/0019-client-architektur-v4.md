@@ -25,8 +25,8 @@ Elements auf Lit 3:
 | Element | Inhalt | Teil |
 | --- | --- | --- |
 | `<wf-runner>` | Durchlauf für Endnutzer | 2 |
-| `<wf-approvals>`, `<wf-approval>` | «Meine Freigaben», Freigabe mit Entscheid-Dialog | 3 |
-| `<wf-overview>`, `<wf-templates>` | Übersicht, Vorlagen | 3 |
+| `<wf-approvals>`, `<wf-approval>` | «Meine Freigaben», Freigabe mit Entscheid-Dialog | 3a |
+| `<wf-overview>`, `<wf-templates>` | Übersicht, Vorlagen | 3b |
 | `<wf-editor>` | Editor | 4 |
 
 | Variante | Für | Gegen |
@@ -139,7 +139,7 @@ Bruch fällt ohnehin mit einer Hauptversion zusammen.
 ### Umsetzung in Teilen
 
 Die Aufteilung folgt #45, je ein PR nach dem anderen: (1) dieser ADR, Vertrag und Fix im Editor,
-(2) Paket, Runner und PHP-Renderer, (3) Freigaben, Übersicht und Vorlagen, (4) Editor,
+(2) Paket, Runner und PHP-Renderer, (3a) Freigaben, (3b) Übersicht und Vorlagen, (4) Editor,
 (5) Angular-Wrapper und Demo ohne Framework, mit axe-Prüfung auf beiden. Tests der Elemente
 laufen im bestehenden Frontend-Job, ohne neuen CI-Job (#53).
 

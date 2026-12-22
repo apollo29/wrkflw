@@ -54,9 +54,12 @@ describe('Seitenvorlage', () => {
 
 describe('Regeln der Oberfläche', () => {
   it('nutzt keine festen Farben und keine eigene Schrift', () => {
-    const styles = sources().find(([f]) => f.endsWith('styles.ts'))?.[1] ?? '';
-    expect(styles).toContain('--wfb-primary');
-    expect(styles).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|font-family/i);
+    const styles = sources().filter(([f]) => f.endsWith('styles.ts'));
+    expect(styles.length).toBe(3);
+    expect(styles.map(([, code]) => code).join()).toContain('--wfb-primary');
+    expect(styles.map(([, code]) => code).join()).not.toMatch(
+      /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|font-family/i,
+    );
   });
 
   it('hat keine festen Texte im Template', () => {

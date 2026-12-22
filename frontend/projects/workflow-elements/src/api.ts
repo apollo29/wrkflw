@@ -1,8 +1,10 @@
 import type {
   ApiErrorBody,
   CurrentStep,
+  InstanceStatus,
   JsonObject,
 } from '../../workflow-client/src/lib/api/models';
+import type { Approval, ApprovalList, Decision } from './approvals/model';
 import type { WfElementsConfig } from './config';
 
 /** Was der Runner von der Engine-API braucht. Fehler kommen als {@link WfApiError}. */
@@ -14,9 +16,25 @@ export interface WfRunnerApi {
     payload: JsonObject,
     idempotencyKey: string,
   ): Promise<unknown>;
-  back(instanceId: string): Promise<unknown>;
+  /** Die Antwort nennt den Durchlauf, der weitergeht; das kann der Eltern-Ablauf sein. */
+  back(instanceId: string, idempotencyKey: string): Promise<{ readonly id: string }>;
   template(id: string, signal: AbortSignal): Promise<{ readonly body: string }>;
 }
+
+/** Was die Freigaben brauchen (`docs/schritt-ui.md`). */
+export interface WfApprovalApi {
+  approvals(limit: number, offset: number, signal: AbortSignal): Promise<ApprovalList>;
+  approval(id: string, signal: AbortSignal): Promise<Approval>;
+  /** Antwortet mit dem Stand des Durchlaufs nach dem Entscheid. */
+  decide(
+    id: string,
+    decision: Decision,
+    comment: string | null,
+  ): Promise<{ readonly status: InstanceStatus }>;
+}
+
+/** Zugang zur API für alle Elemente. */
+export interface WfElementsApi extends WfRunnerApi, WfApprovalApi {}
 
 /**
  * Ein Fehler der Engine-API (ADR 11). `code` ist `network`, wenn der Server nicht
@@ -70,7 +88,7 @@ async function errorOf(response: Response): Promise<WfApiError> {
 export function fetchApi(
   apiBase: string,
   config: Pick<WfElementsConfig, 'headers' | 'credentials'>,
-): WfRunnerApi {
+): WfElementsApi {
   const base = apiBase.trim().replace(/\/+$/, '');
 
   async function send<T>(
@@ -111,7 +129,13 @@ export function fetchApi(
         body: { event, payload },
         headers: { 'Idempotency-Key': key },
       }),
-    back: (id) => send('POST', path('instances', id, 'back')),
+    back: (id, key) =>
+      send('POST', path('instances', id, 'back'), { headers: { 'Idempotency-Key': key } }),
     template: (id, signal) => send('GET', path('templates', id), { signal }),
+    approvals: (limit, offset, signal) =>
+      send('GET', `/approvals?limit=${limit}&offset=${offset}`, { signal }),
+    approval: (id, signal) => send('GET', path('approvals', id), { signal }),
+    decide: (id, decision, comment) =>
+      send('POST', path('approvals', id, decision), { body: { comment } }),
   };
 }

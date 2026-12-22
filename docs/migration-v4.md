@@ -288,3 +288,19 @@ beachten:
 - **Überlappende Einreichungen:** Ist der Schritt unterdessen abgeschlossen, meldet
   `handleEvent()` `InvalidStateException` (409), statt den Durchlauf zurückzusetzen.
 - **`GET /capabilities`** enthält zusätzlich `approvals`.
+
+## 5. Beschriftungen in `options` (#45)
+
+Ab 4.0 hat `options` an Feldern eine feste Bedeutung: Beschriftungen zu Werten. Runner, Formulare
+ohne JavaScript und Freigaben zeigen damit die Beschriftung statt des Rohwerts. Das gilt auch für
+Anzeigefelder im Angular-Runner. Betroffen ist, wer `options` selbst in Definitionen geschrieben
+hat.
+
+- **Ein einfacher Text in einer Liste gehört zum Wert seiner Position** (0, 1, …), nicht zu sich
+  selbst: `["1", "2", "3"]` beschriftet den Wert `1` mit «2».
+- Listen, deren Einträge zugleich Wert und Text sind, umschreiben: aus `["Rot", "Blau"]` wird
+  `[{"value": "Rot"}, {"value": "Blau"}]`, mit eigenem Text `{"value": "Rot", "label": "Rubinrot"}`.
+- Die Prüfung der Definition meldet solche Listen nicht, denn sie sind gültig. Eigene Definitionen
+  darum vor dem Umstieg nach `options` durchsuchen.
+
+Regel und Beispiele: [`schritt-ui.md`](schritt-ui.md).

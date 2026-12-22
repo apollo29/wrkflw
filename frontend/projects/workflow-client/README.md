@@ -98,9 +98,10 @@ ein solches Feld erscheint. Die Modell-Funktionen (`fromDefinition`, `toDefiniti
 
 ## Runner
 
-`<wf-workflow-runner [instanceId]="id" (finished)="…" (stepChange)="…" />` zeigt einen
+`<wf-workflow-runner [instanceId]="id" (finished)="…" (stepChange)="…" (instanceChange)="…" />` zeigt einen
 Durchlauf für Endnutzer an, etwa auf der öffentlichen Seite der Host-App. Ereignisse tragen
-einen `Idempotency-Key`; ein Doppelklick wirkt einmal.
+einen `Idempotency-Key`; ein Doppelklick wirkt einmal. `instanceChange` nennt den Eltern-Ablauf, wenn
+«Zurück» aus einem Unter-Ablauf dorthin führt; der Runner zeigt ihn dann schon.
 
 Datei-Felder lädt die Host-App hoch:
 
