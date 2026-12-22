@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Tests\Unit\Engine;
 
+use Illuminate\Database\QueryException;
 use PHPUnit\Framework\TestCase;
 use WorkflowEngine\Contracts\TriggerInterface;
 use WorkflowEngine\Engine\WorkflowRunner;
@@ -116,5 +117,23 @@ final class WorkflowRunnerTest extends TestCase
         $runner->tick();
 
         self::assertCount(2, $this->h->repo->allInstances());
+    }
+
+    /** Laravel und der Treiber nennen Werte in der Meldung; ins Log und in den Verlauf gehören sie nicht. */
+    public function testADatabaseErrorIsLoggedWithoutTheValues(): void
+    {
+        $runner = $this->runner();
+        $runner->addTrigger(new class () implements TriggerInterface {
+            public function poll(): array
+            {
+                $cause = new \PDOException("Duplicate entry 'GEHEIM@x' for key 'mail'");
+                $cause->errorInfo = ['23000', 1062, $cause->getMessage()];
+                throw new QueryException('app', 'insert into a values (?)', ['GEHEIM'], $cause);
+            }
+        }, 'kaputt');
+
+        self::assertSame(1, $runner->tick()->errors);
+        self::assertSame('Datenbankfehler (Illuminate\Database\QueryException, SQLSTATE 23000, Fehler 1062)', $this->logger->records[0]['context']['error'] ?? null);
+        self::assertStringNotContainsString('GEHEIM', serialize($this->logger->records));
     }
 }

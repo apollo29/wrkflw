@@ -9,6 +9,8 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 
 ## [Unreleased]
 
+Wird 4.1.0.
+
 ### Was zu tun ist
 
 1. **Alle:** Aktualisieren und `bin/migrate.php` ausführen (in Laravel `php artisan migrate`). Abläufe, die bisher ein
@@ -28,6 +30,13 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
   Entwurf gibt, ebenso Trigger, `start_workflow` und veröffentlichte Adressen. Der Editor öffnet den Entwurf und
   nennt die aktive Version; die Übersicht zeigt beide.
 - **REST-API:** `activeVersion` bei den Definitionen, `activeInputs` in der Liste.
+- **Inhalte verschlüsselt ablegen (#103, ADR 22).** Mit dem freiwilligen Port `ContentCipherInterface` speichert die
+  Engine Kontext, Fehlertexte, Verlauf, Kommentare, Protokoll und feste Eingaben veröffentlichter Abläufe
+  verschlüsselt. In Laravel genügt `WF_ENCRYPT=true` (`storage.encrypt`); verwendet wird der `APP_KEY`. Jeder Inhalt
+  ist an seine Stelle gebunden; in einen anderen Durchlauf kopiert, gilt er nicht. Eine eigene
+  Migration braucht es dafür nicht. Einschalten verschlüsselt nichts nachträglich: Alte, beendete Durchläufe und alte
+  Verlaufszeilen bleiben im Klartext. Vor dem Einschalten [`docs/betrieb.md`](docs/betrieb.md) lesen, auch zum
+  Wechsel des Schlüssels.
 
 ### Geändert
 
@@ -37,6 +46,13 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
   `VersionDeleteBlock::Current`). Ein `match` ohne `default` im Host muss den Fall kennen.
 - **Eigene Ablage der Definitionen:** `findDefinition()` ohne Version und `save()` sollen den Regeln am Port
   `DefinitionRepositoryInterface` folgen. Bleibt sie bei jenen von 4.0, gilt für sie das bisherige Verhalten.
+- Datenbankfehler werden ohne Meldungstext des Treibers protokolliert: In Log und Verlauf stehen Klasse, SQLSTATE und
+  Fehlernummer (`DatabaseFailure`, weiterhin eine `PDOException`).
+
+### Behoben
+
+- **Hintergrundlauf:** Lässt sich ein Fehler nicht in den Verlauf schreiben, bricht der Lauf nicht mehr ab. Es steht als
+  `workflow.history_failed` im Log, und die übrigen Durchläufe gehen weiter.
 
 ## [4.0.1] – 2026-12-22
 

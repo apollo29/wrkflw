@@ -92,6 +92,7 @@ Voraussetzungen: PHP 8.4 (mit `pdo_mysql`, `sodium`), Composer 2, Node 22.
 - [`docs/migration-v4.md`](docs/migration-v4.md) — Umstieg von 3.x auf 4.0
 - [`docs/demo.md`](docs/demo.md) — Demo mit Ersatz- oder echtem Backend
 - [`docs/laravel.md`](docs/laravel.md) — Laravel-13-Integration
+- [`docs/betrieb.md`](docs/betrieb.md) — Daten und Betrieb: Inhalte verschlüsseln
 - [`docs/freigaben.md`](docs/freigaben.md) — Freigaben einrichten, Beispiel «Formular mit Freigabe»
 - [`docs/schritt-ui.md`](docs/schritt-ui.md) — Vertrag der Schritt-UI für Oberflächen (JSON Schema)
 - [`docs/formulare-ohne-javascript.md`](docs/formulare-ohne-javascript.md) — Formulare in PHP, ohne JavaScript

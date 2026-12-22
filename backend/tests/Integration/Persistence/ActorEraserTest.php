@@ -7,6 +7,8 @@ namespace WorkflowEngine\Tests\Integration\Persistence;
 use PHPUnit\Framework\Attributes\DataProvider;
 use WorkflowEngine\Approval\ApprovalDenial;
 use WorkflowEngine\Contracts\ApprovalListenerInterface;
+use WorkflowEngine\Contracts\ContentCipherInterface;
+use WorkflowEngine\Contracts\ContentPurpose;
 use WorkflowEngine\Definition\DefinitionParser;
 use WorkflowEngine\Definition\DefinitionStatus;
 use WorkflowEngine\Exception\ApprovalDeniedException;
@@ -23,7 +25,7 @@ use WorkflowEngine\Tests\Support\IntegrationTestCase;
 use WorkflowEngine\Tests\Support\RunsWorkers;
 
 /** Eine Person entfernen (ADR 21): ID und Name dürfen danach in keiner Tabelle mehr stehen. */
-final class ActorEraserTest extends IntegrationTestCase
+class ActorEraserTest extends IntegrationTestCase
 {
     use RunsWorkers;
 
@@ -40,8 +42,14 @@ final class ActorEraserTest extends IntegrationTestCase
             if ($during !== null) {
                 $during();
             }
-        });
+        }, cipher: $this->cipher());
         $this->define(ApprovalDefinitions::spesen());
+    }
+
+    /** Mit Port dieselben Tests noch einmal, siehe {@see SealedActorEraserTest}. */
+    protected function cipher(): ?ContentCipherInterface
+    {
+        return null;
     }
 
     /**
@@ -230,7 +238,7 @@ final class ActorEraserTest extends IntegrationTestCase
         $listener->expects(self::once())->method('decided')->willReturnCallback(function (): void {
             $this->eraser()->forget('sam');
         });
-        $engine = (new DatabaseApprovalEngine($this->connection(), listener: $listener))->engine;
+        $engine = (new DatabaseApprovalEngine($this->connection(), listener: $listener, cipher: $this->cipher()))->engine;
         $this->define(['id' => 'eltern', 'startStep' => 'kind', 'steps' => [
             'kind' => ['action' => 'start_workflow', 'config' => ['workflowId' => 'spesen', 'waitForCompletion' => true], 'transitions' => [['to' => 'danach']]],
             'danach' => ['type' => 'interactive', 'transitions' => [['to' => 'ende', 'event' => 'weiter']]],
@@ -275,7 +283,7 @@ final class ActorEraserTest extends IntegrationTestCase
         if ($this->connection()->getDriverName() === 'sqlite') {
             self::markTestSkipped('SQLite lässt nur eine schreibende Transaktion zu; dort gibt es diesen Ablauf nicht.');
         }
-        $other = new DatabaseApprovalEngine($this->newConnection());
+        $other = new DatabaseApprovalEngine($this->newConnection(), cipher: $this->cipher());
         $db = $this->connection();
         $db->beginTransaction();
         $db->table('wf_instance')->count();
@@ -460,7 +468,8 @@ final class ActorEraserTest extends IntegrationTestCase
     }
 
     /**
-     * Alle Zeilen aller Tabellen, JSON aufgelöst.
+     * Alle Zeilen aller Tabellen, JSON aufgelöst und Verschlüsseltes geöffnet: Auch darin darf die
+     * Person nicht mehr stehen.
      *
      * @return array<string, list<array<string, mixed>>>
      */
@@ -468,15 +477,42 @@ final class ActorEraserTest extends IntegrationTestCase
     {
         $dump = [];
         foreach ($this->connection()->getSchemaBuilder()->getTableListing($this->connection()->getSchemaBuilder()->getCurrentSchemaName(), schemaQualified: false) as $table) {
-            $dump[$table] = array_map(static fn (array $row): array => array_map(static function (mixed $value): mixed {
-                $decoded = is_string($value) ? json_decode($value, true) : null;
-
-                return is_array($decoded) ? $decoded : $value;
-            }, $row), Rows::all($this->connection()->table($table)->get()));
+            $dump[$table] = array_map(fn (array $row): array => $this->readableRow($table, $row), Rows::all($this->connection()->table($table)->get()));
         }
         ksort($dump);
 
         return $dump;
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     *
+     * @return array<string, mixed>
+     */
+    private function readableRow(string $table, array $row): array
+    {
+        $id = match ($table) {
+            'wf_history' => Rows::text($row, 'instance_id'),
+            'wf_audit' => Rows::text($row, 'object_type') . ':' . Rows::text($row, 'object_id'),
+            'wf_instance' => Rows::text($row, 'id'),
+            'wf_approval' => (string) Rows::int($row, 'id'),
+            default => '',
+        };
+        foreach ($row as $column => $value) {
+            $row[$column] = $this->readable($value, new ContentPurpose(substr($table, 3), $column, $id));
+        }
+
+        return $row;
+    }
+
+    private function readable(mixed $value, ContentPurpose $purpose): mixed
+    {
+        if (is_string($value) && str_starts_with($value, 'wf-sealed:1:')) {
+            $value = $this->cipher()?->open(substr($value, strlen('wf-sealed:1:')), $purpose);
+        }
+        $decoded = is_string($value) ? json_decode($value, true) : $value;
+
+        return is_array($decoded) ? array_map(fn (mixed $v): mixed => $this->readable($v, $purpose), $decoded) : $value;
     }
 
     /**

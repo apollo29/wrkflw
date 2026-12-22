@@ -13,7 +13,10 @@ use WorkflowEngine\Approval\ApprovalState;
 use WorkflowEngine\Approval\OpenApproval;
 use WorkflowEngine\Contracts\ActorEraserInterface;
 use WorkflowEngine\Contracts\ApprovalRepositoryInterface;
+use WorkflowEngine\Contracts\ContentCipherInterface;
+use WorkflowEngine\Contracts\ContentPurpose;
 use WorkflowEngine\Engine\SystemClock;
+use WorkflowEngine\Exception\ContentCipherException;
 use WorkflowEngine\Exception\WorkflowException;
 use WorkflowEngine\Persistence\Schema\TableNames;
 use WorkflowEngine\Privacy\ActorErasure;
@@ -33,11 +36,16 @@ final readonly class DatabaseApprovalRepository implements ApprovalRepositoryInt
 
     private const string FORMAT = 'Y-m-d H:i:s';
 
+    private SealedContent $content;
+
+    /** @param ContentCipherInterface|null $cipher verschlüsselt die Kommentare (ADR 22), derselbe wie für die Durchläufe */
     public function __construct(
         private Connection $db,
         private ClockInterface $clock = new SystemClock(),
         private TableNames $names = new TableNames(),
+        ?ContentCipherInterface $cipher = null,
     ) {
+        $this->content = new SealedContent($cipher);
     }
 
     public function request(Approval $approval): Approval
@@ -64,7 +72,7 @@ final readonly class DatabaseApprovalRepository implements ApprovalRepositoryInt
                 'decided_at' => $this->format($decided->decidedAt),
                 'actor_id' => $decided->actor?->id,
                 'actor_name' => $decided->actor === null ? null : mb_substr($decided->actor->name, 0, 255),
-                'comment' => $decided->comment,
+                'comment' => $this->content->text($decided->comment, self::purpose($decided->id)),
             ]) === 1;
     }
 
@@ -105,7 +113,7 @@ final readonly class DatabaseApprovalRepository implements ApprovalRepositoryInt
 
     public function approvalsOf(string $instanceId): array
     {
-        return array_map($this->hydrate(...), Rows::all($this->approvals()->where('instance_id', $instanceId)->orderBy('id')->get()));
+        return array_map(fn (array $row): Approval => $this->hydrate($row, listed: true), Rows::all($this->approvals()->where('instance_id', $instanceId)->orderBy('id')->get()));
     }
 
     public function openFor(array $roles, int $limit = 50, int $offset = 0): array
@@ -127,7 +135,7 @@ final readonly class DatabaseApprovalRepository implements ApprovalRepositoryInt
         }
 
         return array_map(fn (array $row): OpenApproval => new OpenApproval(
-            $this->hydrate($row),
+            $this->hydrate($row, listed: true),
             Rows::str($row, 'definition_id'),
             Rows::int($row, 'definition_ver'),
             Rows::nullableText($row, 'definition_name') ?? Rows::str($row, 'definition_id'),
@@ -139,6 +147,11 @@ final readonly class DatabaseApprovalRepository implements ApprovalRepositoryInt
     public function countOpenFor(array $roles): int
     {
         return $roles === [] ? 0 : $this->open($roles)->count();
+    }
+
+    private static function purpose(int $id): ContentPurpose
+    {
+        return new ContentPurpose('approval', 'comment', (string) $id);
     }
 
     private function approvals(): Builder
@@ -169,11 +182,18 @@ final readonly class DatabaseApprovalRepository implements ApprovalRepositoryInt
 
     /**
      * @param array<string, mixed> $row
+     * @param bool                 $listed ein unlesbarer Kommentar sperrt die übrigen Freigaben nicht;
+     *                                     an seiner Stelle steht ein Hinweis
      */
-    private function hydrate(array $row): Approval
+    private function hydrate(array $row, bool $listed = false): Approval
     {
         $state = Rows::str($row, 'state');
         $actorId = Rows::nullableText($row, 'actor_id');
+        try {
+            $comment = $this->content->openText($row, 'comment', self::purpose(Rows::int($row, 'id')));
+        } catch (ContentCipherException $e) {
+            $comment = $listed ? $e->getMessage() : throw $e;
+        }
 
         return new Approval(
             id: Rows::int($row, 'id'),
@@ -187,7 +207,7 @@ final readonly class DatabaseApprovalRepository implements ApprovalRepositoryInt
             requestedAt: $this->time(Rows::str($row, 'requested_at')),
             dueAt: $this->nullableTime($row, 'due_at'),
             actor: $actorId === null ? null : new Actor($actorId, Rows::text($row, 'actor_name')),
-            comment: Rows::nullableText($row, 'comment'),
+            comment: $comment,
             decidedAt: $this->nullableTime($row, 'decided_at'),
         );
     }

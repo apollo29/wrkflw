@@ -38,6 +38,7 @@ use WorkflowEngine\Contracts\ApprovalListenerInterface;
 use WorkflowEngine\Contracts\ApprovalRepositoryInterface;
 use WorkflowEngine\Contracts\ApproverResolverInterface;
 use WorkflowEngine\Contracts\AuditLogInterface;
+use WorkflowEngine\Contracts\ContentCipherInterface;
 use WorkflowEngine\Contracts\DefinitionRepositoryInterface;
 use WorkflowEngine\Contracts\ExpressionCheckerInterface;
 use WorkflowEngine\Contracts\ExpressionEvaluatorInterface;
@@ -89,6 +90,7 @@ use WorkflowEngine\Laravel\Http\ApiRoutes;
 use WorkflowEngine\Laravel\Http\FormRoutes;
 use WorkflowEngine\Laravel\Mail\MailQueue;
 use WorkflowEngine\Laravel\Mail\QueuedMailer;
+use WorkflowEngine\Laravel\Security\LaravelContentCipher;
 use WorkflowEngine\Laravel\Security\LaravelSecretStore;
 use WorkflowEngine\Laravel\Storage\ConfigStorageLocator;
 use WorkflowEngine\Laravel\Storage\StorageLocatorInterface;
@@ -146,8 +148,9 @@ final class WrkflwServiceProvider extends ServiceProvider
         $this->app->scoped(StorageSwitch::class, static fn (Application $app): StorageSwitch => new StorageSwitch(
             $app,
             $app->make(DatabaseManager::class),
-            // Den Listener bindet die Host-App; er liest oft aus der Ablage.
-            [...array_keys($services), ApprovalListenerInterface::class],
+            // Beide bindet die Host-App: Der Listener liest oft aus der Ablage, und der Schlüssel kann je
+            // Mandant verschieden sein.
+            [...array_keys($services), ApprovalListenerInterface::class, ContentCipherInterface::class],
         ));
 
         // Vorgaben, die die App mit `Gate::define()` ersetzt; `wrkflw.admin` und `wrkflw.start` haben
@@ -291,7 +294,7 @@ final class WrkflwServiceProvider extends ServiceProvider
             DatabaseWorkflowRepository::class => static function (Application $app): DatabaseWorkflowRepository {
                 $s = $app->make(WorkflowStorage::class);
 
-                return new DatabaseWorkflowRepository($s->connection, $app->make(LaravelClock::class), names: $s->names);
+                return new DatabaseWorkflowRepository($s->connection, $app->make(LaravelClock::class), names: $s->names, cipher: self::cipher($app));
             },
             WorkflowRepositoryInterface::class => $workflows,
             DefinitionRepositoryInterface::class => $workflows,
@@ -300,7 +303,7 @@ final class WrkflwServiceProvider extends ServiceProvider
             DatabaseDataSourceStore::class => static function (Application $app): DatabaseDataSourceStore {
                 $s = $app->make(WorkflowStorage::class);
 
-                return new DatabaseDataSourceStore($s->connection, $app->make(LaravelClock::class), $s->names);
+                return new DatabaseDataSourceStore($s->connection, $app->make(LaravelClock::class), $s->names, self::cipher($app));
             },
             RestConnectionRepositoryInterface::class => $dataSources,
             RestModelRepositoryInterface::class => $dataSources,
@@ -315,12 +318,12 @@ final class WrkflwServiceProvider extends ServiceProvider
             ApprovalRepositoryInterface::class => static function (Application $app): ApprovalRepositoryInterface {
                 $s = $app->make(WorkflowStorage::class);
 
-                return new DatabaseApprovalRepository($s->connection, $app->make(LaravelClock::class), $s->names);
+                return new DatabaseApprovalRepository($s->connection, $app->make(LaravelClock::class), $s->names, self::cipher($app));
             },
             PublicationRepositoryInterface::class => static function (Application $app): PublicationRepositoryInterface {
                 $s = $app->make(WorkflowStorage::class);
 
-                return new DatabasePublicationRepository($s->connection, $app->make(LaravelClock::class), $s->names);
+                return new DatabasePublicationRepository($s->connection, $app->make(LaravelClock::class), $s->names, self::cipher($app));
             },
             OtpThrottleInterface::class => static function (Application $app): OtpThrottleInterface {
                 $s = $app->make(WorkflowStorage::class);
@@ -502,6 +505,16 @@ final class WrkflwServiceProvider extends ServiceProvider
             FormMessages::class => static fn (Application $app): FormMessages => new FormMessages($app->make(Settings::class)->named('messages')),
             StepForms::class => self::stepForms(...),
         ];
+    }
+
+    /** Eine eigene Bindung der App gilt immer, sonst entscheidet `storage.encrypt` (ADR 22). */
+    private static function cipher(Application $app): ?ContentCipherInterface
+    {
+        if ($app->bound(ContentCipherInterface::class)) {
+            return $app->make(ContentCipherInterface::class);
+        }
+
+        return $app->make(Settings::class)->bool('storage.encrypt', false) ? new LaravelContentCipher($app->make(Encrypter::class)) : null;
     }
 
     private static function workflowApi(Application $app): WorkflowApi

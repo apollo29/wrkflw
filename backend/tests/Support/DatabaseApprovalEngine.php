@@ -11,6 +11,7 @@ use WorkflowEngine\Approval\ApprovalGate;
 use WorkflowEngine\Contracts\ActionInterface;
 use WorkflowEngine\Contracts\ActionResult;
 use WorkflowEngine\Contracts\ApprovalListenerInterface;
+use WorkflowEngine\Contracts\ContentCipherInterface;
 use WorkflowEngine\Definition\Step;
 use WorkflowEngine\Engine\PlaceholderRenderer;
 use WorkflowEngine\Engine\SymfonyExpressionEvaluator;
@@ -34,18 +35,23 @@ final readonly class DatabaseApprovalEngine
     public FrozenClock $clock;
 
     /**
-     * @param (\Closure(): void)|null $duringAction läuft in jeder Aktion `send_email`
+     * @param (\Closure(WorkflowInstance): void)|null $duringAction läuft in jeder Aktion `send_email`
      */
-    public function __construct(Connection $db, bool $withApprovals = true, ?\Closure $duringAction = null, ?ApprovalListenerInterface $listener = null)
-    {
+    public function __construct(
+        Connection $db,
+        bool $withApprovals = true,
+        ?\Closure $duringAction = null,
+        ?ApprovalListenerInterface $listener = null,
+        ?ContentCipherInterface $cipher = null,
+    ) {
         $this->clock = new FrozenClock('2026-10-31 09:00:00');
-        $this->workflows = new DatabaseWorkflowRepository($db, $this->clock);
-        $this->approvals = new DatabaseApprovalRepository($db, $this->clock);
-        $this->audit = new DatabaseDataSourceStore($db, $this->clock);
+        $this->workflows = new DatabaseWorkflowRepository($db, $this->clock, cipher: $cipher);
+        $this->approvals = new DatabaseApprovalRepository($db, $this->clock, cipher: $cipher);
+        $this->audit = new DatabaseDataSourceStore($db, $this->clock, cipher: $cipher);
         $approvers = new FakeApprovers(['lea' => ['leitung'], 'leo' => ['leitung'], 'fin' => ['finanzen']]);
         $actions = new ActionRegistry();
         $actions->register('send_email', new readonly class ($duringAction) implements ActionInterface {
-            /** @param (\Closure(): void)|null $during */
+            /** @param (\Closure(WorkflowInstance): void)|null $during */
             public function __construct(private ?\Closure $during)
             {
             }
@@ -53,7 +59,7 @@ final readonly class DatabaseApprovalEngine
             public function execute(WorkflowInstance $instance, Step $step): ActionResult
             {
                 if ($this->during !== null) {
-                    ($this->during)();
+                    ($this->during)($instance);
                 }
 
                 return ActionResult::of();

@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace WorkflowEngine\Laravel\Tests;
 
 use Illuminate\Contracts\Config\Repository;
-use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseTransactionsManager as TestTransactionsManager;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use WorkflowEngine\Engine\WorkflowEngine;
+use WorkflowEngine\Exception\DatabaseFailure;
 use WorkflowEngine\Exception\NotFoundException;
 use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Instance\WorkflowInstance;
@@ -225,7 +225,7 @@ final class TransactionTest extends TestCase
             $id = $this->engine()->start('kurz')->id;
         });
 
-        Exceptions::assertReported(static fn (\PDOException $e): bool => !$e instanceof QueryException && !str_contains($e->getMessage(), $id));
+        Exceptions::assertReported(static fn (DatabaseFailure $e): bool => !str_contains((string) $e, $id));
     }
 
     /**
