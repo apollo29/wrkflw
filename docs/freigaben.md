@@ -109,8 +109,11 @@ final class LaravelApprovers implements ApproverResolverInterface
 {
     public function rolesOf(Actor $actor): array
     {
-        // Die Laravel-Integration schickt `user:7` (ohne sie: die ID, die du selbst vergibst).
-        return User::find(Str::after($actor->id, 'user:'))?->roles->pluck('key')->values()->all() ?? [];
+        // Die Laravel-Integration schickt `user:7`, mit `user` aus der Morph-Map der App
+        // (ohne sie: die ID, die du selbst vergibst). Andere Modelle haben hier keine Rolle.
+        [$model, $key] = explode(':', $actor->id, 2) + [1 => ''];
+
+        return $model === 'user' ? User::find($key)?->roles->pluck('key')->values()->all() ?? [] : [];
     }
 
     public function isSamePerson(string $actorId, string $otherActorId): bool
@@ -132,6 +135,8 @@ final class LaravelApprovers implements ApproverResolverInterface
 - Als eingereicht gilt, was über ein Ereignis kommt. Wer Werte nur beim Start mitgibt
   (`context`), zählt nicht als Einreicher und darf freigeben, wenn jemand anders das Formular
   absendet.
+- Entfernt der Host eine Person ([ADR 21](adr/0021-person-entfernen.md)), steht an ihren Freigaben ein Pseudonym
+  (`erased:…`), das auch `isSamePerson()` bekommt. Mit einem neuen Konto erkennt die Engine sie nicht wieder.
 - Ob es eine Rolle gibt, kann die Engine nicht wissen. Eine eigene `StepRuleInterface` kann
   das beim Speichern der Definition prüfen.
 

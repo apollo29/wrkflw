@@ -80,6 +80,11 @@ darum `TransactionAwareEngine`:
   sonst behielte die Person nach einer Übergabe den Zugriff.
 - Die Vorgabe schliesst aus: Übergabe an andere, Durchläufe ohne startende Person und öffentliche Links. Dafür
   setzt die App eigene Regeln. Zu eng fällt sofort auf, zu weit nicht.
+- **ID der Person:** Morph-Name des Benutzermodells und Schlüssel (`UserActor`). Nur `user:<Schlüssel>` gäbe zwei
+  Personen aus zwei Benutzertabellen dieselbe ID und damit Zugriff auf fremde Durchläufe. Umgekehrt gäben zwei
+  Modelle auf derselben Tabelle einer Person zwei IDs und hebelten das Vier-Augen-Prinzip aus. Ist beides nicht
+  sicher ausgeschlossen, lehnt die Integration ab, bis die App einen eigenen `actor` angibt. Sie steht dauerhaft in den
+  Tabellen; eine Morph-Map macht sie unabhängig vom Klassennamen.
 - Fremd heisst 404 mit derselben Antwort wie unbekannt. Bei einem Unter-Ablauf zählt der oberste.
 - **Verwalten heisst nicht Einsicht:** `wrkflw.admin` öffnet kein fremdes Formular, denn dort stehen heikle
   Werte. `GET /instances/{id}` darf sie, ohne heikle Werte.

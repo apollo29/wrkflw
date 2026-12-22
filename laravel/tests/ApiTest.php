@@ -58,7 +58,7 @@ final class ApiTest extends TestCase
     {
         $this->define('antrag', self::FORM);
         Gate::define('wrkflw.start', static fn (Person $p, WorkflowStart $s): bool => $s->definitionId === 'antrag');
-        $this->actingAs(new Person(7, 'Alex'));
+        $this->actingAs(Person::of(7, 'Alex'));
 
         $id = $this->api('POST', '/workflows/antrag/instances', ['subjectType' => 'antrag', 'subjectId' => '5'])->assertCreated()->json('id');
         self::assertIsString($id);
@@ -261,6 +261,19 @@ final class ApiTest extends TestCase
         Exceptions::assertReported(static fn (\PDOException $e): bool => !$e instanceof QueryException && !str_contains($e->getMessage(), 'streng geheim'));
     }
 
+    /** Auch wenn schon die Prüfung der Rechte scheitert, noch vor der Engine. */
+    public function testAnErrorWhileCheckingTheRightsNamesNoValues(): void
+    {
+        $this->actingAs(Person::of(7, 'Alex'));
+        Exceptions::fake();
+        Schema::drop('wf_approval');
+        Schema::drop('wf_history');
+        Schema::drop('wf_instance');
+
+        $this->api('GET', '/instances/geheime-id')->assertStatus(500)->assertExactJson(['error' => ['code' => 'internal_error', 'message' => 'Interner Serverfehler.']]);
+        Exceptions::assertReported(static fn (\PDOException $e): bool => !$e instanceof QueryException && !str_contains($e->getMessage(), 'geheime-id'));
+    }
+
     public function testOptionalParts(): void
     {
         $this->admin();
@@ -302,7 +315,7 @@ final class ApiTest extends TestCase
     private function admin(): void
     {
         Gate::define('wrkflw.admin', static fn (Person $p): bool => $p->name === 'Sascha');
-        $this->actingAs(new Person(1, 'Sascha'));
+        $this->actingAs(Person::of(1, 'Sascha'));
     }
 
     /**

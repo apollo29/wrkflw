@@ -397,12 +397,15 @@ class WorkflowEngine implements WorkflowStarterInterface
             if ($saved->status !== InstanceStatus::WaitingEvent || $saved->currentStep !== $step->name || $saved->awaitedChildId() !== null) {
                 return $saved;
             }
+            $instance->followActors($saved);
             $save();
 
             return null;
         };
         $moved = $this->exclusively($instance->id, $work);
         if ($moved === null) {
+            $instance->actorsSaved();
+
             return null;
         }
 
@@ -575,6 +578,9 @@ class WorkflowEngine implements WorkflowStarterInterface
                 self::adopt($instance, $saved);
 
                 return false;
+            }
+            if ($saved !== null) {
+                $instance->followActors($saved);
             }
             $save();
 
@@ -1075,7 +1081,8 @@ class WorkflowEngine implements WorkflowStarterInterface
             }
 
             unset($parent->context[ContextKeys::AWAIT_WORKFLOW]);
-            $parent->addSubmitters(...$child->submitters());
+            // Neu lesen: Unterdessen kann jemand aus dem Kind entfernt worden sein (ADR 21).
+            $parent->addSubmitters(...($this->repo->findInstance($child->id) ?? $child)->submitters());
             $parent->addSensitiveFields(...$child->sensitiveFields());
             $parent->mergeContext(['subWorkflow' => [
                 'id' => $child->id,
@@ -1095,6 +1102,7 @@ class WorkflowEngine implements WorkflowStarterInterface
         if ($parent === null) {
             return;
         }
+        $parent->actorsSaved();
 
         $def = $this->definitionOf($parent);
         $step = $def->step($parent->currentStep);
