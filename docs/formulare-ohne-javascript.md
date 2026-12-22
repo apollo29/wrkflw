@@ -101,13 +101,18 @@ final class PageSanitizer implements HtmlSanitizerInterface
         foreach (self::ALLOWED_ELEMENTS as $element) {
             $config = $config->allowElement($element, self::ALLOWED_ATTRIBUTES);
         }
+        $config = $config->forceAttribute('a', 'rel', 'noopener');
 
         return (new HtmlSanitizer($config))->sanitize($html);
     }
 }
 ```
 
-Die beiden Listen gehören zu `HtmlSanitizerInterface` und sind dieselben wie in `<wf-runner>`. Mit ihnen
+> **Die Host-App muss die Listen selbst anwenden.** Die Engine filtert nichts und prüft nicht, was der
+> Sanitizer zurückgibt; sein HTML steht so auf der Seite.
+
+Die beiden Listen gehören zu `HtmlSanitizerInterface` und sind dieselben wie in `<wf-runner>`; Links
+bekommen dort ebenfalls fest `rel="noopener"`. Mit ihnen
 zeigt eine Vorlage hier und dort dasselbe. `class` fehlt mit Absicht: Eine Vorlage soll Meldungen und Knöpfe
 nicht nachahmen können. Nicht erlaubte Elemente entfernt Symfony samt Inhalt; der Runner lässt ihren Text
 stehen.

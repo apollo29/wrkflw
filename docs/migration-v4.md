@@ -350,7 +350,11 @@ Was die Host-App prüfen muss, wenn sie `<wf-workflow-runner>` verwendet:
   `section`, `dl`, `details`), Tabellen, Bilder, Links, `align` und `bgcolor` bleiben. Es entfallen
   `class` (es könnte Meldungen und Knöpfe nachahmen), `video`, `audio`,
   `picture` und Bereiche wie `header`, `nav` und `main`; ihr Text bleibt stehen. `style` und
-  Formularfelder waren schon bisher nicht erlaubt. Vorlagen damit vor dem Umstieg im Runner ansehen.
+  Formularfelder waren schon bisher nicht erlaubt. Vorlagen damit vor dem Umstieg im Runner ansehen. Links
+  bekommen fest `rel="noopener"`.
+- **Formulare ohne JavaScript:** Die Liste gilt dort **nicht von selbst**. PHP filtert Seitenvorlagen nicht;
+  die Host-App muss `HtmlSanitizerInterface::ALLOWED_ELEMENTS` und `ALLOWED_ATTRIBUTES` in ihrem Sanitizer
+  anwenden ([Beispiel](formulare-ohne-javascript.md#seitenvorlagen)).
 - **Trusted Types:** Wer `require-trusted-types-for 'script'` setzt, ergänzt `lit-html` und `dompurify`:
   sonst lädt der Runner nicht. Mehrere Bundles der Web Components auf einer Seite brauchen zusätzlich
   `'allow-duplicates'`. Beispiel (Nonce je Antwort neu):
