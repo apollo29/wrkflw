@@ -85,7 +85,7 @@ export const MESSAGES_TEMPLATES_DE = {
     'Wo die Vorlage verwendet wird, ist nicht bekannt. Verwendet sie noch ein Schritt, wird das Löschen abgelehnt; sonst wird sie endgültig gelöscht.',
   'templates.stale.title': 'Vorlage inzwischen geändert',
   'templates.stale.text':
-    'Jemand hat diese Vorlage geändert oder gelöscht, seit du sie geöffnet hast. Speicherst du trotzdem, ersetzt deine Fassung die andere.',
+    'Jemand hat diese Vorlage geändert oder gelöscht, seit du sie geöffnet hast. Speicherst du trotzdem, ersetzt deine Fassung die andere. Um die andere zu sehen, brich ab und wähle die Vorlage in der Liste nochmals.',
   'templates.stale.overwrite': 'Trotzdem speichern',
   'templates.switch.text': 'Die Änderungen an dieser Vorlage sind noch nicht gespeichert.',
 } as const;

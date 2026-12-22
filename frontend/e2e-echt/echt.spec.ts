@@ -93,6 +93,41 @@ test.describe('Echtes Backend (Beispieldaten 9.13)', () => {
     expect(((await res.json()) as { subject: string }).subject).toBe('Hallo {{antrag_id}}');
   });
 
+  test('Vorlagen: fremde Änderung wird erst nach Rückfrage überschrieben', async ({ page }) => {
+    const url = '/api/templates/echt-stand';
+    const name = async () =>
+      ((await (await page.request.get(url)).json()) as { name: string }).name;
+    const created = await page.request.post(url, { data: { name: 'Alt', type: 'email' } });
+    expect(created.ok()).toBe(true);
+    await page.goto('/admin/vorlagen?id=echt-stand');
+    await expect(page.getByTestId('templates-name')).toHaveValue('Alt');
+    expect((await page.request.post(url, { data: { name: 'Fremd' } })).ok()).toBe(true);
+
+    await page.getByTestId('templates-name').fill('Meine');
+    const dialog = page.getByRole('dialog', { name: 'Vorlage inzwischen geändert' });
+    await page.getByTestId('templates-save').click();
+    await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId('templates-name')).toHaveValue('Meine');
+    expect(await name()).toBe('Fremd');
+
+    await page.getByTestId('templates-save').click();
+    await dialog.getByRole('button', { name: 'Trotzdem speichern' }).click();
+    await expect(page.getByTestId('templates-message')).toContainText('Gespeichert: echt-stand.');
+    expect(await name()).toBe('Meine');
+
+    // Der neue Stand gilt: Nochmals speichern fragt nicht. Eine vergebene ID bleibt unberührt.
+    await page.getByTestId('templates-name').fill('Nochmals');
+    await page.getByTestId('templates-save').click();
+    await expect(page.getByTestId('templates-dirty')).toHaveCount(0);
+    expect(await name()).toBe('Nochmals');
+    await page.getByTestId('templates-new').click();
+    await page.getByTestId('templates-id').fill('echt-stand');
+    await page.getByTestId('templates-save').click();
+    await expect(page.getByText('Diese ID gibt es schon.')).toBeVisible();
+    expect(await name()).toBe('Nochmals');
+  });
+
   test('Datenquellen: interne Adresse abgewiesen, Zugangsdaten nie in Antworten', async ({
     page,
   }) => {

@@ -50,7 +50,8 @@ readonly class DatabaseTemplateRepository implements TemplateRepositoryInterface
     {
         try {
             // Nicht `insertOrIgnore()`: Das verschluckte unter MySQL auch andere Fehler.
-            return $this->table('wf_template')->insert(self::row($template));
+            // Wiederholt, wenn sich Einfügungen auf dieselbe eben gelöschte ID gegenseitig aussperren.
+            return $this->db->transaction(fn (): bool => $this->table('wf_template')->insert(self::row($template)), 5);
         } catch (UniqueConstraintViolationException) {
             return false;
         }
@@ -66,7 +67,9 @@ readonly class DatabaseTemplateRepository implements TemplateRepositoryInterface
         return $this->db->transaction(function () use ($template, $revision, $id): bool {
             // Schreiben statt `lockForUpdate()`, wie bei {@see LocksInstances}.
             $this->table('wf_template')->where('id', $id)->update(['id' => $id]);
-            if ($this->findTemplate($template->id)?->revision() !== $revision) {
+            // Sperrend lesen: In einer Transaktion des Hosts wäre ein gewöhnliches Lesen veraltet.
+            $row = $this->table('wf_template')->where('id', $id)->lockForUpdate()->first(self::COLUMNS);
+            if ($row === null || self::hydrate(Rows::of($row))->revision() !== $revision) {
                 return false;
             }
             $this->table('wf_template')->where('id', $id)->update(array_diff_key(self::row($template), ['id' => true]));

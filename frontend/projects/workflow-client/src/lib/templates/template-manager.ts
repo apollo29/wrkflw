@@ -253,6 +253,8 @@ export class WfTemplateManager implements WfUnsavedChanges {
   private readonly saved = signal<Draft | null>(null);
   /** Stand der gelesenen Vorlage; die API lehnt damit ein Überschreiben fremder Änderungen ab. */
   private revision: string | undefined;
+  /** Wechselt mit der offenen Vorlage; verspätete Antworten gelten nur für die damals offene. */
+  private opened = {};
   protected readonly editing = signal(false);
   protected readonly isNew = signal(false);
   protected readonly busy = signal(false);
@@ -323,8 +325,12 @@ export class WfTemplateManager implements WfUnsavedChanges {
     if (id !== this.draft().id) {
       this.message.set(null);
     }
+    const opened = (this.opened = {});
     try {
       const t = await firstValueFrom(this.api.templates.get(id));
+      if (this.opened !== opened) {
+        return;
+      }
       const draft = { id: t.id, name: t.name, subject: t.subject, body: t.body };
       this.draft.set(draft);
       this.saved.set(draft);
@@ -333,6 +339,9 @@ export class WfTemplateManager implements WfUnsavedChanges {
       this.editing.set(true);
       void this.loadUsage(t.id);
     } catch (error) {
+      if (this.opened !== opened) {
+        return;
+      }
       this.message.set({ tone: 'error', text: this.errorText(error) });
     }
   }
@@ -404,10 +413,15 @@ export class WfTemplateManager implements WfUnsavedChanges {
   }
 
   protected async open(id: string): Promise<void> {
-    if (id === this.selectedId() && !this.isNew()) {
-      return;
-    }
     if (await this.confirmLeave()) {
+      this.opened = {};
+      if (id === this.selectedId() && !this.isNew()) {
+        // Nochmals gewählt: zeigt, was inzwischen auf dem Server steht.
+        this.message.set(null);
+        void this.load(id);
+        void this.loadList(this.type());
+        return;
+      }
       this.isNew.set(false);
       void this.router.navigate([], {
         relativeTo: this.route,
@@ -423,6 +437,7 @@ export class WfTemplateManager implements WfUnsavedChanges {
       this.typeReset.update((n) => n + 1);
       return;
     }
+    this.opened = {};
     this.isNew.set(false);
     this.editing.set(false);
     this.saved.set(null);
@@ -433,6 +448,7 @@ export class WfTemplateManager implements WfUnsavedChanges {
     if (!(await this.confirmLeave())) {
       return;
     }
+    this.opened = {};
     this.isNew.set(true);
     this.editing.set(true);
     this.draft.set(EMPTY);
@@ -465,6 +481,7 @@ export class WfTemplateManager implements WfUnsavedChanges {
       this.idError.set(this.i18n.t('templates.idInvalid'));
       return false;
     }
+    const opened = this.opened;
     this.busy.set(true);
     try {
       const saved = await firstValueFrom(
@@ -480,6 +497,10 @@ export class WfTemplateManager implements WfUnsavedChanges {
               : {}),
         }),
       );
+      if (this.opened !== opened) {
+        await this.loadList(this.type());
+        return true;
+      }
       const draft = { id: saved.id, name: saved.name, subject: saved.subject, body: saved.body };
       this.draft.set(draft);
       this.saved.set(draft);
@@ -497,6 +518,9 @@ export class WfTemplateManager implements WfUnsavedChanges {
       }
       return true;
     } catch (error) {
+      if (this.opened !== opened) {
+        return false;
+      }
       const e = WfApiError.from(error);
       const field = e.fieldErrors()['id']?.[0];
       if (field) {
@@ -512,7 +536,7 @@ export class WfTemplateManager implements WfUnsavedChanges {
     } finally {
       this.busy.set(false);
     }
-    return (await this.confirmOverwrite()) && this.store(true);
+    return (await this.confirmOverwrite()) && this.opened === opened && this.store(true);
   }
 
   private confirmOverwrite(): Promise<boolean> {

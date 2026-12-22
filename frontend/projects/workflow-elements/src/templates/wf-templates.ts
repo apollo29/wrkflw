@@ -609,8 +609,10 @@ export class WfTemplates extends WfElement {
         data-template=${t.id}
         aria-current=${t.id === this.#id ? 'true' : nothing}
         @click=${() => {
-          if (t.id !== this.#id) {
-            void this.#go(this.#type, t.id, false, true);
+          // Nochmals gewählt: zeigt, was inzwischen auf dem Server steht.
+          void this.#go(this.#type, t.id, false, true);
+          if (t.id === this.#id) {
+            void this.refresh();
           }
         }}
       >

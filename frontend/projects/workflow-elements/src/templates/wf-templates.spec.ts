@@ -261,6 +261,20 @@ describe('<wf-templates>', () => {
     expect($<HTMLInputElement>('#template-id').readOnly).toBe(true);
   });
 
+  it('lädt den aktuellen Stand, wenn man die offene Vorlage nochmals wählt', async () => {
+    const api = fakeApi();
+    await mount(api, { 'template-id': 'antrag-ok' });
+    type('#template-name', 'Meine');
+    api.store.set('antrag-ok', { ...OK, name: 'Fremd' });
+    $('[data-template="antrag-ok"]').click();
+    await settle();
+    $('[data-confirm]').click();
+    await settle();
+    expect($<HTMLInputElement>('#template-name').value).toBe('Fremd');
+    expect($('[data-template="antrag-ok"]').textContent.trim()).toBe('Fremd');
+    expect(el.dirty).toBe(false);
+  });
+
   it('überschreibt eine fremde Änderung erst nach Rückfrage', async () => {
     const api = fakeApi();
     await mount(api, { 'template-id': 'info' });
