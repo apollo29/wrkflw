@@ -84,6 +84,13 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   die App mit den Gates `wrkflw.admin`, `wrkflw.start`, `wrkflw.view` und `wrkflw.continue`. Ohne Regel ist die
   Verwaltung und jeder Start gesperrt; einen Durchlauf sieht und bearbeitet nur, wer ihn gestartet hat, andere
   bekommen 404.
+- **Laravel-Integration, Oberfläche (#46, ADR 20):** Blade-Komponenten für alle Elemente (`<x-wrkflw::runner>`,
+  `<x-wrkflw::editor>` …) und `<x-wrkflw::scripts>` für den `<head>`. Die Skripte liegen fertig im Paket
+  (`vendor:publish --tag=wrkflw-assets`), ohne Node, Import-Map und Inline-Skript; Nonce und Turbo sind
+  berücksichtigt. Dazu Formulare ohne JavaScript im Layout der App, Datei-Upload und eigene Texte (`forms`, `files`,
+  `messages`). Seitenvorlagen brauchen dort `symfony/html-sanitizer`. Anleitung: `docs/laravel.md`.
+- **Upload für den Runner (#46):** `StepForms::upload()` nimmt eine einzelne Datei an und liest die Datei-Prüfung aus der
+  Definition.
 - **Wer hat gestartet (#46):** `WorkflowEngine::start()` und `prepareStart()` nehmen `startedBy`,
   `WorkflowInstance::startedBy()` nennt die Actor-ID. Die REST-API setzt sie selbst. `WorkflowApi` nimmt eine
   Funktion `report` für Fehler, die zu 500 werden.
@@ -251,6 +258,10 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   Bisher galt nur der veraltete Name aus `Contracts`; der neue wurde übergangen. Liefert die Datei ein Array, muss
   es genau `[ApiServices, Resolver]` sein, sonst antwortet jede Anfrage mit 500 `configuration`. Bisher galt bei
   einem ungültigen Resolver still `WF_API_KEY` oder `WF_API_OPEN`.
+- **Seitenvorlagen ohne JavaScript (#46):** Das Beispiel für `symfony/html-sanitizer` in der Doku schnitt Vorlagen nach
+  20 000 Zeichen still ab. Wer es übernommen hat, ergänzt `withMaxInputLength(-1)`.
+- **Slim-Adapter, vom Host gelesener Body (#88):** Sein Ergebnis gilt auch bei einem eigenen Format; ein Objekt statt eines
+  Arrays ergibt 422 statt still «leer».
 - **`api/index.php`, Fehler in der Bootstrap-Datei (#46):** Gibt sie etwas aus oder scheitert sie, bleibt die
   Antwort sauberes JSON mit dem richtigen Statuscode. Bisher kam nach einer Ausgabe 200 statt 500, und mit
   `display_errors=1` standen Pfad und Aufrufliste in der Antwort. Der Grund steht nun nur im Log.

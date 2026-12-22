@@ -357,6 +357,41 @@ final class StepFormsTest extends TestCase
         self::assertSame(['Abgelaufen.'], self::texts($dom, '//div[@role="alert"]'));
     }
 
+    /** `<wf-runner>` lädt eine Datei hoch, bevor das Formular abgeht: ein Aufruf je Feld. */
+    public function testASingleFileForTheRunner(): void
+    {
+        $id = $this->start();
+        $max = CoreApiHarness::access('max');
+
+        $result = $this->forms()->upload($id, $max, 'formular', 'beleg', 'a.pdf');
+        self::assertInstanceOf(FormUploadResult::class, $result);
+        self::assertSame('id:a.pdf', $result->value);
+        // Die Prüfung nennt die Definition, nicht der Browser.
+        self::assertEquals(new FormUploadContext('pdf_max_5mb', $id, 'formular', 'beleg'), $this->uploaded[0][1]);
+        self::assertArrayNotHasKey('beleg', $this->api->h->reload($id)->context);
+
+        foreach (['a.exe' => 'Nur PDF.', 'kaputt' => 'Der Upload hat nicht geklappt. Bitte nochmals versuchen.'] as $file => $message) {
+            $result = $this->forms()->upload($id, $max, 'formular', 'beleg', $file);
+            self::assertInstanceOf(FormUploadResult::class, $result);
+            self::assertSame($message, $result->rejection);
+        }
+    }
+
+    public function testAFileOnlyGoesToAFileFieldOfTheOpenStep(): void
+    {
+        $id = $this->start();
+        $max = CoreApiHarness::access('max');
+
+        foreach ([['zwei', 'beleg'], ['formular', 'betrag'], ['formular', 'fremd']] as [$step, $field]) {
+            $result = $this->forms()->upload($id, $max, $step, $field, 'a.pdf');
+            self::assertInstanceOf(FormUploadResult::class, $result);
+            self::assertNotNull($result->rejection);
+        }
+        self::assertInstanceOf(ApiError::class, $this->forms()->upload($id, null, 'formular', 'beleg', 'a.pdf'));
+        self::assertInstanceOf(ApiError::class, $this->forms()->upload('fehlt', $max, 'formular', 'beleg', 'a.pdf'));
+        self::assertSame([], $this->uploaded);
+    }
+
     public function testAFinishedInstance(): void
     {
         $id = $this->start();

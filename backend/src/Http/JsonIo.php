@@ -31,13 +31,15 @@ final class JsonIo
         $raw = (string) $request->getBody();
         $parsed = $request->getParsedBody();
         $type = $request->getHeaderLine('Content-Type');
-        if ($raw === '' && is_array($parsed) && ($type === '' || !str_contains(strtolower($type), 'form'))) {
+        // Felder eines Formulars liest PHP selbst; sie zählen nie als Body der API.
+        if (is_array($parsed) && $parsed !== [] && !str_contains(strtolower($type), 'form')) {
             return $parsed;
         }
-        $form = (is_array($parsed) && $parsed !== []) || $request->getUploadedFiles() !== [];
-        $body = ApiRequest::decodeBody($raw, $type, $form);
+        if (is_object($parsed) && $raw === '') {
+            return BodyError::Unreadable;
+        }
 
-        return $body !== [] && !$body instanceof BodyError && is_array($parsed) ? $parsed : $body;
+        return ApiRequest::decodeBody($raw, $type, $parsed !== null && $parsed !== [] || $request->getUploadedFiles() !== []);
     }
 
     public static function write(ResponseInterface $response, ApiResult|ApiError $out): ResponseInterface

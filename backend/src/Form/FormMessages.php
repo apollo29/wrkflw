@@ -38,6 +38,7 @@ final readonly class FormMessages
         'form.invalidText' => 'Diese Angabe ist ungültig.',
         'form.expired' => 'Die Seite war zu lange offen. Bitte die Angaben nochmals senden.',
         'form.stepChanged' => 'Der Ablauf ist inzwischen weiter. Hier ist der aktuelle Stand; die Angaben wurden nicht übernommen.',
+        'form.withoutScript' => 'Ohne JavaScript weiter',
         'form.noEvent' => 'Bitte einen der Knöpfe wählen.',
     ];
 

@@ -26,6 +26,6 @@ bash tools/check-core.sh
 
 if [ "${1:-}" != "--ohne-frontend" ]; then
     echo "== Frontend: Build =="
-    (cd frontend && npm ci && npx ng build workflow-client && npm run api:check && npx ng build demo)
+    (cd frontend && npm ci && npm run check:laravel && npx ng build workflow-client && npm run api:check && npx ng build demo)
 fi
 echo "Lokale Prüfung grün."

@@ -2,7 +2,7 @@
 
 Für Laravel 13. Die Integration steckt im Paket `apollo29/workflow-engine` und meldet sich selbst an
 (ADR 20). Enthalten sind Ablage, Migrationen, Hintergrundlauf, Mail, Zugangsdaten, der Schutz offener
-Transaktionen, die REST-API und ihre Rechte. Blade-Komponenten folgen in 4.0 (#46).
+Transaktionen, die REST-API und ihre Rechte, Blade-Komponenten und Formulare ohne JavaScript.
 
 ## Einrichten
 
@@ -69,13 +69,39 @@ Gate::define('wrkflw.continue', $team);
   prüft, ob die Person diesen Ablauf für diesen Bezug starten darf. Entscheiden eigene Regeln später nach
   dem Bezug, muss er hier stimmen.
 - **Spätere Schritte für andere Personen:** Die Vorgabe gilt für den ganzen Durchlauf. Wer ihn gestartet hat,
-  sieht und sendet auch ein internes Formular weiter hinten. Dann eigene Regeln setzen, etwa nach
-  `$instance->currentStep`, oder den Schritt als Freigabe modellieren.
+  sieht und sendet auch ein internes Formular weiter hinten. Dann den Schritt als Freigabe modellieren oder
+  [eigene Regeln setzen](#ein-internes-formular-verbergen).
 - **Freigaben:** Die Rollen liefert `approvers` ([Freigaben](freigaben.md)). `wrkflw.admin` sieht jede
   Freigabe, entscheidet aber keine ohne Rolle.
 - **`Gate::before()`** mit `true`, etwa für Super-Admins, öffnet auch fremde Formulare samt heiklen Werten.
 - **Seitenvorlagen** kann jede angemeldete Person lesen; nichts Vertrauliches hineinschreiben.
 - **Eigene Seiten und eigener Code:** Die Regeln gelten für die API, nicht für direkte Aufrufe der Engine.
+
+### Ein internes Formular verbergen
+
+Alex reicht Spesen ein, danach ergänzt die Buchhaltung im Schritt `verbuchen` Konto und Kostenstelle. Alex darf dieses
+Formular weder sehen noch absenden, die übrigen Schritte schon:
+
+<!-- Beispiel: internes Formular. laravel/tests/DocsTest.php führt es aus. -->
+```php
+$rule = function (User $user, WorkflowInstance $instance): bool {
+    if ($instance->currentStep === 'verbuchen') {
+        return (bool) $user->is_accountant;
+    }
+
+    return $instance->startedBy() === app(ActorResolverInterface::class)->actor($user)->id;
+};
+Gate::define('wrkflw.view', $rule);
+Gate::define('wrkflw.continue', $rule);
+```
+
+- **Beide Regeln setzen.** `wrkflw.view` verbirgt das Formular, `wrkflw.continue` lässt die Buchhaltung absenden.
+- Danach sieht Alex den Durchlauf wieder, samt den Angaben der Buchhaltung. Was Alex nie sehen darf, im Feld als
+  `sensitive` kennzeichnen.
+- Der Durchlauf ist immer der oberste. Steht das interne Formular in einem Unter-Ablauf, steht in `currentStep` der
+  Schritt, der ihn gestartet hat.
+- Neue interne Schritte gehören in die Regel; sie kennt nur die Namen, die hier stehen. Wer den Workflow bearbeitet,
+  muss das wissen.
 
 ### Was die Vorgabe einschränkt
 
@@ -160,9 +186,141 @@ steht im Log):
 
 - Mandanten mit je eigener Datenbank für Benutzer, aber einer gemeinsamen Ablage der Workflows. Dann den Mandanten in
   einer eigenen Klasse in die ID nehmen.
-- Eine Person mit zwei Konten, in einer oder zwei Tabellen, ist für die Engine zwei Personen.
+- **Ein zweites Modell auf einer Sicht (View) der Benutzertabelle.** Für die Vorgabe ist sie eine andere Tabelle:
+  Dieselbe Person bekäme zwei IDs und könnte eigene Eingaben selbst freigeben. Beiden Modellen denselben Morph-Namen
+  geben.
+- Eine Person mit zwei Konten, in einer oder zwei Tabellen, ist für die Engine zwei Personen. Fürs Vier-Augen-Prinzip
+  verbindet sie `isSamePerson()` ([Freigaben](freigaben.md#rollen-und-personen)).
 - Modelle, die `config/auth.php` nicht nennt und die die App selbst anmeldet (`Auth::login()`), wenn es nur einen
   Provider gibt und mehrere solche Modelle dieselbe Tabelle lesen.
+
+## Oberfläche
+
+```bash
+php artisan vendor:publish --tag=wrkflw-assets --force   # nach jedem Update, nach public/vendor/wrkflw
+```
+
+Läuft in der `composer.json` der App nach jedem Update `vendor:publish --tag=laravel-assets --force`, wie in einer neuen
+Laravel-App, geschieht das von selbst. Veraltete oder fehlende Dateien ergeben mit `APP_DEBUG=true` einen
+Fehler, sonst höchstens einmal am Tag eine Warnung im Log. Node und Vite braucht es nicht.
+
+```blade
+<head>
+    <x-wrkflw::scripts />            {{-- einmal, im Layout --}}
+</head>
+<body>
+    <x-wrkflw::runner :instance-id="$id" />
+```
+
+| Komponente | Zeigt | Attribute |
+| --- | --- | --- |
+| `<x-wrkflw::runner>` | offener Schritt eines Durchlaufs | `instance-id`, `form-url` |
+| `<x-wrkflw::approvals>`, `<x-wrkflw::approval>` | Meine Freigaben, eine Freigabe | `detail-url`; `approval-id` |
+| `<x-wrkflw::overview>` | Workflows | `editor-url`, `version-url`, `new-url` |
+| `<x-wrkflw::editor>` | Workflow bearbeiten | `definition-id`, `version`, `overview-url` |
+| `<x-wrkflw::templates>` | Vorlagen | `type`, `template-id`, `editor-url`, `version-url` |
+| `<x-wrkflw::instances>` | alle Durchläufe | `status`, `instance-url` |
+| `<x-wrkflw::publication-manager>` | Veröffentlichungen | `publication` |
+| `<x-wrkflw::source-manager>` | Datenquellen | `area`, `source-id` |
+
+Jede schreibt das gleichnamige Element (`<wf-runner>` …) und reicht alle Attribute weiter, auch `class`. Ereignisse,
+Farben und `::part` stehen im [README der Elemente](../frontend/projects/workflow-elements/README.md).
+
+- **Seiten der Verwaltung** schützt die App selbst, etwa mit `->can('wrkflw.admin')`. Die Daten schützt die API.
+- **Eigene Gruppe der API:** `api-base="/t/{{ $tenant }}/wrkflw"` angeben.
+- **`data-url`** hält die Adresse der Seite aktuell, wenn sich im Element etwas öffnet:
+
+```blade
+<x-wrkflw::runner :instance-id="$id" data-url="/antraege/{id}" />
+<x-wrkflw::editor :definition-id="$id" overview-url="/workflows" data-url="/workflows/{id}" />
+<x-wrkflw::templates :type="request('art')" :template-id="request('id')" data-url="/vorlagen?art={type}&id={id}" />
+<x-wrkflw::instances :status="request('status')" data-url="/durchlaeufe?status={status}" />
+<x-wrkflw::source-manager :area="request('bereich')" data-url="/datenquellen?bereich={area}&id={id}" />
+```
+
+### Texte und Sprache
+
+```php
+// config/wrkflw.php
+'messages' => ['runner.back' => 'Zurück'],   // gilt auch für Formulare ohne JavaScript
+```
+
+Je Anfrage: `<x-wrkflw::scripts :messages="__('wrkflw')" locale="fr-CH" />`. Formulare ohne JavaScript nehmen dann die
+Bindung von `WorkflowEngine\Form\FormMessages`.
+
+### Dateien
+
+Datei-Felder zeigen nur einen Hinweis, bis die App eine Klasse nennt. Sie gilt für den Runner und für Formulare ohne
+JavaScript. Die Dateien und den Zugriff darauf verantwortet die App:
+
+```php
+// config/wrkflw.php
+'forms' => ['uploads' => App\Wrkflw\Belege::class],
+'files' => ['url' => '/dateien/{value}'],            // Link in der Freigabe
+
+final class Belege implements FormUploadInterface
+{
+    public function store(mixed $file, FormUploadContext $context): FormUploadResult
+    {
+        // $file ist ein vollständig angekommenes Illuminate\Http\UploadedFile,
+        // $context->handler die Datei-Prüfung aus dem Editor.
+        if ($file->getMimeType() !== 'application/pdf' || $file->getSize() > 5 * 1024 * 1024) {
+            return FormUploadResult::rejected('Nur PDF-Dateien bis 5 MB.');
+        }
+
+        return FormUploadResult::stored(basename($file->store('belege')));
+    }
+}
+```
+
+- **Der Wert ist eine ungeprüfte Eingabe:** Über die API lässt sich jeder Text einreichen. Die Route hinter `files.url`
+  prüft also, ob die Person diese Datei sehen darf, und nimmt den Wert nie als Pfad.
+- `files.url` setzt den Wert kodiert ein und kennt auch `{approvalId}`, `{instanceId}`, `{step}` und `{field}`. Eine
+  andere Herkunft als die der Seite erlaubt `files.origins`.
+- Dateien, die in keinem Durchlauf stehen, räumt die App auf ([Einzelheiten](formulare-ohne-javascript.md#dateien)).
+- Bilder in Vorlagen: `uploadImage` als Einstellung am Element setzen
+  (`document.querySelector('wf-templates').config = { uploadImage }`), sonst gibt es nur «Bild-URL».
+
+### Formulare ohne JavaScript
+
+```php
+// config/wrkflw.php
+'forms' => ['view' => 'wrkflw.formular'],   // resources/views/wrkflw/formular.blade.php
+```
+
+```blade
+<x-layout>{{ $form }}</x-layout>            {{-- auch vorhanden: $instanceId --}}
+```
+
+Die Seite liegt unter `/wrkflw/formular/{id}`, mit denselben Rechten wie die API. `<x-wrkflw::runner>` verlinkt sie in
+`<noscript>`. Aussehen: eigene Stile für die Klassen `wf-…` oder eine Klasse unter `forms.template`
+([Formulare ohne JavaScript](formulare-ohne-javascript.md)).
+
+- **Seitenvorlagen brauchen `composer require symfony/html-sanitizer`.** Ohne es endet ein Schritt mit Seitenvorlage mit
+  500. Das Paket filtert mit derselben Liste wie der Runner. Ein eigener Filter unter `forms.sanitizer` läuft davor und
+  kann nur mehr entfernen.
+- Mandant in der Adresse: `'forms' => ['enabled' => false]`, in der eigenen Gruppe
+  `WorkflowEngine\Laravel\Http\FormRoutes::register($router)`, dazu `form-url` am Runner und `upload-url` an
+  `<x-wrkflw::scripts>` (`/t/a/formular/{id}/datei`).
+
+### Content-Security-Policy
+
+`<x-wrkflw::scripts>` nimmt die Nonce aus `Vite::cspNonce()` oder dem Attribut `nonce`. Es gibt kein Inline-Skript und
+keine Import-Map. Genug ist:
+
+```
+script-src 'nonce-…'; style-src 'self'; connect-src 'self'; img-src 'self' https:
+```
+
+Mit Trusted Types zusätzlich `trusted-types lit-html dompurify`, in Vorlagen und Editor auch
+`wrkflw-html ProseMirrorClipboard`. Liegen die Dateien auf einem CDN (`assets`), muss es CORS erlauben.
+
+### Turbo und Livewire
+
+`<x-wrkflw::scripts>` gehört in den `<head>` jeder Seite, dann stimmt das CSRF-Token nach jeder Navigation. Neue Elemente
+lädt das Skript selbst nach, auch aus einem Turbo-Frame. Nach einem Update des Pakets lädt die nächste Navigation die ganze
+Seite neu (`data-turbo-track`, `data-navigate-track`). Geprüft ist das mit Turbo; mit `wire:navigate` von Livewire ist es
+noch nicht getestet.
 
 ## Hintergrundlauf und Queue
 

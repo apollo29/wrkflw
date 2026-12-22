@@ -1,7 +1,9 @@
 # Nicht im Composer-Paket: Die Demo startet nur im Repository (docs/demo.md).
 /backend/demo export-ignore
-# Vom Laravel-Paket (ADR 20) nur Code, Konfiguration und Migrationen.
+# Vom Laravel-Paket (ADR 20) alles, was die App braucht, nicht dessen Entwicklungs-Setup.
 /laravel/composer.json export-ignore
 /laravel/phpstan.neon export-ignore
 /laravel/phpunit.xml export-ignore
 /laravel/tests export-ignore
+# Gebaut mit `npm run build:laravel` in frontend/; die CI prüft, dass sie zum Quellstand passen.
+/laravel/resources/dist/** linguist-generated -diff

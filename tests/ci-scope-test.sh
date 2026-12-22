@@ -70,6 +70,8 @@ check "composer.* zählt zum Backend" backend=true frontend=false -- \
     EVENT=pull_request DRAFT=false CHANGED=$'composer.json'
 check "nur laravel/: ohne Engine-Tests, Angular-Abnahme und Frontend" scope=full backend=true engine=false echt=false frontend=false "$M_PR" -- \
     EVENT=pull_request DRAFT=false CHANGED=$'laravel/src/A.php'
+check "Bundles im Laravel-Paket: auch das Frontend prüft" backend=true engine=false frontend=true -- \
+    EVENT=pull_request DRAFT=false CHANGED=$'laravel/resources/dist/wf-laravel.js'
 check "laravel/ als Entwurf" scope=fast backend=true engine=false -- \
     EVENT=pull_request DRAFT=true CHANGED=$'laravel/src/A.php'
 check "laravel/ und Engine: alles vom Backend" backend=true engine=true echt=true -- \

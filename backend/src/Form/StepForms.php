@@ -112,6 +112,40 @@ final readonly class StepForms
     }
 
     /**
+     * Eine einzelne Datei, wie sie `uploadFile` von `<wf-runner>` vor dem Absenden schickt. Ändert den
+     * Durchlauf nicht; den Wert sendet der Runner danach mit dem Formular. Den CSRF-Schutz prüft hier
+     * die Host-App, denn es gibt kein Formular mit Token.
+     *
+     * @param string $step Schritt, den die Person vor sich hat
+     */
+    public function upload(string $instanceId, ?Access $access, string $step, string $field, mixed $file): FormUploadResult|ApiError
+    {
+        $current = $this->currentStep($instanceId, $access);
+        if ($current instanceof ApiError) {
+            return $current;
+        }
+        if (!$current->isForm() || $current->name !== $step) {
+            return FormUploadResult::rejected($this->messages->get('form.stepChanged'));
+        }
+        foreach ($current->fields as $candidate) {
+            if ($candidate->type === 'file' && $candidate->name === $field && $this->uploads !== null) {
+                return $this->storeFile($this->uploads, $current, $candidate, $file);
+            }
+        }
+
+        return FormUploadResult::rejected($this->messages->get('runner.file.unavailable'));
+    }
+
+    private function storeFile(FormUploadInterface $uploads, FormStep $step, FormField $field, mixed $file): FormUploadResult
+    {
+        try {
+            return $uploads->store($file, new FormUploadContext($field->handler, $step->instanceId, $step->name, $field->name));
+        } catch (\Exception) {
+            return FormUploadResult::rejected($this->messages->get('runner.file.failed'));
+        }
+    }
+
+    /**
      * @param array<string, mixed> $body
      */
     private function send(string $route, FormStep $step, ?Access $access, string $url, FormInput $input, array $body = []): FormResult|ApiError
@@ -183,11 +217,7 @@ final readonly class StepForms
             if ($field->type !== 'file' || $this->uploads === null || $file === null || (is_array($file) && ($file['error'] ?? null) === UPLOAD_ERR_NO_FILE)) {
                 continue;
             }
-            try {
-                $result = $this->uploads->store($file, new FormUploadContext($field->handler, $step->instanceId, $step->name, $field->name));
-            } catch (\Exception) {
-                $result = FormUploadResult::rejected($this->messages->get('runner.file.failed'));
-            }
+            $result = $this->storeFile($this->uploads, $step, $field, $file);
             if ($result->value !== null) {
                 $stored[$field->name] = $result->value;
             } elseif ($result->rejection !== null && !$optional) {
