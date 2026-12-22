@@ -270,8 +270,8 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 
 - **E-Mails, gefährliche Adressen (#97):** Beim Versand ersetzt die Engine Adressen mit `javascript:` und anderen nicht
   erlaubten Schemas durch `#`, auch in bestehenden Vorlagen, in Inhalten am Schritt und aus Platzhaltern. Im
-  Quelltext-Modus des HTML-Editors gilt dieselbe Prüfung; bisher speicherte er sie ungeprüft. Erlaubte Schemas:
-  Leitfaden, Kapitel 6.
+  Quelltext-Modus des HTML-Editors gilt dieselbe Prüfung; bisher speicherte er sie ungeprüft. Hat `send_email` etwas
+  ersetzt, nennt der Verlauf `emailAddressesReplaced`. Erlaubte Schemas und Grenzen: Leitfaden, Kapitel 6.
 - **`api/index.php` (#45):** Eine Bootstrap-Datei darf auch `WorkflowEngine\Http\AccessResolverInterface` liefern.
   Bisher galt nur der veraltete Name aus `Contracts`; der neue wurde übergangen. Liefert die Datei ein Array, muss
   es genau `[ApiServices, Resolver]` sein, sonst antwortet jede Anfrage mit 500 `configuration`. Bisher galt bei

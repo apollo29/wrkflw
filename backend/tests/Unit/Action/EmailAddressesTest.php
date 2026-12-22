@@ -35,4 +35,12 @@ final class EmailAddressesTest extends TestCase
     {
         self::assertSame("\xFF<a href=\"#\">\xFE</a>", EmailAddresses::check("\xFF<a href=\"javascript:\xFD\">\xFE</a>"));
     }
+
+    public function testALongTextStaysFast(): void
+    {
+        $start = hrtime(true);
+        EmailAddresses::check('<a title="' . str_repeat('/href=', 40_000) . '" href="x:y">' . str_repeat('<a b="', 40_000));
+
+        self::assertLessThan(1.0, (hrtime(true) - $start) / 1e9);
+    }
 }

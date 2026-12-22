@@ -12,17 +12,17 @@
   {
     "name": "Leerzeichen davor",
     "html": "<a data-email-button href=\"  javascript:alert(1)\">x</a>",
-    "expected": "<a data-email-button href=\"#\">x</a>"
+    "expected": "<a data-email-button href=\"  #\">x</a>"
   },
   {
     "name": "Tabulator im Wort",
     "html": "<a data-email-button href=\"java\tscript:alert(1)\">x</a>",
-    "expected": "<a data-email-button href=\"#\">x</a>"
+    "expected": "<a data-email-button href=\"#\tscript:alert(1)\">x</a>"
   },
   {
     "name": "Zeilenumbruch im Wort",
     "html": "<a data-email-button href=\"java\nscript:alert(1)\">x</a>",
-    "expected": "<a data-email-button href=\"#\">x</a>"
+    "expected": "<a data-email-button href=\"#\nscript:alert(1)\">x</a>"
   },
   {
     "name": "Steuerzeichen davor",
@@ -218,5 +218,50 @@
     "name": "data-href ist keine Adresse",
     "html": "<p data-href=\"javascript:x\">a</p>",
     "expected": "<p data-href=\"javascript:x\">a</p>"
+  },
+  {
+    "name": "Anführungszeichen und Leerzeichen bleiben stehen",
+    "html": "<a href=\"javascript:alert('a b')\">x</a>",
+    "expected": "<a href=\"#'a b')\">x</a>"
+  },
+  {
+    "name": "Text im alt, der wie eine Adresse aussieht",
+    "html": "<img alt=\"x href=a:b\" title=\" onerror=alert(1) style=position:fixed \" src=\"https://firma.example/logo.png\">",
+    "expected": "<img alt=\"x href=a:b\" title=\" onerror=alert(1) style=position:fixed \" src=\"https://firma.example/logo.png\">"
+  },
+  {
+    "name": "Text im title, der wie eine Adresse aussieht",
+    "html": "<a title=\"Antrag von Ada href=a:b\" href=\"https://firma.example/antrag/7\">x</a>",
+    "expected": "<a title=\"Antrag von Ada href=a:b\" href=\"https://firma.example/antrag/7\">x</a>"
+  },
+  {
+    "name": "erlaubte Adresse, die wie ein Attribut aussieht",
+    "html": "<a href=\"https://firma.example/app/action=edit:5/show\">Öffnen</a>",
+    "expected": "<a href=\"https://firma.example/app/action=edit:5/show\">Öffnen</a>"
+  },
+  {
+    "name": "gewöhnlicher Text",
+    "html": "<p>action = Antrag:5, href=\"javascript:x\"</p>",
+    "expected": "<p>action = Antrag:5, href=\"javascript:x\"</p>"
+  },
+  {
+    "name": "Tag im Attribut",
+    "html": "<a title=\"<a href=javascript:x\" href=\"https://a.example/\">x</a>",
+    "expected": "<a title=\"<a href=#\" href=\"https://a.example/\">x</a>"
+  },
+  {
+    "name": "eingebettetes Bild ausserhalb von <img>",
+    "html": "<iframe src=\"data:image/svg+xml,x\"></iframe>",
+    "expected": "<iframe src=\"#\"></iframe>"
+  },
+  {
+    "name": "Adresse nach einem Attribut ohne Wert",
+    "html": "<a download / hidden href=\"javascript:x()\">x</a>",
+    "expected": "<a download / hidden href=\"#\">x</a>"
+  },
+  {
+    "name": "leerer Wert",
+    "html": "<a href=>javascript:x</a><a href = >y</a>",
+    "expected": "<a href=>javascript:x</a><a href = >y</a>"
   }
 ]

@@ -368,9 +368,11 @@ test.describe('Vorlagen ohne Framework', () => {
     // Im Quelltext gilt dieselbe Prüfung, auch ohne ihn vor dem Speichern zu schliessen.
     await page.getByRole('button', { name: 'HTML' }).click();
     const text = page.getByRole('textbox', { name: 'HTML' });
-    await text.fill(button('java&Tab;script:x()', 'Böse') + button('{{link}}', 'Gut'));
+    await text.fill(
+      button('java&Tab;script:x()', 'Böse') + button('https://a.example/action=b:1/x', 'Gut'),
+    );
     await page.getByRole('button', { name: 'Speichern' }).click();
-    const checked = button('#', 'Böse') + button('{{link}}', 'Gut');
+    const checked = button('#', 'Böse') + button('https://a.example/action=b:1/x', 'Gut');
     await expect.poll(() => templates.get('antrag-ok')!.body).toBe(checked);
     await expect(text).toHaveValue(checked);
     expect(errors).toEqual([]);

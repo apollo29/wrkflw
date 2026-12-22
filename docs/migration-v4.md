@@ -459,12 +459,19 @@ Beim Versand ersetzt die Engine nicht erlaubte Adressen durch `#`. Das gilt für
 und für Inhalte direkt im Schritt, auch wenn die Adresse aus einem Platzhalter kommt. Gespeichertes ändert sich nicht.
 
 - **Links erlauben** `http`, `https`, `ftp`, `ftps`, `mailto`, `tel`, `callto`, `sms`, `cid`, `xmpp` und Adressen ohne Schema.
-- **Bilder erlauben** `http`, `https`, `cid`, eingebettete Bilder (`data:image/…`) und Adressen ohne Schema.
-- **Vor dem Umstieg prüfen:** Links auf Apps, etwa `msteams:` oder `whatsapp:`, und `host:port` ohne `https://` werden zu `#`.
-  Dafür die `https`-Adresse des Dienstes nehmen.
+- **Bilder erlauben** `http`, `https`, `cid`, in `<img>` eingebettete Bilder (`data:image/…`) und Adressen ohne Schema.
+- **Vor dem Umstieg prüfen:** Links auf Apps, etwa `msteams:` oder `whatsapp:`, Kalender-Abos (`webcal:`)
+  und `host:port` ohne `https://` werden zu `#`. Dafür die `https`-Adresse des Dienstes nehmen.
+- **Nachher erkennen:** Hat `send_email` Adressen ersetzt, steht im Verlauf der Aktion neben `lastEmailTo` auch
+  `emailAddressesReplaced`; der Kontext nennt die Anzahl. Bei `otp_request` fehlt der Hinweis: Er würde verraten, ob es
+  den Datensatz gibt.
+- **Grenze:** Es ist kein vollständiger HTML-Filter. Geprüft sind `href`, `src`, `action` und `formaction`. Unverändert
+  bleiben unter anderem `<script>`, `on…`-Attribute, `style`, `srcset`, `background`, `<object data>`, `<meta>` und
+  SVG-Animationen. Wer Vorlagen schreiben darf, braucht weiterhin Vertrauen.
 
 Der HTML-Editor wendet dieselbe Regel im Quelltext-Modus an. Die eigene Mail-Klasse (`MailerInterface`) bekommt den
-geprüften Text; schreibt sie selbst HTML dazu, prüft sie es selbst.
+geprüften Text; schreibt sie selbst HTML dazu, prüft sie es selbst. Dasselbe gilt für Mails, die die Host-App bei
+Freigaben verschickt (`ApprovalListenerInterface`).
 
 ## 7. Angular-Client auf Web Components (#45, ADR 19)
 

@@ -45,7 +45,7 @@ final class SendEmailActionTest extends TestCase
             '__parent' => ['instanceId' => 'x'],
         ]);
         $result = $this->action->execute($instance, new Step('s', StepType::Automatic, 'send_email', $config));
-        self::assertSame(['lastEmailTo' => $this->mailer->last()->to], $result->context);
+        self::assertSame($this->mailer->last()->to, $result->context['lastEmailTo']);
     }
 
     public function testInlineContentWithPlaceholders(): void
@@ -106,6 +106,38 @@ final class SendEmailActionTest extends TestCase
 
         self::assertSame('<a href="#">x</a>', $send('javascript:x()'));
         self::assertSame('<a href="https://example.org/?a=1&amp;b=2">x</a>', $send('https://example.org/?a=1&b=2'));
+    }
+
+    public function testTextFromAPlaceholderNeverBecomesAnAttribute(): void
+    {
+        $instance = new WorkflowInstance('i', 'w', 1, 's', InstanceStatus::Running, [
+            'name' => 'x href=a:b',
+            'ort' => ' onerror=alert(1) style=position:fixed ',
+        ]);
+        $this->action->execute($instance, new Step('s', StepType::Automatic, 'send_email', [
+            'to' => 'x@example.org',
+            'body' => '<img alt="{{name}}" title="{{ort}}" src="https://firma.example/logo.png">',
+        ]));
+
+        self::assertSame(
+            '<img alt="x href=a:b" title=" onerror=alert(1) style=position:fixed " src="https://firma.example/logo.png">',
+            $this->mailer->last()->body,
+        );
+    }
+
+    public function testTheResultTellsHowManyAddressesWereReplaced(): void
+    {
+        $instance = new WorkflowInstance('i', 'w', 1, 's', InstanceStatus::Running, []);
+        $run = fn (string $body): array => $this->action->execute(
+            $instance,
+            new Step('s', StepType::Automatic, 'send_email', ['to' => 'x@example.org', 'body' => $body]),
+        )->context;
+
+        self::assertSame(['lastEmailTo' => 'x@example.org'], $run('<a href="https://a.example">x</a>'));
+        self::assertSame(
+            ['lastEmailTo' => 'x@example.org', 'emailAddressesReplaced' => 2],
+            $run('<a href="msteams:/x">x</a><a href="webcal:x">x</a>'),
+        );
     }
 
     public function testATemplateOverridesSubjectAndBody(): void

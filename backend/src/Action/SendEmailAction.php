@@ -66,18 +66,21 @@ final readonly class SendEmailAction implements ActionInterface, ConfigurableAct
             $body = $template->body;
         }
 
+        // Werte aus dem Kontext dürfen kein HTML in die Mail bringen und keine Adresse wie `javascript:`.
+        $body = EmailAddresses::check($this->renderer->render($body, $context, html: true), $replaced);
+
         $this->mailer->send(new EmailMessage(
             to: $to,
             subject: $this->renderer->render($subject, $context),
-            // Werte aus dem Kontext dürfen kein HTML in die Mail bringen und keine Adresse wie `javascript:`.
-            body: EmailAddresses::check($this->renderer->render($body, $context, html: true)),
+            body: $body,
             from: $render('from'),
             cc: $this->addresses(self::text($step->config, 'cc'), $context),
             bcc: $this->addresses(self::text($step->config, 'bcc'), $context),
             vars: $context,
         ));
 
-        return ActionResult::of(['lastEmailTo' => $to]);
+        // Der Verlauf nennt die Namen der Ergebnisse; so sieht man dort, dass Adressen ersetzt wurden.
+        return ActionResult::of(['lastEmailTo' => $to] + ($replaced > 0 ? ['emailAddressesReplaced' => $replaced] : []));
     }
 
     /**

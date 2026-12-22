@@ -7,48 +7,88 @@ namespace WorkflowEngine\Action;
 /**
  * Ersetzt gefährliche Adressen in E-Mails durch `#`, etwa `javascript:` in einem Button. Läuft beim Versand
  * nach dem Einsetzen der Platzhalter und erfasst damit auch bestehende Vorlagen, Inhalte im Schritt und
- * Adressen aus dem Kontext. Alles andere bleibt Zeichen für Zeichen.
+ * Adressen aus dem Kontext. Kein vollständiger HTML-Filter: Geprüft sind nur `href`, `src`, `action` und
+ * `formaction`.
  *
- * Gesucht wird jede Stelle, die ein Adress-Attribut sein könnte, ohne Rücksicht auf ihr Umfeld. So lässt sich
- * keine hinter Kommentaren oder Anführungszeichen verstecken. Dieselbe Regel gilt im Quelltext-Modus des
- * Editors (`email-addresses.ts`), gemeinsame Fälle in `docs/schema/email-addresses.examples.json`.
+ * Tags liest die Prüfung wie ein Browser, aber ab jedem `<` mit Buchstabe, auch in Kommentaren und
+ * Attributen; so lässt sich keines verstecken. Eine solche Lesart kann falsch sein. Darum entfernt sie nie
+ * Leerraum, Anführungszeichen, `=`, `<` oder `>`: Text kann dadurch nicht zum Attribut werden.
+ *
+ * Dieselbe Regel gilt im Quelltext-Modus des Editors (`email-addresses.ts`), gemeinsame Fälle in
+ * `docs/schema/email-addresses.examples.json`.
  *
  * @internal
  */
 final class EmailAddresses
 {
-    private const string ATTRIBUTE = '/(?<=[\t\n\f\r \/"\'])((?:xlink:)?href|action|formaction|src)[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"]*)"|\'([^\']*)\'|([^\t\n\f\r >"\'][^\t\n\f\r >]*))/i';
+    /** Ein Attribut: Name, Wert in `"`, in `'` oder ohne; Gruppe 5, wenn der Wert fehlt oder nicht endet. */
+    private const string ATTRIBUTE = '~\G[\t\n\f\r /]*+(=?[^\t\n\f\r />=]*+)(?:[\t\n\f\r ]*+=[\t\n\f\r ]*+(?:"([^"]*+)"|\'([^\']*+)\'|([^\t\n\f\r >"\'][^\t\n\f\r >]*+)|(["\'>]|\z)))?~';
 
     /** Schemas, die der Editor in Links zulässt. */
     private const string LINK = '/^(https?|ftps?|mailto|tel|callto|sms|cid|xmpp)$/i';
 
-    /** Bilder: Eingebettete bleiben, sie führen nichts aus. */
+    /** Bilder; eingebettete gelten nur in `<img>`, dort führen sie nichts aus. */
     private const string SOURCE = '/^(https?|cid)$/i';
 
     private function __construct()
     {
     }
 
-    public static function check(string $html): string
+    /**
+     * @param-out int $replaced so viele Adressen hat die Prüfung ersetzt
+     */
+    public static function check(string $html, ?int &$replaced = null): string
     {
-        $offset = 0;
-        while (preg_match(self::ATTRIBUTE, $html, $m, \PREG_OFFSET_CAPTURE | \PREG_UNMATCHED_AS_NULL, $offset) === 1) {
-            [$value, $at] = match (true) {
-                $m[2][0] !== null => $m[2],
-                $m[3][0] !== null => $m[3],
-                default => $m[4],
-            };
-            if ($value !== null && !self::isSafe($value, strtolower((string) $m[1][0]) === 'src')) {
-                $html = substr_replace($html, '#', $at, strlen($value));
-            }
-            // Im Wert weitersuchen: Er kann ein Attribut nur vortäuschen, und das echte beginnt darin.
-            $offset = $at;
+        $found = self::unsafe($html);
+        $replaced = count($found);
+        ksort($found);
+
+        $out = '';
+        $done = 0;
+        foreach ($found as $at => $length) {
+            $out .= substr($html, $done, $at - $done) . '#';
+            $done = $at + $length;
         }
 
-        return $html;
+        return $out . substr($html, $done);
     }
 
-    private static function isSafe(string $value, bool $source): bool
+    /**
+     * @return array<int, int> Stelle => Länge des Stücks, das `#` ersetzt
+     */
+    private static function unsafe(string $html): array
+    {
+        $found = [];
+        /** @var array<int, true> $seen ab hier ist schon gelesen; hält verschachtelte Tags linear */
+        $seen = [];
+        $offset = 0;
+        while (preg_match('~<([a-z][^\t\n\f\r />]*+)~i', $html, $tag, \PREG_OFFSET_CAPTURE, $offset) === 1) {
+            $offset = $tag[0][1] + 2;
+            $image = strtolower($tag[1][0]) === 'img';
+            $at = $tag[0][1] + strlen($tag[0][0]);
+            while (!isset($seen[$at])
+                && preg_match(self::ATTRIBUTE, $html, $m, \PREG_OFFSET_CAPTURE | \PREG_UNMATCHED_AS_NULL, $at) === 1) {
+                $seen[$at] = true;
+                $name = strtolower((string) $m[1][0]);
+                if ($name === '' || ($m[5][0] ?? null) !== null) {
+                    break;
+                }
+                $at = $m[0][1] + strlen((string) $m[0][0]);
+                [$value, $start] = $m[2][0] !== null ? $m[2] : ($m[3][0] !== null ? $m[3] : $m[4]);
+                if ($value === null
+                    || !in_array($name, ['href', 'xlink:href', 'src', 'action', 'formaction'], true)
+                    || self::isSafe($value, $name === 'src', $image)) {
+                    continue;
+                }
+                $start += strspn($value, "\t\n\f\r ");
+                $found[$start] = strcspn($html, "\t\n\f\r \"'<>=", $start);
+            }
+        }
+
+        return $found;
+    }
+
+    private static function isSafe(string $value, bool $source, bool $image): bool
     {
         $address = preg_replace_callback(
             // Anders als `html_entity_decode()` auch ohne Semikolon und für Steuerzeichen, wie im Browser.
@@ -68,6 +108,6 @@ final class EmailAddresses
         }
 
         return preg_match($source ? self::SOURCE : self::LINK, $m[1]) === 1
-            || ($source && preg_match('/^data:image\//i', $address) === 1);
+            || ($source && $image && preg_match('/^data:image\//i', $address) === 1);
     }
 }
