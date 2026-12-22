@@ -60,8 +60,7 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 - **Freigaben, Schema (#50):** Tabelle `wf_approval` (Migration `4.0.0-001-approval`).
 - **Freigaben, Muster und Erweiterung (#50):** `FormWithApproval` erzeugt «Formular mit
   Freigabe»; `ApprovalListenerInterface` meldet Anfrage und Entscheid (für Mails).
-- **Client (#50):** kennt den Status `rejected` und die Verlaufseinträge der Freigaben; die
-  Oberfläche dazu folgt mit #45.
+- **Client (#50):** kennt den Status `rejected` und die Verlaufseinträge der Freigaben.
 - **Doku (#50):** `docs/freigaben.md`, ADR 18, Migrationsleitfaden Kapitel 4.
 - **Vertrag der Schritt-UI (#45):** `docs/schema/step-ui.v1.json` (JSON Schema, Version 1.0)
   beschreibt `ui`, Felder, aktuellen Schritt, Ereignisse, abgelehnte Eingaben und Freigaben;
@@ -79,6 +78,19 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   «Wartet auf eine Freigabe» statt «Wartet auf einen Unter-Ablauf».
 - **Vertrag, `options` (#45):** Ein einfacher Text in einer Liste gehört zum Wert seiner Position.
   Damit bleibt `{"0": "Nein", "1": "Ja"}` eindeutig, das die API als `["Nein", "Ja"]` ausgibt.
+- **Freigaben, Oberfläche (#45):** `<wf-approvals>` («Meine Freigaben») und `<wf-approval>`
+  (eingereichte Angaben, frühere Entscheide, Entscheid mit Rückfrage und Kommentar). Wer
+  entscheiden darf und was verborgen bleibt, bestimmt der Server. Ereignis `wf-approval-decided`;
+  Adressen eingereichter Dateien liefert die Host-App mit `fileUrl`.
+- **Prüfung, Hinweise (#45):** `ValidationReport::$warnings` und `warnings` in der API melden, was
+  das Speichern nicht verhindert; der Editor zeigt sie an. Erster Hinweis: `options_suspicious`
+  für Listen, deren Texte wie Werte aussehen.
+- **«Zurück» (#45):** `goBack()` und `POST /instances/{id}/back` nehmen einen Idempotenz-Schlüssel;
+  ein Doppelklick geht nur einen Schritt zurück. Führt «Zurück» aus einem Unter-Ablauf, zeigen
+  beide Runner den Eltern-Ablauf (Angular: Ausgang `instanceChange`).
+- **Formulare ohne JavaScript (#45):** Eine abgelehnte Datei hält «Abbrechen» nicht mehr auf, und
+  ein Doppelklick speichert eine Datei nur einmal.
+- **Release (#45):** Ein neuer Lauf überspringt bereits veröffentlichte npm-Pakete.
 - **Doku (#45):** ADR 19 (Client-Architektur 4.x: Web Components mit Lit, Angular-Wrapper,
   Formulare ohne JavaScript).
 

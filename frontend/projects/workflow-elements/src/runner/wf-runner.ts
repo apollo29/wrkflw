@@ -1,12 +1,7 @@
-import { html, LitElement, nothing, type PropertyValues, type TemplateResult } from 'lit';
+import { html, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type { CurrentStep } from '../../../workflow-client/src/lib/api/models';
-import {
-  formatMessage,
-  type WfMessageParams,
-} from '../../../workflow-client/src/lib/i18n/format-message';
-import { MESSAGES_RUNNER_DE } from '../../../workflow-client/src/lib/i18n/messages.runner.de';
 import {
   displayValue,
   initialValues,
@@ -21,9 +16,11 @@ import {
   stateMessageKey,
   type StepUi,
 } from '../../../workflow-client/src/lib/runner/runner-model';
-import { fetchApi, WfApiError, type WfRunnerApi } from '../api';
-import { onConfigChange, sharedConfig, type WfElementsConfig } from '../config';
+import { WfApiError, type WfRunnerApi } from '../api';
+import type { WfElementsConfig } from '../config';
+import { WfElement } from '../element';
 import { pageTemplate } from '../page-template';
+import { baseStyles } from '../styles';
 import { runnerStyles } from './styles';
 
 /** Nutzlast von `wf-step-change` und `wf-finished`: ohne Kontext, er kann heikle Angaben enthalten. */
@@ -58,25 +55,19 @@ const OTP_CODE = 'otpCode';
  * @fires wf-step-change - neuer Schritt oder Status, {@link WfStepEventDetail}
  * @fires wf-finished - der Durchlauf ist beendet, {@link WfStepEventDetail}
  */
-export class WfRunner extends LitElement {
-  static override readonly styles = runnerStyles;
+export class WfRunner extends WfElement {
+  static override readonly styles = [baseStyles, runnerStyles];
 
   static override readonly properties = {
-    apiBase: { attribute: 'api-base' },
     instanceId: { attribute: 'instance-id' },
-    config: { attribute: false },
   };
 
-  declare apiBase: string | null;
   declare instanceId: string | null;
-  /** Einstellungen nur für dieses Element; sie gehen denen der Seite vor. */
-  declare config: WfElementsConfig | null;
 
   #session: Session | null = null;
   #load: AbortController | null = null;
   #pollTimer: ReturnType<typeof setTimeout> | null = null;
   #pollStarted = 0;
-  #offConfig: (() => void) | null = null;
 
   #step: CurrentStep | null = null;
   #ui: StepUi = parseStepUi(null);
@@ -96,9 +87,7 @@ export class WfRunner extends LitElement {
 
   constructor() {
     super();
-    this.apiBase = null;
     this.instanceId = null;
-    this.config = null;
   }
 
   /** Der angezeigte Schritt, wie ihn die API liefert; `null`, solange geladen wird. */
@@ -106,35 +95,12 @@ export class WfRunner extends LitElement {
     return this.#step;
   }
 
-  override connectedCallback(): void {
-    super.connectedCallback();
-    this.#offConfig = onConfigChange(() => {
-      if (this.#step === null) {
-        this.#start();
-      }
-      this.requestUpdate();
-    });
-    if (this.hasUpdated) {
-      this.#start();
-    }
+  protected override get loaded(): boolean {
+    return this.#step !== null;
   }
 
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this.#offConfig?.();
-    this.#offConfig = null;
-    this.#stop();
-  }
-
-  protected override willUpdate(changed: PropertyValues): void {
-    if (
-      this.isConnected &&
-      (changed.has('instanceId') || changed.has('apiBase') || changed.has('config'))
-    ) {
-      this.#start();
-      this.#moveFocus = this.#following;
-      this.#following = false;
-    }
+  protected override restartsOn(changed: PropertyValues): boolean {
+    return changed.has('instanceId') || super.restartsOn(changed);
   }
 
   /** Holt den aktuellen Stand. */
@@ -153,7 +119,7 @@ export class WfRunner extends LitElement {
       }
     } catch (error) {
       if (!load.signal.aborted) {
-        this.#error = this.#errorText(WfApiError.from(error));
+        this.#error = this.errorText(WfApiError.from(error));
         this.requestUpdate();
       }
     }
@@ -161,24 +127,25 @@ export class WfRunner extends LitElement {
 
   // ------------------------------------------------------------ Lebenszyklus
 
-  #start(): void {
-    this.#stop();
-    const config = { ...sharedConfig(), ...this.config };
-    const base = this.apiBase ?? config.apiBase;
+  protected override start(): void {
+    this.stop();
     const id = this.instanceId ?? '';
     if (this.#step !== null && this.#step.instanceId !== id) {
       this.#clearStep();
     }
     this.#error = null;
     this.#sending = null;
-    if (id === '' || (config.api === undefined && base === undefined)) {
+    const api = this.connect();
+    if (id === '' || api === null) {
       return; // Der Host setzt Attribut oder Einstellung noch.
     }
-    this.#session = { instanceId: id, api: config.api ?? fetchApi(base ?? '', config) };
+    this.#session = { instanceId: id, api };
+    this.#moveFocus = this.#following;
+    this.#following = false;
     void this.refresh();
   }
 
-  #stop(): void {
+  protected override stop(): void {
     this.#session = null;
     this.#cancelLoad();
     this.#pollStarted = 0;
@@ -229,11 +196,11 @@ export class WfRunner extends LitElement {
     }
     if (this.#moveFocus && step.status !== 'running') {
       this.#moveFocus = false;
-      this.#focus('h2');
+      this.moveFocus('h2');
     }
-    this.#emit('wf-step-change', step);
+    this.#announce('wf-step-change', step);
     if (step.finished) {
-      this.#emit('wf-finished', step);
+      this.#announce('wf-finished', step);
     }
   }
 
@@ -267,14 +234,13 @@ export class WfRunner extends LitElement {
     }
   }
 
-  #emit(name: string, step: CurrentStep): void {
-    const detail: WfStepEventDetail = {
+  #announce(name: string, step: CurrentStep): void {
+    this.emit<WfStepEventDetail>(name, {
       instanceId: step.instanceId,
       step: step.step,
       status: step.status,
       finished: step.finished,
-    };
-    this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
+    });
   }
 
   // ------------------------------------------------------------ Handlungen
@@ -373,9 +339,9 @@ export class WfRunner extends LitElement {
         this.#values[OTP_CODE] = '';
       }
       this.requestUpdate();
-      this.#focus('[aria-invalid="true"]');
+      this.moveFocus('[aria-invalid="true"]');
     } else {
-      this.#error = this.#errorText(error);
+      this.#error = this.errorText(error);
       this.requestUpdate();
     }
   }
@@ -399,7 +365,7 @@ export class WfRunner extends LitElement {
     if (!file || !step || !upload) {
       return;
     }
-    const state: FileState = { status: 'checking', text: this.#t('runner.file.checking') };
+    const state: FileState = { status: 'checking', text: this.t('runner.file.checking') };
     this.#files[field.name] = state;
     this.requestUpdate();
     let value = '';
@@ -413,12 +379,12 @@ export class WfRunner extends LitElement {
       });
       if ('value' in result) {
         value = result.value;
-        next = { status: 'done', text: this.#t('runner.file.done', { name: file.name }) };
+        next = { status: 'done', text: this.t('runner.file.done', { name: file.name }) };
       } else {
         next = { status: 'rejected', text: result.rejected };
       }
     } catch {
-      next = { status: 'rejected', text: this.#t('runner.file.failed') };
+      next = { status: 'rejected', text: this.t('runner.file.failed') };
     }
     if (this.#files[field.name] !== state) {
       return; // Schritt gewechselt oder Element getrennt.
@@ -434,39 +400,13 @@ export class WfRunner extends LitElement {
   // ------------------------------------------------------------ Anzeige
 
   get #uploadFile(): WfElementsConfig['uploadFile'] {
-    return this.config?.uploadFile ?? sharedConfig().uploadFile;
-  }
-
-  #t(key: string, params?: WfMessageParams): string {
-    const messages: Readonly<Record<string, string | undefined>> = {
-      ...MESSAGES_RUNNER_DE,
-      ...sharedConfig().messages,
-      ...this.config?.messages,
-    };
-    const text = messages[key];
-    return text ? formatMessage(text, params) : key;
-  }
-
-  #errorText(error: WfApiError): string {
-    const key = `error.${error.code}`;
-    const known = this.#t(key);
-    return known !== key ? known : error.message || this.#t('error.unknown');
-  }
-
-  #focus(selector: string): void {
-    void this.updateComplete.then(() => {
-      const active = document.activeElement;
-      // Wer inzwischen anderswo auf der Seite arbeitet, behält den Fokus.
-      if (active === null || active === document.body || active === this) {
-        this.renderRoot.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
-      }
-    });
+    return this.settings.uploadFile;
   }
 
   protected override render(): TemplateResult {
     const step = this.#step;
     const announcement = step
-      ? `${this.#ui.title || step.step}: ${this.#t(`status.instance.${step.status}`)}`
+      ? `${this.#ui.title || step.step}: ${this.t(`status.instance.${step.status}`)}`
       : '';
     return html`
       <div class="sr-only" aria-live="polite">${announcement}</div>
@@ -483,9 +423,9 @@ export class WfRunner extends LitElement {
 
   #renderError(message: string): TemplateResult {
     return html`<div class="banner" part="banner" role="alert">
-      <span>${this.#t('runner.error', { message })}</span>
+      <span>${this.t('runner.error', { message })}</span>
       <button type="button" part="button" @click=${() => this.#retry()}>
-        ${this.#t('runner.retry')}
+        ${this.t('runner.retry')}
       </button>
     </div>`;
   }
@@ -494,7 +434,7 @@ export class WfRunner extends LitElement {
     return this.#error !== null
       ? nothing
       : html`<section class="card" part="card" aria-busy="true">
-          <p class="hint">${this.#t('runner.loading')}</p>
+          <p class="hint">${this.t('runner.loading')}</p>
         </section>`;
   }
 
@@ -515,7 +455,7 @@ export class WfRunner extends LitElement {
       }}
     >
       <header part="head">
-        <span class="label" part="label">${this.#t('runner.interactive')}</span>
+        <span class="label" part="label">${this.t('runner.interactive')}</span>
         <h2 id="title" part="title" tabindex="-1">${ui.title || step.step}</h2>
         ${
           ui.description
@@ -540,7 +480,7 @@ export class WfRunner extends LitElement {
                 aria-disabled=${this.#busy ? 'true' : nothing}
                 @click=${() => void this.#back()}
               >
-                ${this.#t('runner.back')}
+                ${this.t('runner.back')}
               </button>`
             : nothing
         }
@@ -558,7 +498,7 @@ export class WfRunner extends LitElement {
       aria-disabled=${this.#busy ? 'true' : nothing}
       @click=${primary ? nothing : () => void this.#send(event)}
     >
-      ${this.#sending === event ? this.#t('runner.sending') : label}
+      ${this.#sending === event ? this.t('runner.sending') : label}
     </button>`;
   }
 
@@ -639,28 +579,28 @@ export class WfRunner extends LitElement {
     const raw = step.context[f.name];
     const value = optionLabel(f.options, raw) ?? displayValue(raw);
     if (typeof value === 'boolean') {
-      return this.#t(value ? 'runner.yes' : 'runner.no');
+      return this.t(value ? 'runner.yes' : 'runner.no');
     }
-    return value ?? this.#t('runner.empty');
+    return value ?? this.t('runner.empty');
   }
 
   #fileHint(f: RunnerField, file: FileState | undefined): string {
     if (this.#uploadFile === undefined) {
-      return this.#t('runner.file.unavailable');
+      return this.t('runner.file.unavailable');
     }
     if (file !== undefined && file.status !== 'rejected') {
       return file.text;
     }
-    return this.#values[f.name] ? this.#t('runner.file.stored') : '';
+    return this.#values[f.name] ? this.t('runner.file.stored') : '';
   }
 
   #renderState(step: CurrentStep): TemplateResult {
     return html`<section class="card" part="card" data-state=${runnerState(step)}>
       <header part="head">
-        <span class="label" part="status">${this.#t(`status.instance.${step.status}`)}</span>
+        <span class="label" part="status">${this.t(`status.instance.${step.status}`)}</span>
         <h2 id="title" part="title" tabindex="-1">${this.#ui.title || step.step}</h2>
       </header>
-      <p part="text">${this.#t(stateMessageKey(step, this.#stillRunning))}</p>
+      <p part="text">${this.t(stateMessageKey(step, this.#stillRunning))}</p>
       ${
         step.finished
           ? nothing
@@ -673,7 +613,7 @@ export class WfRunner extends LitElement {
                   void this.refresh();
                 }}
               >
-                ${this.#t('runner.refresh')}
+                ${this.t('runner.refresh')}
               </button>
             </div>`
       }

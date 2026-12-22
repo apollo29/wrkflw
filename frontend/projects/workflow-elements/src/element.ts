@@ -1,0 +1,143 @@
+import { LitElement, type PropertyDeclarations, type PropertyValues } from 'lit';
+import {
+  formatMessage,
+  type WfMessageParams,
+} from '../../workflow-client/src/lib/i18n/format-message';
+import { fetchApi, type WfApiError, type WfElementsApi } from './api';
+import { onConfigChange, sharedConfig, type WfElementsConfig } from './config';
+import { MESSAGES_ELEMENTS_DE } from './messages.de';
+
+/**
+ * Gemeinsames aller Elemente (ADR 19): Einstellungen der Seite und des Elements, Texte und der
+ * Lebenszyklus. {@link start} läuft beim Einhängen und bei neuen Angaben, {@link stop} beim
+ * Trennen; beide mehrfach (Turbo).
+ */
+export abstract class WfElement extends LitElement {
+  static override readonly properties: PropertyDeclarations = {
+    apiBase: { attribute: 'api-base' },
+    config: { attribute: false },
+  };
+
+  declare apiBase: string | null;
+  /** Einstellungen nur für dieses Element; sie gehen denen der Seite vor. */
+  declare config: WfElementsConfig | null;
+
+  #offConfig: (() => void) | null = null;
+
+  constructor() {
+    super();
+    this.apiBase = null;
+    this.config = null;
+  }
+
+  /** Beginnt neu zu laden; räumt eine laufende Anzeige selbst auf. */
+  protected abstract start(): void;
+
+  /** Beendet Abfragen und Timer. */
+  protected abstract stop(): void;
+
+  /** Ist schon etwas geladen? Dann ändert eine spätere Einstellung nur Texte. */
+  protected abstract get loaded(): boolean;
+
+  /** Attribute, die neu laden; die gemeinsamen gehören immer dazu. */
+  protected restartsOn(changed: PropertyValues): boolean {
+    return changed.has('apiBase') || changed.has('config');
+  }
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.#offConfig = onConfigChange(() => {
+      if (!this.loaded) {
+        this.start();
+      }
+      this.requestUpdate();
+    });
+    if (this.hasUpdated) {
+      this.start();
+    }
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.#offConfig?.();
+    this.#offConfig = null;
+    this.stop();
+  }
+
+  protected override willUpdate(changed: PropertyValues): void {
+    if (this.isConnected && this.restartsOn(changed)) {
+      this.start();
+    }
+  }
+
+  protected get settings(): WfElementsConfig {
+    return { ...sharedConfig(), ...this.config };
+  }
+
+  /** Zugang zur API oder `null`, solange der Host Attribut oder Einstellung noch nicht setzt. */
+  protected connect(): WfElementsApi | null {
+    const config = this.settings;
+    const base = this.apiBase ?? config.apiBase;
+    if (config.api !== undefined) {
+      // Fehlt dem eigenen Zugang etwas, meldet das Element einen Fehler.
+      return config.api as WfElementsApi;
+    }
+    return base === undefined ? null : fetchApi(base, config);
+  }
+
+  protected t(key: string, params?: WfMessageParams): string {
+    const messages: Readonly<Record<string, string | undefined>> = {
+      ...MESSAGES_ELEMENTS_DE,
+      ...sharedConfig().messages,
+      ...this.config?.messages,
+    };
+    const text = messages[key];
+    return text ? formatMessage(text, params) : key;
+  }
+
+  protected errorText(error: WfApiError): string {
+    const key = `error.${error.code}`;
+    const known = this.t(key);
+    return known !== key ? known : error.message || this.t('error.unknown');
+  }
+
+  /**
+   * Nach einer Handlung im Element: Fokus auf den ersten Treffer. Wer inzwischen anderswo auf
+   * der Seite arbeitet, behält den Fokus.
+   */
+  protected moveFocus(...selectors: readonly string[]): void {
+    void this.updateComplete.then(() => {
+      const active = document.activeElement;
+      let inside = active === null || active === document.body;
+      // `activeElement` nennt bei verschachteltem Shadow DOM den äussersten Host.
+      for (let host: Element | null = this; host !== null && !inside;) {
+        inside = host === active;
+        const root: Node = host.getRootNode();
+        host = root instanceof ShadowRoot ? root.host : null;
+      }
+      if (inside) {
+        const found = selectors.map((s) => this.renderRoot.querySelector<HTMLElement>(s));
+        found.find((e) => e !== null)?.focus({ preventScroll: true });
+      }
+    });
+  }
+
+  protected emit<T>(name: string, detail: T): void {
+    this.dispatchEvent(new CustomEvent<T>(name, { detail, bubbles: true, composed: true }));
+  }
+
+  /** Zeitpunkt in der Sprache der Seite. */
+  protected dateTime(iso: string | null): string {
+    const date = iso === null ? null : new Date(iso);
+    if (date === null || Number.isNaN(date.getTime())) {
+      return iso ?? '';
+    }
+    const language = this.closest('[lang]')?.getAttribute('lang') || document.documentElement.lang;
+    const format = { dateStyle: 'medium', timeStyle: 'short' } as const;
+    try {
+      return new Intl.DateTimeFormat(language || 'de-CH', format).format(date);
+    } catch {
+      return new Intl.DateTimeFormat('de-CH', format).format(date);
+    }
+  }
+}

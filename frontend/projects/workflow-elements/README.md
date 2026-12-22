@@ -2,7 +2,7 @@
 
 Web Components der Workflow-Engine für Hosts mit und ohne Framework (Blade, Hotwire, Lit,
 Angular). Ein ESM-Bundle, Lit und DOMPurify inbegriffen; der Host baut nichts. Bisher enthalten:
-`<wf-runner>`. Hintergrund: `docs/adr/0019-client-architektur-v4.md`.
+`<wf-runner>`, `<wf-approvals>` und `<wf-approval>`. Hintergrund: `docs/adr/0019-client-architektur-v4.md`.
 
 ## Einbinden
 
@@ -40,8 +40,9 @@ geht vor). Beides darf nach dem Einhängen kommen.
 | `headers` | `() => ({…})`, auch asynchron |
 | `credentials` | Cookies, Standard `same-origin` |
 | `uploadFile` | `(file, {handler, instanceId, step, field}) => Promise<{value} \| {rejected}>`; ohne sie zeigt ein Datei-Feld nur einen Hinweis |
-| `messages` | ersetzt einzelne Texte; Schlüssel in `MESSAGES_RUNNER_DE` |
-| `api` | eigener Zugang zur API statt `fetch` (`WfRunnerApi`) |
+| `messages` | ersetzt einzelne Texte; Schlüssel in `MESSAGES_ELEMENTS_DE` |
+| `fileUrl` | `({approvalId, instanceId, step, field, value}) => string \| null`: Adresse einer eingereichten Datei für `<wf-approval>`; ohne sie steht nur «Datei vorhanden» |
+| `api` | eigener Zugang zur API statt `fetch`; es genügt, was die Elemente der Seite brauchen (`WfRunnerApi`, `WfApprovalApi`) |
 
 ## `<wf-runner>`
 
@@ -55,6 +56,34 @@ geht vor). Beides darf nach dem Einhängen kommen.
 
 Die Ereignisse steigen auf und verlassen das Shadow DOM, z. B. für Stimulus:
 `data-action="wf-finished->order#reload"`.
+
+«Ein Schritt zurück» kann aus einem Unter-Ablauf in den Eltern-Ablauf führen. Das Element zeigt ihn
+dann an und setzt sein Attribut `instance-id` darauf.
+
+## `<wf-approvals>` und `<wf-approval>`
+
+```html
+<wf-approvals api-base="/api/wrkflw"></wf-approvals>
+<wf-approvals api-base="/api/wrkflw" detail-url="/freigaben/{id}"></wf-approvals>
+<wf-approval api-base="/api/wrkflw" approval-id="7"></wf-approval>
+```
+
+`<wf-approvals>` zeigt die offenen Freigaben der eigenen Rollen und öffnet eine an Ort und Stelle.
+Mit `detail-url` verlinkt es stattdessen eine Seite des Hosts, etwa mit `<wf-approval>`; so hat jede
+Freigabe eine eigene Adresse. `<wf-approval>` zeigt Angaben, frühere Entscheide und zwei Knöpfe mit
+Rückfrage und Kommentar.
+
+| | |
+| --- | --- |
+| Attribute | `api-base`; `detail-url` (`<wf-approvals>`); `approval-id` (`<wf-approval>`) |
+| Methode | `refresh()` |
+| Ereignis | `wf-approval-decided`; `detail`: `{approvalId, instanceId, decision, status}`, ohne Kommentar |
+| `::part`, beide | `card`, `title`, `item`, `link`, `hint`, `text`, `overdue`, `actions`, `button`, `banner` |
+| `::part`, `<wf-approvals>` | `list`, `button-back`; dazu alle Teile von `<wf-approval>` |
+| `::part`, `<wf-approval>` | `head`, `label`, `facts`, `fields`, `field`, `field-label`, `subtitle`, `value`, `previous`, `comment`, `status`, `button-primary`, `button-reject`, `dialog`, `dialog-title`, `input`, `error` |
+
+Rolle, Vier-Augen-Prinzip und verborgene Felder prüft der Server; das Element zeigt nur, was er
+liefert. Auch den Zugriff auf eine Datei hinter `fileUrl` muss der Host prüfen.
 
 ## Gestalten
 
