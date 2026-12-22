@@ -27,6 +27,9 @@ final class ContextKeys
     /** Actor-IDs aller, die in diesem Durchlauf Angaben eingereicht haben (Vier-Augen, ADR 18). */
     public const string SUBMITTED_BY = '__submittedBy';
 
+    /** Actor-ID der Person, die den Durchlauf gestartet hat; fehlt, wenn es niemand war (#46). */
+    public const string STARTED_BY = '__startedBy';
+
     /** Namen heikler Felder, eigene und die verknüpfter Abläufe; die API gibt sie nicht aus (ADR 18). */
     public const string SENSITIVE = '__sensitive';
 

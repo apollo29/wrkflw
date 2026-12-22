@@ -70,6 +70,17 @@ final class WorkflowInstance
     }
 
     /**
+     * Actor-ID der Person, die den Durchlauf gestartet hat. Null beim Start durch die Host-App ohne
+     * Person, durch einen Trigger oder einen anderen Ablauf und bei Durchläufen aus 3.x.
+     */
+    public function startedBy(): ?string
+    {
+        $id = $this->context[ContextKeys::STARTED_BY] ?? null;
+
+        return is_string($id) && $id !== '' ? $id : null;
+    }
+
+    /**
      * Actor-IDs aller, die Angaben eingereicht haben; sie dürfen nicht freigeben (ADR 18).
      *
      * @return list<string>

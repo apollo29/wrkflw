@@ -1,0 +1,276 @@
+<?php
+
+declare(strict_types=1);
+
+namespace WorkflowEngine\Laravel\Tests;
+
+use Illuminate\Contracts\Config\Repository;
+use Illuminate\Contracts\Debug\ExceptionHandler;
+use Illuminate\Contracts\Routing\Registrar;
+use Illuminate\Database\QueryException;
+use Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull;
+use Illuminate\Foundation\Http\Middleware\TrimStrings;
+use Illuminate\Routing\RouteCollection;
+use Illuminate\Routing\Router;
+use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Testing\TestResponse;
+use WorkflowEngine\Api\Routes;
+use WorkflowEngine\Contracts\Template;
+use WorkflowEngine\Contracts\TemplateRepositoryInterface;
+use WorkflowEngine\Contracts\TemplateType;
+use WorkflowEngine\Definition\DefinitionParser;
+use WorkflowEngine\Definition\DefinitionStatus;
+use WorkflowEngine\Laravel\Access\WorkflowStart;
+use WorkflowEngine\Laravel\Http\ApiFormat;
+use WorkflowEngine\Laravel\Http\ApiRoutes;
+use WorkflowEngine\Laravel\Tests\Support\PdfUploads;
+use WorkflowEngine\Laravel\Tests\Support\Person;
+
+/** Die REST-API als Laravel-Routen: Übersetzung, Fehlerformat, Sitzung. Rechte siehe AccessTest. */
+final class ApiTest extends TestCase
+{
+    /** @var array<string, array<string, mixed>> */
+    private const array FORM = [
+        'eingabe' => ['type' => 'interactive', 'ui' => ['fields' => [['name' => 'betrag', 'label' => 'Betrag']]], 'transitions' => [['to' => 'ende', 'event' => 'weiter']]],
+        'ende' => [],
+    ];
+
+    /** Jede Route der Engine gibt es, unter dem Präfix und mit der Middleware der Einstellungen. */
+    public function testEveryRouteOfTheEngineIsRegistered(): void
+    {
+        $found = [];
+        foreach (Route::getRoutes()->getRoutes() as $route) {
+            $key = $route->getAction('wrkflw');
+            if (is_string($key)) {
+                self::assertStringStartsWith('wrkflw/api/', $route->uri());
+                self::assertEqualsCanonicalizing(['web', 'auth', ApiFormat::class], $route->gatherMiddleware());
+                $found[] = $key;
+            }
+        }
+
+        self::assertSame(Routes::routeList(), $found);
+    }
+
+    public function testAPersonRunsAWorkflow(): void
+    {
+        $this->define('antrag', self::FORM);
+        Gate::define('wrkflw.start', static fn (Person $p, WorkflowStart $s): bool => $s->definitionId === 'antrag');
+        $this->actingAs(new Person(7, 'Alex'));
+
+        $id = $this->api('POST', '/workflows/antrag/instances', ['subjectType' => 'antrag', 'subjectId' => '5'])->assertCreated()->json('id');
+        self::assertIsString($id);
+        $this->api('GET', "/instances/{$id}/current-step")
+            ->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('step', 'eingabe');
+
+        // Dieselbe Idempotency-Key wirkt einmal.
+        foreach ([1, 2] as $_) {
+            $this->api('POST', "/instances/{$id}/events", ['event' => 'weiter', 'payload' => ['betrag' => ' 12 ']], ['Idempotency-Key' => 'k1'])
+                ->assertOk()
+                ->assertJsonPath('status', 'completed');
+        }
+        $saved = $this->saved($id);
+        self::assertSame(['user:7'], $saved?->submitters());
+        self::assertSame('user:7', $saved->startedBy());
+    }
+
+    /** Laravel kürzt Texte und macht aus '' null. Vorlagen und Formulare müssen ankommen, wie sie sind. */
+    public function testTheBodyArrivesUnchanged(): void
+    {
+        $this->admin();
+        $body = ['name' => 'Info', 'type' => 'page', 'subject' => '', 'body' => "  <p>Hallo</p>\n"];
+        $response = $this->withMiddleware([TrimStrings::class, ConvertEmptyStringsToNull::class])->api('POST', '/templates/info', $body);
+
+        $response->assertCreated()->assertJsonPath('body', $body['body'])->assertJsonPath('subject', '');
+    }
+
+    /** Nur JSON zählt; ein Formular einer fremden Seite könnte sonst Felder setzen. */
+    public function testAFormPostHasNoBody(): void
+    {
+        $this->admin();
+        $this->post('/wrkflw/api/workflows/validate', ['id' => 'x'])->assertStatus(422);
+        $this->call('POST', '/wrkflw/api/templates/info', server: ['CONTENT_TYPE' => 'text/plain'], content: '{"name":"X","body":"Y"}')
+            ->assertCreated()
+            ->assertJsonPath('name', 'info')
+            ->assertJsonPath('body', '');
+    }
+
+    public function testErrorsHaveTheFormatOfTheEngine(): void
+    {
+        $this->admin();
+        $this->api('GET', '/workflows/fehlt')->assertNotFound()->assertJsonPath('error.code', 'not_found');
+        $this->api('GET', '/instances?status=quatsch')->assertStatus(422)->assertJsonPath('error.code', 'validation_error');
+        $this->api('GET', '/publications')->assertNotFound()->assertJsonPath('error.code', 'not_found');
+        $this->api('DELETE', '/data-sources/connections/fehlt')->assertNotFound();
+        $this->define('antrag', self::FORM);
+        $this->api('DELETE', '/workflows/antrag/versions/1')->assertStatus(409);
+    }
+
+    /** Ohne Anmeldung 401 im Fehlerformat, nie eine Umleitung auf die Anmeldeseite. */
+    public function testWithoutLogin(): void
+    {
+        Route::get('/login', static fn (): string => 'Anmelden')->name('login');
+        foreach (['application/json', 'text/html', '*/*'] as $accept) {
+            $this->call('GET', '/wrkflw/api/approvals', server: ['HTTP_ACCEPT' => $accept])
+                ->assertStatus(401)
+                ->assertJsonPath('error.code', 'unauthorized');
+        }
+
+        // Die App rendert JSON nur für eigene Adressen; `auth` antwortet dann mit einer Umleitung.
+        $this->laravel()->afterResolving(\Illuminate\Foundation\Exceptions\Handler::class, static function (\Illuminate\Foundation\Exceptions\Handler $h): void {
+            $h->shouldRenderJsonWhen(static fn (): bool => false);
+        });
+        $this->laravel()->forgetInstance(ExceptionHandler::class);
+        $this->api('GET', '/approvals')->assertStatus(401)->assertJsonPath('error.code', 'unauthorized');
+    }
+
+    /** Vergisst die App `auth`, bleibt die API trotzdem zu. */
+    public function testWithoutAuthMiddleware(): void
+    {
+        $this->register('offen', ['web']);
+        $this->getJson('/offen/approvals')->assertStatus(401)->assertJsonPath('error.code', 'unauthorized');
+    }
+
+    public function testAnExpiredSessionAnswers419(): void
+    {
+        $this->admin();
+        $this->withSession(['_token' => 'richtig']);
+        $this->laravel()->instance('env', 'production'); // In Tests prüft Laravel das Token nicht.
+
+        $this->api('POST', '/templates/info', ['name' => 'Info'])->assertStatus(419)->assertJsonPath('error.code', 'session_expired');
+        $this->api('POST', '/templates/info', ['name' => 'Info'], ['X-CSRF-TOKEN' => 'richtig'])->assertCreated();
+    }
+
+    /** Drosselung und Sitzung der App bleiben wirksam, auch wenn die Antwort neu geschrieben wird. */
+    public function testHeadersOfTheAppSurvive(): void
+    {
+        $cookie = $this->laravel()->make(Repository::class)->get('session.cookie');
+        self::assertIsString($cookie);
+        $this->api('GET', '/approvals')->assertStatus(401)->assertCookie($cookie);
+
+        $this->register('knapp', ['web', 'throttle:1,1']);
+        $this->getJson('/knapp/approvals')->assertStatus(401);
+        $this->getJson('/knapp/approvals')->assertStatus(429)->assertJsonPath('error.code', 'too_many_requests')->assertHeader('Retry-After');
+    }
+
+    /** `redirect()->back()` der App darf nach einem Aufruf der API nicht dort landen. */
+    public function testTheApiIsNeverThePreviousPage(): void
+    {
+        $this->admin();
+        $this->withSession(['_previous' => ['url' => 'http://localhost/seite']]);
+        $this->call('GET', '/wrkflw/api/workflows')->assertOk()->assertSessionHas('_previous.url', 'http://localhost/seite');
+    }
+
+    /** Muster und Bindungen der App für `{id}` oder `{name}` gelten für ihre eigenen Routen. */
+    public function testBindingsOfTheAppDoNotInterfere(): void
+    {
+        Route::pattern('id', '[0-9]+');
+        Route::bind('id', static fn (): never => throw new \LogicException('Bindung der App'));
+        $this->register('eigen', ['web', 'auth']);
+        $this->admin();
+        $this->service(TemplateRepositoryInterface::class)->saveTemplate(new Template('gr uß', 'Gruss', TemplateType::Page, '', '<p>Hallo</p>'));
+
+        $this->getJson('/eigen/templates/' . rawurlencode('gr uß'))->assertOk()->assertJsonPath('name', 'Gruss');
+    }
+
+    /** In einer Gruppe der App: Ihre Platzhalter stören nicht, das Fehlerformat gilt auch für ihre Middleware. */
+    public function testOwnGroup(): void
+    {
+        Route::middleware(['web', 'auth'])->prefix('t/{id}')->group(static function (Registrar $router): void {
+            ApiRoutes::register($router);
+        });
+        $this->getJson('/t/5/templates/info')->assertStatus(401)->assertJsonPath('error.code', 'unauthorized');
+
+        $this->admin();
+        $this->service(TemplateRepositoryInterface::class)->saveTemplate(new Template('info', 'Info', TemplateType::Page, '', ''));
+        $this->getJson('/t/5/templates/info')->assertOk()->assertJsonPath('id', 'info');
+    }
+
+    /** Nach `php artisan route:cache`: andere Suche, feste Adressen gehen vor Platzhaltern. */
+    public function testCachedRoutes(): void
+    {
+        $routes = Route::getRoutes();
+        self::assertInstanceOf(RouteCollection::class, $routes);
+        foreach ($routes->getRoutes() as $route) {
+            $route->prepareForSerialization();
+        }
+        $compiled = unserialize(serialize($routes->compile()));
+        self::assertIsArray($compiled);
+        $this->service(Router::class)->setCompiledRoutes($compiled);
+
+        $this->admin();
+        $this->define('antrag', self::FORM);
+        $this->api('GET', '/workflows/antrag')->assertOk()->assertJsonPath('id', 'antrag');
+        $this->api('POST', '/workflows/validate', ['definition' => ['id' => 'x', 'startStep' => 'ende', 'steps' => ['ende' => ['type' => 'automatic']]]])->assertOk()->assertJsonPath('valid', true);
+        $this->api('GET', '/data-sources/connections/fehlt')->assertNotFound()->assertJsonPath('error.code', 'not_found');
+    }
+
+    /** Ein unerwarteter Fehler steht im Log der App, ohne Werte; die Antwort nennt nichts davon. */
+    public function testUnexpectedErrorsAreReportedWithoutValues(): void
+    {
+        $this->admin();
+        Exceptions::fake();
+        Schema::drop('wf_template');
+
+        $response = $this->api('POST', '/templates/info', ['name' => 'Info', 'body' => 'streng geheim']);
+        $response->assertStatus(500)->assertExactJson(['error' => ['code' => 'internal_error', 'message' => 'Interner Serverfehler.']]);
+        Exceptions::assertReportedCount(1);
+        Exceptions::assertReported(static fn (\PDOException $e): bool => !$e instanceof QueryException && !str_contains($e->getMessage(), 'streng geheim'));
+    }
+
+    public function testOptionalParts(): void
+    {
+        $this->admin();
+        $this->api('GET', '/capabilities')->assertOk()->assertJson(['dataSources' => true, 'publications' => false, 'approvals' => true]);
+        $this->api('GET', '/upload-handlers')->assertOk()->assertExactJson(['handlers' => []]);
+
+        $config = $this->laravel()->make(Repository::class);
+        $config->set('wrkflw.data_sources', false);
+        $config->set('wrkflw.publications.url', 'https://app.example.org/w');
+        $config->set('wrkflw.uploads', PdfUploads::class);
+        $this->laravel()->forgetScopedInstances();
+
+        $this->api('GET', '/capabilities')->assertOk()->assertJson(['dataSources' => false, 'publications' => true]);
+        $this->api('GET', '/data-sources/connections')->assertNotFound();
+        $this->api('GET', '/upload-handlers')->assertOk()->assertJsonPath('handlers.0.key', 'pdf');
+        $this->define('antrag', self::FORM);
+        $this->repo()->save(DefinitionParser::fromArray(['id' => 'person', 'inputs' => [['name' => 'person']], 'startStep' => 'eingabe', 'steps' => self::FORM]), DefinitionStatus::Active);
+        $config->set('wrkflw.publications.protected_inputs', ['person']);
+        $this->laravel()->forgetScopedInstances();
+        $this->api('POST', '/publications', ['name' => 'x', 'definitionId' => 'person', 'title' => 'X', 'urlInputs' => ['person']])
+            ->assertStatus(422)
+            ->assertJsonPath('error.details.fields.urlInputs.0', "'person' darf nicht aus der Adresse kommen.");
+        $this->api('POST', '/publications', ['name' => 'antrag', 'definitionId' => 'antrag', 'title' => 'Antrag'])
+            ->assertCreated()
+            ->assertJsonPath('url', 'https://app.example.org/w/antrag');
+    }
+
+    /**
+     * @param array<string, mixed>  $body
+     * @param array<string, string> $headers
+     *
+     * @return TestResponse<\Illuminate\Http\Response>
+     */
+    private function api(string $method, string $path, array $body = [], array $headers = []): TestResponse
+    {
+        return $this->json($method, '/wrkflw/api' . $path, $body, $headers);
+    }
+
+    private function admin(): void
+    {
+        Gate::define('wrkflw.admin', static fn (Person $p): bool => $p->name === 'Sascha');
+        $this->actingAs(new Person(1, 'Sascha'));
+    }
+
+    /**
+     * @param list<string> $middleware
+     */
+    private function register(string $prefix, array $middleware): void
+    {
+        Route::middleware($middleware)->prefix($prefix)->group(static fn (Registrar $router) => ApiRoutes::register($router));
+    }
+}
