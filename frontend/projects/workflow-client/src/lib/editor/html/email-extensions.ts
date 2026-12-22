@@ -156,6 +156,10 @@ export function emailifyHtml(html: string): string {
   return doc.body.innerHTML;
 }
 
+export const PREVIEW_CSS =
+  'body{margin:0;padding:12px 14px;font:14px/1.5 system-ui,sans-serif;color:#18181b;background:#fff;overflow-wrap:anywhere}' +
+  'p{margin:0 0 8px}img{max-width:100%;height:auto}a{color:#4f46e5}';
+
 /**
  * Ganzes Dokument für die Vorschau im abgeschotteten `iframe`: weiss wie ein
  * Mailprogramm, damit Inline-Stile (Rahmen, Breiten) genau so erscheinen wie beim Empfänger.
@@ -163,8 +167,7 @@ export function emailifyHtml(html: string): string {
 export function previewDocument(body: string): string {
   return (
     '<!doctype html><html><head><meta charset="utf-8"><style>' +
-    'body{margin:0;padding:12px 14px;font:14px/1.5 system-ui,sans-serif;color:#18181b;background:#fff;overflow-wrap:anywhere}' +
-    'p{margin:0 0 8px}img{max-width:100%;height:auto}a{color:#4f46e5}' +
+    PREVIEW_CSS +
     '</style></head><body>' +
     body +
     '</body></html>'
@@ -182,7 +185,18 @@ export function previewHtml(
       /[&<>"']/g,
       (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c,
     );
-  return html.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, name: string) =>
-    escape(samples[name] ?? unknown(name)),
-  );
+  return fillSamples(html, (name) => escape(samples[name] ?? unknown(name)));
+}
+
+/** Wie {@link previewHtml} für reinen Text, z. B. den Betreff. */
+export function previewText(
+  text: string,
+  samples: Readonly<Record<string, string>>,
+  unknown: (name: string) => string,
+): string {
+  return fillSamples(text, (name) => samples[name] ?? unknown(name));
+}
+
+function fillSamples(text: string, value: (name: string) => string): string {
+  return text.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, name: string) => value(name));
 }
