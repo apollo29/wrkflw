@@ -58,7 +58,15 @@ Die Ereignisse steigen auf und verlassen das Shadow DOM, z. B. für Stimulus:
 `data-action="wf-finished->order#reload"`.
 
 «Ein Schritt zurück» kann aus einem Unter-Ablauf in den Eltern-Ablauf führen. Das Element zeigt ihn
-dann an und setzt sein Attribut `instance-id` darauf.
+dann an und setzt sein Attribut `instance-id` darauf. Lädt die Person die Seite neu und der Host
+rendert sie wieder mit der alten ID, steht dort «Der Ablauf wurde abgebrochen.» Steht die ID in der
+Adresse, passt der Host sie darum an; `wf-step-change` nennt die neue:
+
+```js
+document.addEventListener('wf-step-change', ({ detail }) => {
+  history.replaceState(history.state, '', `/antraege/${encodeURIComponent(detail.instanceId)}`);
+});
+```
 
 ## `<wf-approvals>` und `<wf-approval>`
 
@@ -101,6 +109,11 @@ wf-runner::part(title) { font-size: 1.5rem; }
 Weitere Tokens: `--wfb-bg`, `--wfb-text`, `--wfb-text-muted`, `--wfb-primary-fg`, `--wfb-border`,
 `--wfb-border-strong`, `--wfb-radius-sm`, `--wfb-err-fg`, `--wfb-err-bg`, `--wfb-err-bd`,
 `--wfb-space-1` bis `--wfb-space-4`.
+
+## Abgelaufene Sitzung
+
+Antwortet der Host mit 419 (Laravel, CSRF-Token abgelaufen), bitten die Elemente, die Seite neu zu
+laden. Eingaben im Element gehen dabei verloren.
 
 ## Turbo
 

@@ -84,10 +84,14 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   Adressen eingereichter Dateien liefert die Host-App mit `fileUrl`.
 - **Doku (#45):** Migrationsleitfaden Kapitel 5 zur festen Bedeutung von `options`.
 - **«Zurück» (#45):** `goBack()` und `POST /instances/{id}/back` nehmen einen Idempotenz-Schlüssel;
-  ein Doppelklick geht nur einen Schritt zurück. Führt «Zurück» aus einem Unter-Ablauf, zeigen
+  ein Doppelklick geht nur einen Schritt zurück, auch bei gleichzeitigen Anfragen, und beide Runner
+  wiederholen ihn nach einem Netzfehler. Führt «Zurück» aus einem Unter-Ablauf, zeigen
   beide Runner den Eltern-Ablauf (Angular: Ausgang `instanceChange`).
 - **Formulare ohne JavaScript (#45):** Eine abgelehnte Datei hält «Abbrechen» nicht mehr auf, und
   ein Doppelklick speichert eine Datei nur einmal.
+- **Sperre (#45):** Port `InstanceLockInterface`; `DatabaseWorkflowRepository` erfüllt ihn. Ereignis,
+  «Zurück» und Abbruch sperren damit auch ohne Freigaben gegeneinander.
+- **Fehlermeldungen (#45):** Eigene Meldung bei abgelaufener Sitzung (419) in Client und Elementen.
 - **Release (#45):** Ein neuer Lauf überspringt bereits veröffentlichte npm-Pakete.
 - **Doku (#45):** ADR 19 (Client-Architektur 4.x: Web Components mit Lit, Angular-Wrapper,
   Formulare ohne JavaScript).

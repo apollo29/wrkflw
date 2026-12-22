@@ -79,6 +79,9 @@ final class Uploads implements FormUploadInterface
   räumt die Host-App auf.
 - Darf ein Knopf Pflichtfelder überspringen (`skipRequired`, etwa «Abbrechen»), hält ihn eine
   abgelehnte Datei nicht auf; sie fehlt dann.
+- Treffen zwei Absendungen exakt gleichzeitig ein, kann `store()` für dieselbe Datei zweimal laufen;
+  die Eingabe wirkt einmal. Dateien, die in keinem Durchlauf stehen, räumt die Host-App auf, etwa
+  mit einem täglichen Job.
 - Ohne `FormUploadInterface` steht am Feld nur ein Hinweis; ein Pflichtfeld lässt sich dann nicht
   ausfüllen.
 
