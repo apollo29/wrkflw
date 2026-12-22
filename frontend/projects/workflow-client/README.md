@@ -1,6 +1,6 @@
 # @apollo29/workflow-client
 
-Angular-Client der Workflow-Engine v3: Übersicht, Editor, Instanzen, Vorlagen und
+Angular-Client der Workflow-Engine 4.x: Übersicht, Editor, Instanzen, Vorlagen und
 Datenquellen. Veröffentlicht in GitHub Packages (Tag `client-vX.Y.Z`). Standalone,
 zoneless, Signals; Angular ≥ 22.2.
 
@@ -14,10 +14,11 @@ zoneless, Signals; Angular ≥ 22.2.
 ```
 
 ```bash
-npm install @apollo29/workflow-client@^3.7.0
+npm install @apollo29/workflow-client@^4.0.0
 ```
 
-Umstieg von 1.x: `docs/migration-v3.md`, Kapitel 6.
+Client und Engine gehören zur selben Hauptversion; beide zusammen aktualisieren. Umstieg von 3.x:
+`docs/migration-v4.md` im Repository, Kapitel 7; von 1.x zuerst `docs/migration-v3.md`, Kapitel 6.
 
 ## Einbinden
 

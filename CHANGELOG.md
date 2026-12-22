@@ -7,311 +7,173 @@ HTTP-API ist eine neue Hauptversion (Q-10).
 
 Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 
-## [Unreleased 4.0]
+## [4.0.0] – 2026-12-22
 
-Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
-[`docs/migration-v4.md`](docs/migration-v4.md).
+Die Engine läuft jetzt in jeder PHP-App, nicht nur mit Slim: Laravel 13 meldet sie selbst an, die Oberfläche
+gibt es als Web Components ohne Framework, und Abläufe kennen Freigaben. Slim und Angular werden weiter
+unterstützt.
 
-### Geändert (Bruch)
+**Von 3.x her sind Anpassungen nötig.** Schritt für Schritt und mit Rückweg:
+[Migrationsleitfaden](https://github.com/apollo29/wrkflw/blob/v4.0.0/docs/migration-v4.md).
 
-- **Paket, Kern ohne Slim (#42, ADR 16):** `slim/slim` und `slim/psr7` sind keine
-  Abhängigkeiten mehr, sondern stehen unter `suggest` (Untergrenzen über `conflict`). Der
-  Kern installiert sich ohne `slim/*` und ohne PSR-7, etwa in Laravel 13. Slim-Hosts
-  verlangen Slim selbst (`composer require slim/slim slim/psr7`).
-- **REST-API als Adapter (#42):** Zugriff (401/403, Admin-Bereiche, Guard), Prüfung der
-  Eingaben und Fehlerformat (ADR 11) liegen in der framework-freien Anwendungsschicht
-  `WorkflowEngine\Api`; der Slim-Adapter (`WorkflowEngine\Http\ApiFactory`) übersetzt
-  nur noch PSR-7 ⇄ DTO. Routen und Antworten (`docs/openapi.yaml`) sind unverändert.
-- **Verwaltung nur mit Admin-Recht (#83, ADR 11):** Setzt der Host keinen Guard, antwortet die REST-API Personen
-  ohne Admin-Recht mit 403, ausser bei Start, Durchlauf, Seitenvorlage und Freigaben
-  (`Routes::WITHOUT_ADMIN`). Bisher durfte jede angemeldete Person Abläufe und Vorlagen ändern, alle Durchläufe
-  auflisten und abbrechen. Auch den Verlauf sehen ohne Guard nur Admins. Mit Guard entscheidet weiterhin er allein. `ApiFactory::create()` nimmt neu auch einen
-  Guard. Umstieg: Leitfaden, Kapitel 1.
-- **Unlesbare Anfragen ergeben 422 (#88):** Schreibende Routen lehnen einen Body ab, der kein JSON-Objekt ist oder in
-  einem bekannten Feld den falschen Typ trägt, statt ihn still als leer oder das Feld als fehlend zu behandeln. Die
-  Antwort nennt die Felder, nie den Inhalt; Rechte gelten zuerst. HTML-Formulare nimmt der Slim-Adapter nicht mehr als
-  Body. Neu: `ApiRequest::decodeBody()` für eigene Adapter. Umstieg: Leitfaden, Kapitel 1.
-- **Entfallen (#42):** die Controller in `WorkflowEngine\Http`, `AccessMiddleware`,
-  `RequireAdminMiddleware`, `RouteGuardMiddleware`, die Lesehilfen in `JsonIo` und das
-  Request-Attribut `wf.access`. `ConflictException` und `RequestValidationException`
-  liegen in `WorkflowEngine\Api`.
-- **Ablage über den Query-Builder (#43, ADR 17):** Neue Abhängigkeit `illuminate/database`
-  (^12 oder ^13, ohne `laravel/framework`). Die Ablage schreibt kein SQL mehr von Hand; die
-  Klassen heissen `Database*` und nehmen eine `Illuminate\Database\Connection` (in Laravel
-  die der App). `SchemaMigrator` nimmt eine `Connection` (oder ein `\PDO`); die
-  Schema-Pfade aus 3.x entfallen. `migrate()` liefert `['schema']` statt `['schema.sql']`
-  und Migrationsnamen ohne `.sql`.
-- **Entfallen (#43):** `backend/schema.sql` und `backend/migrations/*.sql`. Schema und
-  Migrationen stehen im Schema-Builder (`Persistence\Schema\{Tables,Migrations}`);
-  `bin/migrate.php` legt an bzw. hebt 2.x- und 3.x-Datenbanken (3.x: nur, was 4.0 neu dazubringt).
-- **Laravel 12 (#46):** Die Engine lässt sich nur noch ab Laravel 13 installieren (`conflict`). Die
-  Laravel-Integration meldet sich selbst an; wer 4.0 schon selbst verdrahtet hat, beachtet
-  `docs/laravel.md`. Ohne Laravel ändert sich nichts.
-- **Neue Enum-Fälle (#50):** `InstanceStatus::Rejected`, `StepType::Approval` und drei Fälle in
-  `HistoryKind`; ein `match` ohne `default` in der Host-App muss sie kennen.
-- **REST-API (#50):** `POST /workflows/{def}/instances` entfernt Schlüssel mit `__` aus
-  `context`; sie gehören der Engine.
+### Was zu tun ist
 
-- **Eigene Ablage der Vorlagen (#45):** `TemplateRepositoryInterface` verlangt `createTemplate()` und
-  `replaceTemplate()` (Migrationsleitfaden Kapitel 6).
-- **Eigene Ablage der Definitionen (#45):** `DefinitionRepositoryInterface` verlangt `saveIf()`
-  (Kapitel 6).
-- **Angular-Client, Runner (#45, ADR 19):** `<wf-workflow-runner>` zeigt `<wf-runner>` aus
-  `@apollo29/workflow-elements` an. Selektor, Eingabe und Ausgaben bleiben; eigenes CSS und Tests, die in den
-  Runner greifen, sind anzupassen (Migrationsleitfaden Kapitel 7).
-- **Angular-Client, Übersicht und Vorlagen (#45, ADR 19):** `<wf-workflow-overview>` und
-  `<wf-template-manager>` zeigen `<wf-overview>` und `<wf-templates>`. Exporte, Routen und Adressen bleiben;
-  eigenes CSS und eigene Tests für ihren Inhalt anpassen (Migrationsleitfaden Kapitel 7).
-- **Angular-Client, Editor (#45, ADR 19):** `<wf-workflow-editor>` zeigt `<wf-editor>`. Er bearbeitet damit
-  Freigaben und heikle Felder und fragt, bevor er eine fremde Änderung ersetzt. Eigenes CSS und eigene Tests
-  für seinen Inhalt anpassen (Migrationsleitfaden Kapitel 7).
-- **Angular-Client, Instanzen (#76, ADR 19):** `<wf-instance-list>` zeigt `<wf-instances>`. Selektor, Route und
-  `?status=…` bleiben; eigenes CSS und eigene Tests für den Inhalt anpassen (Migrationsleitfaden Kapitel 7).
-- **Angular-Client, Veröffentlichungen (#76, ADR 19):** `<wf-publications>` zeigt `<wf-publication-manager>`.
-  Selektor, Route und `?name=…` bleiben; eigenes CSS und eigene Tests für den Inhalt anpassen
-  (Migrationsleitfaden Kapitel 7).
-- **Veraltet (#45):** `EditorStore` und `WfHtmlEditor` im Angular-Client; sie entfallen in 5.0. `EditorStore`
-  schützt nicht vor fremden Änderungen.
+1. **Alle:** Datenbank sichern, Engine und Client zusammen aktualisieren, `bin/migrate.php` ausführen (in Laravel
+   `php artisan migrate`). Von 3.7.0 her kommt eine Tabelle dazu, bestehende ändern sich nicht.
+2. **Slim-Apps:** Slim im selben Aufruf nennen, sonst entfernt Composer es:
+   `composer require apollo29/workflow-engine:^4.0 slim/slim:^4.14 slim/psr7:^1.7`
+3. **REST-API ohne Guard:** Prüfen, wer Admin-Recht hat. Alle anderen bekommen auf Verwaltungs-Routen neu 403.
+4. **Eigene Clients der REST-API:** JSON mit `Content-Type: application/json` und den richtigen Typen schicken.
+5. **Eigener Code:** neue Enum-Fälle ergänzen, eigene Ablagen für Vorlagen und Definitionen erweitern.
+6. **Angular-Apps:** eigenes CSS und eigene Tests anpassen, die in das Innere der Seiten greifen.
+
+Der übrige PHP-Code aus 3.x läuft weiter; veraltete Namen bleiben bis 5.0.
+
+### Was bricht
+
+**Installation**
+
+- **Slim kommt nicht mehr mit (#42, ADR 16).** `slim/slim` und `slim/psr7` stehen unter `suggest`, mit Untergrenzen
+  4.14 und 1.7. Leitfaden, Kapitel 1.
+- **Neue Abhängigkeit `illuminate/database` 12 oder 13 (#43, ADR 17),** ohne `laravel/framework`. Sie verlangt die
+  PHP-Erweiterungen `ctype`, `filter` und `mbstring`.
+- **Laravel erst ab 13 (#46).** Laravel 12 lehnt Composer ab. In Laravel meldet sich die Integration selbst an
+  und trägt Migrationen, Scheduler und Routen ein; wer die Engine schon selbst verdrahtet hat, liest zuerst
+  [`docs/laravel.md`](https://github.com/apollo29/wrkflw/blob/v4.0.0/docs/laravel.md).
+- **Untergrenzen:** PHP 8.4, Symfony 7.4 oder 8, MariaDB 10.6 und Angular 22.2 bleiben. MySQL neu ab 8.4.
+
+**REST-API**
+
+- **Verwaltung nur mit Admin-Recht (#83, ADR 11).** Ohne Guard der Host-App bekommen Personen ohne Admin-Recht 403,
+  ausser bei Start, einzelnem Durchlauf, Seitenvorlage und Freigaben (`Routes::WITHOUT_ADMIN`). Bisher durfte jede
+  angemeldete Person Abläufe und Vorlagen ändern und fremde Durchläufe abbrechen. Auch den Verlauf sehen ohne
+  Guard nur Admins. Mit Guard entscheidet weiterhin er. `ApiFactory::create()` nimmt neu auch einen Guard.
+- **Unlesbare Anfragen ergeben 422 (#88).** Das gilt für einen Body, der kein JSON-Objekt ist, für HTML-Formulare und für
+  bekannte Felder mit falschem Typ, etwa `subjectId: 5` statt `"5"`. Bisher galten sie still als leer oder fehlend.
+- **`context` beim Start (#50):** Schlüssel mit `__` entfernt die API; sie gehören der Engine.
+
+**PHP**
+
+- **Neue Enum-Fälle (#50):** `InstanceStatus::Rejected`, `StepType::Approval`, `ValidationCode::ApprovalInvalid` und drei
+  in `HistoryKind`. Ein `match` ohne `default` muss sie kennen.
+- **Eigene Ablagen (#45):** `TemplateRepositoryInterface` verlangt `createTemplate()` und `replaceTemplate()`,
+  `DefinitionRepositoryInterface` verlangt `saveIf()`. Leitfaden, Kapitel 6.
+- **Überlappende Einreichungen (#50):** `handleEvent()` wirft `InvalidStateException` (API: 409), wenn der Durchlauf
+  unterdessen weitergegangen ist, statt ihn zurückzusetzen.
+- **Entfallen (#42):** Controller, `AccessMiddleware`, `RequireAdminMiddleware`, `RouteGuardMiddleware` und die
+  Lesehilfen von `JsonIo` in `WorkflowEngine\Http`, dazu das Request-Attribut `wf.access`. `ConflictException` und
+  `RequestValidationException` liegen neu in `WorkflowEngine\Api`.
+- **Entfallen (#43):** `backend/schema.sql` und `backend/migrations/*.sql`. `SchemaMigrator` ignoriert die
+  Pfade aus 3.x; `migrate()` und `appliedMigrations()` nennen die Migrationen ohne `.sql`.
+- **`Version::API` ist 4.** `isCompatibleEngine()` im Client nimmt nur noch eine Engine 4.x an.
+
+**Definitionen**
+
+- **`options` an Feldern hat eine feste Bedeutung (#45):** Beschriftungen zu Werten. Ein einfacher Text in einer Liste
+  gehört zum Wert seiner Position; aus `["Rot", "Blau"]` wird `[{"value": "Rot"}, {"value": "Blau"}]`.
+  Leitfaden, Kapitel 5.
+
+**Angular-Client**
+
+- **Alle Seiten zeigen Web Components (#45, #76, ADR 19).** Selektoren, Eingaben, Ausgaben, Routen und Adressen bleiben.
+  Der Inhalt steht im Shadow DOM: Eigenes CSS wirkt nur noch über `--wfb-*` und `::part`, `data-testid` darin entfällt.
+  Mit Trusted Types braucht es zusätzliche Policies. Leitfaden, Kapitel 7.
+- **Seitenvorlagen im Runner** bereinigt DOMPurify mit engerer Liste; `class`, `video`, `audio` und `picture` entfallen.
+- **Runner:** `refresh()` nimmt keine ID mehr, `upload()` entfällt.
+- **Entfallene Exporte:** `PLACEHOLDER_NAME`, `TEMPLATE_ID_PATTERN`, `editorContent`, `safeHref`, `safeImageSrc`.
+- **Erweiterte Typen:** `InstanceStatus` kennt `'rejected'`, `StepType` kennt `'approval'`.
 
 ### Neu
 
-- **Laravel-Integration, Fundament (#46, ADR 20):** Das Paket meldet sich in Laravel 13 selbst an und bringt
-  Konfiguration (`config/wrkflw.php`), Ablage auf der Verbindung der App, Migrationen, die Kommandos
-  `wrkflw:run`, `wrkflw:migrate` und `wrkflw:rotate-secrets` samt Scheduler, Mails über die Queue und
-  Zugangsdaten mit dem `APP_KEY` mit. `start()` in einer offenen Transaktion der App läuft erst nach dem
-  Commit; Ereignisse, Entscheide und Abbrüche lehnt die Engine dort ab. Anleitung: `docs/laravel.md`.
-- **Laravel-Integration, API und Rechte (#46, ADR 20):** Die REST-API liegt unter `/wrkflw/api`. Rechte setzt
-  die App mit den Gates `wrkflw.admin`, `wrkflw.start`, `wrkflw.view` und `wrkflw.continue`. Ohne Regel ist die
-  Verwaltung und jeder Start gesperrt; einen Durchlauf sieht und bearbeitet nur, wer ihn gestartet hat, andere
-  bekommen 404.
-- **Laravel-Integration, Oberfläche (#46, ADR 20):** Blade-Komponenten für alle Elemente (`<x-wrkflw::runner>`,
-  `<x-wrkflw::editor>`, `<x-wrkflw::admin-nav>` …) und `<x-wrkflw::scripts>` für den `<head>`. Die Skripte liegen fertig im Paket
-  (`vendor:publish --tag=wrkflw-assets`), ohne Node, Import-Map und Inline-Skript; Nonce und Turbo sind
-  berücksichtigt. Dazu Formulare ohne JavaScript im Layout der App, Datei-Upload und eigene Texte (`forms`, `files`,
-  `messages`). Seitenvorlagen brauchen dort `symfony/html-sanitizer`. Anleitung: `docs/laravel.md`.
-- **Upload für den Runner (#46):** `StepForms::upload()` nimmt eine einzelne Datei an und liest die Datei-Prüfung aus der
-  Definition.
-- **Wer hat gestartet (#46):** `WorkflowEngine::start()` und `prepareStart()` nehmen `startedBy`,
-  `WorkflowInstance::startedBy()` nennt die Actor-ID. Die REST-API setzt sie selbst. `WorkflowApi` nimmt eine
-  Funktion `report` für Fehler, die zu 500 werden.
-- **Laravel-Integration, Beispiel und Abnahme (#46):** `laravel/example` ist eine kleine App mit Formular in Blade,
-  Wartezeit über den Scheduler und Mail über die Queue. `tools/laravel-app.sh` setzt sie in eine frische
-  Laravel-13-App; die CI spielt den Ablauf ohne JavaScript und im Browser durch.
-- **Bestätigung nach dem Absenden (#46):** Darf eine Person den Durchlauf nach dem eigenen Absenden nicht mehr sehen,
-  zeigen `<wf-runner>` und die Formulare ohne JavaScript in Laravel «Gespeichert» statt «Nicht gefunden». Neue Texte
-  `runner.sent.title` und `runner.sent.text`; eigene Hosts nutzen `StepForms::sent()` und `wasSent()`.
-- **Person entfernen (#46, ADR 21):** `ActorEraser::forget()`, in Laravel `php artisan wrkflw:forget user:7`, entfernt
-  eine gelöschte Person aus Durchläufen, Verlauf, Freigaben und Protokoll: Die startende Person entfällt, sonst
-  stehen ein Pseudonym und «Gelöschte Person». Kommentare nur auf Wunsch. Eigene Ablagen erfüllen dafür
-  `ActorEraserInterface`. Umstieg: Leitfaden, Kapitel 8.
-- **Laravel, ID der Person (#46):** Die Vorgabe besteht aus dem Morph-Namen des Benutzermodells und dem Schlüssel
-  (`user:7` mit Morph-Map, sonst `App\Models\User:7`). Zwei Benutzertabellen teilen sich keine ID mehr. Kann
-  eine Person zwei IDs oder eine ID zwei Personen haben, lehnt die Integration ohne eigenen `actor` ab.
-- **Start in zwei Teilen (#46):** `WorkflowEngine::prepareStart()` legt einen Durchlauf an, ohne eine
-  Aktion auszuführen; `continueStart()` lässt ihn nach dem Commit laufen. So kann eine Host-App in ihrer
-  eigenen Transaktion starten, ohne dass Mails vor dem Commit hinausgehen. `start()` bleibt unverändert.
-- **Freigaben im Angular-Client (#45, ADR 18, 19):** `workflowApprovalRoutes`, `<wf-my-approvals>`,
-  `<wf-approval-detail>`, `WorkflowApi.approvals` und die Einstellungen `fileUrl` und `fileOrigins`
-  (ohne sie werden Dateien nur auf der eigenen Herkunft verlinkt). Die Angular-Demo zeigt sie unter
-  `/freigaben`, mit Auswahl der Person.
-- **Öffentliche API des Clients (#45):** `npm run api:check` vergleicht Exporte, Selektoren, Ein- und
-  Ausgaben, Routen und CSS-Variablen mit `public-api.txt`, auch in der CI.
-- **`<wf-runner>` (#45):** Methoden `send()`, `back()` und `focus()`.
-- **Seitenvorlagen (#45):** `HtmlSanitizerInterface` nennt die erlaubten Elemente und Attribute, dieselben
-  wie in `<wf-runner>`; anwenden muss sie die Host-App. Links bekommen immer `rel="noopener"`.
-- **Freigaben (#50, ADR 18):** Schrittart `approval` mit Rolle und Frist, in höchstens zwei
-  Stufen (einstellbar am `DefinitionValidator`). `WorkflowEngine::approve()` und `reject()`
-  sperren den Durchlauf, sind bei Doppelklick ohne Wirkung und setzen Rolle und
-  Vier-Augen-Prinzip durch: Wer eingereicht oder eine andere Stufe entschieden hat, darf nicht.
-  Rollen liefert die Host-App (`ApproverResolverInterface`). Ablehnen beendet den Durchlauf mit
-  dem neuen Status `rejected`. Entscheide stehen in Verlauf und Protokoll.
-- **Freigaben, API (#50):** `GET /approvals`, `GET /approvals/{id}`,
-  `POST /approvals/{id}/approve` und `/reject`; Fehlercode `approval_denied`; `approvals` in
-  `/capabilities`. Die Routen gibt es nur, wenn die Engine ein `ApprovalGate` hat.
-- **Freigaben, Datenschutz (#50):** Werte von Feldern mit `sensitive: true` gibt die API nicht
-  aus, auch nicht über verknüpfte Abläufe. Person und Kommentar eines Entscheids zeigt der
-  Verlauf nur Berechtigten; fremde Freigaben antworten mit 404.
-- **Überlappende Einreichungen (#50):** `handleEvent()` setzt einen unterdessen weitergeführten
-  Durchlauf nicht mehr zurück, sondern meldet 409.
-- **Freigaben, Schema (#50):** Tabelle `wf_approval` (Migration `4.0.0-001-approval`).
-- **Freigaben, Muster und Erweiterung (#50):** `FormWithApproval` erzeugt «Formular mit
-  Freigabe»; `ApprovalListenerInterface` meldet Anfrage und Entscheid (für Mails).
-- **Client (#50):** kennt den Status `rejected` und die Verlaufseinträge der Freigaben.
-- **Doku (#50):** `docs/freigaben.md`, ADR 18, Migrationsleitfaden Kapitel 4.
-- **Vertrag der Schritt-UI (#45):** `docs/schema/step-ui.v1.json` (JSON Schema, Version 1.0)
-  beschreibt `ui`, Felder, aktuellen Schritt, Ereignisse, abgelehnte Eingaben und Freigaben;
-  Bedeutung und Regeln in `docs/schritt-ui.md`. Tests halten API und Editor dagegen.
-  `docs/openapi.yaml` verweist darauf; die API selbst ist unverändert.
-- **Web Components (#45):** Paket `@apollo29/workflow-elements` mit `<wf-runner>`: ein Durchlauf
-  für Endnutzer ohne Framework, als fertiges ESM-Bundle (npm und GitHub-Release, mit SHA-256).
-  Einstellungen über `configureWorkflowElements()`, Ereignisse `wf-step-change` und
-  `wf-finished`, Gestaltung über `--wfb-*` und `::part`; läuft mit Turbo und strenger CSP.
-- **Formulare ohne JavaScript (#45):** `WorkflowEngine\Form\StepForms` zeigt Schritte als
-  HTML-Formulare und nimmt sie an, mit denselben Prüfungen wie die REST-API. CSRF-Schutz
-  (Pflicht), Upload, Bereinigung von Seitenvorlagen und das Aussehen liefert die Host-App über
-  Schnittstellen. Anleitung: `docs/formulare-ohne-javascript.md`.
-- **Runner (#45):** Anzeigefelder zeigen die Beschriftung aus `options`. An einer Freigabe steht
-  «Wartet auf eine Freigabe» statt «Wartet auf einen Unter-Ablauf».
-- **Vertrag, `options` (#45):** Ein einfacher Text in einer Liste gehört zum Wert seiner Position.
-  Damit bleibt `{"0": "Nein", "1": "Ja"}` eindeutig, das die API als `["Nein", "Ja"]` ausgibt.
-- **Freigaben, Oberfläche (#45):** `<wf-approvals>` («Meine Freigaben») und `<wf-approval>`
-  (eingereichte Angaben, frühere Entscheide, Entscheid mit Rückfrage und Kommentar). Wer
-  entscheiden darf und was verborgen bleibt, bestimmt der Server. Ereignis `wf-approval-decided`;
-  Adressen eingereichter Dateien liefert die Host-App mit `fileUrl`.
-- **Editor ohne Angular (#45, ADR 19):** `<wf-editor>` mit eigenem Einstieg `wf-editor.js`: Ablauf,
-  Schritte aller Arten, Felder, Übergänge, JSON-Ansicht und Schreibschutz für ältere Versionen.
-  Neu gegenüber dem Angular-Editor: Freigaben anlegen (Rolle, Frist), heikle Felder markieren,
-  Beschriftungen (`options`) ansehen. Eine vergebene ID überschreibt er nicht,
-  und vor dem Ersetzen einer fremden Änderung fragt er.
-  Felder und Übergänge lassen sich mit Knöpfen umordnen, auch nur mit der Tastatur.
-- **Instanzen ohne Angular (#76, ADR 19):** `<wf-instances>` mit eigenem Einstieg `wf-admin.js` für die
-  Verwaltung, ohne TipTap: Filter nach Status, Verlauf und Abbrechen mit Rückfrage. Braucht das
-  Admin-Recht oder einen Guard, der die Routen freigibt (#83). Ereignis `wf-instances-change`.
-- **Veröffentlichungen ohne Angular (#76, ADR 19):** `<wf-publication-manager>` in `wf-admin.js`: anlegen,
-  Startangaben festlegen, Adresse kopieren, löschen, mit Schutz vor ungespeicherten Änderungen. Ereignis
-  `wf-publication-change`.
-- **Datenquellen ohne Angular (#76, ADR 19):** `<wf-source-manager>` in `wf-admin.js` mit Verbindungen,
-  Datenmodellen, Endpunkten und Triggern: Verbindung testen, Zugangsdaten ersetzen, Beispiel abrufen, Trigger
-  prüfen, Verwendung und Protokoll. Zugangsdaten zeigt es nie, nur ob welche hinterlegt sind. Ereignis
-  `wf-source-change`. Die Seite im Angular-Client nutzt es; öffentliche API und Adressen bleiben.
-- **Datenquellen, Fehler behoben (#76):** Wer in ein neues Feld «id2» tippte, verschob damit das ID-Feld des
-  Modells. Lassen sich die Modelle nicht laden, macht Speichern aus Zahlen in Trigger-Bedingungen keinen Text
-  mehr. Lässt sich der Startkontext nicht laden, steht das da, statt «erwartet keine Eingaben».
-- **Navigation der Verwaltung ohne Angular (#76, ADR 19):** `<wf-admin-nav>` in `wf-admin.js`, gewöhnliche Links
-  zu den Seiten des Hosts; nicht eingerichtete Teile lässt es weg. Die Demo ohne Framework (`backend/demo/host`)
-  zeigt damit die ganze Verwaltung. Das Skript für Laravel lädt sie mit, und «Zurück» führt dort bei den
-  Datenquellen zum vorigen Bereich.
-- **Wechsel der API bei offenen Eingaben (#76):** Zeigt ein Element auf eine andere API (`api-base`, `config`),
-  verwirft es offene Eingaben mit einem Hinweis. Bisher schickte «Speichern» sie an die neue und konnte dort einen
-  gleichnamigen Eintrag ersetzen. Eine offene Rückfrage, etwa zum Löschen, schliesst sich. Neuer Text `state.discarded`.
-- **Rückfrage bei «Zurück» (#76):** Wechselt der Host während der Rückfrage zum offenen Eintrag zurück, schliesst
-  sie sich, und die Eingaben bleiben.
-- **Wechsel während des Speicherns (#76):** Er wartet auf das Ergebnis. Bisher bot die Rückfrage «Verwerfen» an,
-  gespeichert wurde trotzdem. `save()` während eines laufenden Speicherns liefert dessen Ergebnis.
-- **Composer-Paket (#45):** ohne `backend/demo`; die Demo startet nur im Repository.
-- **Demo ohne Framework (#45):** `backend/demo/host`, eine kleine Host-App mit allen Web Components,
-  CSRF-Schutz, strenger Content-Security-Policy und Rechten je Route. Der Seed bringt den Ablauf `spesen`
-  mit zwei Freigaben mit; das Formular gibt es auch ohne JavaScript. Anleitung: `docs/demo.md`.
-- **Kontrast (#45):** `--wfb-primary` ist im dunklen Thema neu `#6a60ee` statt `#6d63f0`, damit weisse
-  Schrift darauf 4,5:1 erreicht.
-- **Abläufe gleichzeitig bearbeiten (#45):** `POST /workflows/{id}` nimmt freiwillig `create` und
-  `revision` wie die Vorlagen (409 `exists` bzw. `stale`); Definitionen nennen ihre `revision`.
-- **Übersicht und Vorlagen (#45):** `<wf-overview>` (Suche, Status, ältere Versionen ansehen und
-  entfernen) und `<wf-templates>` (Vorlagen mit HTML-Editor, Vorschau und Verwendung). Letzteres hat
-  einen eigenen Einstieg `wf-templates.js`, weil der Editor gross ist. Beide laufen unter strenger
-  Content-Security-Policy. Neue Einstellung `uploadImage`, Ereignis `wf-template-change`.
-- **HTML-Editor (#45):** Die Ausrichtung geht im Angular-Client unter strenger
-  Content-Security-Policy beim Laden nicht mehr verloren.
-- **HTML-Editor, Baustein «Button» (#45):** Eine gespeicherte oder eingefügte Adresse mit
-  `javascript:` wird zu `#`; bisher lief sie beim Klick im Editor, wenn die Policy des Hosts es
-  zuliess. Ein Button bleibt beim nächsten Öffnen ein Button statt eines einfachen Links.
-  Bilder mit `javascript:` oder `data:` entfallen beim Lesen.
-- **Vorlagen (#45):** Lädt die Verwendung nicht, steht das da, auch in der Rückfrage beim Löschen;
-  bisher hiess es «von keinem Workflow verwendet».
-- **Vorlagen, gleichzeitig bearbeitet (#45):** `POST /templates/{id}` kennt `create` (409 `exists`
-  bei vergebener ID) und `revision` (409 `stale`, wenn jemand die Vorlage geändert oder gelöscht hat);
-  ohne beides bleibt es beim Ersetzen. `<wf-templates>` und der Angular-Client überschreiben damit
-  nichts mehr ungefragt. Dieselbe Anfrage zu wiederholen ist gefahrlos.
-  Die offene Vorlage in der Liste nochmals zu wählen, lädt ihren aktuellen Stand.
-- **Barrierefreiheit (#45):** Das Inhaltsfeld des HTML-Editors nennt Screenreadern seinen Namen,
-  und `--wfb-text-muted` ist im hellen Thema etwas dunkler (Kontrast mindestens 4,5:1).
-- **Doku (#45):** Migrationsleitfaden Kapitel 5 zur festen Bedeutung von `options`.
-- **«Zurück» (#45):** `goBack()` und `POST /instances/{id}/back` nehmen einen Idempotenz-Schlüssel;
-  ein Doppelklick geht nur einen Schritt zurück, auch bei gleichzeitigen Anfragen, und beide Runner
-  wiederholen ihn nach einem Netzfehler. Führt «Zurück» aus einem Unter-Ablauf, zeigen
-  beide Runner den Eltern-Ablauf (Angular: Ausgang `instanceChange`).
-- **Formulare ohne JavaScript (#45):** Eine abgelehnte Datei hält «Abbrechen» nicht mehr auf, und
-  ein Doppelklick speichert eine Datei nur einmal.
-- **Sperre (#45):** Port `InstanceLockInterface`; `DatabaseWorkflowRepository` erfüllt ihn. Ereignis,
-  «Zurück» und Abbruch sperren damit auch ohne Freigaben gegeneinander.
-- **Fehlermeldungen (#45):** Eigene Meldung bei abgelaufener Sitzung (419) in Client und Elementen.
-- **Release (#45):** Ein neuer Lauf überspringt bereits veröffentlichte npm-Pakete. Das Paket der
-  Web Components enthält die Lizenztexte der mitgelieferten Bibliotheken.
-- **Release:** Scheitert der Vergleich der Versionen, bricht der Lauf ab, statt das Release als «Latest» zu markieren.
-- **Doku (#45):** ADR 19 (Client-Architektur 4.x: Web Components mit Lit, Angular-Wrapper,
-  Formulare ohne JavaScript).
+**Freigaben (#50, #45, ADR 18)** – [Anleitung](https://github.com/apollo29/wrkflw/blob/v4.0.0/docs/freigaben.md)
 
-- **API (#42):** `WorkflowApi` (Routen, `handle()`), Eingabe-DTO `ApiRequest`,
-  Ergebnis-DTO `ApiResult`, Fehlerobjekt `ApiError` (mit `fromThrowable()`), Routentabelle
-  `Routes`/`Route`, Handler je Bereich in `WorkflowEngine\Api\Handler`. Damit kann ein
-  Host ohne Slim (Laravel, #46) die Endpunkte über eigene Routen anbieten.
-- **API (#42):** `WorkflowEngine\Http\AccessResolverInterface`, der PSR-7-Port des
-  Adapters (bisher in `Contracts`).
-- **CI (#42):** Schritt «Kern ohne Slim» im Backend-Job (eine Kombination, Scope `fast`
-  und `full`): `tools/check-core.sh` entfernt `slim/*` aus einer Kopie und lässt PHPStan
-  (`phpstan-core.neon`) und PHPUnit (`phpunit-core.xml`) über den Kern laufen. Der Job
-  «Laravel 13» prüft, dass kein `slim/*` mitkommt, und lädt die API-Schicht.
-- **Doku:** ADR 16 (Kern ohne Slim, Paketschnitt), Nachträge zu ADR 1 und 11,
-  Migrationsleitfaden 3.x → 4.0 (Kapitel 1).
-- **Ablage (#43):** `DatabaseConnection` (`create()` über Capsule, `fromDsn()`, `fromPdo()`)
-  für Hosts ohne Laravel. Unterstützt sind MariaDB ≥ 10.6, MySQL ≥ 8.4 und SQLite.
-  `ClaimStrategy`: SKIP LOCKED auf MariaDB/MySQL, sonst «Vergleichen und Setzen» (ADR 4,
-  Nachtrag).
-- **Ablage (#43):** Test `NoRawSqlTest` verhindert neues Roh-SQL in `backend/src`;
-  `ClaimDueInstancesTest` prüft parallele Läufer in getrennten Prozessen.
-- **CI (#43):** Integrationstests zusätzlich gegen SQLite (Schritt im Backend-Job); die
-  kleine Datenbank-Kombination ist jetzt MariaDB 10.6. `tools/check-core.sh` prüft, dass aus
-  Laravel nur `illuminate/database` und seine Abhängigkeiten mitkommen. Der Job «Laravel 13»
-  legt das Schema über die App-Verbindung an.
-- **Doku:** ADR 17 (Ablage über Query-Builder), Nachtrag zu ADR 4, Migrationsleitfaden
-  Kapitel 2.
-- **Schema (#44):** Das Tabellen-Präfix ist einstellbar (`Persistence\Schema\TableNames`,
-  Standard `wf_`): letztes, optionales Argument von `SchemaMigrator` und den Klassen
-  `Database*`, `WF_TABLE_PREFIX` für `bin/`.
-- **Schema (#44):** Ein Host kann die Migrationen in seinen Ablauf einreihen:
-  `SchemaMigrator::migrate($name)` hebt bis und mit einer Migration, `pending()` nennt die
-  fehlenden. Die CI prüft das mit `php artisan migrate` in Laravel 13.
-- **Schema (#44):** 2.x- und 3.x-Stände lassen sich auch auf SQLite heben; die Tests prüfen
-  auf allen drei Datenbanken, dass jeder Wert erhalten bleibt.
-- **Doku (#44):** Nachtrag zu ADR 17, Migrationsleitfaden Kapitel 3.
+- Schrittart `approval` mit Rolle und Frist, in bis zu zwei Stufen. Wer eingereicht oder eine andere Stufe
+  entschieden hat, darf nicht freigeben (Vier-Augen-Prinzip). Ablehnen beendet den Durchlauf mit dem Status `rejected`.
+- `WorkflowEngine::approve()` und `reject()`, Routen unter `/approvals`, `FormWithApproval` als Muster,
+  `ApprovalListenerInterface` für Mails. Rollen liefert die Host-App (`ApproverResolverInterface`).
+- Oberflächen: `<wf-approvals>` und `<wf-approval>`, in Angular `workflowApprovalRoutes`.
+- Werte von Feldern mit `sensitive: true` gibt die API nur noch im offenen Formular aus, das sie abfragt.
+
+**Laravel 13 (#46, ADR 20)** – [Anleitung](https://github.com/apollo29/wrkflw/blob/v4.0.0/docs/laravel.md)
+
+- Ablage auf der Verbindung der App, Migrationen, `wrkflw:run` im Scheduler, Mails über die Queue, Zugangsdaten mit dem
+  `APP_KEY`. `start()` in einer offenen Transaktion läuft erst nach dem Commit.
+- REST-API unter `/wrkflw/api` mit den Gates `wrkflw.admin`, `wrkflw.start`, `wrkflw.view` und `wrkflw.continue`. Ohne
+  Regel sind Verwaltung und Start gesperrt, und einen Durchlauf sieht nur, wer ihn gestartet hat.
+- Blade-Komponenten für alle Elemente, ohne Node-Build; Formulare ohne JavaScript im Layout der App. Eine
+  Beispiel-App liegt in `laravel/example`.
+
+**Oberfläche ohne Framework (#45, #76, ADR 19)**
+
+- Neues Paket `@apollo29/workflow-elements`: Runner, Freigaben, Übersicht, Editor, Vorlagen, Instanzen,
+  Veröffentlichungen, Datenquellen und Navigation als Web Components. Auf npm und als fertige ESM-Bundles am
+  Release, mit SHA-256; läuft mit Turbo und strenger Content-Security-Policy.
+- Formulare ganz ohne JavaScript: `WorkflowEngine\Form\StepForms`
+  ([Anleitung](https://github.com/apollo29/wrkflw/blob/v4.0.0/docs/formulare-ohne-javascript.md)).
+- Vertrag für eigene Oberflächen: `docs/schema/step-ui.v1.json` und `docs/schritt-ui.md`.
+
+**Editor und Verwaltung**
+
+- Der Editor bearbeitet Freigaben und heikle Felder und zeigt `options`. Felder und Übergänge lassen sich mit der
+  Tastatur umordnen.
+- Haben zwei Personen denselben Workflow oder dieselbe Vorlage offen, fragt die Oberfläche vor dem Ersetzen. Die API
+  nimmt dafür freiwillig `create` und `revision` (409 `exists` und `stale`).
+
+**Engine und API**
+
+- Die REST-API ist framework-frei (`WorkflowEngine\Api\WorkflowApi`, #42); andere Hosts binden sie über eigene
+  Routen ein.
+- Ablage über den Query-Builder (`Database*`, #43), auch auf SQLite; Tabellen-Präfix einstellbar (#44).
+- Start in zwei Teilen, `prepareStart()` und `continueStart()`, für Hosts mit eigener Transaktion (#46).
+- `WorkflowInstance::startedBy()` nennt, wer gestartet hat (#46).
+- Gelöschte Personen entfernen: `ActorEraser::forget()`, in Laravel `wrkflw:forget` (#46, ADR 21).
+- «Zurück» nimmt einen Idempotenz-Schlüssel; ein Doppelklick geht nur einen Schritt zurück (#45).
 
 ### Behoben
 
-- **`api/index.php` (#45):** Eine Bootstrap-Datei darf auch `WorkflowEngine\Http\AccessResolverInterface` liefern.
-  Bisher galt nur der veraltete Name aus `Contracts`; der neue wurde übergangen. Liefert die Datei ein Array, muss
-  es genau `[ApiServices, Resolver]` sein, sonst antwortet jede Anfrage mit 500 `configuration`. Bisher galt bei
-  einem ungültigen Resolver still `WF_API_KEY` oder `WF_API_OPEN`.
-- **Seitenvorlagen ohne JavaScript (#46):** Das Beispiel für `symfony/html-sanitizer` in der Doku schnitt Vorlagen nach
-  20 000 Zeichen still ab. Wer es übernommen hat, ergänzt `withMaxInputLength(-1)`.
-- **Slim-Adapter, vom Host gelesener Body (#88):** Sein Ergebnis gilt auch bei einem eigenen Format; ein Objekt statt eines
-  Arrays ergibt 422 statt still «leer».
-- **`api/index.php`, Fehler in der Bootstrap-Datei (#46):** Gibt sie etwas aus oder scheitert sie, bleibt die
-  Antwort sauberes JSON mit dem richtigen Statuscode. Bisher kam nach einer Ausgabe 200 statt 500, und mit
-  `display_errors=1` standen Pfad und Aufrufliste in der Antwort. Der Grund steht nun nur im Log.
-- **Vorlagen (#45):** Zu lange ID (über 64 Zeichen), Name (255) oder Betreff (1024) ergibt 422 mit
-  Meldung am Feld statt eines Datenbankfehlers. Bestehende Vorlagen bleiben lesbar.
-- **HTML-Editor, Baustein «2 Spalten» (#45):** Bleibt beim nächsten Öffnen zweispaltig, statt zur
-  gewöhnlichen Tabelle mit Rahmen zu werden.
-- **Workflows (#45):** Eine ID über 64 oder ein Name über 255 Zeichen ergibt 422 am Feld statt 500.
-- **Editor (#45):** Beim Speichern gingen `role`, `dueDays` und `ui` einer Freigabe sowie
-  `sensitive` und `options` an Feldern verloren. Ohne `sensitive` hätte die API den Wert danach
-  ausgegeben. Ebenso verschwanden `until` an Timern, `ui` an Hintergrundschritten ohne `public`
-  und alle Angaben, die der Editor nicht kennt; er reicht sie jetzt unverändert durch. Eine im
-  Editor gesetzte Dauer ersetzt `until`; die Engine nimmt `delaySeconds` zuerst, der Ausdruck
-  bliebe sonst wirkungslos stehen.
-- **Schema (#44):** Eine abgebrochene Erstinstallation galt beim nächsten Lauf als
-  2.x-Datenbank und blieb unvollständig; der nächste Lauf legt jetzt die restlichen Tabellen
-  an, samt Indizes und Fremdschlüssel. Auf SQLite läuft jede Migration in einer
-  Transaktion. Ein Abbruch beim Heben von 2.x lässt `updated_at` nicht mehr auf dem Zeitpunkt des Laufs.
-- **`bin/migrate.php`, `bin/rotate-secret-key.php` (#44):** laufen auch aus
-  `vendor/apollo29/workflow-engine/` (der Autoloader des Hosts wurde nicht gefunden).
-- **Hintergrundlauf (#43):** Parallele Läufer auf InnoDB konnten sich beim Belegen mit
-  `SKIP LOCKED` gegenseitig in einen Deadlock bringen; der Lauf brach mit einer Ausnahme ab
-  (nie doppelt belegt). `claimDue()` wiederholt die Transaktion jetzt bis zu fünfmal.
-- **Abbruch (#62):** Ein Abbruch, der Erfolg meldet, gilt jetzt immer. Bisher lief ein Eltern-Ablauf oft
-  weiter, wenn gleichzeitig sein Unter-Ablauf abgebrochen wurde, fertig wurde oder scheiterte; ebenso
-  ein Ablauf, der während einer Aktion abgebrochen wurde (ADR 18, Nachtrag). Das gilt auch, wenn der
-  Host die Engine in seiner eigenen Transaktion aufruft.
-- **Unter-Ablauf (#66):** Endete er, bevor der Eltern-Ablauf auf ihn wartete, blieb dieser dauerhaft stehen.
+- **Abbruch (#62):** Meldet er Erfolg, gilt er. In 3.x lief ein Ablauf weiter, wenn gleichzeitig sein Unter-Ablauf endete
+  oder eine Aktion lief.
+- **Unter-Ablauf (#66):** Endet er sehr früh, bleibt der Eltern-Ablauf nicht mehr stehen. Durchläufe, die schon in
+  3.x stehen geblieben sind, setzt 4.0 nicht fort; Abfrage dazu unter 3.7.0.
+- **Hintergrundlauf (#43):** Ein Deadlock zwischen parallelen Läufen bricht den Lauf nicht mehr ab.
+- **Editor (#45):** `until` an Timern, `ui` an Hintergrundschritten und Angaben, die der Editor nicht kennt, gehen beim
+  Speichern nicht mehr verloren.
+- **Zu lange Angaben (#45):** ID, Name oder Betreff ergeben 422 am Feld statt 500.
+- **`bin/migrate.php` und `bin/rotate-secret-key.php` (#44)** laufen auch aus `vendor/`. Eine abgebrochene
+  Erstinstallation vervollständigt der nächste Lauf.
+- **`api/index.php` (#46):** Scheitert die Bootstrap-Datei oder gibt sie etwas aus, bleibt die Antwort sauberes JSON mit dem
+  richtigen Statuscode, ohne Pfade und Aufrufliste.
+- **Datenquellen (#76):** Ein neues Feld, dessen Name mit dem ID-Feld beginnt, verschiebt dieses nicht mehr.
+- **HTML-Editor (#45):** Die Ausrichtung bleibt auch unter strenger Content-Security-Policy erhalten.
+- **Vorlagen (#45):** Lädt die Verwendung nicht, steht das da, statt «von keinem Workflow verwendet».
+- **Barrierefreiheit (#45):** Kontrast mindestens 4,5:1 in beiden Themen, das Feld des HTML-Editors hat einen Namen.
 
 ### Veraltet
 
-- `WorkflowEngine\Http\{Access,ApiServices,DataSources,Publications}` und
-  `WorkflowEngine\Contracts\AccessResolverInterface`: bleiben bis 5.0 als Unterklassen
-  bzw. Unterschnittstellen der neuen Namen in `WorkflowEngine\Api` und
-  `WorkflowEngine\Http`.
-- `WorkflowEngine\Persistence\Pdo*` (#43): bleiben bis 5.0 als Unterklassen der
-  `Database*`-Klassen und nehmen weiter ein `\PDO`.
+Bleibt bis 5.0:
+
+- `WorkflowEngine\Http\{Access,ApiServices,DataSources,Publications}` → `WorkflowEngine\Api\…`;
+  `WorkflowEngine\Contracts\AccessResolverInterface` → `WorkflowEngine\Http\AccessResolverInterface`.
+- `WorkflowEngine\Persistence\Pdo*` → `Database*`.
+- Angular: `EditorStore` und `WfHtmlEditor`. `EditorStore` schützt nicht vor fremden Änderungen.
+
+### Bekannte Grenzen
+
+- Wem ein Durchlauf gehört, prüft in Slim und eigenen Adaptern die Host-App: Wer eine ID kennt, kann ihn sonst
+  lesen und absenden. In Laravel erledigt das die Integration.
+- Eine Aktion kann nach einem Absturz zweimal laufen. Mails und API-Aufrufe wiederholbar machen (Leitfaden, Kapitel 4).
+- Bricht man im Angular-Client die Rückfrage zu offenen Änderungen ab, überspringt der nächste Schritt «Zurück» des
+  Browsers eine Seite (#72).
+- Bei Datei-Feldern prüft die Engine nur, dass etwas angegeben ist. Ob es die Datei gibt und ob sie der Person gehört,
+  muss die Host-App prüfen (#74).
+- Weitere Feldtypen (#25), Auswertungen über alle Durchläufe (#26) und Schreibrechte je Zeile (#29) sind nicht enthalten.
+
+### Installieren und zurück
+
+- Beide npm-Pakete kommen aus GitHub Packages; dafür braucht es ein Token mit `read:packages`. Die Dateien hängen auch
+  am Release `client-v4.0.0`.
+- Von 3.7.0 her ist der Weg zurück ohne Sicherung möglich, solange keine Freigaben benutzt wurden; sonst mit der
+  Sicherung. Prüfung und Befehle: Leitfaden, «Zurück auf 3.7».
 
 ## [3.7.0] – 2026-12-22
 

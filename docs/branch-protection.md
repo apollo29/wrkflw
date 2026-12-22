@@ -24,7 +24,7 @@ Nacht auf; die beiden Randkombinationen fangen auf dem PR die meisten Fehler ab.
 
 ## Empfehlung für den Branch-Schutz (setzt der Eigentümer)
 
-Für `main` und jeden `v*`-Release-Branch (heute `v3`):
+Für `main` und jeden `v*`-Release-Branch (heute `v3` und `v4`):
 
 - **Pflicht-Check: nur «CI passed».** Er sammelt alle Jobs, schlägt bei `failure`, `cancelled` und bei
   unbekanntem Scope fehl. Im Entwurfs-Scope heisst er «CI passed (draft scope)» und erfüllt den

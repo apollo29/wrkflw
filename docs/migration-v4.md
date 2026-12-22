@@ -1,16 +1,109 @@
 # Umstieg von 3.x auf 4.0
 
-Dieser Leitfaden beschreibt, was eine Host-App beim Umstieg auf Engine `v4.0.0` tun muss
-und was unverändert bleibt. 4.0 bündelt die Teil-Issues aus #47 (Paketschnitt, Ablage über
-einen Query-Builder, Migrationen, Laravel-Integration, Web Components, Freigaben), damit
-Hosts nur einmal migrieren. Die Kapitel kommen mit den Teil-Issues dazu; dieser Stand
-enthält Kapitel 1 (#42), 2 (#43), 3 (#44), 4 (#50), 5 bis 7 (#45) und 8 (#46).
+Dieser Leitfaden beschreibt, was eine Host-App beim Umstieg auf Engine und Client 4.0 tun muss
+und was unverändert bleibt. Der Abschnitt «Ablauf» nennt die Reihenfolge, die Kapitel 1 bis 8 die
+Einzelheiten.
+
+Wer noch auf 2.x ist, passt zuerst den Code nach [migration-v3.md](migration-v3.md) an und liest danach hier
+weiter. Die Datenbank hebt 4.0 direkt von 2.x, der Zwischenhalt bei 3.x ist nicht nötig.
+
+## Ablauf
+
+### Voraussetzungen
+
+| Was | 3.7 | 4.0 |
+| --- | --- | --- |
+| PHP | ≥ 8.4 | ≥ 8.4, neu mit `ctype`, `filter` und `mbstring` (wegen `illuminate/database`) |
+| Symfony (ExpressionLanguage, HttpClient) | 7.4 oder 8 | gleich |
+| `illuminate/database` | – | 12 oder 13, kommt mit |
+| Slim | kommt mit | der Host verlangt selbst `slim/slim` ≥ 4.14 und `slim/psr7` ≥ 1.7 |
+| Laravel | frei | ≥ 13; Laravel 12 lehnt Composer ab |
+| Datenbank | MariaDB ≥ 10.6, MySQL 8 | MariaDB ≥ 10.6, MySQL ≥ 8.4, SQLite |
+| Angular | ≥ 22.2 | gleich |
+
+### Was betrifft mich?
+
+| Ihre App … | … dann |
+| --- | --- |
+| bietet die REST-API über Slim an | Slim selbst verlangen, sonst entfernt Composer es (Kapitel 1) |
+| setzt keinen Guard, und nicht alle angemeldeten Personen sind Admins | Admin-Recht oder Guard einrichten, **bevor** 4.0 live geht (Kapitel 1) |
+| ruft die REST-API mit eigenem Code auf | Content-Type und Typen prüfen (Kapitel 1) |
+| wertet `InstanceStatus`, `StepType` oder `HistoryKind` mit `match` aus, oder in TypeScript mit `Record<InstanceStatus, …>` | neue Fälle ergänzen (Kapitel 4) |
+| setzt `TemplateRepositoryInterface` oder `DefinitionRepositoryInterface` selbst um | neue Methoden ergänzen (Kapitel 6) |
+| hat eigenes CSS oder eigene Tests für das Innere der Angular-Seiten | anpassen (Kapitel 7) |
+| hat `options` von Hand in Definitionen geschrieben | Listen prüfen (Kapitel 5) |
+| setzt Trusted Types | Policy ergänzen (Kapitel 7) |
+| vergleicht `Version::API`, `API_VERSION` oder nutzt `isCompatibleEngine()` | erwartet neu 4 statt 3; ein Client 4.0 meldet eine Engine 3.x als unpassend |
+
+### Schritt für Schritt (Slim und Angular)
+
+Engine und Client gehören in dasselbe Deployment. Zuerst auf einer Kopie der Datenbank durchspielen.
+
+1. **Vorbereiten, noch mit 3.x:** Rechte klären. Wer ruft Verwaltungs-Routen auf, und liefert der Resolver für
+   diese Personen `admin: true`? Definitionen nach `options` durchsuchen.
+2. **Anhalten:** den Cron des Hintergrundlaufs stoppen und die App in den Wartungsmodus setzen. Laufende
+   Durchläufe dürfen warten; sie gehen mit 4.0 weiter.
+3. **Datenbank sichern.**
+4. **Engine:** Slim im selben Aufruf nennen.
+
+   ```bash
+   composer require apollo29/workflow-engine:^4.0 slim/slim:^4.14 slim/psr7:^1.7
+   ```
+
+5. **Datenbank heben.** Von 3.7.0 her erscheint genau eine Zeile, `Angewendet: 4.0.0-001-approval`; ein zweiter
+   Aufruf meldet, dass nichts zu tun ist.
+
+   ```bash
+   php vendor/apollo29/workflow-engine/backend/bin/migrate.php
+   ```
+
+   Liegt das Paket als Subtree oder Symlink (`path`-Repository) im Projekt, findet das Skript den Autoloader der App
+   unter Umständen nicht («Class … not found»). Dann vorgeben:
+
+   ```bash
+   php -d auto_prepend_file="$PWD/vendor/autoload.php" vendor/apollo29/workflow-engine/backend/bin/migrate.php
+   ```
+
+6. **Client:** Er bringt `@apollo29/workflow-elements` in derselben Version aus derselben Registry mit. Das
+   Token braucht `read:packages`.
+
+   ```bash
+   npm install @apollo29/workflow-client@^4.0.0
+   ```
+
+7. **Prüfen,** bevor der Cron wieder läuft:
+   - als Admin: Übersicht, ein Workflow im Editor, Instanzen, Vorlagen;
+   - als gewöhnliche Person: `GET /workflows` ergibt 403, der eigene Durchlauf lässt sich öffnen und absenden;
+   - einen wartenden Durchlauf aus 3.x weiterführen;
+   - Seitenvorlagen im Runner ansehen (Kapitel 7).
+8. **Cron starten.** Timer, die in der Pause fällig wurden, holen die nächsten Läufe nach (je Lauf bis zu 50).
+
+Der alte PHP-Code läuft weiter: Die Namen aus 3.x und die Klassen `Pdo*` bleiben bis 5.0. Umstellen lässt er sich
+danach in Ruhe (Kapitel 1 und 2).
+
+### Zurück auf 3.7
+
+Der sichere Weg ist der alte Code mit der Sicherung aus Schritt 3; was seither geschah, geht dabei verloren.
+
+**Von 3.7.0 her geht es auch ohne die Sicherung,** solange niemand Neues aus 4.0 benutzt hat. Die Migration legt nur die
+Tabelle `wf_approval` und einen Eintrag in `wf_schema_version` an, beides stört 3.7 nicht. Vorher
+prüfen, beide Zahlen müssen 0 sein:
+
+```sql
+SELECT COUNT(*) FROM wf_instance WHERE status = 'rejected';
+SELECT COUNT(*) FROM wf_definition WHERE definition LIKE '%"approval"%';
+```
+
+3.7 kennt weder den Status `rejected` noch die Schrittart `approval`: Schon ein abgelehnter Durchlauf lässt dort die
+ganze Instanzliste scheitern. Danach Engine und Client gemeinsam zurücksetzen
+(`composer require apollo29/workflow-engine:^3.7`, `npm install @apollo29/workflow-client@^3.7.0`). Geprüft ist
+das nur für 3.7.0. Von einem älteren Stand und von 2.x her die Sicherung nehmen.
 
 ## 1. Kern ohne Slim, REST-API als Adapter (#42, ADR 16)
 
 Der Vertrag der REST-API (`docs/openapi.yaml`) bleibt gleich: Routen, Fehlerformat und
 Antworten. Neu verlangt die Verwaltung ohne Guard das Admin-Recht (nächster Abschnitt).
-Der Angular-Client braucht keine Änderung.
+Neu dazu kommen Freigaben (Kapitel 4) und die freiwilligen Angaben `create` und `revision` (Kapitel 6).
 
 ### Verwaltung nur mit Admin-Recht (#83, ADR 11)
 
@@ -66,7 +159,8 @@ Ein Beispiel steht in `backend/demo/host/index.php`. In Laravel übernimmt es di
    composer require apollo29/workflow-engine:^4.0 slim/slim:^4.14 slim/psr7:^1.7
    ```
 
-   Ohne diese beiden Pakete scheitert das Laden von `WorkflowEngine\Http\ApiFactory`.
+   Wer nur die Engine nennt, verliert Slim: Composer entfernt es, weil es niemand mehr verlangt. Ohne diese
+   beiden Pakete scheitert das Laden von `WorkflowEngine\Http\ApiFactory`.
    Dasselbe gilt für den Einstieg `backend/api/index.php`.
 2. **Ohne Guard:** den Abschnitt oben beachten. Sonst nichts Pflicht: `ApiFactory::create()`, `ApiFactory::mount()`, Guard,
    `ApiKeyAccessResolver`, `OpenAccessResolver` und die Konstanten `ApiFactory::*_ROUTES`
@@ -270,8 +364,8 @@ Indizes). JSON-Spalten sind auf MariaDB weiterhin `LONGTEXT` mit Prüfung.
 
 Alle Wege erkennen eine leere, eine 2.x- und eine 3.x-Datenbank selbst und behalten die
 Daten. Vor dem Heben einer 2.x- oder 3.x-Datenbank eine Sicherung anlegen: MariaDB und MySQL
-nehmen Schemaänderungen nicht zurück, und einen Rückweg auf 3.x gibt es nicht. Bricht ein Lauf
-ab, hilft ein zweiter; er macht dort weiter.
+nehmen Schemaänderungen nicht zurück (Rückweg: Abschnitt «Ablauf»). Bricht ein Lauf ab, hilft ein
+zweiter; er macht dort weiter.
 
 - **Nur ein Lauf gleichzeitig.** Starten zwei Deployments die Migrationen zugleich, bricht
   meist einer mit «Table already exists» ab. Das Schema ist danach vollständig; im Zweifel
@@ -415,7 +509,11 @@ darum Folgendes geschehen; eine Korrektur gibt es nur in 4.0:
   Unter-Ablauf endet oder abgebrochen wird oder gerade eine Aktion läuft.
 - **Unter-Ablauf (#66):** Endet er sehr früh, wartet der Eltern-Ablauf dauerhaft auf ihn.
 
-In 3.x hilft: nach einem Abbruch den Status des Durchlaufs prüfen und bei Bedarf nochmals abbrechen.
+Bis zum Umstieg in 3.x nur den obersten Eltern-Ablauf abbrechen, nie Eltern- und Unter-Ablauf zugleich. Ein
+zweiter Abbruch hilft nur, solange der Durchlauf noch läuft oder wartet; ist er `completed` oder `failed`, geht er
+nicht mehr. Abfragen, die betroffene Durchläufe finden, stehen im [CHANGELOG](../CHANGELOG.md) unter 3.7.0.
+**4.0 korrigiert Vergangenes nicht:** Durchläufe, die in 3.x hängen geblieben sind, vor oder nach dem Umstieg mit
+diesen Abfragen suchen und abbrechen.
 
 ## 5. Beschriftungen in `options` (#45)
 
@@ -457,10 +555,14 @@ nicht geben.
 
 `@apollo29/workflow-client` zeigt die Oberfläche über `@apollo29/workflow-elements` an: Runner, Freigaben und
 die ganze Verwaltung. Angular bleibt der Rahmen (`<wf-admin-shell>`) mit den Reitern. Selektoren, Eingaben, Ausgaben,
-`provideWorkflowAdmin()`, Routen, CSS-Variablen und Exporte bleiben; Anfragen gehen weiter über den `HttpClient`
+`provideWorkflowAdmin()`, Routen, CSS-Variablen und bis auf fünf die Exporte bleiben; Anfragen gehen weiter über den `HttpClient`
 mit den Interceptors der Host-App. Das Paket der
 Web Components kommt als Abhängigkeit in derselben Version mit, aus derselben Registry. Es bringt
 `lit` für seine Typen mit; im Browser läuft das Lit im Bundle.
+
+**Entfallene Exporte:** `PLACEHOLDER_NAME`, `TEMPLATE_ID_PATTERN`, `editorContent`, `safeHref` und `safeImageSrc`.
+Es waren Hilfen des HTML-Editors und der Vorlagen, Ersatz gibt es keinen. **Erweiterte Typen:** `InstanceStatus` kennt neu
+`'rejected'`, `StepType` neu `'approval'`; ein `Record` oder `switch` darüber braucht die neuen Fälle.
 
 Was die Host-App prüfen muss, wenn sie `<wf-workflow-runner>` verwendet:
 
