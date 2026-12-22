@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace WorkflowEngine\Action;
 
 use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use WorkflowEngine\Contracts\ActionInterface;
 use WorkflowEngine\Contracts\ActionResult;
 use WorkflowEngine\Contracts\ConfigurableActionInterface;
@@ -75,6 +77,7 @@ final readonly class OtpRequestAction implements ActionInterface, ConfigurableAc
         private ClockInterface $clock = new SystemClock(),
         private ?OtpThrottleInterface $throttle = null,
         private ?RequestOriginInterface $origin = null,
+        private LoggerInterface $logger = new NullLogger(),
     ) {
     }
 
@@ -198,10 +201,11 @@ final readonly class OtpRequestAction implements ActionInterface, ConfigurableAc
 
         // Der Code steht nur in diesem lokalen Kontext, nie im Durchlauf.
         $context = ['otpCode' => $code, 'otpMinutes' => (string) $minutes] + $instance->publicContext();
+        $html = $this->renderer->render($body, $context, html: true);
         $this->mailer->send(new EmailMessage(
             to: $to,
             subject: $this->renderer->render($subject, $context),
-            body: EmailAddresses::check($this->renderer->render($body, $context, html: true)),
+            body: EmailAddresses::checkMail($html, $body, $this->logger, $instance, $step, $templateId),
         ));
     }
 

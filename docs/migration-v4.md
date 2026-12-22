@@ -461,13 +461,28 @@ und für Inhalte direkt im Schritt, auch wenn die Adresse aus einem Platzhalter 
 - **Links erlauben** `http`, `https`, `ftp`, `ftps`, `mailto`, `tel`, `callto`, `sms`, `cid`, `xmpp` und Adressen ohne Schema.
 - **Bilder erlauben** `http`, `https`, `cid`, in `<img>` eingebettete Bilder (`data:image/…`) und Adressen ohne Schema.
 - **Vor dem Umstieg prüfen:** Links auf Apps, etwa `msteams:` oder `whatsapp:`, Kalender-Abos (`webcal:`)
-  und `host:port` ohne `https://` werden zu `#`. Dafür die `https`-Adresse des Dienstes nehmen.
-- **Nachher erkennen:** Hat `send_email` Adressen ersetzt, steht im Verlauf der Aktion neben `lastEmailTo` auch
-  `emailAddressesReplaced`; der Kontext nennt die Anzahl. Bei `otp_request` fehlt der Hinweis: Er würde verraten, ob es
-  den Datensatz gibt.
+  und `host:port` ohne `https://` werden zu `#`. Dafür die `https`-Adresse des Dienstes nehmen. Die Abfrage unten findet
+  betroffene Vorlagen und Abläufe.
+- **Nachher erkennen:** Die Engine warnt im Log mit `workflow.email_address_replaced`: Ablauf, Durchlauf, Schritt, Vorlage
+  und die Schemas aus der Vorlage. Die Adresse steht nicht dabei; `fromPlaceholder` zählt jene aus Platzhaltern. In Laravel
+  geht die Warnung in den Kanal `log.channel`. Sonst dem Konstruktor von `SendEmailAction` und `OtpRequestAction` einen
+  `logger` mitgeben, ohne ihn bleibt es still. Im Verlauf steht bei `send_email` zusätzlich `emailAddressesReplaced`.
 - **Grenze:** Es ist kein vollständiger HTML-Filter. Geprüft sind `href`, `src`, `action` und `formaction`. Unverändert
   bleiben unter anderem `<script>`, `on…`-Attribute, `style`, `srcset`, `background`, `<object data>`, `<meta>` und
   SVG-Animationen. Wer Vorlagen schreiben darf, braucht weiterhin Vertrauen.
+
+Abfrage für MariaDB und MySQL, läuft schon mit 3.x:
+
+```sql
+SELECT 'Vorlage' AS art, id, NULL AS version FROM wf_template
+WHERE LOWER(body) REGEXP '(href|src|action)[[:space:]]*=[^a-z0-9/?#{&>]*(?!(https?|ftps?|mailto|tel|callto|sms|cid|xmpp):|data:image)[a-z][a-z0-9+.-]*:'
+UNION ALL
+SELECT 'Ablauf', id, version FROM wf_definition
+WHERE LOWER(CAST(definition AS CHAR)) REGEXP '(href|src|action)[[:space:]]*=[^a-z0-9/?#{&>]*(?!(https?|ftps?|mailto|tel|callto|sms|cid|xmpp):|data:image)[a-z][a-z0-9+.-]*:';
+```
+
+Sie findet Adressen, die in der Vorlage oder im Schritt stehen. Adressen aus Platzhaltern und verschleierte
+(`java&#115;cript:`) zeigt erst das Log.
 
 Der HTML-Editor wendet dieselbe Regel im Quelltext-Modus an. Die eigene Mail-Klasse (`MailerInterface`) bekommt den
 geprüften Text; schreibt sie selbst HTML dazu, prüft sie es selbst. Dasselbe gilt für Mails, die die Host-App bei

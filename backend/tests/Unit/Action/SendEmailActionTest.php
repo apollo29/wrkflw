@@ -14,6 +14,7 @@ use WorkflowEngine\Engine\PlaceholderRenderer;
 use WorkflowEngine\Exception\WorkflowException;
 use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Instance\WorkflowInstance;
+use WorkflowEngine\Tests\Support\ArrayLogger;
 use WorkflowEngine\Tests\Support\ArrayMailer;
 use WorkflowEngine\Tests\Support\FrozenClock;
 use WorkflowEngine\Tests\Support\InMemoryTemplateRepository;
@@ -138,6 +139,40 @@ final class SendEmailActionTest extends TestCase
             ['lastEmailTo' => 'x@example.org', 'emailAddressesReplaced' => 2],
             $run('<a href="msteams:/x">x</a><a href="webcal:x">x</a>'),
         );
+    }
+
+    public function testAReplacementIsLoggedWithoutTheAddress(): void
+    {
+        $logger = new ArrayLogger();
+        $this->templates->saveTemplate(new Template(
+            't',
+            'Vorlage',
+            TemplateType::Email,
+            'x',
+            '<a href="java&Tab;script:geheim">x</a><a href="JAVASCRIPT:y">x</a><a href="{{link}}">x</a>',
+        ));
+        $action = new SendEmailAction($this->mailer, $this->templates, logger: $logger);
+        $send = static fn (string $templateId): mixed => $action->execute(
+            new WorkflowInstance('i', 'w', 1, 's', InstanceStatus::Running, ['link' => 'Muster:7300']),
+            new Step('s', StepType::Automatic, 'send_email', ['to' => 'x@example.org', 'templateId' => $templateId, 'body' => 'harmlos']),
+        );
+
+        $send('');
+        self::assertSame([], $logger->records);
+
+        $send('t');
+        self::assertSame([[
+            'level' => 'warning',
+            'message' => 'workflow.email_address_replaced',
+            'context' => [
+                'definition' => 'w',
+                'instanceId' => 'i',
+                'step' => 's',
+                'template' => 't',
+                'schemes' => ['javascript'],
+                'fromPlaceholder' => 1,
+            ],
+        ]], $logger->records);
     }
 
     public function testATemplateOverridesSubjectAndBody(): void

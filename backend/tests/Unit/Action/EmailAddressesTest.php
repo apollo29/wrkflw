@@ -36,6 +36,29 @@ final class EmailAddressesTest extends TestCase
         self::assertSame("\xFF<a href=\"#\">\xFE</a>", EmailAddresses::check("\xFF<a href=\"javascript:\xFD\">\xFE</a>"));
     }
 
+    /** Werte aus Platzhaltern: Nur echte Adress-Attribute ändern sich, der Rest bleibt byteweise gleich. */
+    public function testOnlyRealAddressAttributesChange(): void
+    {
+        $parts = ['"', "'", ' ', '=', '>', '<', '/', '<a ', '-->', 'href=', 'src=a:b', ' onerror=x', 'javascript:', '&quot;', '&#58;', "\n", "\xFF", 'ä', 'x'];
+        mt_srand(20261222);
+        $value = static function () use ($parts): string {
+            $text = '';
+            for ($i = mt_rand(1, 12); $i > 0; $i--) {
+                $text .= $parts[array_rand($parts)];
+            }
+
+            return htmlspecialchars($text, \ENT_QUOTES | \ENT_SUBSTITUTE | \ENT_HTML5, 'UTF-8');
+        };
+        for ($n = 0; $n < 5_000; $n++) {
+            [$a, $b, $c, $d] = [$value(), $value(), $value(), $value()];
+            $mail = static fn (string $address): string => "<p title='{$a}'>{$b}</p><img alt=\"{$c}\" src=\"https://a.example/{$d}\">"
+                . "<a title=\"{$d}\" href=\"{$address}\" class='{$a}'>{$c}</a>";
+
+            self::assertSame($mail('https://a.example/' . $b), EmailAddresses::check($mail('https://a.example/' . $b)));
+            self::assertSame($mail('#'), EmailAddresses::check($mail('javascript:x')));
+        }
+    }
+
     public function testALongTextStaysFast(): void
     {
         $start = hrtime(true);

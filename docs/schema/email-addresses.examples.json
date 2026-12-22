@@ -263,5 +263,10 @@
     "name": "leerer Wert",
     "html": "<a href=>javascript:x</a><a href = >y</a>",
     "expected": "<a href=>javascript:x</a><a href = >y</a>"
+  },
+  {
+    "name": "bedingter Kommentar für Outlook",
+    "html": "<!--[if mso]><a href=\"javascript:x()\">x</a><![endif]--><!-- href=\"a:b\" -->",
+    "expected": "<!--[if mso]><a href=\"#\">x</a><![endif]--><!-- href=\"a:b\" -->"
   }
 ]

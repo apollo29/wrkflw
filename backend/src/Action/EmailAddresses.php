@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Action;
 
+use Psr\Log\LoggerInterface;
+use WorkflowEngine\Definition\Step;
+use WorkflowEngine\Instance\WorkflowInstance;
+
 /**
  * Ersetzt gefährliche Adressen in E-Mails durch `#`, etwa `javascript:` in einem Button. Läuft beim Versand
  * nach dem Einsetzen der Platzhalter und erfasst damit auch bestehende Vorlagen, Inhalte im Schritt und
@@ -12,7 +16,8 @@ namespace WorkflowEngine\Action;
  *
  * Tags liest die Prüfung wie ein Browser, aber ab jedem `<` mit Buchstabe, auch in Kommentaren und
  * Attributen; so lässt sich keines verstecken. Eine solche Lesart kann falsch sein. Darum entfernt sie nie
- * Leerraum, Anführungszeichen, `=`, `<` oder `>`: Text kann dadurch nicht zum Attribut werden.
+ * Leerraum, Anführungszeichen, `=`, `<` oder `>`: Text kann dadurch nicht zum Attribut werden. Kommentare zählen
+ * mit, weil Outlook bedingte Kommentare (`<!--[if mso]>`) anzeigt.
  *
  * Dieselbe Regel gilt im Quelltext-Modus des Editors (`email-addresses.ts`), gemeinsame Fälle in
  * `docs/schema/email-addresses.examples.json`.
@@ -35,17 +40,51 @@ final class EmailAddresses
     }
 
     /**
+     * Prüft einen Mail-Inhalt und warnt im Log, wenn etwas ersetzt wurde. Die Warnung nennt nur Schemas, die
+     * schon in der Vorlage stehen: Was ein Platzhalter bringt, können Personendaten sein.
+     *
+     * @param string $template der Inhalt vor dem Einsetzen der Platzhalter
      * @param-out int $replaced so viele Adressen hat die Prüfung ersetzt
      */
-    public static function check(string $html, ?int &$replaced = null): string
+    public static function checkMail(
+        string $html,
+        string $template,
+        LoggerInterface $logger,
+        WorkflowInstance $instance,
+        Step $step,
+        string $templateId,
+        ?int &$replaced = null,
+    ): string {
+        $html = self::check($html, $schemes);
+        $replaced = count($schemes);
+        if ($replaced > 0) {
+            self::check($template, $known);
+            $logger->warning('workflow.email_address_replaced', [
+                'definition' => $instance->definitionId,
+                'instanceId' => $instance->id,
+                'step' => $step->name,
+                'template' => $templateId === '' ? null : $templateId,
+                'schemes' => array_values(array_unique($known)),
+                'fromPlaceholder' => max(0, $replaced - count($known)),
+            ]);
+        }
+
+        return $html;
+    }
+
+    /**
+     * @param list<string>|null $schemes
+     * @param-out list<string> $schemes je ersetzte Adresse das Schema, «?» für ein unlesbares
+     */
+    public static function check(string $html, ?array &$schemes = null): string
     {
         $found = self::unsafe($html);
-        $replaced = count($found);
         ksort($found);
+        $schemes = array_column($found, 1);
 
         $out = '';
         $done = 0;
-        foreach ($found as $at => $length) {
+        foreach ($found as $at => [$length]) {
             $out .= substr($html, $done, $at - $done) . '#';
             $done = $at + $length;
         }
@@ -54,7 +93,7 @@ final class EmailAddresses
     }
 
     /**
-     * @return array<int, int> Stelle => Länge des Stücks, das `#` ersetzt
+     * @return array<int, array{int, string}> Stelle => Länge des Stücks, das `#` ersetzt, und Schema
      */
     private static function unsafe(string $html): array
     {
@@ -77,18 +116,19 @@ final class EmailAddresses
                 [$value, $start] = $m[2][0] !== null ? $m[2] : ($m[3][0] !== null ? $m[3] : $m[4]);
                 if ($value === null
                     || !in_array($name, ['href', 'xlink:href', 'src', 'action', 'formaction'], true)
-                    || self::isSafe($value, $name === 'src', $image)) {
+                    || ($scheme = self::unsafeScheme($value, $name === 'src', $image)) === null) {
                     continue;
                 }
                 $start += strspn($value, "\t\n\f\r ");
-                $found[$start] = strcspn($html, "\t\n\f\r \"'<>=", $start);
+                $found[$start] = [strcspn($html, "\t\n\f\r \"'<>=", $start), $scheme];
             }
         }
 
         return $found;
     }
 
-    private static function isSafe(string $value, bool $source, bool $image): bool
+    /** Das Schema, wenn die Adresse nicht erlaubt ist, sonst null. */
+    private static function unsafeScheme(string $value, bool $source, bool $image): ?string
     {
         $address = preg_replace_callback(
             // Anders als `html_entity_decode()` auch ohne Semikolon und für Steuerzeichen, wie im Browser.
@@ -104,10 +144,14 @@ final class EmailAddresses
         // Browser übergehen Leer- und Steuerzeichen im Schema.
         $address = preg_replace('/[\x00-\x20]/', '', $address) ?? $address;
         if (preg_match('/^([^\/?#{]*?):/', $address, $m) !== 1) {
-            return true;
+            return null;
         }
 
-        return preg_match($source ? self::SOURCE : self::LINK, $m[1]) === 1
-            || ($source && $image && preg_match('/^data:image\//i', $address) === 1);
+        if (preg_match($source ? self::SOURCE : self::LINK, $m[1]) === 1
+            || ($source && $image && preg_match('/^data:image\//i', $address) === 1)) {
+            return null;
+        }
+
+        return preg_match('/^[a-z][a-z0-9+.-]{0,63}$/iD', $m[1]) === 1 ? strtolower($m[1]) : '?';
     }
 }

@@ -231,8 +231,9 @@ final class WrkflwServiceProvider extends ServiceProvider
         $mailer = $app->make(MailerInterface::class);
         $templates = $app->make(TemplateRepositoryInterface::class);
         $renderer = $app->make(PlaceholderRenderer::class);
+        $logger = $app->make(LogManager::class)->channel($app->make(Settings::class)->text('log.channel'));
 
-        $actions->register('send_email', new SendEmailAction($mailer, $templates, $renderer));
+        $actions->register('send_email', new SendEmailAction($mailer, $templates, $renderer, $logger));
         $actions->register('start_workflow', new SubWorkflowAction(static fn (): WorkflowEngine => $app->make(WorkflowEngine::class), $renderer));
         $actions->register('check_data', new CheckDataAction($data, $renderer));
         $actions->register('write_data', new WriteDataAction($data, $renderer, $app->make(ExpressionEvaluatorInterface::class)));
@@ -244,6 +245,7 @@ final class WrkflwServiceProvider extends ServiceProvider
             $clock,
             $app->make(OtpThrottleInterface::class),
             $app->make(RequestOriginInterface::class),
+            $logger,
         ));
         $actions->register('otp_verify', new OtpVerifyAction($data, $clock));
         $actions->register('api_call', new ApiCallAction(
