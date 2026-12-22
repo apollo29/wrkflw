@@ -13,6 +13,7 @@
 # Ausgabe (stdout, Zeilen key=value, geeignet für $GITHUB_OUTPUT):
 #   scope     docs | fast | full | packages | skip | unknown
 #   backend   true | false   Backend-Jobs laufen
+#   engine    true | false   Prüfungen der Engine im Backend-Job; false, wenn nur laravel/ betroffen ist
 #   frontend  true | false   Frontend-Jobs laufen
 #   tests     true | false   volle Prüfungen (Vitest, Playwright, E2E) statt nur Build
 #   echt      true | false   Abnahme gegen das echte Backend (im Frontend-Job)
@@ -36,11 +37,11 @@ MATRIX_FULL="{\"include\":[$LOW,{\"php\":\"8.4\",\"symfony\":\"8\",\"db\":\"mari
 MATRIX_FAST='{"include":[{"php":"8.4","symfony":"8","db":"mariadb:11.4","kern":true,"laravel":false}]}'
 
 emit() {
-    # echt: Abnahme gegen das echte Backend, nur mit vollen Prüfungen und wenn Backend oder
+    # echt: Abnahme gegen das echte Backend, nur mit vollen Prüfungen und wenn Engine oder
     # Frontend betroffen sind.
-    local echt=false
-    if [ "$4" = "true" ] && { [ "$2" = "true" ] || [ "$3" = "true" ]; }; then echt=true; fi
-    printf 'scope=%s\nbackend=%s\nfrontend=%s\ntests=%s\necht=%s\nprojects=%s\nmatrix=%s\n' "$1" "$2" "$3" "$4" "$echt" "${6:-}" "$5"
+    local echt=false engine="${7:-$2}"
+    if [ "$4" = "true" ] && { [ "$engine" = "true" ] || [ "$3" = "true" ]; }; then echt=true; fi
+    printf 'scope=%s\nbackend=%s\nengine=%s\nfrontend=%s\ntests=%s\necht=%s\nprojects=%s\nmatrix=%s\n' "$1" "$2" "$engine" "$3" "$4" "$echt" "${6:-}" "$5"
 }
 
 # Nur Doku: alles unter docs/ oder *.md im Wurzelverzeichnis, ausser den Verträgen
@@ -68,10 +69,13 @@ touches() {
 
 pr_flags() {
     BACKEND=false
+    ENGINE=false
     FRONTEND=false
     # docs/openapi.yaml und docs/schema/ sind die Verträge zwischen Backend und Frontend:
     # sie betreffen beide.
-    touches '^(backend/|composer\.|\.gitattributes$|\.github/|tools/|tests/|scripts/|docs/openapi\.yaml$|docs/schema/)' && BACKEND=true
+    touches '^(backend/|composer\.|\.gitattributes$|\.github/|tools/|tests/|scripts/|docs/openapi\.yaml$|docs/schema/)' && ENGINE=true
+    # Das Laravel-Paket (ADR 20) prüft derselbe Job. Es hängt von der Engine ab, nicht umgekehrt.
+    { [ "$ENGINE" = "true" ] || touches '^laravel/'; } && BACKEND=true
     touches '^(frontend/|\.github/|docs/openapi\.yaml$|docs/schema/)' && FRONTEND=true
     return 0
 }
@@ -84,9 +88,9 @@ case "$EVENT" in
         fi
         pr_flags
         if [ "$DRAFT" = "true" ]; then
-            emit fast "$BACKEND" "$FRONTEND" false "$MATRIX_FAST"
+            emit fast "$BACKEND" "$FRONTEND" false "$MATRIX_FAST" "" "$ENGINE"
         else
-            emit full "$BACKEND" "$FRONTEND" true "$MATRIX_PR" "--project=chromium"
+            emit full "$BACKEND" "$FRONTEND" true "$MATRIX_PR" "--project=chromium" "$ENGINE"
         fi
         ;;
     push)

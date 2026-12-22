@@ -1,0 +1,44 @@
+{
+    "name": "apollo29/workflow-engine-laravel-dev",
+    "description": "Entwicklungs-Setup der Laravel-Integration (Tests, statische Analyse). Ausgeliefert wird sie mit apollo29/workflow-engine.",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.4",
+        "ext-json": "*",
+        "ext-pdo": "*",
+        "ext-sodium": "*",
+        "laravel/framework": "^13.0",
+        "opis/json-schema": "^2.6",
+        "psr/clock": "^1.0",
+        "psr/container": "^2.0",
+        "psr/log": "^3.0",
+        "symfony/expression-language": "^7.4 || ^8.0",
+        "symfony/http-client": "^7.4 || ^8.0"
+    },
+    "require-dev": {
+        "orchestra/testbench": "^11.0",
+        "phpunit/phpunit": "^12.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "WorkflowEngine\\": "../backend/src/",
+            "WorkflowEngine\\Laravel\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "WorkflowEngine\\Laravel\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit",
+        "stan": "../backend/vendor/bin/phpstan analyse --memory-limit=1G"
+    },
+    "config": {
+        "sort-packages": true,
+        "platform": {
+            "php": "8.4.1"
+        }
+    }
+}

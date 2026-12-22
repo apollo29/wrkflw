@@ -1,0 +1,83 @@
+# 20. Laravel-Integration im Engine-Paket
+
+Status: akzeptiert (2026-12-22, 4.0, #46).
+
+## Kontext
+
+Eine Laravel-App muss heute alles selbst verdrahten: Ablage, Migrationen, Mail, Zugangsdaten, Cron und
+API. Zwei Dinge gehen dabei leicht schief: Aktionen laufen in einer offenen Transaktion der App, und
+Dienste halten unter Octane oder im Queue-Worker den Zustand der letzten Anfrage. #46 liefert dafür eine
+fertige Integration. Composer liest über ein VCS-Repository nur die `composer.json` im
+Wurzelverzeichnis; ein zweites Paket aus diesem Repo wäre nicht direkt installierbar.
+
+## Entscheid
+
+### Ort
+
+- Die Integration ist Teil von `apollo29/workflow-engine`: Verzeichnis `laravel/`, Namensraum
+  `WorkflowEngine\Laravel`, Anmeldung über `extra.laravel.providers`. Ihre Abhängigkeiten für Tests
+  stehen in `laravel/composer.json`.
+- `laravel/framework` steht unter `suggest`, die Untergrenze 13 unter `conflict`.
+- Der Kern kennt die Integration nicht und verlangt aus Laravel nur `illuminate/database` (ADR 16, 17).
+  `tools/check-core.sh` prüft beides.
+
+### Dienste
+
+- Alle Dienste sind `scoped`: neu je Anfrage und je Job. Benutzer, Anfrage und Verbindung stehen in
+  keinem Singleton.
+- Die Host-App ersetzt jeden Anschluss durch eine eigene Bindung des Interfaces aus
+  `WorkflowEngine\Contracts`. Uhr und Logger der App bindet das Paket nicht um.
+- `config/wrkflw.php` enthält nur einfache Werte und Klassennamen, `env()` nur dort. Eine falsche Angabe
+  nennt den Schlüssel, nie den Wert.
+- Verbindung und Präfix liefert `StorageLocatorInterface`, Vorgabe aus der Konfiguration. Eine App mit
+  mehreren Mandanten gibt eine eigene Klasse an oder wechselt mit `StorageSwitch::using()`.
+
+### Offene Transaktionen der App
+
+Automatische Schritte laufen direkt in `start()` und `handleEvent()`. In einer offenen Transaktion gingen
+Mails und API-Aufrufe vor dem Commit hinaus und liessen sich nicht zurückrollen. Der Container liefert
+darum `TransactionAwareEngine`:
+
+| Aufruf in einer offenen Transaktion | Verhalten |
+| --- | --- |
+| `start()` | legt den Durchlauf an (`prepareStart()`), lässt ihn nach dem äussersten Commit laufen |
+| Ereignis, Zurück, Entscheid, Abbruch, `advance()`, `continueStart()` | `OpenTransactionException`; sie nennt `DB::afterCommit()` |
+
+- Als offen zählt nur eine Transaktion auf der Verbindung der Engine. Gefragt wird der
+  Transaktions-Verwalter von Laravel, nicht `transactionLevel()`: So zählt die Transaktion nicht, die
+  `RefreshDatabase` um jeden Test legt.
+- Ein Fehler beim Weiterlaufen nach dem Commit geht an den Exception-Handler, nicht an den Aufrufer.
+  Der Hintergrundlauf übernimmt den Durchlauf nach Ablauf der Lease.
+- `WorkflowEngine` ist dafür nicht mehr `final`. Die Alternative, ein eigener Dienst vor der Engine,
+  liesse den ungeschützten Weg offen: Aktionen, API und Hintergrundlauf bekommen alle die Engine.
+
+### Mails
+
+- Mails gehen als verschlüsselter Job in die Queue (`WorkflowMail`), ohne den Kontext des Durchlaufs.
+  Für die Engine ist die Mail damit erledigt. Es wiederholt immer nur eine Stelle: die Queue die
+  Zustellung, die Engine alle übrigen Aktionen.
+- Adressen prüft der Adapter vor dem Einreihen. Eine ungültige lässt den Durchlauf sofort fehlschlagen.
+- Eine endgültig gescheiterte Mail meldet das Laravel-Ereignis `WorkflowMailFailed`, ohne Betreff und
+  Inhalt.
+- Bei der Queue `sync` kommt der Fehler direkt zurück. Dann wiederholt die Engine, und es gibt kein Ereignis.
+
+### Zugangsdaten
+
+`LaravelSecretStore` verschlüsselt mit dem `APP_KEY` und liest mit `APP_PREVIOUS_KEYS` auch ältere Texte.
+`wrkflw:rotate-secrets` verschlüsselt neu.
+
+### Hintergrundlauf
+
+`wrkflw:run` läuft jede Minute über den Scheduler, mit einer Sperre von 10 Minuten. Sie verhindert nur,
+dass sich Läufe stauen; doppelt verarbeitet wird auch ohne sie nichts (ADR 4). ADR 2 gilt weiter: Die
+Engine selbst braucht keine Queue, nur die Mails dieser Integration nutzen eine.
+
+## Folgen
+
+- Ein `composer require` genügt, Engine und Integration passen immer zusammen. Die Engine lässt sich
+  dafür nicht mehr in Laravel 12 installieren.
+- Eine App, die 4.0 schon selbst verdrahtet hat, bekommt mit der Anmeldung Migrationen und Scheduler
+  dazu. Sie stellt um oder schaltet sie ab (`docs/laravel.md`).
+- `migrate:rollback` entfernt die Tabellen der Engine nicht, damit keine Durchläufe verloren gehen.
+- Ein Ereignis nach dem Commit geht bei einem Absturz dazwischen verloren. Wer das nicht darf, merkt es
+  sich in derselben Transaktion (`docs/laravel.md`).

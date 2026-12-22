@@ -48,8 +48,12 @@ use WorkflowEngine\Rest\AuditEntry;
  *
  * Ein Halt ist ein interaktiver Schritt, ein Warteschritt, eine Freigabe, das Warten auf einen
  * Kind-Ablauf oder ein Endzustand.
+ *
+ * Nicht `final`, weil das Laravel-Paket die öffentlichen Methoden vor offenen Transaktionen
+ * schützt (ADR 20). Eigenes Verhalten ergänzt eine Host-App über Aktionen und Ports, nicht über
+ * eine Unterklasse.
  */
-final class WorkflowEngine implements WorkflowStarterInterface
+class WorkflowEngine implements WorkflowStarterInterface
 {
     private readonly TransitionSelector $transitions;
 
