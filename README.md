@@ -318,8 +318,12 @@ Im Zielprojekt eine `.npmrc` anlegen (Scope auf GitHub Packages routen):
 `GITHUB_TOKEN` ist ein Personal Access Token mit `read:packages`. Dann:
 
 ```bash
-npm install @apollo29/workflow-client
+npm install @apollo29/workflow-client@^1
 ```
+
+Zur Engine 2.x gehört der Client 1.x. Ohne `@^1` holt npm `latest`, also die neuste Hauptversion. Releases von 1.x
+erscheinen unter dem Dist-Tag `latest-1`, Vorabversionen unter `next-1`. Wer in der `package.json` eine Version wie
+`^1.18.0` stehen hat, merkt davon nichts.
 
 Ohne Registry (rein lokal): `cd frontend && ng build workflow-client` und im Zielprojekt
 `npm install /pfad/zu/frontend/dist/workflow-client`.
