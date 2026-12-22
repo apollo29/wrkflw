@@ -29,6 +29,7 @@ final class Routes
         ['POST', '/workflows/validate', 'validate'],
         ['GET', '/workflows/{def}', 'get'],
         ['POST', '/workflows/{def}', 'save'],
+        ['POST', '/workflows/{def}/discard-draft', 'discardDraft'],
         ['GET', '/workflows/{def}/versions', 'versions'],
         ['GET', '/workflows/{def}/versions/{version}', 'getVersion'],
         ['DELETE', '/workflows/{def}/versions/{version}', 'deleteVersion'],

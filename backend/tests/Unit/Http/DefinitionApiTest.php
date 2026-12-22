@@ -32,7 +32,7 @@ final class DefinitionApiTest extends TestCase
     {
         $saved = $this->save(ApiDefinitions::antrag());
         self::assertSame(201, $saved->getStatusCode(), (string) $saved->getBody());
-        self::assertSame(['id' => 'antrag', 'version' => 1, 'status' => 'active', 'newVersion' => true, 'activeVersion' => 1, 'validation' => []], array_diff_key(ApiHarness::json($saved), ['revision' => true]));
+        self::assertSame(['id' => 'antrag', 'version' => 1, 'status' => 'active', 'newVersion' => true, 'activeVersion' => 1, 'discardable' => false, 'validation' => []], array_diff_key(ApiHarness::json($saved), ['revision' => true]));
 
         $list = $this->api->send('GET', '/workflows');
         self::assertSame('antrag', ApiHarness::at($list, 'definitions.0.id'));
@@ -220,6 +220,30 @@ final class DefinitionApiTest extends TestCase
 
         self::assertSame(204, $this->api->send('DELETE', '/workflows/antrag/versions/1')->getStatusCode());
         self::assertSame(404, $this->api->send('DELETE', '/workflows/antrag/versions/1')->getStatusCode());
+    }
+
+    public function testADraftAboveAnotherVersionCanBeDiscarded(): void
+    {
+        $this->save(ApiDefinitions::antrag());
+        self::assertFalse(ApiHarness::at($this->api->send('GET', '/workflows/antrag'), 'discardable'));
+        $draft = $this->save(['name' => 'Neu'] + ApiDefinitions::antrag(), 'draft');
+        self::assertTrue(ApiHarness::at($draft, 'discardable'));
+        self::assertTrue(ApiHarness::at($this->api->send('GET', '/workflows/antrag'), 'discardable'));
+        self::assertFalse(ApiHarness::at($this->api->send('GET', '/workflows/antrag/versions/1'), 'discardable'));
+
+        $discard = fn (mixed $revision): \Psr\Http\Message\ResponseInterface => $this->api->send('POST', '/workflows/antrag/discard-draft', $revision === null ? [] : ['revision' => $revision]);
+        self::assertSame(422, $discard(null)->getStatusCode());
+        $stale = $discard('anders');
+        self::assertSame([409, 'stale'], [$stale->getStatusCode(), ApiHarness::at($stale, 'error.code')]);
+
+        $done = $discard(ApiHarness::at($draft, 'revision'));
+        self::assertSame(200, $done->getStatusCode(), (string) $done->getBody());
+        self::assertSame([1, 'active', 1, false], array_map(static fn (string $key): mixed => ApiHarness::at($done, $key), ['version', 'status', 'activeVersion', 'discardable']));
+
+        $active = $discard(ApiHarness::at($done, 'revision'));
+        self::assertSame([409, 'not_deletable'], [$active->getStatusCode(), ApiHarness::at($active, 'error.code')]);
+        self::assertSame('Verwerfen lässt sich nur ein Entwurf.', ApiHarness::at($active, 'error.message'));
+        self::assertSame(404, $this->api->send('POST', '/workflows/fehlt/discard-draft', ['revision' => 'x'])->getStatusCode());
     }
 
     public function testValidateOnlyReports(): void

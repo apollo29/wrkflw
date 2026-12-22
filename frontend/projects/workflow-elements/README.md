@@ -179,7 +179,7 @@ Element sie nach. `version` zeigt eine ältere Fassung, schreibgeschützt.
 | Attribute | `api-base`, `definition-id`, `version`, `overview-url` |
 | Property | `dirty` (nur lesen): Es gibt ungespeicherte Änderungen |
 | Methoden | `save()`; `refresh()` holt die Auswahllisten neu, z. B. nach einer neuen Vorlage |
-| Ereignis | `wf-definition-saved`; `detail`: `{definitionId, version, status, created}`; bei `created` passt der Host die Adresse der Seite an |
+| Ereignis | `wf-definition-saved`; `detail`: `{definitionId, version, status, created}`; bei `created` passt der Host die Adresse der Seite an. `wf-definition-discarded` nach «Entwurf verwerfen»; `detail`: `{definitionId, version, status}` der Version darunter |
 | `::part` | `actions`, `banner`, `button`, `button-danger`, `button-primary`, `button-remove`, `button-order`, `button-step`, `card`, `checkbox`, `detail`, `dialog`, `dialog-title`, `error`, `field`, `field-label`, `flow`, `flow-frame`, `group`, `head`, `hint`, `input`, `issues`, `item`, `layout`, `link`, `list`, `notice`, `pill`, `source`, `subtitle`, `text`, `tile`, `title`, `variables`; vom HTML-Editor dieselben wie bei `<wf-templates>` |
 
 `wf-templates.js` liegt in derselben Version daneben. Das Element lädt es erst, wenn eine Aktion ein
@@ -187,7 +187,8 @@ HTML-Feld hat; fehlt die Datei, lässt sich dort der Quelltext bearbeiten.
 
 Angaben, die der Editor nicht kennt, bleiben beim Speichern erhalten. Ungespeicherte Änderungen
 schützt er wie `<wf-templates>`. Hat jemand anders den Workflow inzwischen geändert, fragt er, bevor
-er ihn ersetzt.
+er ihn ersetzt. «Entwurf verwerfen» erscheint, wenn die Engine es anbietet (seit 4.1); wer die API selbst
+anbindet, ergänzt dafür `discardDraft()`.
 
 ## `<wf-instances>`
 

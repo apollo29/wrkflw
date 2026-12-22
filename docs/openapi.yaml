@@ -269,10 +269,36 @@ paths:
                   newVersion: { type: boolean }
                   revision: { type: string, description: 'Kennzeichen des Stands, nur zum Zurückschicken (seit 4.0)' }
                   activeVersion: { $ref: '#/components/schemas/ActiveVersion' }
+                  discardable: { $ref: '#/components/schemas/Discardable' }
                   validation: { type: array, items: { $ref: '#/components/schemas/ValidationError' } }
         '403': { $ref: '#/components/responses/Error' }
         '409': { description: '`exists` (ID vergeben, mit `create`) oder `stale` (geändert, mit `revision`)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { description: '`invalid_definition` mit `details.errors` oder `validation_error`', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /workflows/{def}/discard-draft:
+    post:
+      tags: [Definitionen]
+      summary: Entwurf verwerfen (seit 4.1)
+      description: |
+        Entfernt die neueste Version, wenn sie ein Entwurf ohne Durchläufe ist und eine andere darunter
+        liegt. Die aktive Version bleibt aktiv, ein ausgeschalteter Workflow bleibt aus. Das nächste
+        Speichern vergibt die Nummer neu. `discardable` sagt beim Lesen, ob es geht.
+      parameters: [{ $ref: '#/components/parameters/DefinitionId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision]
+              properties:
+                revision: { type: string, description: Stand aus der gelesenen Fassung }
+      responses:
+        '200': { description: 'Verworfen; die Antwort ist die Version darunter', content: { application/json: { schema: { $ref: '#/components/schemas/DefinitionVersion' } } } }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { description: 'Workflow unbekannt, oder die Ablage der Host-App kann es nicht', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: '`stale` (inzwischen geändert) oder `not_deletable` (kein Entwurf, keine Version darunter oder Durchläufe vorhanden)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Error' }
 
   /workflows/{def}/versions:
     get:
@@ -953,6 +979,9 @@ components:
     ActiveVersion:
       type: [integer, 'null']
       description: Die Version, mit der neue Durchläufe starten, auch neben einem neueren Entwurf; null, wenn der Workflow ausgeschaltet ist (seit 4.1)
+    Discardable:
+      type: boolean
+      description: 'Ein Entwurf, der sich mit `POST /workflows/{def}/discard-draft` verwerfen lässt (seit 4.1)'
     DefinitionSummary:
       type: object
       properties:
@@ -988,6 +1017,7 @@ components:
         status: { $ref: '#/components/schemas/DefinitionStatus' }
         readOnly: { type: boolean }
         activeVersion: { $ref: '#/components/schemas/ActiveVersion' }
+        discardable: { $ref: '#/components/schemas/Discardable' }
         updatedAt: { type: string, format: date-time }
         revision: { type: string, readOnly: true, description: 'Kennzeichen des Stands, nur zum Zurückschicken (seit 4.0)' }
         definition: { type: object }

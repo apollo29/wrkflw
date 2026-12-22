@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 /*
  * Hilfsprozess für DatabaseWorkflowRepositoryTest: legt dieselben Abläufe an (`create`) oder ändert
- * denselben Stand (`replace`) wie die anderen Prozesse, je Ablauf zu einem gemeinsamen Zeitpunkt,
+ * denselben Stand (`replace`) oder verwirft denselben Entwurf (`discard`) wie die anderen Prozesse, je Ablauf zu einem gemeinsamen Zeitpunkt,
  * und gibt die IDs aus, bei denen es geklappt hat.
  *
- * Aufruf: php definition-worker.php <create|replace> <Name> <Startzeitpunkt (microtime)> <id,id,…>
+ * Aufruf: php definition-worker.php <create|replace|discard> <Name> <Startzeitpunkt (microtime)> <id,id,…>
  * Verbindung aus WF_DB_DSN / WF_DB_USER / WF_DB_PASS.
  */
 
@@ -37,13 +37,20 @@ $definition = static fn (string $id, string $name): WorkflowDefinition => Defini
 
 $won = [];
 foreach (explode(',', $arg(4)) as $index => $id) {
-    $revision = $arg(1) === 'create'
-        ? null
-        : DefinitionRevision::of(1, DefinitionStatus::Active, DefinitionRevision::json($definition($id, 'Alt')));
+    $json = DefinitionRevision::json($definition($id, 'Alt'));
+    $revision = match ($arg(1)) {
+        'create' => null,
+        'discard' => DefinitionRevision::of(2, DefinitionStatus::Draft, $json),
+        default => DefinitionRevision::of(1, DefinitionStatus::Active, $json),
+    };
     while (microtime(true) < (float) $arg(3) + $index * 0.02) {
         usleep(100);
     }
-    if ($repo->saveIf($definition($id, $arg(2)), DefinitionStatus::Active, $revision) !== null) {
+    // Beim Verwerfen speichert jeder zweite Prozess stattdessen: Auch dann gewinnt nur einer.
+    $done = $arg(1) === 'discard' && (int) substr($arg(2), 1) % 2 === 0
+        ? $repo->discardDraft($id, (string) $revision) === null
+        : $repo->saveIf($definition($id, $arg(2)), DefinitionStatus::Active, $revision) !== null;
+    if ($done) {
         $won[] = $id;
     }
 }

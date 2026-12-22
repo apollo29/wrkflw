@@ -5,11 +5,17 @@ declare(strict_types=1);
 namespace WorkflowEngine\Tests\Integration\Persistence;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
+use WorkflowEngine\Action\ActionRegistry;
+use WorkflowEngine\Contracts\ContentCipherInterface;
 use WorkflowEngine\Definition\DefinitionParser;
 use WorkflowEngine\Definition\DefinitionRevision;
 use WorkflowEngine\Definition\DefinitionStatus;
+use WorkflowEngine\Definition\DraftDiscardBlock;
 use WorkflowEngine\Definition\VersionDeleteBlock;
 use WorkflowEngine\Definition\WorkflowDefinition;
+use WorkflowEngine\Engine\SymfonyExpressionEvaluator;
+use WorkflowEngine\Engine\WorkflowEngine;
 use WorkflowEngine\Exception\NotFoundException;
 use WorkflowEngine\Instance\HistoryKind;
 use WorkflowEngine\Instance\InstanceFilter;
@@ -20,6 +26,7 @@ use WorkflowEngine\Persistence\SchemaMigrator;
 use WorkflowEngine\Tests\Support\ArrayLogger;
 use WorkflowEngine\Tests\Support\FrozenClock;
 use WorkflowEngine\Tests\Support\IntegrationTestCase;
+use WorkflowEngine\Tests\Support\SodiumContentCipher;
 
 final class DatabaseWorkflowRepositoryTest extends IntegrationTestCase
 {
@@ -109,6 +116,7 @@ final class DatabaseWorkflowRepositoryTest extends IntegrationTestCase
     {
         yield 'neu anlegen' => ['create'];
         yield 'denselben Stand ändern' => ['replace'];
+        yield 'denselben Entwurf verwerfen oder veröffentlichen' => ['discard'];
     }
 
     /** Fünf Prozesse zugleich: je Ablauf gewinnt genau einer. */
@@ -116,9 +124,11 @@ final class DatabaseWorkflowRepositoryTest extends IntegrationTestCase
     public function testOnlyOneOfSeveralWritersWins(string $command): void
     {
         $ids = array_map(static fn (int $i): string => "w{$i}", range(1, 25));
-        if ($command === 'replace') {
-            foreach ($ids as $id) {
-                $this->repo->save(DefinitionParser::fromArray(['id' => $id, 'name' => 'Alt', 'startStep' => 'a', 'steps' => ['a' => ['type' => 'interactive']]]), DefinitionStatus::Active);
+        foreach ($command === 'create' ? [] : $ids as $id) {
+            $old = DefinitionParser::fromArray(['id' => $id, 'name' => 'Alt', 'startStep' => 'a', 'steps' => ['a' => ['type' => 'interactive']]]);
+            $this->repo->save($old, DefinitionStatus::Active);
+            if ($command === 'discard') {
+                $this->repo->save($old, DefinitionStatus::Draft);
             }
         }
         $start = (string) (microtime(true) + 0.5);
@@ -144,6 +154,11 @@ final class DatabaseWorkflowRepositoryTest extends IntegrationTestCase
         foreach ($ids as $id) {
             self::assertCount(1, $winners[$id] ?? [], $id);
             $versions = $this->repo->versions($id);
+            if ($command === 'discard') {
+                $discarded = (int) substr($winners[$id][0], 1) % 2 === 0;
+                self::assertSame($discarded ? ['Alt'] : [$winners[$id][0], 'Alt', 'Alt'], array_column($versions, 'name'));
+                continue;
+            }
             self::assertCount($command === 'create' ? 1 : 2, $versions);
             self::assertSame($winners[$id][0], $versions[0]->name);
         }
@@ -272,6 +287,12 @@ final class DatabaseWorkflowRepositoryTest extends IntegrationTestCase
 
         self::assertSame(1, $this->repo->findDefinition('antrag')->version);
         self::assertSame(1, $this->repo->listDefinitions()[0]->activeVersion);
+
+        // Ein Entwurf daneben lässt sie in Betrieb und gilt nicht als einer von 4.0.
+        $this->repo->save(self::def('fertig'), DefinitionStatus::Draft);
+        self::assertSame(1, $this->repo->findDefinition('antrag')->version);
+        self::assertSame(1, $this->repo->listDefinitions()[0]->activeVersion);
+        self::assertSame([1], $this->connection()->table('wf_definition')->where('active', 1)->pluck('version')->all());
     }
 
     /** Eine neue Version, wie 4.0 sie speicherte: `active` trägt immer die neueste. */
@@ -282,6 +303,102 @@ final class DatabaseWorkflowRepositoryTest extends IntegrationTestCase
             'id' => 'antrag', 'version' => $version, 'name' => 'Antrag prüfen', 'definition' => DefinitionRevision::json(self::def()),
             'active' => 1, 'status' => $status->value, 'created_at' => '2026-01-01 00:00:00', 'updated_at' => '2026-01-01 00:00:00',
         ]);
+    }
+
+    public function testADiscardedDraftLeavesTheVersionBelowInUse(): void
+    {
+        $this->repo->save(self::def(), DefinitionStatus::Active);
+        $before = $this->repo->versions('antrag');
+        $this->repo->save(self::def('fertig', 'Neu'), DefinitionStatus::Draft);
+
+        self::assertNull($this->repo->discardDraft('antrag', $this->revision()));
+
+        self::assertEquals($before, $this->repo->versions('antrag'), 'als hätte es den Entwurf nie gegeben');
+        self::assertSame(1, $this->repo->findDefinition('antrag')->version);
+        self::assertSame([1, 1], [$this->repo->listDefinitions()[0]->version, $this->repo->listDefinitions()[0]->activeVersion]);
+    }
+
+    /** Die Nummer wird neu vergeben: Nichts aus der Zeit davor darf darauf zeigen. */
+    #[TestWith([null])]
+    #[TestWith([new SodiumContentCipher()])]
+    public function testNothingRefersToTheNumberOfADiscardedDraft(?ContentCipherInterface $cipher): void
+    {
+        $this->repo = new DatabaseWorkflowRepository($this->connection(), $this->clock, cipher: $cipher);
+        $engine = new WorkflowEngine($this->repo, new ActionRegistry(), new SymfonyExpressionEvaluator($this->clock), $this->clock);
+        $this->repo->save(self::def(), DefinitionStatus::Active);
+        $runs = [$engine->start('antrag', ['name' => 'Muster'])];
+        $this->repo->save(self::def('fertig'), DefinitionStatus::Draft);
+        $runs[] = $engine->start('antrag', ['name' => 'Muster']);
+        self::assertNull($this->repo->discardDraft('antrag', $this->revision()));
+        $runs[] = $engine->start('antrag', ['name' => 'Muster']);
+        self::assertSame(0, $this->connection()->table('wf_instance')->where('definition_ver', '<>', 1)->count());
+
+        $raw = $this->connection()->table('wf_instance')->pluck('context')->implode(' ');
+        self::assertSame($cipher === null, str_contains($raw, 'Muster'));
+
+        self::assertSame(2, $this->repo->save(self::def('neu'), DefinitionStatus::Active)->version);
+        foreach ($runs as $run) {
+            // Verlauf und Herkunft geschriebener Daten nennen die Version des Durchlaufs.
+            $saved = $this->repo->findInstance($run->id);
+            self::assertSame([1, 'Muster'], [$saved?->definitionVersion, $saved?->context['name'] ?? null]);
+            self::assertSame('ende', $engine->handleEvent($run->id, 'submit', [])->currentStep);
+        }
+        self::assertSame(2, $engine->start('antrag', ['name' => 'Muster'])->definitionVersion);
+    }
+
+    public function testOnlyAnUnusedDraftAboveAnotherVersionIsDiscarded(): void
+    {
+        self::assertSame(DraftDiscardBlock::NotFound, $this->repo->discardDraft('antrag', 'x'));
+        $this->repo->save(self::def(), DefinitionStatus::Draft);
+        self::assertSame(DraftDiscardBlock::OnlyVersion, $this->repo->discardDraft('antrag', $this->revision()));
+        $this->repo->save(self::def(), DefinitionStatus::Active);
+        self::assertSame(DraftDiscardBlock::NotDraft, $this->repo->discardDraft('antrag', $this->revision()));
+
+        $this->repo->save(self::def(), DefinitionStatus::Draft);
+        $read = $this->revision();
+        $this->repo->save(self::def('fertig'), DefinitionStatus::Draft);
+        self::assertSame(DraftDiscardBlock::Stale, $this->repo->discardDraft('antrag', $read));
+
+        $this->instance(3, InstanceStatus::Completed);
+        self::assertSame(DraftDiscardBlock::Referenced, $this->repo->discardDraft('antrag', $this->revision()));
+        self::assertCount(3, $this->repo->versions('antrag'));
+    }
+
+    /** Vor der Migration oder nach einem Zwischenhalt auf 4.0.1: Was ausgeschaltet war, bleibt aus. */
+    public function testDiscardingADraftSavedBefore41DoesNotStartTheWorkflowAgain(): void
+    {
+        $this->repo->save(self::def(), DefinitionStatus::Active);
+        $this->saveLike40(2, DefinitionStatus::Draft);
+        $this->instance(2, InstanceStatus::Completed, '00000000-0000-4000-8000-000000000001');
+        $this->repo->save(self::def('drei'), DefinitionStatus::Draft);
+        $this->connection()->table('wf_instance')->delete();
+
+        self::assertNull($this->repo->discardDraft('antrag', $this->revision()));
+        $this->assertSwitchedOff();
+        self::assertNull($this->repo->discardDraft('antrag', $this->revision()));
+        $this->assertSwitchedOff();
+        self::assertSame([DefinitionStatus::Inactive], array_column($this->repo->versions('antrag'), 'status'));
+
+        $this->repo->save(self::def(), DefinitionStatus::Draft);
+        $this->assertSwitchedOff();
+        self::assertNull($this->repo->discardDraft('antrag', $this->revision()));
+        $this->assertSwitchedOff();
+        $this->repo->save(self::def(), DefinitionStatus::Active);
+        self::assertSame(2, $this->repo->findDefinition('antrag')->version);
+    }
+
+    /** 4.0 kann zwei Entwürfe übereinander haben; `active` trägt nur der obere. */
+    public function testDiscardingTheUpperOfTwoOldDraftsKeepsTheWorkflowOff(): void
+    {
+        $this->saveLike40(1, DefinitionStatus::Active);
+        $this->saveLike40(2, DefinitionStatus::Draft);
+        $this->saveLike40(3, DefinitionStatus::Draft);
+
+        self::assertNull($this->repo->discardDraft('antrag', $this->revision()));
+        $this->assertSwitchedOff();
+        self::assertSame([2], $this->connection()->table('wf_definition')->where('active', 1)->pluck('version')->all());
+        self::assertNull($this->repo->discardDraft('antrag', $this->revision()));
+        $this->assertSwitchedOff();
     }
 
     public function testOnlyDraftsCannotBeStarted(): void

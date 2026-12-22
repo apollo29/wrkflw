@@ -29,6 +29,9 @@ Wird 4.1.0.
 - **Entwurf neben der aktiven Version (#108, ADR 3):** Starts nehmen die aktive Version, auch wenn es einen neueren
   Entwurf gibt, ebenso Trigger, `start_workflow` und veröffentlichte Adressen. Der Editor öffnet den Entwurf und
   nennt die aktive Version; die Übersicht zeigt beide.
+- **Entwurf verwerfen (#114):** im Editor mit Rückfrage; danach gilt wieder die Version darunter. Es geht nur, wenn die
+  neueste Version ein Entwurf ohne Durchläufe ist und eine andere darunter liegt. Ein ausgeschalteter Ablauf bleibt
+  aus. REST-API: `POST /workflows/{def}/discard-draft` und `discardable`; Ereignis `wf-definition-discarded`.
 - **REST-API:** `activeVersion` bei den Definitionen, `activeInputs` in der Liste.
 - **Inhalte verschlüsselt ablegen (#103, ADR 22).** Mit dem freiwilligen Port `ContentCipherInterface` speichert die
   Engine Kontext, Fehlertexte, Verlauf, Kommentare, Protokoll und feste Eingaben veröffentlichter Abläufe
@@ -46,6 +49,7 @@ Wird 4.1.0.
   `VersionDeleteBlock::Current`). Ein `match` ohne `default` im Host muss den Fall kennen.
 - **Eigene Ablage der Definitionen:** `findDefinition()` ohne Version und `save()` sollen den Regeln am Port
   `DefinitionRepositoryInterface` folgen. Bleibt sie bei jenen von 4.0, gilt für sie das bisherige Verhalten.
+  «Entwurf verwerfen» bietet sie an, wenn sie `DraftDiscardInterface` umsetzt.
 - Datenbankfehler werden ohne Meldungstext des Treibers protokolliert: In Log und Verlauf stehen Klasse, SQLSTATE und
   Fehlernummer (`DatabaseFailure`, weiterhin eine `PDOException`).
 

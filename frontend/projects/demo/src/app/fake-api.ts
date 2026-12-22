@@ -389,13 +389,19 @@ function runs(db: Db, id: string, version?: number): { total: number; running: n
   return { total: mine.length, running: mine.filter((i) => RUNNING.includes(i.status)).length };
 }
 
-function versionView(id: string, list: StoredVersion[], v: StoredVersion) {
+const isDiscardable = (db: Db, id: string, list: StoredVersion[]): boolean =>
+  list.length > 1 &&
+  list.at(-1)!.status === 'draft' &&
+  runs(db, id, list.at(-1)!.version).total === 0;
+
+function versionView(db: Db, id: string, list: StoredVersion[], v: StoredVersion) {
   return {
     id,
     version: v.version,
     status: v.status,
     readOnly: v !== list.at(-1),
     activeVersion: activeOf(list)?.version ?? null,
+    discardable: v === list.at(-1) && isDiscardable(db, id, list),
     updatedAt: v.updatedAt,
     revision: versionRevision(v),
     definition: v.definition,
@@ -656,6 +662,7 @@ function workflows(
         newVersion: saved.version !== latest?.version,
         revision: versionRevision(saved),
         activeVersion: activeOf(versions)?.version ?? null,
+        discardable: isDiscardable(db, id, versions),
         validation: errors,
       },
       201,
@@ -666,7 +673,18 @@ function workflows(
     return fail(404, 'not_found', `Workflow '${id}' nicht gefunden.`);
   }
   if (req.method === 'GET' && path.length === 2) {
-    return ok(versionView(id, list, list.at(-1)!));
+    return ok(versionView(db, id, list, list.at(-1)!));
+  }
+  if (req.method === 'POST' && path[2] === 'discard-draft') {
+    if (body['revision'] !== versionRevision(list.at(-1)!)) {
+      return fail(409, 'stale', 'Der Workflow wurde inzwischen geändert.');
+    }
+    if (!isDiscardable(db, id, list)) {
+      return fail(409, 'not_deletable', 'Dieser Entwurf lässt sich nicht verwerfen.');
+    }
+    list.pop();
+    persist(db);
+    return ok(versionView(db, id, list, list.at(-1)!));
   }
   if (req.method === 'GET' && path[2] === 'versions' && path.length === 3) {
     return ok({
@@ -697,7 +715,7 @@ function workflows(
   if (path[2] === 'versions' && path[3]) {
     const v = list.find((x) => x.version === Number(path[3]));
     if (!v) return fail(404, 'not_found', 'Diese Version gibt es nicht.');
-    if (req.method === 'GET') return ok(versionView(id, list, v));
+    if (req.method === 'GET') return ok(versionView(db, id, list, v));
     if (req.method === 'DELETE') {
       if (v === list.at(-1))
         return fail(409, 'not_deletable', 'Die neueste Version bleibt immer erhalten.');
