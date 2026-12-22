@@ -82,6 +82,12 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   (eingereichte Angaben, frühere Entscheide, Entscheid mit Rückfrage und Kommentar). Wer
   entscheiden darf und was verborgen bleibt, bestimmt der Server. Ereignis `wf-approval-decided`;
   Adressen eingereichter Dateien liefert die Host-App mit `fileUrl`.
+- **Übersicht und Vorlagen (#45):** `<wf-overview>` (Suche, Status, ältere Versionen ansehen und
+  entfernen) und `<wf-templates>` (Vorlagen mit HTML-Editor, Vorschau und Verwendung). Letzteres hat
+  einen eigenen Einstieg `wf-templates.js`, weil der Editor gross ist. Beide laufen unter strenger
+  Content-Security-Policy. Neue Einstellung `uploadImage`, Ereignis `wf-template-change`.
+- **HTML-Editor (#45):** Die Ausrichtung geht im Angular-Client unter strenger
+  Content-Security-Policy beim Laden nicht mehr verloren.
 - **Doku (#45):** Migrationsleitfaden Kapitel 5 zur festen Bedeutung von `options`.
 - **«Zurück» (#45):** `goBack()` und `POST /instances/{id}/back` nehmen einen Idempotenz-Schlüssel;
   ein Doppelklick geht nur einen Schritt zurück, auch bei gleichzeitigen Anfragen, und beide Runner
@@ -92,7 +98,8 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 - **Sperre (#45):** Port `InstanceLockInterface`; `DatabaseWorkflowRepository` erfüllt ihn. Ereignis,
   «Zurück» und Abbruch sperren damit auch ohne Freigaben gegeneinander.
 - **Fehlermeldungen (#45):** Eigene Meldung bei abgelaufener Sitzung (419) in Client und Elementen.
-- **Release (#45):** Ein neuer Lauf überspringt bereits veröffentlichte npm-Pakete.
+- **Release (#45):** Ein neuer Lauf überspringt bereits veröffentlichte npm-Pakete. Das Paket der
+  Web Components enthält die Lizenztexte der mitgelieferten Bibliotheken.
 - **Doku (#45):** ADR 19 (Client-Architektur 4.x: Web Components mit Lit, Angular-Wrapper,
   Formulare ohne JavaScript).
 
