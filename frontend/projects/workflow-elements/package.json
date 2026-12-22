@@ -2,7 +2,7 @@
   "name": "@apollo29/workflow-elements",
   "version": "3.6.0",
   "type": "module",
-  "description": "Web Components der Workflow-Engine: Runner, Freigaben, Übersicht, Vorlagen und Editor für Hosts mit und ohne Framework.",
+  "description": "Web Components der Workflow-Engine: Runner, Freigaben, Übersicht, Vorlagen, Editor und Verwaltung für Hosts mit und ohne Framework.",
   "license": "MIT",
   "module": "./wf-elements.js",
   "types": "./types/workflow-elements/src/index.d.ts",
@@ -19,9 +19,14 @@
       "types": "./types/workflow-elements/src/editor/index.d.ts",
       "default": "./wf-editor.js"
     },
+    "./admin": {
+      "types": "./types/workflow-elements/src/admin/index.d.ts",
+      "default": "./wf-admin.js"
+    },
     "./wf-elements.js": "./wf-elements.js",
     "./wf-templates.js": "./wf-templates.js",
     "./wf-editor.js": "./wf-editor.js",
+    "./wf-admin.js": "./wf-admin.js",
     "./package.json": "./package.json"
   },
   "sideEffects": true,

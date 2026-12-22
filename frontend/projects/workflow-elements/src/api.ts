@@ -5,6 +5,8 @@ import type {
   CurrentStep,
   DefinitionSummary,
   DefinitionVersion,
+  HistoryEntry,
+  InstanceList,
   InstanceStatus,
   JsonObject,
   ModelInfo,
@@ -97,9 +99,25 @@ export interface WfEditorApi extends Pick<
   apiEndpoints(signal: AbortSignal): Promise<{ readonly endpoints: readonly ApiEndpointInfo[] }>;
 }
 
+/** Was die Liste der Durchläufe braucht; Antworten wie in `docs/openapi.yaml`. */
+export interface WfInstancesApi extends Pick<WfOverviewApi, 'definitions'> {
+  /** `status` `null`: alle. */
+  instances(
+    status: InstanceStatus | null,
+    limit: number,
+    offset: number,
+    signal: AbortSignal,
+  ): Promise<InstanceList>;
+  instanceHistory(
+    id: string,
+    signal: AbortSignal,
+  ): Promise<{ readonly history: readonly HistoryEntry[] }>;
+  cancelInstance(id: string): Promise<unknown>;
+}
+
 /** Zugang zur API für alle Elemente. */
 export interface WfElementsApi
-  extends WfRunnerApi, WfApprovalApi, WfOverviewApi, WfTemplatesApi, WfEditorApi {}
+  extends WfRunnerApi, WfApprovalApi, WfOverviewApi, WfTemplatesApi, WfEditorApi, WfInstancesApi {}
 
 /**
  * Ein Fehler der Engine-API (ADR 11). `code` ist `network`, wenn der Server nicht
@@ -236,5 +254,13 @@ export function fetchApi(
     saveTemplate: (id, template) => send('POST', path('templates', id), { body: { ...template } }),
     deleteTemplate: (id) => send('DELETE', path('templates', id)),
     templateUsage: (id, signal) => send('GET', path('templates', id, 'usage'), { signal }),
+    instances: (status, limit, offset, signal) =>
+      send(
+        'GET',
+        `/instances?${status === null ? '' : `status=${status}&`}limit=${limit}&offset=${offset}`,
+        { signal },
+      ),
+    instanceHistory: (id, signal) => send('GET', path('instances', id, 'history'), { signal }),
+    cancelInstance: (id) => send('POST', path('instances', id, 'cancel')),
   };
 }

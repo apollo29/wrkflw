@@ -28,6 +28,10 @@ Elements auf Lit 3:
 | `<wf-approvals>`, `<wf-approval>` | «Meine Freigaben», Freigabe mit Entscheid-Dialog | 3a |
 | `<wf-overview>`, `<wf-templates>` | Übersicht, Vorlagen | 3b |
 | `<wf-editor>` | Editor | 4 |
+| `<wf-instances>` | Durchläufe mit Status, Verlauf und Abbrechen | #76 |
+| `<wf-publication-manager>` | Veröffentlichungen | #76 |
+| `<wf-source-manager>` | Datenquellen: Verbindungen, Modelle, Endpunkte, Trigger | #76 |
+| `<wf-admin-nav>` | Navigation der Verwaltung | #76 |
 
 | Variante | Für | Gegen |
 | --- | --- | --- |
@@ -73,6 +77,8 @@ Teil 5 geht je Komponente: zuerst der Runner, dann Übersicht und Vorlagen, zule
   HTML-Editor holt er erst für ein HTML-Feld aus `wf-templates.js` daneben, als einzige Datei, die
   ein Einstieg nachlädt. Verworfen: TipTap ein zweites Mal einzupacken. Fehlt die Datei, bleibt der
   Quelltext bearbeitbar.
+- Die Verwaltung ist der vierte Einstieg, `wf-admin.js`, ohne TipTap (#76): Instanzen, Veröffentlichungen,
+  Datenquellen und Navigation. Nur Admins brauchen sie, darum wächst `wf-elements.js` nicht mit.
 - Engine, Elemente und Angular-Client tragen dieselbe Hauptversion.
 
 ### Einbinden
@@ -168,8 +174,10 @@ laufen im bestehenden Frontend-Job, ohne neuen CI-Job (#53).
 
 - Zwischen Teil 2 und 5 gibt es Runner, Übersicht und Vorlagen doppelt. Fehler dort sind an
   beiden Stellen zu beheben.
-- Datenquellen, Veröffentlichungen, Instanzliste und Rahmen (`wf-admin-shell`) bleiben in 4.0
-  Angular; #45 nennt sie nicht. Hosts ohne Angular haben dafür nur die API.
+- Der Rahmen (`wf-admin-shell`) bleibt Angular (#76). Seine Aufgabe ist das Umschalten zwischen Seiten, und das
+  erledigt der Router. Ohne Angular ist jeder Teil eine Seite des Hosts mit dessen eigenem Kopf und Layout;
+  gemeinsam ist nur die Navigation, `<wf-admin-nav>` mit gewöhnlichen Links. Verworfen: ein Element, das selbst
+  zwischen den Teilen wechselt. Es bräuchte einen eigenen Router und lüde alle Bundles auf einer Seite.
 - Links im Angular-Client: Die Elemente bekommen echte Adressen aus dem Router, der Wrapper übernimmt den
   gewöhnlichen Klick. Das Element kennt den Router nicht, und «In neuem Tab öffnen» geht.
 - Unter Trusted Types läuft das Lesen von Vorlagen über die eigene Policy `wrkflw-html`. Sie prüft nichts, denn

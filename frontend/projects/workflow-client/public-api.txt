@@ -524,30 +524,6 @@ const MESSAGES_DE: {
     readonly 'nav.publications': string;
     readonly 'nav.backToWorkflows': string;
     readonly 'page.placeholder': string;
-    readonly 'instances.label': string;
-    readonly 'instances.filter': string;
-    readonly 'instances.filter.all': string;
-    readonly 'instances.col.workflow': string;
-    readonly 'instances.col.subject': string;
-    readonly 'instances.col.step': string;
-    readonly 'instances.col.status': string;
-    readonly 'instances.col.next': string;
-    readonly 'instances.col.updated': string;
-    readonly 'instances.col.history': string;
-    readonly 'instances.history': string;
-    readonly 'instances.history.title': string;
-    readonly 'instances.history.loading': string;
-    readonly 'instances.history.empty': string;
-    readonly 'instances.more': string;
-    readonly 'instances.empty': string;
-    readonly 'instances.emptyFiltered': string;
-    readonly 'instances.footer': string;
-    readonly 'instances.cancel': string;
-    readonly 'instances.cancel.title': string;
-    readonly 'instances.cancel.text': string;
-    readonly 'instances.cancel.confirm': string;
-    readonly 'instances.cancel.keep': string;
-    readonly 'instances.cancelled': string;
     readonly 'publications.label': string;
     readonly 'publications.unavailable': string;
     readonly 'publications.unavailable.hint': string;
@@ -787,6 +763,34 @@ const MESSAGES_DE: {
     readonly 'sources.when.days': string;
     readonly 'runner.page.back': string;
     readonly 'runner.page.subject': string;
+    readonly 'toast.region': string;
+    readonly 'theme.light': string;
+    readonly 'theme.dark': string;
+    readonly 'theme.label': string;
+    readonly 'instances.label': string;
+    readonly 'instances.filter': string;
+    readonly 'instances.filter.all': string;
+    readonly 'instances.col.workflow': string;
+    readonly 'instances.col.subject': string;
+    readonly 'instances.col.step': string;
+    readonly 'instances.col.status': string;
+    readonly 'instances.col.next': string;
+    readonly 'instances.col.updated': string;
+    readonly 'instances.col.history': string;
+    readonly 'instances.history': string;
+    readonly 'instances.history.title': string;
+    readonly 'instances.history.loading': string;
+    readonly 'instances.history.empty': string;
+    readonly 'instances.more': string;
+    readonly 'instances.empty': string;
+    readonly 'instances.emptyFiltered': string;
+    readonly 'instances.footer': string;
+    readonly 'instances.cancel': string;
+    readonly 'instances.cancel.title': string;
+    readonly 'instances.cancel.text': string;
+    readonly 'instances.cancel.confirm': string;
+    readonly 'instances.cancel.keep': string;
+    readonly 'instances.cancelled': string;
     readonly 'instances.edit': string;
     readonly 'history.start': string;
     readonly 'history.action': string;
@@ -809,10 +813,6 @@ const MESSAGES_DE: {
     readonly 'history.cancelled_parent': string;
     readonly 'history.complete': string;
     readonly 'history.other': string;
-    readonly 'toast.region': string;
-    readonly 'theme.light': string;
-    readonly 'theme.dark': string;
-    readonly 'theme.label': string;
     readonly 'approvals.title': string;
     readonly 'approvals.empty': string;
     readonly 'approvals.range': string;
@@ -1993,7 +1993,6 @@ class WfInstanceList
   @selector "wf-instance-list"
   @inputs {}
   @outputs {}
-  constructor();
 
 type WfMessageKey = keyof typeof MESSAGES_DE;
 

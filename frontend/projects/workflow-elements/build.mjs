@@ -30,6 +30,7 @@ const { metafile } = await build({
     'wf-elements': join(root, 'src/index.ts'),
     'wf-templates': join(root, 'src/templates/index.ts'),
     'wf-editor': join(root, 'src/editor/index.ts'),
+    'wf-admin': join(root, 'src/admin/index.ts'),
   },
   outdir: out,
   bundle: true,
@@ -65,6 +66,7 @@ for (const [file, source] of [
   ['wf-elements', 'index'],
   ['wf-templates', 'templates/index'],
   ['wf-editor', 'editor/index'],
+  ['wf-admin', 'admin/index'],
 ]) {
   writeFileSync(
     join(out, `${file}.d.ts`),
@@ -88,7 +90,7 @@ function checkTypes(file) {
     }
   }
 }
-for (const file of ['wf-elements', 'wf-templates', 'wf-editor']) {
+for (const file of ['wf-elements', 'wf-templates', 'wf-editor', 'wf-admin']) {
   checkTypes(join(out, `${file}.d.ts`));
 }
 
@@ -113,7 +115,7 @@ const licenses = [...packages].sort().map((name) => {
 });
 writeFileSync(join(out, 'THIRD-PARTY-LICENSES.txt'), licenses.join(`\n${'-'.repeat(80)}\n\n`));
 
-for (const file of ['wf-elements.js', 'wf-templates.js', 'wf-editor.js']) {
+for (const file of ['wf-elements.js', 'wf-templates.js', 'wf-editor.js', 'wf-admin.js']) {
   const hash = createHash('sha256')
     .update(readFileSync(join(out, file)))
     .digest('hex');

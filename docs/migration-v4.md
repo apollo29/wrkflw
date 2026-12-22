@@ -394,7 +394,7 @@ nicht geben.
 ## 7. Angular-Client auf Web Components (#45, ADR 19)
 
 `@apollo29/workflow-client` zeigt Teile der Oberfläche über `@apollo29/workflow-elements` an, bisher
-Runner, Übersicht, Vorlagen und Editor. Selektoren, Eingaben, Ausgaben, `provideWorkflowAdmin()`, Routen, CSS-Variablen und
+Runner, Übersicht, Vorlagen, Editor und Instanzen. Selektoren, Eingaben, Ausgaben, `provideWorkflowAdmin()`, Routen, CSS-Variablen und
 Exporte bleiben; Anfragen gehen weiter über den `HttpClient` mit den Interceptors der Host-App. Das Paket der
 Web Components kommt als Abhängigkeit in derselben Version mit, aus derselben Registry. Es bringt
 `lit` für seine Typen mit; im Browser läuft das Lit im Bundle.
@@ -446,7 +446,8 @@ gelten eigenes CSS, eigene Tests und Server-Rendering ebenso. Dazu:
   entfallen; `data-workflow`, `data-version` und `data-template` bleiben.
 - **Trusted Types:** TipTap kommt dazu, und beide Bundles laden auf derselben Seite:
   `trusted-types angular lit-html dompurify wrkflw-html ProseMirrorClipboard 'allow-duplicates'`. Das
-  gilt auch für den Editor. Instanzen, Datenquellen und Veröffentlichungen sind nicht geprüft.
+  gilt auch für den Editor; die Instanzen allein brauchen davon nur `angular lit-html`. Datenquellen und
+  Veröffentlichungen sind nicht geprüft.
 
   Das kostet Schutz: Mit `'allow-duplicates'` kann jedes Skript der Seite eine weitere Policy unter einem
   erlaubten Namen anlegen, die Namensliste hält dann kaum noch etwas auf. `wrkflw-html` und
@@ -491,6 +492,18 @@ Server-Rendering. Dazu:
   `editor.catalogs.failed`, `editor.approval.*`, `editor.order.*`, `editor.fields.sensitive*`,
   `editor.fields.options*`, `editor.timer.until`, `editor.html.failed` und `step.kind.approval*`; eigene vollständige
   Kataloge ergänzen sie.
+
+Für die **Instanzen** (`<wf-instance-list>`) gilt dasselbe für CSS, Tests, Links, Rückfragen und
+Server-Rendering. `?status=…` in der Adresse bleibt. Dazu:
+
+- **Eigenes CSS:** `.wf-in-*` entfällt; `.wf-in` bleibt am Host-Element. Stattdessen Tokens `--wfb-*` oder
+  `wf-instances::part(…)`.
+- **Eigene Tests:** `data-testid="instance-…"` entfällt; `data-instance` bleibt, dazu `data-history`,
+  `data-cancel-instance`, `data-edit` und `data-error`.
+- **Meldungen:** «Durchlauf abgebrochen.» steht im Element statt als Meldung am Rand (`WfToastService`), Fehler
+  stehen dort mit «Erneut versuchen».
+- **Anzeige:** Daten folgen der Einstellung `locale` und nennen immer das Jahr. Schmal steht jede Zeile als
+  Block mit Beschriftung da, statt seitlich zu scrollen.
 
 Neu für **Freigaben**, ohne Folgen für bestehende Hosts: `workflowApprovalRoutes`, `<wf-my-approvals>`,
 `<wf-approval-detail>`, `WorkflowApi.approvals` und die Einstellungen `fileUrl` und `fileOrigins`
