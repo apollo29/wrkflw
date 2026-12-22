@@ -49,9 +49,20 @@ pruefe "3.6.0 ist Latest"            true    ist-neueste 3.6.0
 pruefe "3.7.0 wird Latest"           true    ist-neueste 3.7.0
 pruefe "3.10.0 schlaegt 3.6.0"       true    ist-neueste 3.10.0
 
+pruefe "4.0.0-rc1 wird nie Latest"   false   ist-neueste 4.0.0-rc1
+pruefe "4.0.0rc1 wird nie Latest"    false   ist-neueste 4.0.0rc1
+pruefe "4.0.0-rc1 ist Vorabversion"  true    ist-vorab 4.0.0-rc1
+pruefe "4.0.0 ist keine"             false   ist-vorab 4.0.0
+
 git -C "$REPO" switch -q v3
 pruefe "v3, patch"                   3.6.1   naechste patch
 pruefe "v3, minor"                   3.7.0   naechste minor
+
+# Scheitert `git tag`, darf nicht «true» herauskommen (sonst wuerde ein 2.x-Release «Latest»).
+mkdir "$TMP/bin"
+printf '#!/bin/sh\ncase " $* " in *" tag "*) exit 128 ;; esac\nexec "%s" "$@"\n' "$(command -v git)" > "$TMP/bin/git"
+chmod +x "$TMP/bin/git"
+PATH="$TMP/bin:$PATH" pruefe "git tag scheitert" Abbruch ist-neueste 2.3.2
 
 # Ein flacher Klon sieht die Tags hinter seiner Grenze nicht als erreichbar.
 git -C "$REPO" switch -q main

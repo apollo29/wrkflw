@@ -8,6 +8,7 @@
 #   version.sh aus-changelog      Oberste benannte Version im CHANGELOG (ohne v)
 #   version.sh naechste <bump>    Letzter erreichbarer v-Tag + bump (major|minor|patch)
 #   version.sh ist-neueste <ver>  true, wenn kein v-Tag hoeher ist (sonst false)
+#   version.sh ist-vorab <ver>    true fuer alles ausser X.Y.Z, z. B. 4.0.0-rc1
 #   version.sh unreleased-leer    Exit 0, wenn [Unreleased] keinen Inhalt hat
 #
 # Warum ein Skript und nicht alles im YAML: so laesst es sich ausprobieren,
@@ -88,12 +89,20 @@ naechste() {
   echo "$neu"
 }
 
+ist_vorab() {
+  if [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo false; else echo true; fi
+}
+
 # Darf das Release dieser Version GitHubs «Latest» werden? Verglichen wird mit
 # ALLEN v-Tags, auch denen anderer Branches: ein Patch auf 2.x nach 3.x soll
 # nicht als neuester Stand erscheinen.
 ist_neueste() {
-  local hoechste
-  hoechste="$( { versionen; echo "$1"; } | sort -rV)"
+  local alle hoechste
+  # Eine Vorabversion ist nie «Latest», auch wenn nichts Hoeheres da ist.
+  if [ "$(ist_vorab "$1")" = true ]; then echo false; return; fi
+  # Eigene Zuweisung: Scheitert `git tag`, bricht `set -e` hier ab. Sonst kaeme «true» heraus.
+  alle="$(versionen)"
+  hoechste="$(printf '%s\n' "$alle" "$1" | sort -rV)"
   if [ "${hoechste%%$'\n'*}" = "$1" ]; then echo true; else echo false; fi
 }
 
@@ -102,6 +111,7 @@ case "${1:-}" in
   aus-changelog)  aus_changelog ;;
   naechste)       naechste "${2:?Bump fehlt}" ;;
   unreleased-leer) unreleased_leer ;;
+  ist-vorab)      ist_vorab "${2:?Version fehlt}" ;;
   ist-neueste)    ist_neueste "${2:?Version fehlt}" ;;
-  *) sed -n '3,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '3,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
