@@ -8,6 +8,15 @@ on:
     branches: [main]
 
 jobs:
+  skripte:
+    name: Versions-Skript
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Test von scripts/version.sh
+        run: tests/version-test.sh
+
   backend:
     name: Backend (PHP ${{ matrix.php }})
     runs-on: ubuntu-latest
