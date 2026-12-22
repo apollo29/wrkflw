@@ -23,17 +23,28 @@ jede Korrektur steckt nur in einem der beiden Pakete.
   `javascript:` lief beim Klick im Editor in der Seite der Host-App, wenn deren
   Content-Security-Policy es zuliess oder keine da war. Solche Adressen werden jetzt zu `#`.
   Erlaubt sind `http:`, `https:`, `mailto:`, `tel:`, `sms:`, relative Adressen und Platzhalter.
-  - **Betroffen:** Host-Apps mit dem Vorlagen-Editor des Clients, deren Vorlagen mehrere Personen
-    bearbeiten oder fremdes HTML übernehmen.
+  - **Betroffen:** Host-Apps mit dem HTML-Editor des Clients, also für Vorlagen **oder** für den
+    E-Mail-Inhalt direkt im Schritt (Workflow-Editor, «Inhalt (HTML)»), wenn mehrere Personen die
+    Inhalte bearbeiten oder fremdes HTML übernehmen.
   - **Vor dem Update prüfen:** Auch `ftp:`, `callto:`, `webcal:` und `host:port` ohne `https://`
-    werden in Buttons zu `#`, sobald eine Vorlage gespeichert wird. Gespeicherte Vorlagen ändert
-    das Update selbst nicht. Verdächtige Vorlagen findet diese grobe Suche (ohne verschleierte
-    Schreibweisen):
+    werden in Buttons zu `#`, sobald der Inhalt (Vorlage oder Schritt) im Editor geändert und
+    gespeichert wird. Das Update selbst ändert nichts Gespeichertes. Diese beiden Abfragen listen
+    alle Vorlagen und alle Workflow-Versionen mit einem Button; laufende Durchläufe bleiben auf
+    ihrer Version, darum zählen auch alte:
 
     ```sql
-    SELECT id, name FROM wf_template WHERE LOWER(body) LIKE '%javascript:%';
+    SELECT id, name, LOWER(body) LIKE '%javascript:%' AS klartext
+      FROM wf_template WHERE LOWER(body) LIKE '%data-email-button%';
+
+    SELECT id, version, name, LOWER(definition) LIKE '%javascript:%' AS klartext
+      FROM wf_definition WHERE LOWER(definition) LIKE '%data-email-button%';
     ```
 
+  - **Grenze:** Bei jedem Treffer die Adresse (`href`) des Buttons ansehen. `klartext = 1` ist
+    verdächtig, `klartext = 0` heisst **nicht** unbedenklich: `javascript&#58;…`,
+    `javascript&colon;…` oder ein Tabulator im Wort laufen im Browser genauso, enthalten aber
+    nicht die Zeichenfolge `javascript:`. Liegen Vorlagen oder Definitionen in einer eigenen Ablage
+    der Host-App, dort ebenso nach `data-email-button` suchen.
 - **`api/index.php`, Zugriff (#75):** War der Resolver aus der Bootstrap-Datei ungültig (etwa ein
   Klassenname oder `null`), galt still `WF_API_KEY` oder `WF_API_OPEN`; mit `WF_API_OPEN=1` war
   die API ohne Anmeldung offen. Jetzt antwortet jede Anfrage mit 500 `configuration`.
@@ -70,9 +81,10 @@ Von 3.6.0 her ist keine Migration nötig.
 - CI: Matrix PHP 8.4/8.5 × Symfony 7.4/8 gegen MariaDB, dazu MySQL 8.4, Installationstest mit
   Laravel 13, sparsamere Läufe (#49, `docs/branch-protection.md`, `tools/check-local.sh`).
 
-### Bekannte Fehler in 3.x, behoben in 4.0
+### Bekannte Fehler in 3.x
 
-3.x sperrt einen Durchlauf nicht, während er bearbeitet wird. Die Korrekturen gibt es nur in 4.0.
+Behoben werden sie mit 4.0 (noch nicht veröffentlicht), nicht in 3.x. Zu #62 und #66: 3.x sperrt
+einen Durchlauf nicht, während er bearbeitet wird.
 
 - **Verlorener Abbruch (#62):** `cancel()` meldet Erfolg, der Ablauf läuft aber weiter, wenn
   gleichzeitig sein Unter-Ablauf endet oder abgebrochen wird oder gerade eine Aktion läuft.
@@ -102,6 +114,18 @@ Von 3.6.0 her ist keine Migration nötig.
 
   - **Umgehung:** Den Eltern-Ablauf abbrechen und neu starten. Das Ergebnis des Unter-Ablaufs
     geht dabei nicht automatisch an den neuen Durchlauf, und frühere Aktionen laufen erneut.
+    **Ist der wartende Eltern-Ablauf selbst ein Unter-Ablauf,** den obersten Ablauf abbrechen: Wird
+    nur der mittlere abgebrochen, läuft der darüber mit «abgebrochen» weiter, samt Aktionen.
+- **Parallele Hintergrundläufe (#43):** Sie können sich beim Belegen gegenseitig in einen Deadlock
+  bringen; ein Lauf bricht dann mit einer Ausnahme ab. Belegt wird nichts doppelt, der nächste
+  Lauf holt die fälligen Durchläufe nach.
+
+### Installieren und zurück
+
+- Der Client kommt aus GitHub Packages; auch zum Abfragen (`npm view`, `npm install`) braucht es
+  ein Token mit `read:packages`.
+- Zurück auf 3.6.0 ist ohne Datenbank-Änderung möglich, öffnet aber beide Sicherheitslücken
+  wieder. **Laravel-13-Apps können nicht zurück**: 3.6.0 verlangt Symfony `^7.4`.
 
 ## [3.6.0] – 2026-12-04
 
