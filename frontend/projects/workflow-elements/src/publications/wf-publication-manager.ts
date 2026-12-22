@@ -1,5 +1,6 @@
 import { html, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
+import { activeVersionOf } from '../../../workflow-client/src/lib/api/active-version';
 import type { DefinitionSummary, Publication } from '../../../workflow-client/src/lib/api/models';
 import {
   draftKey,
@@ -290,12 +291,13 @@ export class WfPublicationManager extends WfElement {
     this.requestUpdate();
   }
 
-  /** Startangaben aus der neusten Fassung des Workflows. */
+  /** Startangaben aus der aktiven Version des Workflows, ohne eine solche aus der neuesten. */
   #loadFacts(edit: Edit): void {
     this.#factsLoad?.abort();
     const api = this.#api;
     const id = edit.draft.definitionId;
-    const version = this.#workflows.find((w) => w.id === id)?.version;
+    const workflow = this.#workflows.find((w) => w.id === id);
+    const version = workflow && (activeVersionOf(workflow) ?? workflow.version);
     edit.factsError = null;
     this.requestUpdate();
     if (api === null || version === undefined) {
@@ -604,7 +606,7 @@ export class WfPublicationManager extends WfElement {
           none: this.t('publications.workflow.choose'),
           // Zur Wahl stehen aktive Workflows, dazu der gewählte, auch wenn er gerade nicht aktiv ist.
           options: this.#workflows
-            .filter((w) => w.status === 'active' || w.id === draft.definitionId)
+            .filter((w) => activeVersionOf(w) !== null || w.id === draft.definitionId)
             .map((w) => ({ value: w.id, label: w.name || w.id })),
           set: (definitionId) => patch({ definitionId }),
         })}

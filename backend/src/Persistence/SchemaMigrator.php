@@ -6,6 +6,7 @@ namespace WorkflowEngine\Persistence;
 
 use Illuminate\Database\Connection;
 use Illuminate\Database\SQLiteConnection;
+use Psr\Log\LoggerInterface;
 use WorkflowEngine\Exception\WorkflowException;
 use WorkflowEngine\Persistence\Schema\Migrations;
 use WorkflowEngine\Persistence\Schema\TableNames;
@@ -42,10 +43,15 @@ final readonly class SchemaMigrator
      * `\PDO` nur noch für Aufrufer aus 3.x. Damals folgten die Pfade zu `schema.sql` und
      * `migrations/`; Pfade werden ignoriert.
      *
-     * @param TableNames|string $names Tabellen-Präfix (Standard `wf_`)
+     * @param TableNames|string    $names  Tabellen-Präfix (Standard `wf_`)
+     * @param LoggerInterface|null $logger bekommt, was eine Migration an Daten umstellt; ohne ihn geht
+     *                                     es ins Fehlerprotokoll von PHP
      */
-    public function __construct(Connection|\PDO $connection, TableNames|string $names = new TableNames())
-    {
+    public function __construct(
+        Connection|\PDO $connection,
+        TableNames|string $names = new TableNames(),
+        private ?LoggerInterface $logger = null,
+    ) {
         $this->connection = $connection instanceof \PDO ? DatabaseConnection::fromPdo($connection) : $connection;
         if (is_string($names)) {
             $names = strpbrk($names, '/\\') === false ? new TableNames($names) : new TableNames();
@@ -85,7 +91,7 @@ final readonly class SchemaMigrator
         foreach ($migrations as $name => $migration) {
             if (in_array($name, $pending, true)) {
                 $this->atomic(function () use ($migration, $schema, $tables, $name): void {
-                    $migration($schema, $tables);
+                    $migration($schema, $tables, $this->notice(...));
                     $this->mark($name);
                 });
                 $done[] = $name;
@@ -146,6 +152,25 @@ final readonly class SchemaMigrator
         } else {
             $work();
         }
+    }
+
+    /**
+     * Ein Fehler im Log darf die Migration nicht abbrechen.
+     *
+     * @param array<string, mixed> $context
+     */
+    private function notice(string $message, array $context): void
+    {
+        try {
+            if ($this->logger !== null) {
+                $this->logger->warning($message, $context);
+
+                return;
+            }
+        } catch (\Throwable) {
+            // Dann ins Fehlerprotokoll.
+        }
+        error_log("wrkflw: {$message} " . json_encode($context, \JSON_UNESCAPED_UNICODE | \JSON_PARTIAL_OUTPUT_ON_ERROR));
     }
 
     private function isInstalled(): bool

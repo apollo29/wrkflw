@@ -12,6 +12,10 @@ import type {
   ValidationError,
 } from '../../../workflow-client/src/lib/api/models';
 import {
+  activeVersionOf,
+  startInputsOf,
+} from '../../../workflow-client/src/lib/api/active-version';
+import {
   contextVariables,
   type ContextVariable,
 } from '../../../workflow-client/src/lib/editor/model/context-vars';
@@ -153,6 +157,13 @@ export class EditorStore {
   /** ID und Fassung auf dem Server; `null` bei einem neuen Workflow. */
   savedId: string | null;
   version: number | null;
+  /** Status der gespeicherten Fassung; {@link status} ist die Wahl für die nächste. */
+  savedStatus: DefinitionStatus | null;
+  /**
+   * Womit neue Durchläufe starten; `null`: ausgeschaltet oder noch nie gespeichert. `undefined`
+   * bei einer älteren Fassung, wenn die Engine (vor 4.1) es nicht sagt.
+   */
+  activeVersion: number | null | undefined;
   #revision: string | undefined;
   readonly readOnly: boolean;
 
@@ -177,6 +188,9 @@ export class EditorStore {
     this.status = loaded?.status ?? 'active';
     this.savedId = loaded?.id ?? null;
     this.version = loaded?.version ?? null;
+    this.savedStatus = loaded?.status ?? null;
+    this.activeVersion =
+      loaded === null ? null : loaded.readOnly ? loaded.activeVersion : activeVersionOf(loaded);
     this.#revision = loaded?.revision;
     this.readOnly = loaded?.readOnly ?? false;
     this.#selected = orderedStepNames(this.model)[0] ?? null;
@@ -262,7 +276,7 @@ export class EditorStore {
         ...(complete
           ? {
               startInputs: (id: string) =>
-                definitions.find((d) => d.id === id)?.structure?.inputs ?? [],
+                startInputsOf(definitions.find((d) => d.id === id)) ?? [],
               endpoint: (name: string) => this.endpoint(name),
             }
           : {}),
@@ -563,6 +577,8 @@ export class EditorStore {
       }
       this.savedId = saved.id;
       this.version = saved.version;
+      this.savedStatus = saved.status;
+      this.activeVersion = activeVersionOf(saved);
       this.#revision = saved.revision;
       if (this.model.steps === model.steps || view === 'json') {
         this.#serverErrors = saved.validation;

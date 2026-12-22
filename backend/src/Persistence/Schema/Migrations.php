@@ -8,6 +8,7 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\Builder;
 use WorkflowEngine\Persistence\DatabaseConnection;
+use WorkflowEngine\Persistence\Rows;
 
 /**
  * Die Migrationen seit 2.x auf dem Schema-Builder (ADR 17), in der Reihenfolge, in der
@@ -31,7 +32,7 @@ final class Migrations
     }
 
     /**
-     * @return array<string, \Closure(Builder, Tables): void> Name => Migration
+     * @return array<string, \Closure(Builder, Tables, \Closure(string, array<string, mixed>): void): void> Name => Migration; das dritte Argument meldet, was jemand wissen muss
      */
     public static function all(): array
     {
@@ -101,6 +102,29 @@ final class Migrations
             // 4.0: Freigaben (ADR 18).
             '4.0.0-001-approval' => static function (Builder $schema, Tables $tables): void {
                 $tables->createIfMissing('wf_approval');
+            },
+            // 4.1: Ein Entwurf lässt die aktive Version jetzt in Betrieb (ADR 3, #108). Bis 4.0 schaltete er
+            // den Ablauf aus, und so bleibt es (DatabaseWorkflowRepository). Hier wird das sichtbar: Der Entwurf
+            // wird «Inaktiv». Nur Entwürfe von damals tragen `active` = 1; ein weiterer Lauf lässt neuere in Ruhe.
+            '4.1.0-001-draft-off' => static function (Builder $schema, Tables $tables, \Closure $notice): void {
+                $definitions = static fn (): QueryBuilder => $schema->getConnection()->table($tables->name('wf_definition'));
+                $governing = $old = [];
+                foreach ($definitions()->orderBy('id')->orderBy('version')->get(['id', 'version', 'status', 'active']) as $row) {
+                    $row = Rows::of($row);
+                    $id = Rows::str($row, 'id');
+                    if (Rows::str($row, 'status') !== 'draft') {
+                        $governing[$id] = Rows::str($row, 'status');
+                        unset($old[$id]);
+                    } elseif (Rows::int($row, 'active') === 1) {
+                        $old[$id] = Rows::int($row, 'version');
+                    }
+                }
+                foreach ($old as $id => $version) {
+                    if (($governing[$id] ?? null) === 'active') {
+                        $definitions()->where('id', (string) $id)->where('version', $version)->update(['status' => 'inactive']);
+                        $notice('workflow.draft_switched_off', ['definitionId' => (string) $id, 'version' => $version]);
+                    }
+                }
             },
         ];
     }

@@ -30,12 +30,21 @@ export const MESSAGES_EDITOR_DE = {
   'editor.status.label': 'Status beim nächsten Speichern',
   'editor.status.active.hint':
     'Aktiv: Speichern erzeugt eine neue Version, neue Durchläufe nutzen sie.',
-  'editor.status.draft.hint': 'Entwurf: keine neue Version, wird nicht gestartet.',
-  'editor.status.inactive.hint': 'Inaktiv: keine neue Version, wird nicht gestartet.',
+  'editor.status.draft.hint':
+    'Entwurf: wird nicht gestartet. Eine aktive Version bleibt daneben in Betrieb.',
+  'editor.status.inactive.hint':
+    'Inaktiv: schaltet den Workflow aus, auch seine früheren aktiven Versionen.',
+  'editor.status.inactive.hint.draft':
+    'Inaktiv: schaltet den Workflow aus, auch die aktive v{version}. Gespeichert wird der Inhalt dieses Entwurfs, nicht jener von v{version}.',
+  'editor.state.active': 'Neue Durchläufe nutzen diese Version.',
+  'editor.state.activeIs': 'Aktiv ist v{version}: Damit starten neue Durchläufe.',
+  'editor.state.off': 'Keine Version ist aktiv, der Workflow lässt sich nicht starten.',
   'editor.view.label': 'Ansicht',
   'editor.view.visual': 'Visuell',
   'editor.view.json': 'JSON',
   'editor.readOnly': 'Ältere Version – schreibgeschützt.',
+  'editor.state.readOnlyActive':
+    'Aktive Version – schreibgeschützt. Bearbeitet wird der neuere Entwurf.',
   'editor.loading': 'Wird geladen …',
 
   // Editor: Meldungen (E-38, 9.10)

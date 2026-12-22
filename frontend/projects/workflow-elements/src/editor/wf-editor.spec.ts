@@ -314,6 +314,55 @@ describe('<wf-editor>', () => {
     ]);
   });
 
+  it('nennt neben dem Entwurf die aktive Version, auch nach dem Speichern', async () => {
+    const state = (): string => $('[data-state]').textContent.replace(/\s+/g, ' ').trim();
+    await mount();
+    expect(state()).toBe('Aktiv Neue Durchläufe nutzen diese Version.');
+
+    api.saveDefinition.mockImplementation((id, { status }) =>
+      Promise.resolve({
+        id,
+        version: 4,
+        status,
+        activeVersion: status === 'draft' ? 3 : null,
+        validation: [],
+      } as never),
+    );
+    await set('definition-status', 'draft');
+    expect($('#definition-status-hint').textContent).toContain('bleibt daneben in Betrieb');
+    expect(state()).toContain('Neue Durchläufe nutzen diese Version.');
+    await el.save();
+    await settle();
+    expect(state()).toBe('Entwurf Aktiv ist v3: Damit starten neue Durchläufe.');
+    await set('definition-status', 'inactive');
+    expect($('#definition-status-hint').textContent).toContain(
+      'auch die aktive v3. Gespeichert wird der Inhalt dieses Entwurfs',
+    );
+    await el.save();
+    await settle();
+    expect($('#definition-status-hint').textContent).toContain('früheren aktiven Versionen');
+    expect(state()).toContain('Inaktiv Keine Version ist aktiv');
+  });
+
+  it('nennt in einer schreibgeschützten Fassung, ob sie die aktive ist', async () => {
+    api.definitionVersion.mockImplementation((_, version) =>
+      Promise.resolve({
+        id: 'alles',
+        version,
+        status: 'active' as DefinitionStatus,
+        readOnly: true,
+        updatedAt: '',
+        activeVersion: 2,
+        definition: ALLES,
+      }),
+    );
+    await mount({ 'definition-id': 'alles', version: '2' });
+    expect(text()).toContain('Aktive Version – schreibgeschützt.');
+    el.version = '1';
+    await settle();
+    expect(text()).toContain('Ältere Version – schreibgeschützt. Aktiv ist v2');
+  });
+
   it('zeigt auch Werte, die keine Liste (mehr) kennt', async () => {
     await mount();
     expect($('#field-1-type')).toHaveProperty('value', 'select');

@@ -9,22 +9,50 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 
 ## [Unreleased]
 
-Wird 4.1.0. Alles Neue ist freiwillig; ohne Einschalten ändert sich nichts.
+Wird 4.1.0.
+
+### Was zu tun ist
+
+1. **Alle:** Aktualisieren und `bin/migrate.php` ausführen (in Laravel `php artisan migrate`). Abläufe, die bisher ein
+   neuerer Entwurf ausgeschaltet hat, bleiben aus, auch vor der Migration; sie macht den Zustand sichtbar.
+2. **Danach die ausgeschalteten Abläufe ansehen:** Sie stehen neu auf «Inaktiv» statt «Entwurf», der Inhalt bleibt.
+   - **Finden:** je Ablauf ein Eintrag `workflow.draft_switched_off` mit `definitionId` und `version` im Log (Laravel:
+     Kanal `log.channel`; `bin/migrate.php`: in der Ausgabe), in der Übersicht mit dem Filter «Inaktiv» oder vor dem
+     Update mit der Abfrage in `docs/migration-v4.md`.
+   - **Einschalten:** im Editor öffnen, prüfen und als «Aktiv» speichern.
+   - Die Migration darf mehrmals laufen; Entwürfe, die seit 4.1 entstanden sind, bleiben unberührt.
+3. **Wer `wf_definition` selbst abfragt:** `active` = 1 bezeichnet nicht mehr die neueste Version, sondern jene, die
+   über Starts bestimmt. Startbar ist die Version mit `active = 1 AND status = 'active'`.
 
 ### Neu
 
+- **Entwurf neben der aktiven Version (#108, ADR 3):** Starts nehmen die aktive Version, auch wenn es einen neueren
+  Entwurf gibt, ebenso Trigger, `start_workflow` und veröffentlichte Adressen. Der Editor öffnet den Entwurf und
+  nennt die aktive Version; die Übersicht zeigt beide.
+- **REST-API:** `activeVersion` bei den Definitionen, `activeInputs` in der Liste.
 - **Inhalte verschlüsselt ablegen (#103, ADR 22).** Mit dem freiwilligen Port `ContentCipherInterface` speichert die
   Engine Kontext, Fehlertexte, Verlauf, Kommentare, Protokoll und feste Eingaben veröffentlichter Abläufe
   verschlüsselt. In Laravel genügt `WF_ENCRYPT=true` (`storage.encrypt`); verwendet wird der `APP_KEY`. Jeder Inhalt
-  ist an seine Stelle gebunden; in einen anderen Durchlauf kopiert, gilt er nicht. Eine
-  Migration braucht es nicht. Einschalten verschlüsselt nichts nachträglich: Alte, beendete Durchläufe und alte
+  ist an seine Stelle gebunden; in einen anderen Durchlauf kopiert, gilt er nicht. Eine eigene
+  Migration braucht es dafür nicht. Einschalten verschlüsselt nichts nachträglich: Alte, beendete Durchläufe und alte
   Verlaufszeilen bleiben im Klartext. Vor dem Einschalten [`docs/betrieb.md`](docs/betrieb.md) lesen, auch zum
   Wechsel des Schlüssels.
 
 ### Geändert
 
+- **Entwurf (#108):** Er überschreibt nur noch einen Entwurf, nie eine aktive oder inaktive Version. «Inaktiv» schaltet
+  den Ablauf weiterhin ganz aus.
+- **Versionen entfernen:** Die Version, die über Starts bestimmt, bleibt erhalten (`deleteBlockedBy: current`,
+  `VersionDeleteBlock::Current`). Ein `match` ohne `default` im Host muss den Fall kennen.
+- **Eigene Ablage der Definitionen:** `findDefinition()` ohne Version und `save()` sollen den Regeln am Port
+  `DefinitionRepositoryInterface` folgen. Bleibt sie bei jenen von 4.0, gilt für sie das bisherige Verhalten.
 - Datenbankfehler werden ohne Meldungstext des Treibers protokolliert: In Log und Verlauf stehen Klasse, SQLSTATE und
   Fehlernummer (`DatabaseFailure`, weiterhin eine `PDOException`).
+
+### Behoben
+
+- **Hintergrundlauf:** Lässt sich ein Fehler nicht in den Verlauf schreiben, bricht der Lauf nicht mehr ab. Es steht als
+  `workflow.history_failed` im Log, und die übrigen Durchläufe gehen weiter.
 
 ## [4.0.1] – 2026-12-22
 

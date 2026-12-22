@@ -16,6 +16,8 @@ use WorkflowEngine\Instance\InstanceFilter;
 use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Persistence\DatabaseWorkflowRepository;
+use WorkflowEngine\Persistence\SchemaMigrator;
+use WorkflowEngine\Tests\Support\ArrayLogger;
 use WorkflowEngine\Tests\Support\FrozenClock;
 use WorkflowEngine\Tests\Support\IntegrationTestCase;
 
@@ -37,6 +39,7 @@ final class DatabaseWorkflowRepositoryTest extends IntegrationTestCase
         return DefinitionParser::fromArray([
             'id' => 'antrag',
             'name' => $name,
+            'inputs' => [['name' => 'antrag_id', 'label' => 'Antrag']],
             'startStep' => 'start',
             'steps' => [
                 'start' => ['type' => 'interactive', 'transitions' => [['to' => $finalStep, 'event' => 'submit']]],
@@ -146,34 +149,172 @@ final class DatabaseWorkflowRepositoryTest extends IntegrationTestCase
         }
     }
 
-    public function testDraftOverwritesTheCurrentVersionWithoutRuns(): void
+    /** #108: Der Entwurf steht daneben, auch wenn die aktive Version noch keinen Durchlauf hat. */
+    public function testADraftNeverReplacesTheActiveVersion(): void
     {
         $this->repo->save(self::def(), DefinitionStatus::Active);
         $this->clock->advance('+1 hour');
 
         $draft = $this->repo->save(self::def('fertig', 'Neu'), DefinitionStatus::Draft);
 
-        self::assertSame([1, false, DefinitionStatus::Draft], [$draft->version, $draft->newVersion, $draft->status]);
-        self::assertStringContainsString('fertig', (string) $this->repo->findJson('antrag'));
-        $versions = $this->repo->versions('antrag');
-        self::assertCount(1, $versions);
-        self::assertSame('Neu', $versions[0]->name);
-        self::assertEquals($this->clock->now(), $versions[0]->updatedAt);
+        self::assertSame([2, true, DefinitionStatus::Draft], [$draft->version, $draft->newVersion, $draft->status]);
+        self::assertStringContainsString('fertig', (string) $this->repo->findJson('antrag'), 'Der Editor öffnet den Entwurf.');
+        self::assertSame(1, $this->repo->findDefinition('antrag')->version, 'Starts nehmen die aktive Version.');
+        self::assertTrue($this->repo->findDefinition('antrag')->hasStep('ende'));
 
-        $this->expectException(NotFoundException::class);
-        $this->repo->findDefinition('antrag');
+        $row = $this->repo->listDefinitions()[0];
+        self::assertSame([2, DefinitionStatus::Draft, 1], [$row->version, $row->status, $row->activeVersion]);
+        self::assertSame(['antrag_id'], array_column($row->activeInputs ?? [], 'name'), 'Startangaben der aktiven Version');
     }
 
-    public function testDraftCreatesANewVersionWhenRunsReferenceTheCurrentOne(): void
+    public function testADraftOverwritesOnlyADraft(): void
+    {
+        $this->repo->save(self::def(), DefinitionStatus::Active);
+        $this->repo->save(self::def('fertig'), DefinitionStatus::Draft);
+        $this->clock->advance('+1 hour');
+
+        $draft = $this->repo->save(self::def('drei', 'Neu'), DefinitionStatus::Draft);
+
+        self::assertSame([2, false], [$draft->version, $draft->newVersion]);
+        $versions = $this->repo->versions('antrag');
+        self::assertSame(['Neu', 'Antrag prüfen'], array_column($versions, 'name'));
+        self::assertEquals($this->clock->now(), $versions[0]->updatedAt);
+    }
+
+    public function testPublishingADraftMakesItTheActiveVersion(): void
+    {
+        $this->repo->save(self::def(), DefinitionStatus::Active);
+        $this->repo->save(self::def('fertig'), DefinitionStatus::Draft);
+
+        self::assertSame(3, $this->repo->save(self::def('fertig'), DefinitionStatus::Active)->version);
+
+        self::assertSame(3, $this->repo->findDefinition('antrag')->version);
+        $row = $this->repo->listDefinitions()[0];
+        self::assertSame([3, 3, $row->structure['inputs'] ?? null], [$row->version, $row->activeVersion, $row->activeInputs]);
+        self::assertNull($this->repo->deleteVersion('antrag', 1), 'Die frühere aktive Version ist frei.');
+    }
+
+    /** Weder «Inaktiv» selbst noch ein späterer Entwurf darf eine ältere aktive Version wecken. */
+    public function testInactiveSwitchesTheWorkflowOffForGood(): void
     {
         $this->repo->save(self::def(), DefinitionStatus::Active);
         $this->instance(1, InstanceStatus::Completed);
-
-        $draft = $this->repo->save(self::def('fertig'), DefinitionStatus::Inactive);
-
-        self::assertSame([2, true], [$draft->version, $draft->newVersion]);
+        $off = $this->repo->save(self::def('fertig'), DefinitionStatus::Inactive);
+        self::assertSame([2, true], [$off->version, $off->newVersion]);
         self::assertTrue($this->repo->findDefinition('antrag', 1)->hasStep('ende'), 'Version 1 bleibt unverändert.');
-        self::assertSame([2, 1], array_map(static fn ($v): int => $v->version, $this->repo->versions('antrag')));
+        $this->assertSwitchedOff();
+
+        self::assertSame(3, $this->repo->save(self::def('drei'), DefinitionStatus::Draft)->version, '… überschreibt das Ausschalten nicht');
+        $this->assertSwitchedOff();
+        self::assertSame(VersionDeleteBlock::Current, $this->repo->deleteVersion('antrag', 2));
+        $this->assertSwitchedOff();
+
+        $this->repo->save(self::def('drei'), DefinitionStatus::Active);
+        self::assertSame(4, $this->repo->findDefinition('antrag')->version);
+    }
+
+    public function testADraftCanBeSwitchedOffTogetherWithTheActiveVersion(): void
+    {
+        $this->repo->save(self::def(), DefinitionStatus::Active);
+        $this->repo->save(self::def('fertig'), DefinitionStatus::Draft);
+
+        self::assertSame(2, $this->repo->save(self::def('fertig'), DefinitionStatus::Inactive)->version);
+        $this->assertSwitchedOff();
+    }
+
+    /** Code 4.1, Migration noch nicht gelaufen: Was ein Entwurf unter 4.0 ausgeschaltet hat, bleibt aus. */
+    public function testADraftSavedBefore41KeepsTheWorkflowOff(): void
+    {
+        $this->saveLike40(1, DefinitionStatus::Active);
+        $this->saveLike40(2, DefinitionStatus::Draft);
+        $this->assertSwitchedOff();
+
+        // Auch wenn jemand daran weiterarbeitet, ob der Entwurf überschrieben wird oder nicht.
+        self::assertSame(2, $this->repo->save(self::def('drei'), DefinitionStatus::Draft)->version);
+        $this->assertSwitchedOff();
+        $this->instance(2, InstanceStatus::Completed);
+        self::assertSame(3, $this->repo->save(self::def('vier'), DefinitionStatus::Draft)->version);
+        $this->assertSwitchedOff();
+
+        // Die Migration ändert daran nichts, sie macht es nur sichtbar.
+        $this->connection()->table('wf_schema_version')->where('name', '4.1.0-001-draft-off')->delete();
+        $logger = new ArrayLogger();
+        (new SchemaMigrator($this->connection(), logger: $logger))->migrate();
+        self::assertSame([['definitionId' => 'antrag', 'version' => 2]], array_column($logger->records, 'context'));
+        $this->assertSwitchedOff();
+
+        self::assertSame(4, $this->repo->save(self::def('vier'), DefinitionStatus::Active)->version);
+        self::assertSame(4, $this->repo->findDefinition('antrag')->version);
+        $this->repo->save(self::def('fünf'), DefinitionStatus::Draft);
+        self::assertSame(4, $this->repo->findDefinition('antrag')->version);
+        self::assertSame(4, $this->repo->listDefinitions()[0]->activeVersion);
+    }
+
+    /** Migration gelaufen, zurück auf 4.0.1, dort ein Entwurf gespeichert, wieder 4.1. */
+    public function testADraftSavedDuringADowngradeKeepsTheWorkflowOff(): void
+    {
+        self::assertSame([], (new SchemaMigrator($this->connection()))->pending());
+        $this->repo->save(self::def(), DefinitionStatus::Active);
+        $this->saveLike40(2, DefinitionStatus::Draft);
+
+        self::assertSame([], (new SchemaMigrator($this->connection()))->migrate());
+        $this->assertSwitchedOff();
+
+        $this->repo->save(self::def(), DefinitionStatus::Active);
+        self::assertSame(3, $this->repo->findDefinition('antrag')->version);
+    }
+
+    /** Von der Host-App selbst eingefügt, ohne `active`: Die neueste Version startet wie bis 4.0. */
+    public function testTheNewestActiveVersionStartsWithoutTheFlag(): void
+    {
+        $this->repo->save(self::def(), DefinitionStatus::Active);
+        $this->connection()->table('wf_definition')->update(['active' => 0]);
+
+        self::assertSame(1, $this->repo->findDefinition('antrag')->version);
+        self::assertSame(1, $this->repo->listDefinitions()[0]->activeVersion);
+    }
+
+    /** Eine neue Version, wie 4.0 sie speicherte: `active` trägt immer die neueste. */
+    private function saveLike40(int $version, DefinitionStatus $status): void
+    {
+        $this->connection()->table('wf_definition')->where('id', 'antrag')->update(['active' => 0]);
+        $this->connection()->table('wf_definition')->insert([
+            'id' => 'antrag', 'version' => $version, 'name' => 'Antrag prüfen', 'definition' => DefinitionRevision::json(self::def()),
+            'active' => 1, 'status' => $status->value, 'created_at' => '2026-01-01 00:00:00', 'updated_at' => '2026-01-01 00:00:00',
+        ]);
+    }
+
+    public function testOnlyDraftsCannotBeStarted(): void
+    {
+        $this->repo->save(self::def(), DefinitionStatus::Draft);
+        $this->assertSwitchedOff();
+    }
+
+    private function assertSwitchedOff(): void
+    {
+        self::assertNull($this->repo->listDefinitions()[0]->activeVersion);
+        self::assertNull($this->repo->listDefinitions()[0]->activeInputs);
+        try {
+            $this->repo->findDefinition('antrag');
+            self::fail('nicht startbar');
+        } catch (NotFoundException $e) {
+            self::assertStringContainsString('nicht aktiv', $e->getMessage());
+        }
+    }
+
+    public function testTheVersionInUseCannotBeDeleted(): void
+    {
+        $this->repo->save(self::def(), DefinitionStatus::Active);
+        $this->repo->save(self::def(), DefinitionStatus::Active);
+        $this->repo->save(self::def(), DefinitionStatus::Draft);
+
+        self::assertSame(
+            [VersionDeleteBlock::Latest, VersionDeleteBlock::Current, null],
+            array_map(static fn ($v): ?VersionDeleteBlock => $v->deleteBlockedBy, $this->repo->versions('antrag')),
+        );
+        self::assertSame(VersionDeleteBlock::Current, $this->repo->deleteVersion('antrag', 2));
+        self::assertNull($this->repo->deleteVersion('antrag', 1));
+        self::assertSame(2, $this->repo->findDefinition('antrag')->version);
     }
 
     public function testListShowsOneRowPerWorkflowWithCountsAndStructure(): void

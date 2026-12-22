@@ -127,7 +127,7 @@ export class Playground {
   protected readonly done = signal(false);
   protected readonly active = computed(() =>
     (this.definitions.hasValue() ? (this.definitions.value()?.definitions ?? []) : []).filter(
-      (d) => d.status === 'active',
+      (d) => d.activeVersion != null,
     ),
   );
 
@@ -138,7 +138,11 @@ export class Playground {
       this.inputs.set([]);
       return;
     }
-    const loaded = await firstValueFrom(this.api.definitions.get(id));
+    const active = this.active().find((d) => d.id === id)?.activeVersion;
+    if (active == null) {
+      return;
+    }
+    const loaded = await firstValueFrom(this.api.definitions.version(id, active));
     const raw = Array.isArray(loaded.definition['inputs'])
       ? (loaded.definition['inputs'] as JsonObject[])
       : [];

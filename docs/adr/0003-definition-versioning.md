@@ -1,6 +1,6 @@
 # 3. Definition-Versionierung mit Pinning laufender Instanzen
 
-Status: akzeptiert; Speicherregel in 3.0 präzisiert (siehe Nachtrag)
+Status: akzeptiert; Speicherregel in 3.0 präzisiert, in 4.1 geändert (siehe Nachträge)
 
 ## Kontext
 Definitionen entwickeln sich weiter. Laufende Instanzen dürfen durch eine neue
@@ -29,3 +29,41 @@ untergeschoben, was diesem ADR widerspricht. Ab 3.0 gilt:
 - Startbar ist ein Ablauf nur, wenn seine neueste Version «Aktiv» ist (wie 2.x).
 - Jede Version trägt `updated_at`; ein überschriebener Entwurf zeigt so, wann er zuletzt
   geändert wurde (9.14).
+
+## Nachtrag 4.1 (2026-12-22, #108): Entwurf neben der aktiven Version
+
+Bis 4.0 zählte für einen Start nur die neueste Version. Wer an einem aktiven Ablauf weiterarbeitete
+und als Entwurf speicherte, schaltete ihn damit aus. Hatte die aktive Version noch keinen Durchlauf,
+war sie sogar überschrieben. Ab 4.1 gilt statt der zweiten und dritten Regel oben:
+
+- **Massgebend** ist die neueste Version, die kein Entwurf ist. Ist sie «Aktiv», starten neue
+  Durchläufe damit. Ist sie «Inaktiv», ist der Ablauf aus; keine ältere aktive springt ein.
+- «Entwurf» überschreibt nur einen Entwurf, sonst entsteht eine neue Version. Das gilt auch über
+  «Inaktiv»: Verschwände diese Version, liefe die aktive darunter wieder an.
+- «Inaktiv» überschreibt weiterhin die aktuelle Fassung, auch einen Entwurf, solange kein Durchlauf
+  auf sie verweist.
+- Die massgebende Version lässt sich nicht entfernen (`VersionDeleteBlock::Current`), auch ohne
+  Durchläufe: Beim Löschen einer inaktiven träte sonst dieselbe Folge ein.
+
+Alles, was startet, geht über `findDefinition()` ohne Version: `start()`, `prepareStart()`, Trigger,
+`start_workflow` und veröffentlichte Adressen. Laufende Durchläufe bleiben an ihrer Version.
+Veröffentlichungen prüfen ihre Startangaben gegen die aktive Version, ohne eine solche gegen die neueste.
+
+**Bestand.** Ein Entwurf über einer aktiven Version hiess bis 4.0 «ausgeschaltet», gewollt oder nicht.
+Mit der neuen Regel allein liefen solche Abläufe nach dem Update von selbst wieder an, samt Triggern und
+Mails. Die Migration `4.1.0-001-draft-off` setzt darum genau diese Entwürfe auf «Inaktiv». Der Inhalt
+bleibt; in Betrieb geht der Ablauf, wenn ihn jemand aktiv speichert. Je Ablauf entsteht ein Log-Eintrag `workflow.draft_switched_off`.
+
+Die Migration darf mehrmals laufen, auch ohne Buchführung. Dafür trägt `wf_definition.active` seit 4.1 nicht
+mehr die neueste, sondern die massgebende Version (solange es nur Entwürfe gibt, den ersten). Ein Entwurf
+mit `active` = 1 über einer aktiven Version stammt darum immer aus der Zeit vor 4.1; nur solche stellt sie um.
+
+Der Start verlässt sich nicht auf die Migration: Eine aktive Version unter einem Entwurf startet nur, wenn sie
+`active` = 1 trägt. So bleibt ein ausgeschalteter Ablauf auch zwischen Update und Migration aus, ebenso nach einem
+Zwischenhalt auf 4.0. Die neueste Version startet wie bisher, sobald ihr Status «Aktiv» ist.
+
+**Eigene Ablagen** der Host-App dürfen bei den Regeln von 4.0 bleiben. Welche Version aktiv ist, fragt die API
+dort, wo auch der Start fragt (`findDefinition()` ohne Version). Nennt die Ablage keine, ist `activeVersion` `null`.
+
+Erwogen: die neue Regel ohne Migration, mit Hinweis im CHANGELOG. Ein unerwartet gestarteter Ablauf
+wiegt schwerer als einer, der aus bleibt wie bisher.

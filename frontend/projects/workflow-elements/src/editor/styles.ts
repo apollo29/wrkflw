@@ -111,6 +111,14 @@ export const editorStyles = css`
     align-content: center;
     cursor: pointer;
   }
+  .pill.active {
+    --k-bd: var(--wfb-ok-bd, ButtonBorder);
+    --k-bg: var(--wfb-ok-bg, transparent);
+    --k-fg: var(--wfb-ok-fg, inherit);
+  }
+  .pill.draft {
+    border-style: dashed;
+  }
   .pill {
     display: inline-block;
     padding: 0.125rem 0.5rem;

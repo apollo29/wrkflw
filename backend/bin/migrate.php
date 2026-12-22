@@ -11,6 +11,7 @@ declare(strict_types=1);
  * WF_TABLE_PREFIX: Präfix der Tabellen (Standard `wf_`), dasselbe wie in der Host-App.
  */
 
+use Psr\Log\AbstractLogger;
 use WorkflowEngine\Persistence\DatabaseConnection;
 use WorkflowEngine\Persistence\Schema\TableNames;
 use WorkflowEngine\Persistence\SchemaMigrator;
@@ -31,7 +32,13 @@ $user = $env('WF_DB_USER', $env('DB_USER', 'root'));
 $pass = $env('WF_DB_PASS', $env('DB_PASS'));
 
 try {
-    $migrator = new SchemaMigrator(DatabaseConnection::fromDsn($dsn, $user, $pass), new TableNames($env('WF_TABLE_PREFIX', TableNames::DEFAULT_PREFIX)));
+    $migrator = new SchemaMigrator(DatabaseConnection::fromDsn($dsn, $user, $pass), new TableNames($env('WF_TABLE_PREFIX', TableNames::DEFAULT_PREFIX)), new class () extends AbstractLogger {
+        /** @param array<mixed> $context */
+        public function log($level, string|Stringable $message, array $context = []): void
+        {
+            echo "Umgestellt: {$message} " . json_encode($context, JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR) . PHP_EOL;
+        }
+    });
     $applied = $migrator->migrate();
 } catch (Throwable $e) {
     fwrite(STDERR, 'Migration fehlgeschlagen: ' . $e->getMessage() . PHP_EOL);

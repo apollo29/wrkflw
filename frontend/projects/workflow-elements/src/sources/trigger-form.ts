@@ -1,4 +1,5 @@
 import { html, nothing, type TemplateResult } from 'lit';
+import { activeVersionOf } from '../../../workflow-client/src/lib/api/active-version';
 import type {
   ModelInfo,
   Trigger,
@@ -121,7 +122,9 @@ export class TriggerForm extends SourceForm<TriggerDraft, Trigger> {
   override follow(): void {
     const { api, lists } = this.host;
     const workflow = lists.workflows?.find((w) => w.id === this.draft.definitionId);
-    const key = workflow === undefined ? null : `${workflow.id}|${workflow.version}`;
+    // Der Trigger startet die aktive Version, nicht einen neueren Entwurf.
+    const version = workflow && (activeVersionOf(workflow) ?? workflow.version);
+    const key = workflow === undefined ? null : `${workflow.id}|${version}`;
     if (key === this.#inputsFor) {
       return;
     }
@@ -130,13 +133,13 @@ export class TriggerForm extends SourceForm<TriggerDraft, Trigger> {
     this.#inputs = null;
     this.#inputsError = null;
     this.host.update();
-    if (api === null || workflow === undefined) {
+    if (api === null || workflow === undefined || version === undefined) {
       return;
     }
     const { signal } = (this.#inputsLoad = new AbortController());
-    void (async () => api.definitionVersion(workflow.id, workflow.version, signal))()
+    void (async () => api.definitionVersion(workflow.id, version, signal))()
       .then(
-        (version) => () => (this.#inputs = publicationFacts(version).inputs),
+        (loaded) => () => (this.#inputs = publicationFacts(loaded).inputs),
         (error: unknown) => () => (this.#inputsError = this.host.errorText(WfApiError.from(error))),
       )
       .then((apply) => {
@@ -209,7 +212,7 @@ export class TriggerForm extends SourceForm<TriggerDraft, Trigger> {
           value: draft.definitionId,
           none,
           options: (lists.workflows ?? [])
-            .filter((w) => w.status === 'active' || w.id === draft.definitionId)
+            .filter((w) => activeVersionOf(w) !== null || w.id === draft.definitionId)
             .map((w) => ({ value: w.id, label: `${w.name} (${w.id})` })),
           set: (definitionId) => this.patch({ definitionId }),
         })}

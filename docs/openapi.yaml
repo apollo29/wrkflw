@@ -221,7 +221,7 @@ paths:
   /workflows/{def}:
     get:
       tags: [Definitionen]
-      summary: Neueste Version
+      summary: Neueste Version, auch wenn sie ein Entwurf ist
       parameters: [{ $ref: '#/components/parameters/DefinitionId' }]
       responses:
         '200': { description: Definition, content: { application/json: { schema: { $ref: '#/components/schemas/DefinitionVersion' } } } }
@@ -232,8 +232,10 @@ paths:
       summary: Speichern
       description: |
         «active» erzeugt eine neue Version und verlangt eine fehlerfreie Definition.
-        «draft»/«inactive» überschreibt, solange kein Durchlauf auf die aktuelle Version
-        verweist, und darf Prüffehler enthalten (`validation`).
+        «draft» überschreibt nur einen Entwurf, sonst entsteht daneben eine neue Version; die
+        aktive bleibt in Betrieb (seit 4.1). «inactive» überschreibt, solange kein Durchlauf auf
+        die aktuelle Version verweist, und schaltet den Workflow aus. Beide dürfen Prüffehler
+        enthalten (`validation`).
 
         Ohne `create` und `revision` gilt die letzte Speicherung. `create: true` legt nur neu an. Mit
         `revision` aus der gelesenen Fassung gilt die Anfrage nur, solange niemand sonst den Workflow
@@ -266,6 +268,7 @@ paths:
                   status: { $ref: '#/components/schemas/DefinitionStatus' }
                   newVersion: { type: boolean }
                   revision: { type: string, description: 'Kennzeichen des Stands, nur zum Zurückschicken (seit 4.0)' }
+                  activeVersion: { $ref: '#/components/schemas/ActiveVersion' }
                   validation: { type: array, items: { $ref: '#/components/schemas/ValidationError' } }
         '403': { $ref: '#/components/responses/Error' }
         '409': { description: '`exists` (ID vergeben, mit `create`) oder `stale` (geändert, mit `revision`)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
@@ -947,13 +950,21 @@ components:
     # Vertrag der Schritt-UI: eine Quelle für API und Oberflächen (ADR 19, docs/schritt-ui.md)
     CurrentStep: { $ref: 'schema/step-ui.v1.json#/$defs/currentStep' }
     Approval: { $ref: 'schema/step-ui.v1.json#/$defs/approval' }
+    ActiveVersion:
+      type: [integer, 'null']
+      description: Die Version, mit der neue Durchläufe starten, auch neben einem neueren Entwurf; null, wenn der Workflow ausgeschaltet ist (seit 4.1)
     DefinitionSummary:
       type: object
       properties:
         id: { type: string }
         name: { type: string }
         version: { type: integer }
-        status: { $ref: '#/components/schemas/DefinitionStatus' }
+        status: { $ref: '#/components/schemas/DefinitionStatus', description: Status der neuesten Version }
+        activeVersion: { $ref: '#/components/schemas/ActiveVersion' }
+        activeInputs:
+          type: [array, 'null']
+          description: Startkontext der aktiven Version, Form wie `structure.inputs` (seit 4.1)
+          items: { type: object, properties: { name: { type: string }, label: { type: string }, required: { type: boolean } } }
         updatedAt: { type: string, format: date-time }
         runningInstances: { type: integer }
         totalInstances: { type: integer }
@@ -976,6 +987,7 @@ components:
         version: { type: integer }
         status: { $ref: '#/components/schemas/DefinitionStatus' }
         readOnly: { type: boolean }
+        activeVersion: { $ref: '#/components/schemas/ActiveVersion' }
         updatedAt: { type: string, format: date-time }
         revision: { type: string, readOnly: true, description: 'Kennzeichen des Stands, nur zum Zurückschicken (seit 4.0)' }
         definition: { type: object }
@@ -990,7 +1002,7 @@ components:
         runningInstances: { type: integer }
         totalInstances: { type: integer }
         deletable: { type: boolean }
-        deleteBlockedBy: { type: [string, 'null'], enum: [latest, referenced, null] }
+        deleteBlockedBy: { type: [string, 'null'], enum: [latest, current, referenced, null], description: '`current`: Die Version bestimmt, ob neue Durchläufe starten (seit 4.1)' }
     ValidationError:
       type: object
       properties:

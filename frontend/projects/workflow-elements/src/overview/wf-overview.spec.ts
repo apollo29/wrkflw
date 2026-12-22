@@ -167,6 +167,42 @@ describe('<wf-overview>', () => {
     expect($('[role=status]').textContent.trim()).toBe('Keine Workflows gefunden.');
   });
 
+  it('zeigt neben einem Entwurf die aktive Version', async () => {
+    const draft = { status: 'draft', olderVersions: 2 } as const;
+    await mount(
+      fakeApi(
+        [
+          summary('neben', { ...draft, activeVersion: 2 }),
+          summary('aus', { ...draft, activeVersion: null }),
+        ],
+        [
+          version(3, { deletable: false, deleteBlockedBy: 'latest', status: 'draft' }),
+          version(2, { deletable: false, deleteBlockedBy: 'current' }),
+          version(1, { deletable: false, deleteBlockedBy: 'current', status: 'inactive' }),
+        ],
+      ),
+    );
+    expect($('[data-workflow="neben"] [data-active-version]').textContent).toBe('v2 aktiv');
+    expect(el.renderRoot.querySelector('[data-workflow="aus"] [data-active-version]')).toBeNull();
+    $('[data-toggle="neben"]').click();
+    await settle();
+    expect($('[data-version="2"] .pill.active').textContent).toBe('Aktiv');
+    expect($('[data-version="2"]').textContent).toContain('Neue Durchläufe nutzen diese Version.');
+    expect($('[data-version="1"]').textContent).toContain('schaltet den Workflow aus');
+    expect(el.renderRoot.querySelector('[data-remove]')).toBeNull();
+
+    for (const [value, ids] of [
+      ['active', ['neben']],
+      ['draft', ['neben', 'aus']],
+    ] as const) {
+      const filter = $<HTMLSelectElement>('#filter');
+      filter.value = value;
+      filter.dispatchEvent(new Event('change'));
+      await el.updateComplete;
+      expect(items()).toEqual(ids);
+    }
+  });
+
   it('entfernt eine ältere Version erst nach der Rückfrage', async () => {
     const api = fakeApi(
       [summary('a', { olderVersions: 2 })],

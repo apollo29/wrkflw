@@ -20,7 +20,8 @@ use WorkflowEngine\Instance\WorkflowInstance;
 interface WorkflowRepositoryInterface
 {
     /**
-     * Ohne Version: die neueste aktive Version (F-12).
+     * Ohne Version: die neueste Version, die kein Entwurf ist, sofern sie aktiv ist (F-12). «Inaktiv»
+     * schaltet den Ablauf aus; keine ältere aktive Version springt ein.
      *
      * @throws NotFoundException
      */
