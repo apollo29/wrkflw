@@ -40,7 +40,7 @@ test.describe('Übersicht', () => {
     await v1.getByRole('link', { name: 'Ansehen: Antrag prüfen v1' }).click();
     await expect(page).toHaveURL(/workflows\/antrag-pruefung\/v\/1$/);
     await expect(page.getByText('Ältere Version – schreibgeschützt.')).toBeVisible();
-    await expect(page.getByTestId('editor-save')).toHaveCount(0);
+    await expect(page.locator('[data-save]')).toHaveCount(0);
   });
 
   test('Zeile und «+ Neuer Workflow» öffnen den Editor, auch per Tastatur', async ({ page }) => {

@@ -563,6 +563,18 @@ describe('<wf-editor>', () => {
     expect($('#definition-name')).toHaveProperty('value', 'Offen');
   });
 
+  it('öffnet nach «Verwerfen», was der Host inzwischen gewählt hat', async () => {
+    await mount();
+    await set('definition-name', 'Offen');
+    el.definitionId = 'erstes';
+    await settle();
+    el.definitionId = 'zweites';
+    await settle();
+    await click('dialog .danger, dialog [part~=button-danger]');
+    expect(el.definitionId).toBe('zweites');
+    expect(api.definition).toHaveBeenLastCalledWith('zweites', expect.anything());
+  });
+
   it('behält offene Änderungen beim Umhängen im Dokument', async () => {
     await mount();
     await set('definition-name', 'Offen');

@@ -138,15 +138,44 @@ test.describe('Echtes Backend (Beispieldaten 9.13)', () => {
 
   test('Editor: Entwurf speichern ergibt eine neue Version in der Übersicht', async ({ page }) => {
     await page.goto('/admin/workflows/antrag-pruefung');
-    await expect(page.getByTestId('editor-version')).toHaveText('v3');
-    await page.getByTestId('editor-name').fill('Antrag prüfen (Entwurf)');
-    await page.getByTestId('editor-status').getByRole('radio', { name: 'Entwurf' }).click();
-    await page.getByTestId('editor-save').click();
-    await expect(page.getByTestId('editor-message')).toHaveText(
+    await expect(page.locator('wf-editor #title .pill')).toHaveText('v3');
+    await page.locator('#definition-name').fill('Antrag prüfen (Entwurf)');
+    await page.locator('#definition-status').selectOption('draft');
+    await page.locator('[data-save]').click();
+    await expect(page.locator('wf-editor .message')).toContainText(
       'Gespeichert: antrag-pruefung v4 (entwurf).',
     );
     await page.goto('/admin');
     await expect(page.locator('[data-workflow="antrag-pruefung"]')).toContainText('v4');
+  });
+
+  test('Editor: Freigabe behält Rolle und Frist; fremde Änderung fragt nach', async ({ page }) => {
+    await page.goto('/admin/workflows/spesen');
+    const approval = page.locator('[data-step]', { hasText: 'Freigabe' }).first();
+    await approval.locator('.open').click();
+    await expect(page.locator('wf-editor #role')).toHaveValue('leitung');
+    await expectAccessible(page);
+
+    const read = async () => (await page.request.get('/api/workflows/spesen')).json();
+    const before = await read();
+    const other = await page.request.post('/api/workflows/spesen', {
+      data: { definition: before.definition, name: 'Von jemand anderem', status: 'active' },
+    });
+    expect(other.ok()).toBe(true);
+    await page.locator('wf-editor #due-days').fill('9');
+    await page.locator('[data-save]').click();
+    const dialog = page.getByRole('dialog', { name: 'Workflow inzwischen geändert' });
+    await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+    expect((await read()).definition.name).toBe('Von jemand anderem');
+    await page.locator('[data-save]').click();
+    await dialog.getByRole('button', { name: 'Trotzdem speichern' }).click();
+    await expect(page.locator('wf-editor .message')).toContainText('Gespeichert: spesen');
+
+    const after = (await read()).definition;
+    const name = (await page.locator('#step-name').inputValue())!;
+    const expected = structuredClone(before.definition);
+    expected.steps[name].dueDays = 9;
+    expect(after).toEqual(expected);
   });
 
   test('Vorlagen: Verwendung ablesen und neue Vorlage speichern', async ({ page }) => {

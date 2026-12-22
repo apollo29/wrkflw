@@ -78,6 +78,10 @@ function canonical(definition: JsonObject, status: DefinitionStatus): string {
 /**
  * Zustand eines geöffneten Editors (pro Editor-Komponente bereitgestellt). Alles, was die
  * Oberfläche zeigt, ist ein Signal; Änderungen gehen nur über die Methoden.
+ *
+ * @deprecated Seit 4.0, entfällt in 5.0. `save()` schützt nicht vor fremden Änderungen: Es ersetzt den
+ * Workflow ohne Rückfrage. Ersatz: `<wf-workflow-editor>` oder `<wf-editor>` aus
+ * `@apollo29/workflow-elements`; wer selbst speichert, schickt `revision` mit.
  */
 @Injectable()
 export class EditorStore {

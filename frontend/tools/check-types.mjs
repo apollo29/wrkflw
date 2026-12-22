@@ -27,6 +27,7 @@ const program = ts.createProgram(files, {
   paths: {
     '@apollo29/workflow-elements': [join(elements, 'wf-elements')],
     '@apollo29/workflow-elements/templates': [join(elements, 'wf-templates')],
+    '@apollo29/workflow-elements/editor': [join(elements, 'wf-editor')],
   },
 });
 const problems = ts.getPreEmitDiagnostics(program);

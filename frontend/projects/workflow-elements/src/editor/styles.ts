@@ -63,13 +63,18 @@ export const editorStyles = css`
     align-content: start;
     min-width: 0;
   }
+  /* Zwölf Spalten in drei Stufen wie grid.css: 3 + 9, 4 + 8, 12. */
   .layout {
     display: grid;
-    grid-template-columns: minmax(14rem, 1fr) 3fr;
-    gap: var(--wfb-space-6, 1.5rem);
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: var(--wfb-space-4, 1rem);
     align-items: start;
   }
+  .detail {
+    grid-column: span 9;
+  }
   .layout > div:first-child {
+    grid-column: span 3;
     display: grid;
     gap: var(--wfb-space-6, 1.5rem);
     min-width: 0;
@@ -277,6 +282,7 @@ export const editorStyles = css`
 
   /* Ablauf-Vorschau; die Höhe einer Spur gehört zu den Kurven (flow-geometry.ts). */
   .frame {
+    position: relative; /* hält .sr-only darin fest, sonst wird die Seite so breit wie der Ablauf */
     display: grid;
     justify-items: start;
     gap: var(--wfb-space-3, 0.75rem);
@@ -347,7 +353,7 @@ export const editorStyles = css`
   /* Schritt hinzufügen */
   .cards {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: var(--wfb-space-3, 0.75rem);
   }
   .add-step {
@@ -362,10 +368,28 @@ export const editorStyles = css`
     color: var(--k-fg);
     font-weight: 600;
   }
-  @container (max-width: 48rem) {
+  @container (max-width: 74.99rem) {
+    .layout > div:first-child {
+      grid-column: span 4;
+    }
+    .detail {
+      grid-column: span 8;
+    }
+    .cards {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  @container (max-width: 47.99rem) {
     .layout,
     .columns {
       grid-template-columns: minmax(0, 1fr);
+    }
+    .layout > div:first-child,
+    .detail {
+      grid-column: auto;
+    }
+    .cards {
+      grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr));
     }
   }
 `;

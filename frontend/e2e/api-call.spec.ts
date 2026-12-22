@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { definition, issues, message, save, select } from './editor-page';
 
 test.describe('API-Aufruf mit JSON Schema (ADR 14)', () => {
   test('Endpunkt anlegen: Schema wird geprüft, Verbindung ist danach gesperrt', async ({
@@ -39,32 +40,33 @@ test.describe('API-Aufruf mit JSON Schema (ADR 14)', () => {
     page,
   }) => {
     await page.goto('/admin/workflows/kontakt-anlegen');
-    await page.getByTestId('step-list').locator('[data-step="anlegen"]').click();
-    const form = page.getByTestId('api-call-form');
-    await expect(form).toBeVisible();
-    await expect(page.getByTestId('api-endpoint')).toHaveValue('kontakt_anlegen');
+    await select(page, 'anlegen');
+    const form = page.locator('wf-editor .detail');
+    await expect(page.locator('wf-editor #endpoint')).toHaveValue('kontakt_anlegen');
     await expect(form).toContainText('{{crmStatus}}, {{crmOk}}, {{crm_id}}, {{crm_nummer}}');
 
     // Pflichtfeld leeren: Meldung am Feld, Speichern gesperrt.
-    await form.locator('select[data-pick="email"]').selectOption('');
-    const invalid = form.locator('wf-field.wf-field--invalid');
+    await form.locator('#payload-email').selectOption('');
+    const invalid = form.locator('[aria-invalid=true]');
     await expect(invalid).toHaveCount(1);
-    await expect(invalid).toContainText('E-Mail (email) · Pflicht');
-    await expect(invalid).toContainText('Pflichtfeld: bitte zuordnen.');
-    await expect(page.getByTestId('editor-save')).toBeDisabled();
-    await form.locator('select[data-pick="email"]').selectOption('email');
-    await expect(page.getByTestId('editor-save')).toBeEnabled();
+    await expect(invalid).toHaveAccessibleName('E-Mail (email) · Pflicht');
+    await expect(invalid).toHaveAccessibleDescription(/Pflichtfeld: bitte zuordnen\./);
+    await save(page);
+    await expect(message(page).getByRole('alert')).toBeVisible();
+    await form.locator('#payload-email').selectOption('email');
+    await expect(issues(page)).toHaveCount(0);
 
     // Liste: aus einer Variable statt fester Einträge.
     const telefone = form.locator('[data-payload="telefone"]');
-    await telefone.getByRole('radio', { name: 'Aus Liste' }).click();
-    await telefone.locator('select[data-pick="telefone.each"]').selectOption('mobil');
-    await telefone.locator('select[data-pick="telefone.item.nummer"]').selectOption('item.nummer');
+    await telefone.locator('[id="payload-telefone-mode"]').selectOption('each');
+    await telefone.locator('[id="payload-telefone-each"]').selectOption('mobil');
+    await telefone.locator('[id="payload-telefone.item.nummer"]').selectOption('item.nummer');
 
-    await page.getByTestId('api-preview').locator('summary').click();
-    const preview = JSON.parse(
-      (await page.getByTestId('api-preview').locator('pre').textContent()) ?? '{}',
-    ) as Record<string, unknown>;
+    await form.locator('details summary').click();
+    const preview = JSON.parse((await form.locator('details pre').textContent()) ?? '{}') as Record<
+      string,
+      unknown
+    >;
     expect(preview).toEqual({
       vorname: '{{vorname}}',
       nachname: '{{nachname}}',
@@ -74,10 +76,9 @@ test.describe('API-Aufruf mit JSON Schema (ADR 14)', () => {
       telefone: [{ nummer: '{{item.nummer}}' }],
     });
 
-    await page.getByRole('radio', { name: 'JSON' }).click();
-    const json = JSON.parse(await page.getByTestId('editor-json').inputValue()) as {
+    const json = await definition<{
       steps: Record<string, { config: Record<string, unknown> }>;
-    };
+    }>(page);
     expect(json.steps['anlegen']!.config['payload']).toMatchObject({
       telefone: { each: '{{mobil}}', item: { nummer: '{{item.nummer}}' } },
     });
