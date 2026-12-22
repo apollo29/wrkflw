@@ -83,7 +83,7 @@ export class WfEditor extends WfElement {
   /** Was offen ist oder gerade lädt; weichen die Properties ab, hat der Host sie geändert. */
   #id: string | null = null;
   #version: string | null = null;
-  #switching = false;
+  #switching: 'host' | 'user' | null = null;
   #store: EditorStore | null = null;
   #catalogs: EditorCatalogs = EMPTY_CATALOGS;
   #listsFailed = false;
@@ -138,7 +138,7 @@ export class WfEditor extends WfElement {
     }
     if (this.#store === store) {
       this.#id = saved.id;
-      if (!this.#switching) {
+      if (this.#switching === null) {
         this.#reflect(); // Sonst wartet schon ein Wechsel des Hosts.
       }
     }
@@ -205,11 +205,13 @@ export class WfEditor extends WfElement {
   protected override updated(changed: PropertyValues): void {
     super.updated(changed);
     syncSelects(this.renderRoot);
-    if (
-      !this.#switching &&
-      ((this.definitionId || null) !== this.#id || (this.version || null) !== this.#version)
-    ) {
-      void this.#go();
+    if ((this.definitionId || null) !== this.#id || (this.version || null) !== this.#version) {
+      if (this.#switching === null) {
+        void this.#go();
+      }
+    } else if (this.#switching === 'host' && this.#unsaved.asking) {
+      // Der Host ist zurück beim offenen Eintrag; die Rückfrage hat keinen Anlass mehr.
+      this.#confirm.close();
     }
   }
 
@@ -217,9 +219,9 @@ export class WfEditor extends WfElement {
 
   /** Der Host hat einen anderen Workflow gewählt. */
   async #go(): Promise<void> {
-    this.#switching = true;
+    this.#switching = 'host';
     const ok = await this.#unsaved.mayDiscard();
-    this.#switching = false;
+    this.#switching = null;
     if (ok) {
       // Erst jetzt gelesen: Während der Rückfrage kann der Host weitergewechselt haben.
       this.#id = this.definitionId || null;

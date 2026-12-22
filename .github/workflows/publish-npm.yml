@@ -127,5 +127,5 @@ jobs:
             enthält `<wf-templates>` mit dem HTML-Editor, `wf-editor.js` enthält `<wf-editor>`
             und lädt `wf-templates.js` daneben bei Bedarf nach; `wf-admin.js` enthält die übrige
             Verwaltung (`<wf-instances>`, `<wf-publication-manager>`,
-            `<wf-source-manager>`). Prüfen mit
+            `<wf-source-manager>`, `<wf-admin-nav>`). Prüfen mit
             `sha256sum -c wf-elements.js.sha256 wf-templates.js.sha256 wf-editor.js.sha256 wf-admin.js.sha256`.

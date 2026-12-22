@@ -101,7 +101,7 @@ export class WfPublicationManager extends WfElement {
   #edit: Edit | null = null;
   #saving: Edit | null = null;
   /** Eine Rückfrage zum Wechsel ist offen. */
-  #switching = false;
+  #switching: 'host' | 'user' | null = null;
   #listError: string | null = null;
   #loadError: string | null = null;
   #notice: { readonly ok: boolean; readonly text: string } | null = null;
@@ -203,8 +203,13 @@ export class WfPublicationManager extends WfElement {
   protected override updated(changed: PropertyValues): void {
     super.updated(changed);
     syncSelects(this.renderRoot);
-    if (!this.#switching && (this.publication || null) !== this.#name) {
-      void this.#go(this.publication || null);
+    if ((this.publication || null) !== this.#name) {
+      if (this.#switching === null) {
+        void this.#go(this.publication || null);
+      }
+    } else if (this.#switching === 'host' && this.#unsaved.asking) {
+      // Der Host ist zurück beim offenen Eintrag; die Rückfrage hat keinen Anlass mehr.
+      this.#confirm.close();
     }
   }
 
@@ -213,9 +218,9 @@ export class WfPublicationManager extends WfElement {
   /** Öffnet eine Veröffentlichung, eine neue (`isNew`) oder keine; fragt vorher nach offenen Änderungen. */
   async #go(name: string | null, isNew = false, byUser = false): Promise<void> {
     const before = this.#name;
-    this.#switching = true;
+    this.#switching = byUser ? 'user' : 'host';
     const ok = await this.#unsaved.mayDiscard();
-    this.#switching = false;
+    this.#switching = null;
     if (!ok) {
       this.#reflect();
       if (!byUser || this.#name !== before) {
@@ -248,7 +253,7 @@ export class WfPublicationManager extends WfElement {
 
   /** Neu gespeichert: Das Element bleibt dabei, ausser ein Wechsel wartet schon. */
   #keep(): void {
-    if (!this.#switching) {
+    if (this.#switching === null) {
       this.#reflect();
       this.#changed();
     }

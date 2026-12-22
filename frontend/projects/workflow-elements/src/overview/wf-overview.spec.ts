@@ -250,4 +250,18 @@ describe('<wf-overview>', () => {
     await settle();
     expect(items()).toEqual([]);
   });
+
+  it('schliesst eine offene Rückfrage, wenn die API wechselt', async () => {
+    const api = fakeApi([summary('a', { olderVersions: 1 })], [version(1)]);
+    await mount(api);
+    $('[data-toggle]').click();
+    await settle();
+    $('[data-remove]').click();
+    await settle();
+    expect(el.renderRoot.querySelector('dialog')).not.toBeNull();
+    el.config = { api: fakeApi([summary('a')]) };
+    await settle();
+    expect(el.renderRoot.querySelector('dialog')).toBeNull();
+    expect(api.deleteVersion).not.toHaveBeenCalled();
+  });
 });

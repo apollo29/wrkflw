@@ -87,15 +87,16 @@ Oben auf der Seite wählst du die Person, ohne Passwort:
 | Alex (Team) | Spesen erfassen |
 | Kim (Leitung) | dazu Stufe 1 freigeben |
 | Robin (Finanzen) | dazu Stufe 2 freigeben |
-| Sascha (Administration) | dazu Workflows und Vorlagen bearbeiten, aber nichts freigeben |
+| Sascha (Administration) | dazu die ganze Verwaltung: Workflows, Instanzen, Vorlagen, Veröffentlichungen und Datenquellen; aber nichts freigeben |
 
 Zum Abschauen für die eigene Host-App: Import-Map und Einstellungen (`app.js`), strenge
 Content-Security-Policy mit Nonce, CSRF-Schutz mit 419, Rechte je Seite und je Route
-(`ApiFactory::mount()` mit Guard) und Adressen, die den Ereignissen der Elemente folgen.
+(`ApiFactory::mount()` mit Guard) und Adressen, die den Ereignissen der Elemente folgen. Die Seiten der
+Verwaltung verbindet `<wf-admin-nav>`; jede bleibt eine eigene Seite der Host-App.
 
 «Ohne JavaScript erfassen» öffnet denselben Ablauf als gewöhnliches Formular (`/formular/{id}`, mit
 [`StepForms`](formulare-ohne-javascript.md)). Auch wer `/durchlauf/{id}` ohne JavaScript öffnet, findet
-den Link dorthin. Freigaben, Workflows und Vorlagen brauchen JavaScript.
+den Link dorthin. Freigaben und Verwaltung brauchen JavaScript.
 
 **Wem gehört ein Durchlauf?** Das prüft die Engine nicht, es ist Sache des Hosts. Ohne diese Prüfung kann
 jede angemeldete Person mit der ID ein fremdes offenes Formular lesen, samt heiklen Werten, und

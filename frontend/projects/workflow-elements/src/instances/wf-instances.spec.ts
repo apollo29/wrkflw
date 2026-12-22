@@ -421,4 +421,16 @@ describe('<wf-instances>', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('schliesst eine offene Rückfrage, wenn die API wechselt', async () => {
+    const api = fakeApi([instance('1')]);
+    await mount(api);
+    await click('[data-instance="1"] [data-history]');
+    await click('[data-cancel-instance]');
+    expect(all('dialog')).toHaveLength(1);
+    el.config = { api: fakeApi([instance('1')]) };
+    await settle();
+    expect(all('dialog')).toHaveLength(0);
+    expect(api.cancelInstance).not.toHaveBeenCalled();
+  });
 });

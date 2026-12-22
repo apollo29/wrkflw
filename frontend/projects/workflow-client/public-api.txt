@@ -516,12 +516,6 @@ interface LocalCheck {
 const MESSAGES_DE: {
     readonly 'elements.loadFailed': string;
     readonly 'app.title': string;
-    readonly 'nav.label': string;
-    readonly 'nav.workflows': string;
-    readonly 'nav.instances': string;
-    readonly 'nav.templates': string;
-    readonly 'nav.dataSources': string;
-    readonly 'nav.publications': string;
     readonly 'nav.backToWorkflows': string;
     readonly 'page.placeholder': string;
     readonly 'runner.page.back': string;
@@ -530,6 +524,12 @@ const MESSAGES_DE: {
     readonly 'theme.light': string;
     readonly 'theme.dark': string;
     readonly 'theme.label': string;
+    readonly 'nav.label': string;
+    readonly 'nav.workflows': string;
+    readonly 'nav.instances': string;
+    readonly 'nav.templates': string;
+    readonly 'nav.dataSources': string;
+    readonly 'nav.publications': string;
     readonly 'sources.title': string;
     readonly 'sources.area': string;
     readonly 'sources.area.connections': string;
