@@ -80,6 +80,8 @@ Der übrige PHP-Code aus 3.x läuft weiter; veraltete Namen bleiben bis 5.0.
   Mit Trusted Types braucht es zusätzliche Policies. Leitfaden, Kapitel 7.
 - **Seitenvorlagen im Runner** bereinigt DOMPurify mit engerer Liste; `class`, `video`, `audio` und `picture` entfallen.
 - **Runner:** `refresh()` nimmt keine ID mehr, `upload()` entfällt.
+- **Neue Texte:** Eigene vollständige Kataloge (`WfMessages`) brauchen 92 neue Schlüssel. Liste: Leitfaden, Kapitel 7.
+- **Composer-Paket ohne `backend/demo/`:** Die Demo steht nur noch im Repository.
 - **Entfallene Exporte:** `PLACEHOLDER_NAME`, `TEMPLATE_ID_PATTERN`, `editorContent`, `safeHref`, `safeImageSrc`. Wer
   mit den letzten beiden Adressen prüft, braucht eine eigene Prüfung. Ersatz je Export: Leitfaden, Kapitel 7.
 - **Erweiterte Typen:** `InstanceStatus` kennt `'rejected'`, `StepType` kennt `'approval'`.

@@ -32,6 +32,8 @@ weiter. Die Datenbank hebt 4.0 direkt von 2.x, der Zwischenhalt bei 3.x ist nich
 | setzt `TemplateRepositoryInterface` oder `DefinitionRepositoryInterface` selbst um | neue Methoden ergänzen (Kapitel 6) |
 | hat eigenes CSS oder eigene Tests für das Innere der Angular-Seiten | anpassen (Kapitel 7) |
 | hat `options` von Hand in Definitionen geschrieben | Listen prüfen (Kapitel 5) |
+| hat einen eigenen vollständigen Textkatalog (`WfMessages`) | neue Schlüssel ergänzen (Kapitel 7) |
+| lädt etwas aus `vendor/apollo29/workflow-engine/backend/demo` | eigene Kopie anlegen; der Ordner fehlt neu im Composer-Paket |
 | setzt Trusted Types | Policy ergänzen (Kapitel 7) |
 | vergleicht `Version::API`, `API_VERSION` oder nutzt `isCompatibleEngine()` | erwartet neu 4 statt 3; ein Client 4.0 meldet eine Engine 3.x als unpassend |
 
@@ -146,7 +148,8 @@ ApiFactory::create($services, $resolver, static fn (string $route, Access $acces
 - **Wer welchen Ablauf starten darf,** und für wen (`subjectType`, `subjectId`): Beides wählt der Browser.
 - **Mit eigenem Guard:** welche Vorlagen offen sind. Der Guard kennt nur die Route.
 
-Ein Beispiel steht in `backend/demo/host/index.php`. In Laravel übernimmt es die Integration
+Ein Beispiel steht in [`backend/demo/host/index.php`](https://github.com/apollo29/wrkflw/blob/v4/backend/demo/host/index.php)
+(nur im Repository). In Laravel übernimmt es die Integration
 ([`docs/laravel.md`](laravel.md), «API und Rechte»). Wer gestartet hat, merkt sich die Engine neu
 (`WorkflowInstance::startedBy()`); über die API von selbst, im eigenen Code mit `start(…, startedBy: $actor)`.
 
@@ -562,6 +565,16 @@ Web Components kommt als Abhängigkeit in derselben Version mit, aus derselben R
 
 **Erweiterte Typen:** `InstanceStatus` kennt neu `'rejected'`, `StepType` neu `'approval'`; ein `Record` oder `switch`
 darüber braucht die neuen Fälle.
+
+**Neue Texte.** Ein eigener vollständiger, als `WfMessages` typisierter Katalog kompiliert
+ohne sie nicht. Zusammen mit den Schlüsseln, die unten je Seite stehen, ist die Liste vollständig:
+
+- **Allgemein:** `elements.loadFailed`, `error.session_expired`
+- **Runner:** `runner.sent.title`, `runner.sent.text`, `runner.waitingApproval`
+- **Status und Verlauf:** `status.instance.rejected`, `status.instance.finishedText.rejected`, `history.approved`,
+  `history.rejected`, `history.wait_approval`
+- **Vorlagen:** `templates.idTaken`, `templates.stale.title`, `templates.stale.text`, `templates.stale.overwrite`,
+  `templates.delete.textUnknown`, `templates.usage.failed`
 
 **Entfallene Exporte.** Es waren interne Hilfen des HTML-Editors und der Vorlagen:
 
