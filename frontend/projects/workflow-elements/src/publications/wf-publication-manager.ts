@@ -170,6 +170,7 @@ export class WfPublicationManager extends WfElement {
   // ------------------------------------------------------------ Lebenszyklus
 
   protected override forget(): void {
+    this.#confirm.close();
     this.#edit = null;
     this.#available = null;
     this.#list = null;

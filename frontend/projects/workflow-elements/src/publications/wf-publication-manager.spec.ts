@@ -522,4 +522,29 @@ describe('<wf-publication-manager>', () => {
     expect(select.value).toBe('alt');
     expect(text(select.selectedOptions[0]!)).toContain('Alt');
   });
+
+  it('schliesst eine offene Rückfrage zum Löschen, wenn die API wechselt', async () => {
+    const api = fakeApi();
+    await mount(api, 'anmeldung');
+    $<HTMLButtonElement>('[data-delete]').click();
+    await settle();
+    expect($('dialog')).not.toBeNull();
+    el.config = { api: fakeApi() };
+    await settle();
+    expect($('dialog')).toBeNull();
+    expect(api.deletePublication).not.toHaveBeenCalled();
+  });
+
+  it('zeigt eine späte Meldung nicht beim inzwischen offenen Eintrag', async () => {
+    const api = fakeApi();
+    await mount(api, 'anmeldung');
+    let fail!: (e: unknown) => void;
+    api.deletePublication.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    await click('[data-delete]');
+    await click('[data-confirm]');
+    await click('[data-publication=kontakt]');
+    fail(new WfApiError(403, 'forbidden'));
+    await settle();
+    expect($('[role=alert]')).toBeNull();
+  });
 });

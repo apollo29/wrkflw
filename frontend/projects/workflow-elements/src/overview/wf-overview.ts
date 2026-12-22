@@ -94,6 +94,7 @@ export class WfOverview extends WfElement {
   }
 
   protected override forget(): void {
+    this.#confirm.close();
     this.#all = null;
     this.#open.clear();
     this.#notice = null;

@@ -226,6 +226,10 @@ export class WfSourceManager extends WfElement {
     return this.#form?.dirty ?? false;
   }
 
+  protected override get entered(): boolean {
+    return this.#form?.entered ?? false;
+  }
+
   /** Speichert den offenen Eintrag; `false`, wenn es nicht geklappt hat. */
   save(): Promise<boolean> {
     return this.#unsaved.save(async () => (await this.#form?.save()) ?? false);
@@ -273,6 +277,7 @@ export class WfSourceManager extends WfElement {
   // ------------------------------------------------------------ Lebenszyklus
 
   protected override forget(): void {
+    this.#confirm.close();
     this.#close();
     this.#available = null;
     this.#lists = null;

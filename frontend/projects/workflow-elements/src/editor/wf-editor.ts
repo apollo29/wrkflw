@@ -174,6 +174,7 @@ export class WfEditor extends WfElement {
   // ------------------------------------------------------------ Lebenszyklus
 
   protected override forget(): void {
+    this.#confirm.close();
     this.#open(null);
     this.#catalogs = EMPTY_CATALOGS;
     this.#listsFailed = false;
