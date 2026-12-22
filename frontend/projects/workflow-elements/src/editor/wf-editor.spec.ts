@@ -663,4 +663,16 @@ describe('<wf-editor>', () => {
     expect(el.definitionId).toBe('alles');
     expect(api.definition).toHaveBeenLastCalledWith('alles', expect.anything());
   });
+
+  it('schliesst eine offene Rückfrage, wenn die API wechselt', async () => {
+    await mount();
+    await set('definition-name', 'Geändert');
+    el.definitionId = 'frisch';
+    await settle();
+    expect(has('dialog')).toBe(true);
+    el.config = { api: fakeApi() as unknown as WfElementsApi };
+    await settle();
+    expect(has('dialog')).toBe(false);
+    expect(api.saveDefinition).not.toHaveBeenCalled();
+  });
 });

@@ -106,9 +106,18 @@ describe('WfDataSourcesPage', () => {
   it('hält Bereich und Auswahl deutsch in der Adresse', async () => {
     await setup('/ds?bereich=verbindungen&id=antrag-api');
     await answer();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
+    const replaced = (): unknown => navigate.mock.lastCall![1]!.replaceUrl;
     $('[data-usage] button').click();
     await answer();
     expect(url()).toBe('/ds?bereich=modelle&id=antrag');
+    expect(replaced()).toBe(false); // «Zurück» führt wieder zur Verbindung.
+    $('[data-new]').click();
+    await answer();
+    $('[data-source=antrag]').click();
+    await answer();
+    expect(url()).toBe('/ds?bereich=modelle&id=antrag');
+    expect(replaced()).toBe(true);
     expect($<HTMLInputElement>('#model-label').value).toBe('Anträge');
     for (const [area, bereich] of [
       ['endpoints', 'endpunkte'],

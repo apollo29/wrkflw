@@ -1,5 +1,9 @@
 import { html, nothing, type TemplateResult } from 'lit';
-import type { ModelInfo, Trigger } from '../../../workflow-client/src/lib/api/models';
+import type {
+  ModelInfo,
+  Trigger,
+  TriggerCondition,
+} from '../../../workflow-client/src/lib/api/models';
 import {
   type ConditionDraft,
   type FormErrors,
@@ -63,18 +67,17 @@ export class TriggerForm extends SourceForm<TriggerDraft, Trigger> {
     const { conditions, ...draft } = toTrigger(d, fields ?? []);
     const body = {
       ...draft,
-      // Ohne das Modell ist der Typ unbekannt; Unverändertes bleibt dann, wie es war (Zahl statt Text).
+      // Ohne das Modell ist der Typ unbekannt; dann gilt der des gespeicherten Werts (Zahl statt Text).
       conditions: fields
         ? conditions
-        : conditions.map(
-            (c) =>
-              this.#savedConditions.find(
-                (s) =>
-                  s.field === c.field &&
-                  s.operator === c.operator &&
-                  String(s.value) === String(c.value),
-              ) ?? c,
-          ),
+        : conditions.map((c) => {
+            const saved = this.#savedConditions.filter((s) => s.field === c.field);
+            return (
+              saved.find(
+                (s) => s.operator === c.operator && String(s.value) === String(c.value),
+              ) ?? { ...c, value: typedLike(saved[0]?.value, c.value) }
+            );
+          }),
     };
     if (this.id === null) {
       return api.createTrigger(body);
@@ -346,7 +349,7 @@ export class TriggerForm extends SourceForm<TriggerDraft, Trigger> {
   }
 
   #renderInputs(): Html {
-    const { t, fields: f, lists } = this.host;
+    const { t, fields: f, lists, listsFailed } = this.host;
     if (this.draft.definitionId === '') {
       return html`<p class="hint" part="hint">${t('sources.trigger.inputs.choose')}</p>`;
     }
@@ -360,7 +363,7 @@ export class TriggerForm extends SourceForm<TriggerDraft, Trigger> {
     if (this.#inputs === null) {
       // Ein gelöschter Ablauf steht nicht mehr in der Liste; dazu gibt es keine Angaben.
       const gone = lists.workflows !== undefined && this.#inputsFor === null;
-      return gone
+      return gone || (lists.workflows === undefined && listsFailed)
         ? html`<p part="text">${t('sources.trigger.inputs.failed')}</p>`
         : html`<p class="hint" part="hint">${t('runner.loading')}</p>`;
     }
@@ -407,6 +410,20 @@ export class TriggerForm extends SourceForm<TriggerDraft, Trigger> {
       >
     </div>`;
   }
+}
+
+/** `value` mit dem Typ von `saved`, soweit es sich so lesen lässt. */
+function typedLike(
+  saved: TriggerCondition['value'] | undefined,
+  value: TriggerCondition['value'],
+): TriggerCondition['value'] {
+  if (typeof value !== 'string') {
+    return value;
+  }
+  if (typeof saved === 'number' && value.trim() !== '' && Number.isFinite(Number(value))) {
+    return Number(value);
+  }
+  return typeof saved === 'boolean' && ['true', 'false'].includes(value) ? value === 'true' : value;
 }
 
 /** Ein leeres Feld bleibt leer und wird nicht zu 0. */

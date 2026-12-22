@@ -28,6 +28,8 @@ export interface SourceHost {
   readonly t: Translate;
   readonly fields: Fields;
   readonly lists: SourceLists;
+  /** Die Listen liessen sich nicht laden; die Meldung dazu zeigt das Element. */
+  readonly listsFailed: boolean;
   update(): void;
   /** Zeigt etwas an, solange dieses Formular offen ist. */
   notify(form: SourceForm, notice: { readonly ok: boolean; readonly text: string } | null): void;

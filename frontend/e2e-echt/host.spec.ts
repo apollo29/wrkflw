@@ -257,6 +257,25 @@ test('Administration: alle Bereiche über die Navigation, die Auswahl steht in d
   await open('Datenquellen');
   await page.locator('[data-source="antrag-api"]').click();
   await expect(page).toHaveURL(/\/datenquellen\?area=connections&id=antrag-api$/);
+
+  // «Zurück» führt nach einem Wechsel des Bereichs zum vorigen Eintrag, danach auf die vorige Seite.
+  await page.locator('[data-usage]').getByRole('button', { name: 'antrag_api' }).click();
+  await expect(page).toHaveURL(/\/datenquellen\?area=models&id=antrag_api$/);
+  await expect(page.locator('#model-name')).toHaveValue('antrag_api');
+  await page.goBack();
+  await expect(page).toHaveURL(/\/datenquellen\?area=connections&id=antrag-api$/);
+  await expect(page.locator('#connection-id')).toHaveValue('antrag-api');
+  await page.goForward();
+  await expect(page.locator('#model-name')).toHaveValue('antrag_api');
+  await page.goBack();
+  await expect(page.locator('#connection-id')).toHaveValue('antrag-api');
+  await page.goBack();
+  await expect(nav.getByRole('link', { name: 'Veröffentlichungen' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await open('Datenquellen');
+
   await page.getByRole('button', { name: 'Trigger', exact: true }).click();
   await page.locator('[data-source="offene-antraege"]').click();
   await page.locator('[data-check]').click();

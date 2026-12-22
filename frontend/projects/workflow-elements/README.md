@@ -238,6 +238,10 @@ erklärt das Element, was fehlt; es fragt dafür `GET /capabilities`. Workflows 
 
 Ungespeicherte Änderungen schützt es wie `<wf-templates>`.
 
+Unter «Verwendet von» führt ein Klick in einen anderen Bereich. Damit «Zurück» wieder zum vorigen führt, legt der
+Host dafür einen eigenen Eintrag im Verlauf an (`history.pushState`) und setzt bei `popstate` `area` und `sourceId`
+aus der Adresse. So macht es [`backend/demo/host/app.js`](../../../backend/demo/host/app.js).
+
 ## `<wf-source-manager>`
 
 ```html

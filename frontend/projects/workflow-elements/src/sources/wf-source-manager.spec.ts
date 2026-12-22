@@ -623,6 +623,11 @@ describe('<wf-source-manager>', () => {
       expect(below('field-1-name')).toContain('Diesen Namen gibt es schon.');
       await type('op-update-path', '/kurse/{id}');
       await type('field-1-name', 'titel');
+      await type('field-1-path', 'a b');
+      await save();
+      expect(input('field-1-path').getAttribute('aria-invalid')).toBe('true');
+      expect(input('field-1-name').getAttribute('aria-invalid')).not.toBe('true');
+      await type('field-1-path', 'titel');
       await click('#field-1-writable');
       await save();
       expect(api.createModel).toHaveBeenCalledExactlyOnceWith({
@@ -662,9 +667,9 @@ describe('<wf-source-manager>', () => {
       await mount(api, model);
       expect($<HTMLButtonElement>('[data-sample-fetch]').disabled).toBe(true);
       await type('sample-id', 'A-1');
-      input('sample-id').dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
-      );
+      // `false`: Die Eingabetaste schickt nicht zusätzlich das Formular ab.
+      const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      expect(input('sample-id').dispatchEvent(enter)).toBe(false);
       await settle();
       expect(api.sampleModel.mock.calls[0]!.slice(0, 2)).toEqual([
         expect.objectContaining({ name: 'antrag' }),
@@ -699,6 +704,8 @@ describe('<wf-source-manager>', () => {
       await mount(api, model);
       await type('sample-id', 'A-1');
       await click('[data-sample-fetch]');
+      await click('[data-sample-fetch]');
+      expect(api.sampleModel).toHaveBeenCalledTimes(1);
       el.remove();
       expect(api.sampleModel.mock.calls[0]![2].aborted).toBe(true);
       document.body.append(el);
@@ -711,6 +718,27 @@ describe('<wf-source-manager>', () => {
       expect(alert()).not.toBe('');
       expect($('[data-sample-fetch]').getAttribute('aria-disabled')).toBeNull();
     });
+  });
+
+  it('lässt das ID-Feld in seiner Zeile, egal in welcher Reihenfolge die Felder stehen', async () => {
+    const [id, status, betrag] = ANTRAG.fields;
+    const api = fakeApi();
+    api.restModel.mockResolvedValue({ ...ANTRAG, fields: [betrag!, status!, id!] });
+    await mount(api, { area: 'models', 'source-id': 'antrag' });
+    const sent = (): unknown => api.updateModel.mock.lastCall![1].idField;
+    await type('field-1-name', 'id');
+    await type('field-1-name', 'id2');
+    await save();
+    expect(sent()).toBe('id');
+    // Entfällt eine Zeile davor, rückt das ID-Feld nach; umbenennen lässt es sich weiterhin.
+    await click('[data-field=betrag] .remove');
+    await type('field-0-name', 'id');
+    await type('field-0-name', 'id3');
+    await save();
+    expect(sent()).toBe('id');
+    await type('field-1-name', 'nr');
+    await save();
+    expect(sent()).toBe('nr');
   });
 
   describe('Trigger', () => {
@@ -800,6 +828,52 @@ describe('<wf-source-manager>', () => {
       await save();
       const { id: _, ...rest } = OFFENE;
       expect(api.updateTrigger).toHaveBeenCalledExactlyOnceWith('offene', { ...rest, name: 'Neu' });
+      // Auch ein geänderter Wert bleibt eine Zahl.
+      await type('condition-0-value', '2000');
+      await save();
+      expect(api.updateTrigger.mock.lastCall![1].conditions).toEqual([
+        { field: 'betrag', operator: '>', value: 2000 },
+      ]);
+    });
+
+    it('sagt beim Startkontext, wenn die Listen fehlen, und zeigt ihn nach dem neuen Versuch', async () => {
+      const api = fakeApi();
+      api.definitions.mockRejectedValueOnce(new WfApiError(500, 'internal'));
+      await mount(api, { area: 'triggers', 'source-id': 'offene' });
+      expect(text($('[data-inputs]'))).toContain('liess sich nicht laden');
+      expect(text($('[data-inputs]'))).not.toContain('Wird geladen');
+      await el.refresh();
+      await settle();
+      expect($<HTMLSelectElement>('#input-0').value).toBe('id');
+    });
+
+    it('zählt bei einem Doppelklick nur einmal', async () => {
+      const api = fakeApi();
+      let counted!: (r: { matches: number }) => void;
+      api.checkTrigger.mockReturnValueOnce(new Promise((resolve) => (counted = resolve)));
+      await mount(api, { area: 'triggers', 'source-id': 'offene' });
+      await click('[data-check]');
+      await click('[data-check]');
+      expect(api.checkTrigger).toHaveBeenCalledTimes(1);
+      counted({ matches: 1 });
+      await settle();
+      expect(text($('[data-check-result]'))).toContain('1 ');
+    });
+
+    it('bietet den gewählten Ablauf auch inaktiv an und verwirft späte Startangaben des vorigen', async () => {
+      const api = fakeApi();
+      api.trigger.mockResolvedValue({ ...OFFENE, definitionId: 'alt' });
+      let late!: (v: DefinitionVersion) => void;
+      api.definitionVersion.mockReturnValueOnce(new Promise((resolve) => (late = resolve)));
+      await mount(api, { area: 'triggers', 'source-id': 'offene' });
+      const [chosen] = $<HTMLSelectElement>('#trigger-workflow').selectedOptions;
+      expect(text(chosen)).toBe('Alt (alt)');
+      await type('trigger-workflow', 'pruefung');
+      const inputs = [{ name: 'fremd', label: 'Fremd' }];
+      late({ ...VERSION, definition: { ...VERSION.definition, inputs } } as DefinitionVersion);
+      await settle();
+      expect($('[data-input=antrag_id]')).not.toBeNull();
+      expect($('[data-input=fremd]')).toBeNull();
     });
   });
 

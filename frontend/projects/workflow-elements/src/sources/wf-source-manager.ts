@@ -183,6 +183,7 @@ export class WfSourceManager extends WfElement {
     this.sourceId = null;
     const api = (): WfDataSourcesApi | null => this.#api;
     const lists = (): SourceLists => this.#lists ?? {};
+    const listsFailed = (): boolean => this.#listError !== null;
     const t: SourceHost['t'] = (key, params) => this.t(key, params);
     this.#host = {
       get api() {
@@ -190,6 +191,9 @@ export class WfSourceManager extends WfElement {
       },
       get lists() {
         return lists();
+      },
+      get listsFailed() {
+        return listsFailed();
       },
       t,
       fields: new Fields(t, (...to) => this.moveFocus(...to)),
