@@ -211,6 +211,10 @@ readonly class DatabaseWorkflowRepository implements
         if (!$draft) {
             $this->definitions()->where('id', $definition->id)->update(['active' => 0]);
         }
+        if ($draft && !$overwrite && $current !== null && self::status($current) === DefinitionStatus::Active) {
+            // Eine Zeile der Host-App trägt `active` vielleicht nicht; darunter gälte sie als ausgeschaltet.
+            $this->definitions()->where('id', $definition->id)->where('version', $currentVersion)->update(['active' => 1]);
+        }
         if ($overwrite) {
             $this->definitions()->where('id', $definition->id)->where('version', $currentVersion)->update([
                 'name' => $definition->name,

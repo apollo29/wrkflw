@@ -272,6 +272,12 @@ final class DatabaseWorkflowRepositoryTest extends IntegrationTestCase
 
         self::assertSame(1, $this->repo->findDefinition('antrag')->version);
         self::assertSame(1, $this->repo->listDefinitions()[0]->activeVersion);
+
+        // Ein Entwurf daneben lässt sie in Betrieb und gilt nicht als einer von 4.0.
+        $this->repo->save(self::def('fertig'), DefinitionStatus::Draft);
+        self::assertSame(1, $this->repo->findDefinition('antrag')->version);
+        self::assertSame(1, $this->repo->listDefinitions()[0]->activeVersion);
+        self::assertSame([1], $this->connection()->table('wf_definition')->where('active', 1)->pluck('version')->all());
     }
 
     /** Eine neue Version, wie 4.0 sie speicherte: `active` trägt immer die neueste. */
