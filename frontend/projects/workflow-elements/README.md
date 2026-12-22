@@ -107,7 +107,8 @@ Rückfrage und Kommentar.
 | `::part`, `<wf-approval>` | `head`, `label`, `facts`, `fields`, `field`, `field-label`, `subtitle`, `value`, `previous`, `comment`, `status`, `button-primary`, `button-reject`, `dialog`, `dialog-title`, `input`, `error` |
 
 Rolle, Vier-Augen-Prinzip und verborgene Felder prüft der Server; das Element zeigt nur, was er
-liefert. Auch den Zugriff auf eine Datei hinter `fileUrl` muss der Host prüfen.
+liefert. Auch den Zugriff auf eine Datei hinter `fileUrl` muss der Host prüfen, und beim
+Absenden, dass die Datei von ihm stammt ([Freigaben](../../../docs/freigaben.md#oberfläche)).
 
 ## `<wf-overview>`
 

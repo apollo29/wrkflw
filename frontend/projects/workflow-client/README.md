@@ -144,9 +144,10 @@ provideWorkflowAdmin({
 });
 ```
 
-`value` ist eine ungeprüfte Eingabe: Über die API lässt sich jeder Text einreichen. Darum nie `value` selbst
-als Adresse zurückgeben. Eine Adresse auf anderer Herkunft wird nur verlinkt, wenn `fileOrigins` sie nennt,
-z. B. `fileOrigins: ['https://dateien.example.org']`.
+`value` ist eine ungeprüfte Eingabe: Über die API lässt sich jeder Text einreichen. Die Host-App prüft beim
+Absenden, dass die Datei von ihr stammt, und gibt nie `value` selbst als Adresse zurück. Eine Adresse auf
+anderer Herkunft wird nur verlinkt, wenn `fileOrigins` sie nennt, z. B.
+`fileOrigins: ['https://dateien.example.org']`.
 
 Rolle, Vier-Augen-Prinzip und verborgene Felder prüft der Server.
 

@@ -185,6 +185,11 @@ die Host-App. Der Wert dahinter ist eine ungeprüfte Eingabe; eine fremde Herkun
 [`workflow-client`](../frontend/projects/workflow-client/README.md#freigaben). Ausprobieren: in beiden
 [Demos](demo.md).
 
+**Dateien prüft die Host-App.** Die Engine speichert zu einem Datei-Feld nur den Wert und prüft bei Pflichtfeldern,
+dass er nicht leer ist. Wer ein Ereignis direkt an die API schickt, kann jeden Text einreichen. Die Host-App prüft
+darum beim Absenden, dass der Wert eine Datei bezeichnet, die sie für diesen Durchlauf angenommen hat, und beim
+Ausliefern, dass die Person sie sehen darf.
+
 ## Benachrichtigen
 
 `ApprovalListenerInterface` bekommt `requested()` und `decided()`, nachdem der Stand
