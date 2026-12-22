@@ -370,7 +370,7 @@ export class WfApproval extends WfElement {
         console.error(error);
       }
     }
-    const href = safeUrl(url);
+    const href = safeUrl(url, this.settings.fileOrigins);
     return href === null
       ? this.t('approval.value.file')
       : html`<a href=${href} target="_blank" rel="noopener" part="link"

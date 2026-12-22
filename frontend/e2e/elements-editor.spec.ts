@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, Page, test } from '@playwright/test';
+import { expectAbortOnTurbo, turboRestore } from './turbo';
 
 /** `<wf-editor>` auf einer Seite ohne Framework (#45), wie `elements-admin.spec.ts`. */
 const HOST = 'http://localhost:4998';
@@ -272,6 +273,38 @@ test.describe('Editor ohne Framework', () => {
     await page.getByRole('button', { name: 'JSON' }).click();
     await expect(page.getByRole('textbox', { name: 'Definition' })).toBeVisible();
     await check();
+  });
+
+  test('Turbo: Seite aus dem Cache lädt neu, die alte warnt und speichert nicht mehr', async ({
+    page,
+  }) => {
+    const { errors, saved } = await serve(page, EDITOR);
+    await step(page, 'freigabe').click();
+    await page.getByRole('textbox', { name: 'Rolle' }).fill('alt');
+    await expect(page.getByText('Ungespeicherte Änderungen')).toBeVisible();
+    const loaded = page.waitForRequest('**/api/workflows/antrag');
+    await turboRestore(page);
+    await loaded;
+    await expect(page.locator('wf-editor')).toHaveCount(1);
+    await expect(page.getByText('Ungespeicherte Änderungen')).toHaveCount(0);
+    // Das entfernte Element hält das Schliessen der Seite nicht mehr auf.
+    expect(
+      await page.evaluate(() =>
+        window.dispatchEvent(new Event('beforeunload', { cancelable: true })),
+      ),
+    ).toBe(true);
+
+    await step(page, 'freigabe').click();
+    await expect(page.getByRole('textbox', { name: 'Rolle' })).toHaveValue('leitung');
+    await page.getByRole('textbox', { name: 'Rolle' }).fill('neu');
+    await page.getByRole('button', { name: 'Speichern' }).click();
+    await expect(page.getByText('Gespeichert: antrag v4 (aktiv).')).toBeVisible();
+    expect(saved.map((s) => s['definition'].steps.freigabe.role)).toEqual(['neu']);
+
+    await expectAbortOnTurbo(page, '**/api/workflows/zweiter', () =>
+      page.locator('wf-editor').evaluate((e: any) => void (e.definitionId = 'zweiter')),
+    );
+    expect(errors).toEqual([]);
   });
 
   test('320 px: nichts ragt hinaus, Ziele sind gross genug', async ({ page }) => {

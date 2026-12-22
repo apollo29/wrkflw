@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import type { WfEditorApi } from '@apollo29/workflow-elements/editor';
 import type {
+  WfApprovalApi,
   WfElementsConfig,
   WfOverviewApi,
   WfRunnerApi,
@@ -59,13 +60,18 @@ function request<T>(run: () => Observable<T>, signal?: AbortSignal): Promise<T> 
  */
 export function elementsConfig(): WfElementsConfig {
   const api = inject(WorkflowApi);
-  const { uploadFile, uploadImage } = inject(WF_CONFIG, { optional: true }) ?? {};
-  const access: WfRunnerApi & WfOverviewApi & WfTemplatesApi & WfEditorApi = {
+  const { uploadFile, uploadImage, fileUrl, fileOrigins } =
+    inject(WF_CONFIG, { optional: true }) ?? {};
+  const access: WfRunnerApi & WfApprovalApi & WfOverviewApi & WfTemplatesApi & WfEditorApi = {
     currentStep: (id, signal) => request(() => api.instances.currentStep(id), signal),
     sendEvent: (id, event, payload, key) =>
       request(() => api.instances.sendEvent(id, event, payload, key)),
     back: (id, key) => request(() => api.instances.back(id, key)),
     template: (id, signal) => request(() => api.templates.get(id), signal),
+    approvals: (limit, offset, signal) =>
+      request(() => api.approvals.list({ limit, offset }), signal),
+    approval: (id, signal) => request(() => api.approvals.get(id), signal),
+    decide: (id, decision, comment) => request(() => api.approvals[decision](id, comment)),
     definitions: (signal) => request(() => api.definitions.list(), signal),
     versions: (id, signal) => request(() => api.definitions.versions(id), signal),
     definitionVersion: (id, version, signal) =>
@@ -90,5 +96,7 @@ export function elementsConfig(): WfElementsConfig {
     locale: 'de-CH', // Wie `format.ts` auf den übrigen Seiten.
     ...(uploadFile ? { uploadFile } : {}),
     ...(uploadImage ? { uploadImage } : {}),
+    ...(fileUrl ? { fileUrl } : {}),
+    ...(fileOrigins ? { fileOrigins } : {}),
   };
 }

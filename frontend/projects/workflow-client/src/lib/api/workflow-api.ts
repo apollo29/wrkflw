@@ -7,6 +7,8 @@ import type {
   ActionInfo,
   AuditEntry,
   ApiEndpointInfo,
+  Approval,
+  ApprovalList,
   Capabilities,
   Connection,
   ConnectionInput,
@@ -107,6 +109,18 @@ export class WorkflowApi {
       this.send('POST', apiPath('instances', id, 'cancel')),
     history: (id: string): Observable<{ instanceId: string; history: HistoryEntry[] }> =>
       this.send('GET', apiPath('instances', id, 'history')),
+  };
+
+  /** Freigaben der angemeldeten Person (ADR 18); Rolle und Vier-Augen-Prinzip prüft der Server. */
+  readonly approvals = {
+    list: (query: { limit?: number; offset?: number } = {}): Observable<ApprovalList> =>
+      this.send('GET', '/approvals', undefined, query),
+    get: (id: number | string): Observable<Approval> => this.send('GET', apiPath('approvals', id)),
+    approve: (id: number | string, comment: string | null = null): Observable<InstanceBrief> =>
+      this.send('POST', apiPath('approvals', id, 'approve'), { comment }),
+    /** Der Durchlauf endet mit dem Status `rejected`. */
+    reject: (id: number | string, comment: string | null = null): Observable<InstanceBrief> =>
+      this.send('POST', apiPath('approvals', id, 'reject'), { comment }),
   };
 
   readonly definitions = {

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, Page, test } from '@playwright/test';
+import { expectAbortOnTurbo, turboRestore } from './turbo';
 
 /**
  * Die Elemente auf einer Seite ohne Framework (#45): fertiges Bundle über eine Import-Map,
@@ -272,15 +273,14 @@ test.describe('Web Components ohne Framework', () => {
   test('Turbo: Seite aus dem Cache lädt neu, die alte hört auf', async ({ page }) => {
     const { polls, errors } = await serve(page, page$(RUNNER));
     await expect(page.getByRole('button', { name: 'Senden' })).toBeVisible();
-    // Turbo legt eine Kopie des <body> ab und setzt sie später wieder ein.
-    await page.evaluate(() => {
-      const cached = document.body.cloneNode(true);
-      document.body.replaceWith(document.createElement('body'));
-      document.body.replaceWith(cached);
-    });
+    await turboRestore(page);
     await expect(page.locator('wf-runner')).toHaveCount(1);
     await expect(page.getByRole('button', { name: 'Senden' })).toBeVisible();
     expect(polls()).toBe(2);
+    await expectAbortOnTurbo(page, '**/current-step', () =>
+      page.locator('wf-runner').evaluate((e: any) => void e.refresh()),
+    );
+    await expect(page.getByRole('button', { name: 'Senden' })).toBeVisible();
     expect(errors).toEqual([]);
   });
 
@@ -311,6 +311,32 @@ test.describe('Web Components ohne Framework', () => {
 
     await page.getByRole('button', { name: 'Zurück zur Liste' }).click();
     await expect(page.getByText('Zurzeit wartet nichts auf eine Freigabe.')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test('Turbo: Freigaben laden nach dem Cache neu, die offene Rückfrage ist weg', async ({
+    page,
+  }) => {
+    const { errors, decisions } = await serveApprovals(page);
+    await page.getByRole('button', { name: 'Freigabe Leitung' }).click();
+    await page.getByRole('button', { name: 'Freigeben' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    const loaded = page.waitForRequest('**/api/approvals?**');
+    await turboRestore(page);
+    await loaded;
+    await expect(page.locator('wf-approvals')).toHaveCount(1);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // Auch die neue Anzeige ist bedienbar.
+    await page.getByRole('button', { name: 'Freigabe Leitung' }).click();
+    await expect(page.getByRole('button', { name: 'Ablehnen' })).toBeVisible();
+    expect(decisions).toEqual([]);
+
+    await page.getByRole('button', { name: 'Zurück zur Liste' }).click();
+    await expect(page.getByRole('button', { name: 'Freigabe Leitung' })).toBeVisible();
+    await expectAbortOnTurbo(page, '**/api/approvals?**', () =>
+      page.locator('wf-approvals').evaluate((e: any) => void e.refresh()),
+    );
+    await expect(page.getByRole('button', { name: 'Freigabe Leitung' })).toBeVisible();
     expect(errors).toEqual([]);
   });
 

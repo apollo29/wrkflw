@@ -25,6 +25,9 @@ Fehlerformat und Antworten. Der Angular-Client braucht keine Änderung.
 2. **Sonst nichts Pflicht.** `ApiFactory::create()`, `ApiFactory::mount()`, Guard,
    `ApiKeyAccessResolver`, `OpenAccessResolver` und die Konstanten `ApiFactory::*_ROUTES`
    bleiben, wie sie sind.
+   Ausnahme `backend/api/index.php`: Gibt die Bootstrap-Datei ein Array zurück, muss es genau
+   `[ApiServices, AccessResolver]` sein. Sonst antwortet jede Anfrage mit 500, statt auf `WF_API_KEY`
+   oder `WF_API_OPEN` zurückzufallen.
 3. **Empfohlen, bis 5.0 Pflicht:** die neuen Namen verwenden. Die alten bleiben als
    veraltete (`@deprecated`) Unterklassen bzw. Unterschnittstellen:
 
@@ -425,3 +428,8 @@ Server-Rendering. Dazu:
   `editor.catalogs.failed`, `editor.approval.*`, `editor.order.*`, `editor.fields.sensitive*`,
   `editor.fields.options*`, `editor.timer.until`, `editor.html.failed` und `step.kind.approval*`; eigene vollständige
   Kataloge ergänzen sie.
+
+Neu für **Freigaben**, ohne Folgen für bestehende Hosts: `workflowApprovalRoutes`, `<wf-my-approvals>`,
+`<wf-approval-detail>`, `WorkflowApi.approvals` und die Einstellungen `fileUrl` und `fileOrigins`
+([README](../frontend/projects/workflow-client/README.md#freigaben)). Eigene vollständige Kataloge ergänzen
+`approvals.*`, `approval.*` und `error.approval_denied`.

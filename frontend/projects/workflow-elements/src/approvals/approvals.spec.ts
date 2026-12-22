@@ -142,7 +142,36 @@ describe('<wf-approval>', () => {
     });
     expect(safeUrl('javascript:x()')).toBeNull();
     expect(safeUrl('data:text/html,x')).toBeNull();
-    expect(safeUrl('https://x.test/a')).toBe('https://x.test/a');
+    expect(safeUrl(`${location.origin}/a`)).toBe(`${location.origin}/a`);
+  });
+
+  it('verlinkt eine fremde Herkunft nur mit Erlaubnis des Hosts', async () => {
+    const link = () => el.renderRoot.querySelector('[data-field="beleg"] a')?.getAttribute('href');
+    // Wer einreicht, bestimmt den Wert; ein Host, der ihn ungeprüft weitergibt, darf nicht hereinfallen.
+    for (const foreign of ['https://boese.test/x', '//boese.test/x', '/\\boese.test/x']) {
+      await mount({ api: fakeApi(), fileUrl: () => foreign });
+      expect(link(), foreign).toBeUndefined();
+      expect(value('beleg')).toBe('Datei vorhanden');
+      await mount({
+        api: fakeApi(),
+        fileUrl: () => foreign,
+        fileOrigins: ['https://dateien.test'],
+      });
+      expect(link(), foreign).toBeUndefined();
+    }
+    const fileOrigins = ['kaputt', 'https://dateien.test/'];
+    await mount({ api: fakeApi(), fileUrl: () => 'https://dateien.test/7', fileOrigins });
+    expect(link()).toBe('https://dateien.test/7');
+    // Anderer Port, anderes Protokoll, Name davor oder als Benutzer: nicht dieselbe Herkunft.
+    for (const url of [
+      'https://dateien.test:8443/7',
+      'http://dateien.test/7',
+      'https://dateien.test.boese.test/7',
+      'https://dateien.test@boese.test/7',
+    ]) {
+      expect(safeUrl(url, fileOrigins), url).toBeNull();
+    }
+    expect(safeUrl('javascript:x()', ['javascript:x()', 'null'])).toBeNull();
   });
 
   it('bleibt bedienbar, wenn fileUrl einen Fehler wirft', async () => {

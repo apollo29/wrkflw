@@ -60,6 +60,11 @@ export * from './lib/runner/runner-model';
 export * from './lib/runner/workflow-runner';
 export * from './lib/runner/runner-page';
 
+// Freigaben
+export * from './lib/approvals/my-approvals';
+export * from './lib/approvals/approval-detail';
+export * from './lib/approvals/approval-page';
+
 // Vorlagen
 export * from './lib/templates/template-manager';
 export * from './lib/editor/html/email-extensions';

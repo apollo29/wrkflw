@@ -16,6 +16,7 @@ import {
   DEMO_UPLOAD_HANDLERS,
   DemoInstanceSeed,
 } from './demo-data';
+import { demoApprovals, seedExpenses, StoredExpense } from './demo-approvals';
 import { advance, currentStep, goBack, handleEvent, useEndpoints } from './demo-engine';
 import { dataSources, DefinitionView, seedSources, SourcesDb } from './demo-sources';
 
@@ -75,6 +76,7 @@ interface Db {
   templates: StoredTemplate[];
   sources: SourcesDb;
   publications: StoredPublication[];
+  expenses: StoredExpense[];
 }
 
 /** Veröffentlichung ohne die Adresse; die entsteht beim Ausliefern. */
@@ -219,6 +221,7 @@ function seed(): Db {
     templates: DEMO_TEMPLATES.map((x) => ({ ...x })),
     sources: seedSources(),
     publications: [],
+    expenses: seedExpenses(),
   };
 }
 
@@ -231,6 +234,7 @@ function load(): Db {
       db.sources ??= seedSources();
       db.sources.endpoints ??= [];
       db.publications ??= [];
+      db.expenses ??= seedExpenses();
       return db;
     }
   } catch {
@@ -879,6 +883,13 @@ export const demoBackend: HttpInterceptorFn = (req, next) => {
   }
   if (path[0] === 'publications') {
     return publications(db, req, path);
+  }
+  if (path[0] === 'approvals') {
+    const comment = (req.body as { comment?: string | null } | null)?.comment || null;
+    const person = req.headers.get('X-Demo-Person') ?? '';
+    const answer = demoApprovals(db.expenses, person, path, req.method, comment);
+    persist(db);
+    return 'body' in answer ? ok(answer.body) : fail(answer.status, answer.code, answer.message);
   }
   if (path[0] === 'templates') {
     return templates(db, url, req, path);

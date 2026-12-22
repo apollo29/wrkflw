@@ -3,8 +3,17 @@
   <nav class="demo-bar__nav" aria-label="Demo">
     <a routerLink="/admin" routerLinkActive="on">Admin</a>
     <a routerLink="/durchspielen" routerLinkActive="on">Durchspielen</a>
+    <a routerLink="/freigaben" routerLinkActive="on">Freigaben</a>
     <a routerLink="/bausteine" routerLinkActive="on">Bausteine</a>
   </nav>
+  <label class="demo-bar__person">
+    Angemeldet als
+    <select #select (change)="changePerson(select.value)">
+      @for (p of people; track p.id) {
+        <option [value]="p.id" [selected]="p.id === person">{{ p.name }}</option>
+      }
+    </select>
+  </label>
   <span class="demo-bar__version"
     >Client <code data-testid="client-version">{{ clientVersion }}</code></span
   >

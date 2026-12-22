@@ -37,7 +37,8 @@ Elements auf Lit 3:
 | D. Zwei Oberflächen (Angular und Blade) | Jede passt genau | Doppelte Pflege, sie laufen auseinander |
 
 Kein Tag-Name ist ein Selektor des Angular-Clients (dort `wf-workflow-runner`,
-`wf-workflow-overview`, `wf-template-manager`, `wf-workflow-editor`). Beide lassen sich
+`wf-workflow-overview`, `wf-template-manager`, `wf-workflow-editor`, `wf-my-approvals`,
+`wf-approval-detail`). Beide lassen sich
 deshalb auf einer Seite verwenden.
 
 ### Drei Schichten
@@ -174,6 +175,8 @@ laufen im bestehenden Frontend-Job, ohne neuen CI-Job (#53).
 - Unter Trusted Types läuft das Lesen von Vorlagen über die eigene Policy `wrkflw-html`. Sie prüft nichts, denn
   das HTML landet nur in einem Dokument, das nichts ausführt, und ein Filter verlöre beim Speichern Angaben der
   Vorlage. Sie bleibt im Modul, für andere Skripte nicht erreichbar.
+- Freigaben haben im Angular-Client eigene Routen (`workflowApprovalRoutes`) statt eines Reiters der
+  Admin-Oberfläche: Wer freigibt, ist meist nicht Admin.
 - Datum und Zeit folgen der Einstellung `locale` (Standard `de-CH`), nicht dem `lang` der Seite: Es sagt nichts
   darüber, in welcher Sprache die Texte sind.
 - `lit` ist auch eine gewöhnliche Abhängigkeit des npm-Pakets, nur für die Typen: Ohne sie bricht ein

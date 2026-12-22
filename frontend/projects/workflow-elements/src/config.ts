@@ -15,7 +15,10 @@ export interface WfUploadContext {
 /** Nimmt eine Datei für ein Datei-Feld an. Die Engine selbst nimmt keine Dateien an. */
 export type WfUploadFile = (file: File, context: WfUploadContext) => Promise<WfUploadResult>;
 
-/** Eine eingereichte Datei in einer Freigabe; `value` ist, was `uploadFile` geliefert hat. */
+/**
+ * Eine eingereichte Datei in einer Freigabe. `value` ist eine ungeprüfte Eingabe: Üblich ist, was
+ * `uploadFile` geliefert hat, über die API lässt sich aber jeder Text einreichen.
+ */
 export interface WfSubmittedFile {
   readonly approvalId: number;
   readonly instanceId: string;
@@ -42,9 +45,18 @@ export interface WfElementsConfig {
   /**
    * Adresse, unter der eine freigebende Person eine eingereichte Datei öffnet; `null`, wenn es
    * keine gibt. Den Zugriff darauf prüft der Host. Ohne diese Angabe steht nur, dass eine Datei
-   * vorhanden ist.
+   * vorhanden ist. Den Wert nie selbst als Adresse nehmen, sondern in eine feste einsetzen:
+   *
+   * ```ts
+   * fileUrl: ({ value }) => `/dateien/${encodeURIComponent(value)}`
+   * ```
    */
   readonly fileUrl?: (file: WfSubmittedFile) => string | null;
+  /**
+   * Weitere Herkunft, auf die `fileUrl` zeigen darf, z. B. `https://dateien.example.org`. Sonst wird
+   * nur die Herkunft der Seite verlinkt.
+   */
+  readonly fileOrigins?: readonly string[];
   /** Nimmt ein Bild für eine Vorlage an und liefert seine Adresse; ohne ihn gibt es nur «Bild-URL». */
   readonly uploadImage?: (file: File) => Promise<string>;
   /** Ersetzt einzelne Texte des deutschen Katalogs oder alle. */

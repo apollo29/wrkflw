@@ -65,3 +65,25 @@ export const workflowAdminRoutes: Routes = [
     ],
   },
 ];
+
+/**
+ * «Meine Freigaben» und die einzelne Freigabe (`:id`), für Personen mit einer Rolle. Eigene Routen, weil
+ * wer freigibt meist keinen Zugang zur Admin-Oberfläche hat:
+ *
+ * ```ts
+ * { path: 'freigaben', children: workflowApprovalRoutes }
+ * ```
+ *
+ * Auch hier braucht der Router `withComponentInputBinding()`; ohne es bleibt die Seite `:id` leer.
+ */
+export const workflowApprovalRoutes: Routes = [
+  {
+    path: '',
+    pathMatch: 'full',
+    loadComponent: () => import('../approvals/my-approvals').then((m) => m.WfMyApprovals),
+  },
+  {
+    path: ':id',
+    loadComponent: () => import('../approvals/approval-page').then((m) => m.WfApprovalPage),
+  },
+];

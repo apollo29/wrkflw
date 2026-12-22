@@ -180,7 +180,15 @@ Oberflächen [`schritt-ui.md`](schritt-ui.md).
 Kommentar) stehen als Web Components bereit:
 [`workflow-elements`](../frontend/projects/workflow-elements/README.md). Eingereichte Dateien
 verlinken sie nur, wenn die Host-App mit `fileUrl` eine Adresse liefert; den Zugriff darauf prüft
-die Host-App. Ausprobieren: [Demo ohne Framework](demo.md#ohne-framework).
+die Host-App. Der Wert dahinter ist eine ungeprüfte Eingabe; eine fremde Herkunft verlinken sie nur, wenn
+`fileOrigins` sie nennt. In Angular: `workflowApprovalRoutes`, `<wf-my-approvals>` und `<wf-approval-detail>` aus
+[`workflow-client`](../frontend/projects/workflow-client/README.md#freigaben). Ausprobieren: in beiden
+[Demos](demo.md).
+
+**Dateien prüft die Host-App.** Die Engine speichert zu einem Datei-Feld nur den Wert und prüft bei Pflichtfeldern,
+dass er nicht leer ist. Wer ein Ereignis direkt an die API schickt, kann jeden Text einreichen. Die Host-App prüft
+darum beim Absenden, dass der Wert eine Datei bezeichnet, die sie für diesen Durchlauf angenommen hat, und beim
+Ausliefern, dass die Person sie sehen darf.
 
 ## Benachrichtigen
 

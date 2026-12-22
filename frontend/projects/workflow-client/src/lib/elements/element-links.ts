@@ -6,7 +6,8 @@ import { filter } from 'rxjs';
 
 /**
  * Links in Web Components über den Router der Host-App. Die Elemente bekommen echte Adressen,
- * damit «In neuem Tab öffnen» geht; einen gewöhnlichen Klick übernimmt {@link follow}.
+ * damit «In neuem Tab öffnen» geht; einen gewöhnlichen Klick übernimmt {@link follow}. Links auf eine
+ * andere Herkunft bleiben beim Browser, der Router kennt sie nicht.
  */
 export interface ElementLinks {
   /** Adressmuster relativ zur Route, mit `{id}` und `{version}` als Platzhaltern. */
@@ -36,8 +37,9 @@ export function elementLinks(): ElementLinks {
       const link = event
         .composedPath()
         // Nur Links des Elements selbst, nicht solche im Inhalt eines HTML-Editors darin.
-        .find((n) => n instanceof HTMLAnchorElement && n.getRootNode() === root);
-      const href = (link as HTMLAnchorElement | undefined)?.getAttribute('href');
+        .find((n) => n instanceof HTMLAnchorElement && n.getRootNode() === root) as
+        HTMLAnchorElement | undefined;
+      const href = link?.origin === window.location.origin ? link.getAttribute('href') : null;
       const plain =
         event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
       if (href && plain && !event.defaultPrevented) {
