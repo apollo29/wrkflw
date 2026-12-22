@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Laravel\Tests\Support;
 
-use Illuminate\Auth\GenericUser;
+use Illuminate\Foundation\Auth\User;
 
-/** Eine angemeldete Person der Host-App. */
-final class Person extends GenericUser
+/**
+ * Eine angemeldete Person der Host-App, in der Morph-Map `user`.
+ *
+ * @property string $name
+ */
+final class Person extends User
 {
-    public function __construct(int $id, public readonly string $name)
+    protected $table = 'users';
+
+    public static function of(int $id, string $name): self
     {
-        parent::__construct(['id' => $id, 'name' => $name]);
+        return (new self())->forceFill(['id' => $id, 'name' => $name]);
     }
 }

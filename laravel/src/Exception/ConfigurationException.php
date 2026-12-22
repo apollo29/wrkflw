@@ -14,6 +14,12 @@ final class ConfigurationException extends WorkflowException
         return new self("config/wrkflw.php: '{$key}' muss {$what} sein.");
     }
 
+    /** Die Vorgabe {@see \WorkflowEngine\Laravel\Access\UserActor} ergäbe keine eindeutige ID. */
+    public static function actorNeeded(string $why): self
+    {
+        return new self("config/wrkflw.php: 'actor' fehlt. {$why} Sonst eine eigene Klasse mit ActorResolverInterface angeben.");
+    }
+
     public static function notA(string $key, string $class, string $interface): self
     {
         return new self("config/wrkflw.php: '{$key}' nennt {$class}; die Klasse muss {$interface} erfüllen.");

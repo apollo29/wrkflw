@@ -69,6 +69,7 @@ use WorkflowEngine\Laravel\Access\StarterRule;
 use WorkflowEngine\Laravel\Access\UserActor;
 use WorkflowEngine\Laravel\Access\WorkflowAccess;
 use WorkflowEngine\Laravel\Approval\NoApprovers;
+use WorkflowEngine\Laravel\Console\ForgetCommand;
 use WorkflowEngine\Laravel\Console\MigrateCommand;
 use WorkflowEngine\Laravel\Console\RotateSecretsCommand;
 use WorkflowEngine\Laravel\Console\RunCommand;
@@ -103,6 +104,7 @@ use WorkflowEngine\Persistence\DatabaseTriggerLock;
 use WorkflowEngine\Persistence\DatabaseWorkflowRepository;
 use WorkflowEngine\Persistence\PersistenceRegistry;
 use WorkflowEngine\Persistence\Schema\TableNames;
+use WorkflowEngine\Privacy\ActorEraser;
 use WorkflowEngine\Publication\PublicationAdmin;
 use WorkflowEngine\Rest\AdminTriggerSource;
 use WorkflowEngine\Rest\ApiCallStepRule;
@@ -177,7 +179,7 @@ final class WrkflwServiceProvider extends ServiceProvider
         }
 
         $this->publishes([self::path('config/wrkflw.php') => $this->app->configPath('wrkflw.php')], 'wrkflw-config');
-        $this->commands([RunCommand::class, MigrateCommand::class, RotateSecretsCommand::class]);
+        $this->commands([RunCommand::class, MigrateCommand::class, RotateSecretsCommand::class, ForgetCommand::class]);
         $this->callAfterResolving(Schedule::class, self::schedule(...));
     }
 
@@ -430,6 +432,13 @@ final class WrkflwServiceProvider extends ServiceProvider
 
                 return $runner;
             },
+
+            // Dieselben Ablagen wie die Engine; eine eigene ohne den Port lehnt er laut ab (ADR 21).
+            ActorEraser::class => static fn (Application $app): ActorEraser => new ActorEraser(
+                $app->make(WorkflowRepositoryInterface::class),
+                $app->make(ApprovalRepositoryInterface::class),
+                $app->make(AuditLogInterface::class),
+            ),
 
             // ------------------------------------------------------------ API und Rechte
             ActorResolverInterface::class => static function (Application $app): ActorResolverInterface {

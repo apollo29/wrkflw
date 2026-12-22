@@ -85,6 +85,7 @@ Sie lässt nur die startende Person an den Durchlauf. Eine eigene Regel brauchen
 - **Start durch eigenen Code, Trigger oder einen Ablauf, der nicht wartet:** Der Durchlauf gehört niemandem.
   Eigener Code nennt die Person beim Start. Ein Unter-Ablauf, auf den der Ablauf wartet, zählt zum obersten.
 - **Durchläufe aus 3.x:** Wer sie gestartet hat, ist nicht bekannt.
+- **Gelöschte Personen:** Ihre Durchläufe gehören niemandem mehr ([Personen löschen](#personen-löschen)).
 - **Verwaltung:** Sie sieht Liste, Verlauf und Angaben ohne heikle Werte, aber kein fremdes offenes Formular.
 - **Öffentliche Links:** Die API verlangt eine Anmeldung. Ein Formular ohne Anmeldung baut die App als eigene
   Route mit [`StepForms`](formulare-ohne-javascript.md).
@@ -115,14 +116,53 @@ abort_unless($access->mayView($request->user(), $id), 404);              // Work
 'uploads' => App\Wrkflw\Uploads::class,                       // UploadHandlerCatalogInterface
 ```
 
-- **Actor:** Vorgabe ist die ID `user:<Schlüssel>` und der Name aus `name`. Melden sich Personen aus mehreren
-  Tabellen an, braucht es eine eigene Klasse, sonst teilen sich zwei Personen eine ID.
+- **Actor:** siehe nächster Abschnitt.
 - **Mandant in der Adresse:** `'api' => ['enabled' => false]` und eine eigene Gruppe:
 
 ```php
 Route::middleware(['web', 'auth', 'tenant'])->prefix('t/{tenant}/wrkflw')
     ->group(fn (Registrar $router) => WorkflowEngine\Laravel\Http\ApiRoutes::register($router));
 ```
+
+### Wer handelt: die ID der Person
+
+Die Vorgabe bildet die ID aus dem Morph-Namen des Benutzermodells (`getMorphClass()`) und dem Schlüssel, den
+Namen aus dem Attribut `name`. **Diese ID steht dauerhaft an Durchläufen, Freigaben und im Protokoll.** Darum vor
+dem ersten Durchlauf eine Morph-Map setzen:
+
+```php
+Relation::morphMap(['user' => User::class, 'customer' => Customer::class]);   // ergibt user:7 und customer:7
+```
+
+Ohne sie heisst die ID `App\Models\User:7`. Wird das Modell später umbenannt oder verschoben oder kommt die
+Morph-Map erst dann dazu, ändert sich die ID: Die Personen sehen ihre bisherigen Durchläufe nicht mehr, das
+Vier-Augen-Prinzip erkennt sie dort nicht wieder, und `wrkflw:forget` findet sie nur unter der alten ID.
+
+Eine Person hat genau eine ID, und eine ID gehört genau einer Person; daran hängen fremde Durchläufe und das
+Vier-Augen-Prinzip. Personen aus mehreren Benutzertabellen mit je einem Modell bekommen verschiedene IDs. Eine eigene
+Klasse unter `actor` braucht es, wenn die Vorgabe das nicht sicherstellen kann; dann lehnt sie ab (500, die Ursache
+steht im Log):
+
+- Die Person ist kein Eloquent-Modell (`'driver' => 'database'`, eigener Provider).
+- Dasselbe Modell meldet Personen aus mehreren Tabellen oder Verbindungen an. Wechselt die App die Standardverbindung
+  erst nach der Anmeldung, etwa je Mandant, genügt eine feste `$connection` am Benutzermodell.
+- Zwei Modelle in `config/auth.php` teilen sich einen Morph-Namen, haben aber verschiedene Tabellen, Verbindungen oder
+  Schlüssel.
+- **Zwei Modelle lesen dieselbe Tabelle**, etwa `User` und `Leader` mit je einem Guard: Dieselbe Person bekäme zwei IDs
+  und könnte eigene Eingaben selbst freigeben. Es genügt, wenn beide denselben Morph-Namen liefern
+  (`getMorphClass()` überschreiben). Als dieselbe Tabelle gilt auch gleicher Name in gleich benannter Datenbank
+  über zwei Verbindungen.
+- Es gibt mehrere Provider, und das Modell der angemeldeten Person steht bei keinem unter `model`.
+- Die ID wäre länger als 64 Zeichen, etwa bei einer UUID und langem Klassennamen. Dann genügt die Morph-Map.
+- Der Morph-Name enthält einen Doppelpunkt.
+
+**Nicht erkennen kann sie das:**
+
+- Mandanten mit je eigener Datenbank für Benutzer, aber einer gemeinsamen Ablage der Workflows. Dann den Mandanten in
+  einer eigenen Klasse in die ID nehmen.
+- Eine Person mit zwei Konten, in einer oder zwei Tabellen, ist für die Engine zwei Personen.
+- Modelle, die `config/auth.php` nicht nennt und die die App selbst anmeldet (`Auth::login()`), wenn es nur einen
+  Provider gibt und mehrere solche Modelle dieselbe Tabelle lesen.
 
 ## Hintergrundlauf und Queue
 
@@ -276,6 +316,45 @@ $this->app->scoped(SecretStoreInterface::class, fn () => new SodiumSecretStore(c
 ```
 
 `SodiumSecretStore::fromEnvironment()` taugt hier nicht: Mit `config:cache` liest Laravel `.env` nicht mehr.
+
+## Personen löschen
+
+Die Engine speichert, wer einen Durchlauf gestartet, etwas eingereicht oder entschieden hat. Löscht oder
+anonymisiert die App ein Konto, entfernt sie die Person auch hier ([ADR 21](adr/0021-person-entfernen.md)):
+
+```bash
+php artisan wrkflw:forget user:7                    # Morph-Name und Schlüssel, ohne Morph-Map 'App\Models\User:7'
+php artisan wrkflw:forget user:7 --clear-comments   # auch ihre Kommentare an Freigaben leeren
+```
+
+```php
+$id = app(ActorResolverInterface::class)->actor($user)->id;   // bevor die App das Konto löscht
+$report = app(\WorkflowEngine\Privacy\ActorEraser::class)->forget($id);   // Anzahl je Ort
+```
+
+1. **Zuerst das Konto sperren.** Ein Absenden, das gerade läuft, kann die ID sonst neu eintragen. Im Zweifel den
+   Aufruf nach ein paar Minuten wiederholen; er findet dann nur noch Neues.
+2. **Aufbewahrungspflicht beachten.** Auch an getroffenen Freigaben steht danach «Gelöschte Person». Wer den
+   Namen als Nachweis braucht, ruft `forget` erst nach Ablauf der Frist auf.
+3. **Über Kommentare sofort entscheiden.** Später lässt sich nicht mehr sagen, welche von dieser Person waren.
+   Der Bericht nennt ihre Anzahl.
+
+Wo die Person stand:
+
+| Ort | Danach |
+| --- | --- |
+| `wf_instance`, Kontext `__startedBy` | entfällt: Der Durchlauf gehört niemandem und ist ohne eigene Regel gesperrt |
+| `wf_instance`, Kontext `__submittedBy` | Pseudonym `erased:…` |
+| `wf_approval` und `wf_audit`, ID und Name | Pseudonym und «Gelöschte Person» |
+| `wf_history`, ID bei Entscheiden | Pseudonym |
+
+**Das muss die App selbst entfernen**, denn nur sie kennt die Bedeutung: Eingaben in Formularen, den Bezug
+(`subjectId`), Namen in Kommentaren und Fehlermeldungen, weitere IDs derselben Person (je ID ein Aufruf), wartende
+und gescheiterte Mails in der Queue. Mandanten brauchen je einen Aufruf mit `--prefix` oder `--connection`.
+
+Bei vielen Durchläufen den Aufruf in einen Job legen und nicht in eine Transaktion der App: Sie hielte alle
+Sperren bis zum Commit. Ersetzt die App eine Ablage durch eine eigene, muss diese `ActorEraserInterface`
+erfüllen; sonst bricht der Aufruf ab, bevor sich etwas ändert.
 
 ## Bisher selbst verdrahtet?
 

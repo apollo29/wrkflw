@@ -11,6 +11,9 @@ namespace WorkflowEngine\Instance;
  */
 final class WorkflowInstance
 {
+    /** @var list<string> in diesem Aufruf dazugekommene Einreichende, noch nicht gespeichert */
+    private array $newSubmitters = [];
+
     /**
      * @param array<string, mixed> $context
      */
@@ -94,9 +97,60 @@ final class WorkflowInstance
 
     public function addSubmitters(string ...$actorIds): void
     {
-        $all = array_values(array_unique([...$this->submitters(), ...array_values($actorIds)]));
-        if ($all !== []) {
-            $this->context[ContextKeys::SUBMITTED_BY] = $all;
+        $known = $this->submitters();
+        $new = array_values(array_unique(array_diff($actorIds, $known)));
+        $this->newSubmitters = [...$this->newSubmitters, ...$new];
+        $this->setActors($this->startedBy(), [...$known, ...$new]);
+    }
+
+    /**
+     * Entfernt eine Person (ADR 21): als startende entfällt sie, unter den Einreichenden steht das
+     * Pseudonym. Aufruf nur unter der Sperre des Durchlaufs.
+     */
+    public function replaceActor(#[\SensitiveParameter] string $actorId, string $pseudonym): void
+    {
+        $this->setActors(
+            $this->startedBy() === $actorId ? null : $this->startedBy(),
+            array_map(static fn (string $id): string => $id === $actorId ? $pseudonym : $id, $this->submitters()),
+        );
+    }
+
+    /**
+     * Übernimmt vor dem Speichern die Personen aus dem gespeicherten Stand. Wurde während einer
+     * langsamen Aktion jemand entfernt (ADR 21), schriebe dieser Stand die ID sonst zurück. Wer
+     * erst in diesem Aufruf eingereicht hat, bleibt, ausser gerade diese Person wurde entfernt.
+     *
+     * @internal für die Engine, unter der Sperre des Durchlaufs
+     */
+    public function followActors(self $saved): void
+    {
+        $before = [...array_diff($this->submitters(), $this->newSubmitters), ...array_filter([$this->startedBy()])];
+        $erased = array_diff($before, $saved->submitters(), array_filter([$saved->startedBy()]));
+        $this->newSubmitters = array_values(array_diff($this->newSubmitters, $erased));
+        $this->setActors($saved->startedBy(), [...$saved->submitters(), ...$this->newSubmitters]);
+    }
+
+    /**
+     * Die Einreichenden dieses Aufrufs sind gespeichert.
+     *
+     * @internal für die Engine, nach dem Commit
+     */
+    public function actorsSaved(): void
+    {
+        $this->newSubmitters = [];
+    }
+
+    /**
+     * @param array<string> $submitters
+     */
+    private function setActors(?string $startedBy, array $submitters): void
+    {
+        unset($this->context[ContextKeys::STARTED_BY], $this->context[ContextKeys::SUBMITTED_BY]);
+        if ($startedBy !== null) {
+            $this->context[ContextKeys::STARTED_BY] = $startedBy;
+        }
+        if ($submitters !== []) {
+            $this->context[ContextKeys::SUBMITTED_BY] = array_values(array_unique($submitters));
         }
     }
 

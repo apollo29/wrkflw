@@ -4,7 +4,7 @@ Dieser Leitfaden beschreibt, was eine Host-App beim Umstieg auf Engine `v4.0.0` 
 und was unverändert bleibt. 4.0 bündelt die Teil-Issues aus #47 (Paketschnitt, Ablage über
 einen Query-Builder, Migrationen, Laravel-Integration, Web Components, Freigaben), damit
 Hosts nur einmal migrieren. Die Kapitel kommen mit den Teil-Issues dazu; dieser Stand
-enthält Kapitel 1 (#42), 2 (#43), 3 (#44), 4 (#50), 5 und 6 (#45).
+enthält Kapitel 1 (#42), 2 (#43), 3 (#44), 4 (#50), 5 bis 7 (#45) und 8 (#46).
 
 ## 1. Kern ohne Slim, REST-API als Adapter (#42, ADR 16)
 
@@ -90,6 +90,20 @@ Ein Beispiel steht in `backend/demo/host/index.php`. In Laravel übernimmt es di
    der Resolver ein `Http\Access` liefert; am einfachsten wechseln Resolver und Guard
    zusammen auf `Api\Access`.
 
+### Unlesbare und falsch getypte Anfragen (#88)
+
+Schreibende Routen lehnen ab, was sie bisher still übergingen, und speichern dann nichts (422 `validation_error`):
+
+- **Body ohne JSON-Objekt:** abgeschnittenes JSON, eine Liste, ein Text oder ein anderer Content-Type. Clients müssen
+  `Content-Type: application/json` (oder `…+json`) schicken. HTML-Formulare nimmt die API nicht mehr an; bisher las der
+  Slim-Adapter sie mit. Ein leerer Body und `{}` bleiben erlaubt, ebenso `[]`, das PHP aus einem leeren Array macht.
+- **Falscher Typ in einem bekannten Feld:** etwa `subjectId: 5` statt `"5"`, `active: "true"` statt `true` oder
+  `context` als Text. `details.fields` nennt alle betroffenen Felder, in Listen als `fields.1.writable`, nie den Wert.
+  `null` gilt weiter als «nicht angegeben», unbekannte Felder bleiben ohne Wirkung. Die Typen stehen in `openapi.yaml`.
+
+Zuerst kommt immer das Recht (401, 403, bei Freigaben und in Laravel auch 404). Eigene Adapter lesen den Body am besten
+mit `ApiRequest::decodeBody()`; was sie sonst übergeben und kein Objekt ist, ergibt ebenfalls 422.
+
 ### Entfallen oder verschoben
 
 Nur relevant, wer diese Klassen direkt benutzt hat:
@@ -143,7 +157,7 @@ Route::prefix('wf')->middleware('auth')->group(function () use ($api): void {
                 access: $user === null ? null : new Access(new Actor((string) $user->id, $user->name), $user->is_admin),
                 args: $request->route()->parameters(),
                 query: $request->query(),
-                body: $request->json()->all(),
+                body: ApiRequest::decodeBody($request->getContent(), $request->headers->get('Content-Type') ?? ''),
                 idempotencyKey: $request->header('Idempotency-Key'),
             ));
             $result = $out instanceof ApiError ? $out->toResult() : $out;
@@ -586,3 +600,26 @@ Neu für **Freigaben**, ohne Folgen für bestehende Hosts: `workflowApprovalRout
 `<wf-approval-detail>`, `WorkflowApi.approvals` und die Einstellungen `fileUrl` und `fileOrigins`
 ([README](../frontend/projects/workflow-client/README.md#freigaben)). Eigene vollständige Kataloge ergänzen
 `approvals.*`, `approval.*` und `error.approval_denied`.
+
+## 8. Personen löschen (#46, ADR 21)
+
+Neu in 4.0 steht im Kontext eines Durchlaufs auch, wer ihn gestartet hat (`__startedBy`), wenn der Host den
+`Actor` beim Start angibt; die REST-API tut das immer. Dazu kommen wie bisher Einreichende, Freigaben, Verlauf und
+Protokoll. Löscht oder anonymisiert der Host eine Person, entfernt er sie hier mit einem Aufruf:
+
+```php
+use WorkflowEngine\Privacy\ActorEraser;
+
+// Dieselben Ablagen wie für die Engine; das Protokoll ist meist DatabaseDataSourceStore
+$eraser = new ActorEraser($workflowRepository, $approvalRepository, $auditLog);
+$report = $eraser->forget($actorId);                        // zuerst das Konto sperren
+$report = $eraser->forget($actorId, clearComments: true);   // samt Kommentaren an Freigaben
+```
+
+- **Eigene Ablagen** erfüllen dafür `ActorEraserInterface`. Ohne den Port scheitert `forget()`, sonst ändert sich
+  für sie nichts.
+- **Eigene Personen-Zuordnung:** `ApproverResolverInterface::isSamePerson()` bekommt auch Pseudonyme (`erased:…`) und
+  gibt dafür `false` zurück.
+
+Was danach wo steht und was der Host selbst entfernen muss: [laravel.md](laravel.md#personen-löschen); das gilt für
+alle Hosts.

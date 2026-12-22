@@ -7,6 +7,7 @@ namespace WorkflowEngine\Persistence;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 use Psr\Clock\ClockInterface;
+use WorkflowEngine\Contracts\ActorEraserInterface;
 use WorkflowEngine\Contracts\AdminTriggerRepositoryInterface;
 use WorkflowEngine\Contracts\AuditLogInterface;
 use WorkflowEngine\Contracts\RestConnectionRepositoryInterface;
@@ -14,6 +15,8 @@ use WorkflowEngine\Contracts\RestEndpointRepositoryInterface;
 use WorkflowEngine\Contracts\RestModelRepositoryInterface;
 use WorkflowEngine\Engine\SystemClock;
 use WorkflowEngine\Persistence\Schema\TableNames;
+use WorkflowEngine\Privacy\ActorErasure;
+use WorkflowEngine\Privacy\ErasureReport;
 use WorkflowEngine\Rest\Actor;
 use WorkflowEngine\Rest\AdminTrigger;
 use WorkflowEngine\Rest\AuditEntry;
@@ -31,8 +34,11 @@ readonly class DatabaseDataSourceStore implements
     RestModelRepositoryInterface,
     RestEndpointRepositoryInterface,
     AdminTriggerRepositoryInterface,
-    AuditLogInterface
+    AuditLogInterface,
+    ActorEraserInterface
 {
+    use ErasesActors;
+
     private const string FORMAT = 'Y-m-d H:i:s';
 
     public function __construct(
@@ -205,6 +211,39 @@ readonly class DatabaseDataSourceStore implements
             Rows::text($row, 'object_id'),
             Rows::stringKeys(Rows::json($row, 'detail')),
         ), $rows);
+    }
+
+    public function eraseActor(ActorErasure $erasure): ErasureReport
+    {
+        return $this->withoutValues(function () use ($erasure): ErasureReport {
+            $report = new ErasureReport();
+            $portions = $this->portions('wf_audit', ['id', 'actor_id', 'detail'], static fn (Builder $q): Builder => $q->where('actor_id', $erasure->actorId));
+            foreach ($portions as $rows) {
+                $report = $report->plus($this->db->transaction(function () use ($rows, $erasure): ErasureReport {
+                    $changed = 0;
+                    $comments = 0;
+                    foreach ($rows as $row) {
+                        if ($row['actor_id'] !== $erasure->actorId) {
+                            continue; // die Spalte vergleicht ohne Gross- und Kleinschreibung
+                        }
+                        $update = ['actor_id' => $erasure->replacement->id, 'actor_name' => mb_substr($erasure->replacement->name, 0, 255)];
+                        $detail = Rows::json($row, 'detail');
+                        if (isset($detail['comment'])) {
+                            ++$comments; // Kopie des Kommentars an der Freigabe
+                            if ($erasure->clearComments) {
+                                unset($detail['comment']);
+                                $update['detail'] = Rows::encode($detail);
+                            }
+                        }
+                        $changed += $this->table('wf_audit')->where('id', $row['id'])->update($update);
+                    }
+
+                    return new ErasureReport(audit: $changed, comments: $comments);
+                }, 3));
+            }
+
+            return $report;
+        });
     }
 
     // ------------------------------------------------------------ Hilfen

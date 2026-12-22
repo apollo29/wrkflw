@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace WorkflowEngine\Laravel\Tests;
 
 use Illuminate\Contracts\Config\Repository;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseTransactionsManager as TestTransactionsManager;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use WorkflowEngine\Engine\WorkflowEngine;
 use WorkflowEngine\Exception\NotFoundException;
@@ -207,6 +209,23 @@ final class TransactionTest extends TestCase
 
         self::assertNull($this->saved($id));
         Exceptions::assertReported(NotFoundException::class);
+    }
+
+    public function testAFailureOfTheDatabaseAfterTheCommitIsReportedWithoutValues(): void
+    {
+        Exceptions::fake();
+        $id = '';
+        DB::transaction(function () use (&$id): void {
+            // Vor dem Start der Engine angemeldet, läuft also auch nach dem Commit zuerst.
+            DB::afterCommit(static function (): void {
+                Schema::drop('wf_approval');
+                Schema::drop('wf_history');
+                Schema::drop('wf_instance');
+            });
+            $id = $this->engine()->start('kurz')->id;
+        });
+
+        Exceptions::assertReported(static fn (\PDOException $e): bool => !$e instanceof QueryException && !str_contains($e->getMessage(), $id));
     }
 
     /**

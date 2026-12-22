@@ -58,7 +58,7 @@ final class ApiTest extends TestCase
     {
         $this->define('antrag', self::FORM);
         Gate::define('wrkflw.start', static fn (Person $p, WorkflowStart $s): bool => $s->definitionId === 'antrag');
-        $this->actingAs(new Person(7, 'Alex'));
+        $this->actingAs(Person::of(7, 'Alex'));
 
         $id = $this->api('POST', '/workflows/antrag/instances', ['subjectType' => 'antrag', 'subjectId' => '5'])->assertCreated()->json('id');
         self::assertIsString($id);
@@ -89,14 +89,53 @@ final class ApiTest extends TestCase
     }
 
     /** Nur JSON zählt; ein Formular einer fremden Seite könnte sonst Felder setzen. */
-    public function testAFormPostHasNoBody(): void
+    public function testAFormPostIsRefused(): void
     {
         $this->admin();
-        $this->post('/wrkflw/api/workflows/validate', ['id' => 'x'])->assertStatus(422);
-        $this->call('POST', '/wrkflw/api/templates/info', server: ['CONTENT_TYPE' => 'text/plain'], content: '{"name":"X","body":"Y"}')
-            ->assertCreated()
-            ->assertJsonPath('name', 'info')
-            ->assertJsonPath('body', '');
+        $this->post('/wrkflw/api/templates/info', ['name' => 'X'])->assertStatus(422)->assertJsonPath('error.code', 'validation_error');
+        $this->raw('/templates/info', '{"name":"X","body":"Y"}', 'text/plain')->assertStatus(422);
+        self::assertNull($this->service(TemplateRepositoryInterface::class)->findTemplate('info'));
+    }
+
+    public function testAnUnreadableBodyIsRefusedWithoutItsContent(): void
+    {
+        $this->admin();
+        foreach (['{"name":"Geheim', '["Geheim"]', '"Geheim"'] as $raw) {
+            $response = $this->raw('/templates/info', $raw)->assertStatus(422)->assertJsonPath('error.code', 'validation_error');
+            self::assertStringNotContainsString('Geheim', (string) $response->getContent());
+        }
+        $this->api('POST', '/templates/info', ['name' => 5])
+            ->assertStatus(422)
+            ->assertJsonPath('error.details.fields', ['name' => ["'name' muss ein Text sein."]]);
+        self::assertNull($this->service(TemplateRepositoryInterface::class)->findTemplate('info'));
+
+        $this->raw('/templates/info', '')->assertCreated();
+    }
+
+    /** Wer nicht darf, erfährt das, nicht den Fehler im Body. */
+    public function testTheRightIsCheckedBeforeTheBody(): void
+    {
+        $this->define('antrag', self::FORM);
+        $this->raw('/workflows/antrag/instances', '{')->assertUnauthorized();
+
+        $this->actingAs(Person::of(7, 'Alex'));
+        $this->raw('/workflows/antrag/instances', '{')->assertForbidden();
+        $this->raw('/templates/info', '{')->assertForbidden();
+        $this->raw('/instances/fehlt/events', '{')->assertNotFound();
+
+        Gate::define('wrkflw.start', static fn (Person $p, WorkflowStart $s): bool => true);
+        $this->raw('/workflows/antrag/instances', '{')->assertStatus(422);
+        $this->api('POST', '/workflows/antrag/instances', ['subjectId' => 5])
+            ->assertStatus(422)
+            ->assertJsonPath('error.details.fields.subjectId', ["'subjectId' muss ein Text sein."]);
+    }
+
+    /**
+     * @return TestResponse<\Symfony\Component\HttpFoundation\Response>
+     */
+    private function raw(string $path, string $body, string $type = 'application/json'): TestResponse
+    {
+        return $this->call('POST', '/wrkflw/api' . $path, server: ['CONTENT_TYPE' => $type, 'HTTP_ACCEPT' => 'application/json'], content: $body);
     }
 
     public function testErrorsHaveTheFormatOfTheEngine(): void
@@ -222,6 +261,19 @@ final class ApiTest extends TestCase
         Exceptions::assertReported(static fn (\PDOException $e): bool => !$e instanceof QueryException && !str_contains($e->getMessage(), 'streng geheim'));
     }
 
+    /** Auch wenn schon die Prüfung der Rechte scheitert, noch vor der Engine. */
+    public function testAnErrorWhileCheckingTheRightsNamesNoValues(): void
+    {
+        $this->actingAs(Person::of(7, 'Alex'));
+        Exceptions::fake();
+        Schema::drop('wf_approval');
+        Schema::drop('wf_history');
+        Schema::drop('wf_instance');
+
+        $this->api('GET', '/instances/geheime-id')->assertStatus(500)->assertExactJson(['error' => ['code' => 'internal_error', 'message' => 'Interner Serverfehler.']]);
+        Exceptions::assertReported(static fn (\PDOException $e): bool => !$e instanceof QueryException && !str_contains($e->getMessage(), 'geheime-id'));
+    }
+
     public function testOptionalParts(): void
     {
         $this->admin();
@@ -263,7 +315,7 @@ final class ApiTest extends TestCase
     private function admin(): void
     {
         Gate::define('wrkflw.admin', static fn (Person $p): bool => $p->name === 'Sascha');
-        $this->actingAs(new Person(1, 'Sascha'));
+        $this->actingAs(Person::of(1, 'Sascha'));
     }
 
     /**

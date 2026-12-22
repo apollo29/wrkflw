@@ -11,6 +11,11 @@ info:
     Meldung nie Einzelheiten. Zugangsdaten von REST-Verbindungen erscheinen in keiner
     Antwort (`secretStored` sagt nur, ob welche hinterlegt sind).
 
+    **Body:** Schreibende Routen verlangen ein JSON-Objekt mit `Content-Type: application/json` (oder `…+json`).
+    Ein leerer Body, `{}` und `[]` gelten als «ohne Angaben». Alles andere ergibt 422 `validation_error`, ebenso ein
+    bekanntes Feld mit falschem Typ (`details.fields`, etwa `fields.1.writable`). `null` heisst «nicht angegeben»,
+    unbekannte Felder bleiben ohne Wirkung. Das Recht kommt zuerst (401, 403, 404). Die Meldung nennt nie den Inhalt.
+
     **Rechte:** Setzt die Host-App keinen Guard, verlangt die Verwaltung das Admin-Recht (sonst 403):
     Workflows, Vorlagen, Kataloge, die Liste der Durchläufe, Verlauf und Abbrechen. Ohne Admin-Recht gehen
     Start, ein einzelner Durchlauf samt Schritt, Ereignis und Zurück, einzelne Seitenvorlagen
@@ -133,6 +138,7 @@ paths:
         '200': { description: Neuer Stand, content: { application/json: { schema: { $ref: '#/components/schemas/InstanceBrief' } } } }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
 
   /instances/{id}/cancel:
     post:
@@ -144,6 +150,7 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
 
   /instances/{id}/history:
     get:
@@ -300,6 +307,7 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { description: '`not_deletable` (neueste Version oder Durchläufe vorhanden)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Error' }
 
   /actions:
     get:
@@ -460,6 +468,7 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { description: '`in_use`', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Error' }
 
   /templates/{id}/usage:
     get:
@@ -549,6 +558,7 @@ paths:
                   durationMs: { type: integer }
                   message: { type: [string, 'null'] }
         '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
 
   /data-sources/connections/{id}/usage:
     get:
@@ -689,6 +699,7 @@ paths:
       responses:
         '204': { description: Gelöscht }
         '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
 
   /data-sources/triggers:
     get:
@@ -729,6 +740,7 @@ paths:
       responses:
         '204': { description: Gelöscht }
         '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
 
   /data-sources/triggers/{id}/check-now:
     post:
@@ -738,6 +750,7 @@ paths:
       responses:
         '200': { description: Treffer, content: { application/json: { schema: { type: object, properties: { id: { type: string }, matches: { type: integer } } } } } }
         '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
 
   /data-sources/audit:
     get:
@@ -807,6 +820,7 @@ paths:
       responses:
         '204': { description: Gelöscht }
         '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
 
   /approvals:
     get:

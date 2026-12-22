@@ -9,6 +9,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Psr\Clock\ClockInterface;
+use WorkflowEngine\Contracts\ActorEraserInterface;
 use WorkflowEngine\Contracts\DefinitionRepositoryInterface;
 use WorkflowEngine\Contracts\InstanceLockInterface;
 use WorkflowEngine\Contracts\InstanceQueryInterface;
@@ -29,6 +30,7 @@ use WorkflowEngine\Engine\SystemClock;
 use WorkflowEngine\Exception\InvalidDefinitionException;
 use WorkflowEngine\Exception\NotFoundException;
 use WorkflowEngine\Exception\WorkflowException;
+use WorkflowEngine\Instance\ContextKeys;
 use WorkflowEngine\Instance\HistoryEntry;
 use WorkflowEngine\Instance\HistoryKind;
 use WorkflowEngine\Instance\InstanceFilter;
@@ -37,6 +39,8 @@ use WorkflowEngine\Instance\InstanceSummary;
 use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Model\ModelUsage;
 use WorkflowEngine\Persistence\Schema\TableNames;
+use WorkflowEngine\Privacy\ActorErasure;
+use WorkflowEngine\Privacy\ErasureReport;
 
 /**
  * Ablage von Definitionen, Durchläufen und Verlauf über den Query-Builder (ADR 17).
@@ -51,8 +55,10 @@ readonly class DatabaseWorkflowRepository implements
     InstanceQueryInterface,
     InstanceQueueInterface,
     InstanceLockInterface,
-    ModelUsageQueryInterface
+    ModelUsageQueryInterface,
+    ActorEraserInterface
 {
+    use ErasesActors;
     use LocksInstances;
 
     private const string FORMAT = 'Y-m-d H:i:s';
@@ -486,6 +492,76 @@ readonly class DatabaseWorkflowRepository implements
 
             return $instances;
         }, self::CLAIM_ATTEMPTS);
+    }
+
+    // ---------------------------------------------------------------- Person entfernen (ADR 21)
+
+    public function eraseActor(ActorErasure $erasure): ErasureReport
+    {
+        return $this->withoutValues(fn (): ErasureReport => $this->eraseFromInstances($erasure)->plus(
+            new ErasureReport(history: $this->eraseFromHistory($erasure)),
+        ));
+    }
+
+    /** Je Durchlauf eine eigene, kurze Transaktion unter der Sperre der Engine. */
+    private function eraseFromInstances(ActorErasure $erasure): ErasureReport
+    {
+        $report = new ErasureReport();
+        $portions = $this->portions('wf_instance', ['id'], static fn (Builder $q): Builder => $q->where(
+            static fn (Builder $w): Builder => $w
+                ->where('context->' . ContextKeys::STARTED_BY, $erasure->actorId)
+                ->orWhereJsonContains('context->' . ContextKeys::SUBMITTED_BY, $erasure->actorId),
+        ));
+        foreach ($portions as $rows) {
+            foreach ($rows as $row) {
+                $id = Rows::str($row, 'id');
+                $report = $report->plus($this->exclusively($id, fn (): ErasureReport => $this->eraseFromInstance($id, $erasure)));
+            }
+        }
+
+        return $report;
+    }
+
+    private function eraseFromInstance(string $id, ActorErasure $erasure): ErasureReport
+    {
+        $instance = $this->findInstance($id);
+        if ($instance === null) {
+            return new ErasureReport();
+        }
+        $started = $instance->startedBy() === $erasure->actorId;
+        $submitted = in_array($erasure->actorId, $instance->submitters(), true);
+        if (!$started && !$submitted) {
+            return new ErasureReport();
+        }
+        $instance->replaceActor($erasure->actorId, $erasure->replacement->id);
+        // Nur der Kontext: `updated_at` gehört der Lease des Hintergrundlaufs und der Liste.
+        $this->instances()->where('id', $id)->update(['context' => Rows::encode($instance->context)]);
+
+        return new ErasureReport(started: (int) $started, submitted: (int) $submitted);
+    }
+
+    /** Der Verlauf nennt bei Entscheiden die ID (`actorId`). Einträge ändert sonst niemand. */
+    private function eraseFromHistory(ActorErasure $erasure): int
+    {
+        $count = 0;
+        $portions = $this->portions('wf_history', ['id', 'detail'], static fn (Builder $q): Builder => $q->where('detail->actorId', $erasure->actorId));
+        foreach ($portions as $rows) {
+            $count += $this->db->transaction(function () use ($rows, $erasure): int {
+                $changed = 0;
+                foreach ($rows as $row) {
+                    $detail = Rows::json($row, 'detail');
+                    if (($detail['actorId'] ?? null) !== $erasure->actorId) {
+                        continue;
+                    }
+                    $detail['actorId'] = $erasure->replacement->id;
+                    $changed += $this->table('wf_history')->where('id', $row['id'])->update(['detail' => Rows::encode($detail)]);
+                }
+
+                return $changed;
+            }, 3);
+        }
+
+        return $count;
     }
 
     // ---------------------------------------------------------------- Hilfen

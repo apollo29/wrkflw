@@ -11,10 +11,13 @@ use Psr\Clock\ClockInterface;
 use WorkflowEngine\Approval\Approval;
 use WorkflowEngine\Approval\ApprovalState;
 use WorkflowEngine\Approval\OpenApproval;
+use WorkflowEngine\Contracts\ActorEraserInterface;
 use WorkflowEngine\Contracts\ApprovalRepositoryInterface;
 use WorkflowEngine\Engine\SystemClock;
 use WorkflowEngine\Exception\WorkflowException;
 use WorkflowEngine\Persistence\Schema\TableNames;
+use WorkflowEngine\Privacy\ActorErasure;
+use WorkflowEngine\Privacy\ErasureReport;
 use WorkflowEngine\Rest\Actor;
 
 /**
@@ -23,8 +26,9 @@ use WorkflowEngine\Rest\Actor;
  * Braucht **dieselbe** `Connection` wie {@see DatabaseWorkflowRepository} und dasselbe
  * Tabellen-Präfix (die Ablage des Protokolls ebenso): {@see exclusively()} hält deren Schreibzugriffe in einer Transaktion.
  */
-final readonly class DatabaseApprovalRepository implements ApprovalRepositoryInterface
+final readonly class DatabaseApprovalRepository implements ApprovalRepositoryInterface, ActorEraserInterface
 {
+    use ErasesActors;
     use LocksInstances;
 
     private const string FORMAT = 'Y-m-d H:i:s';
@@ -62,6 +66,26 @@ final readonly class DatabaseApprovalRepository implements ApprovalRepositoryInt
                 'actor_name' => $decided->actor === null ? null : mb_substr($decided->actor->name, 0, 255),
                 'comment' => $decided->comment,
             ]) === 1;
+    }
+
+    public function eraseActor(ActorErasure $erasure): ErasureReport
+    {
+        return $this->withoutValues(function () use ($erasure): ErasureReport {
+            $report = new ErasureReport();
+            $portions = $this->portions('wf_approval', ['id', 'actor_id', 'comment'], static fn (Builder $q): Builder => $q->where('actor_id', $erasure->actorId));
+            foreach ($portions as $rows) {
+                // Die Spalte vergleicht je nach Sortierung ohne Gross- und Kleinschreibung.
+                $mine = array_values(array_filter($rows, static fn (array $row): bool => $row['actor_id'] === $erasure->actorId));
+                $changed = $mine === [] ? 0 : $this->approvals()->whereIn('id', array_column($mine, 'id'))->update([
+                    'actor_id' => $erasure->replacement->id,
+                    'actor_name' => mb_substr($erasure->replacement->name, 0, 255),
+                ] + ($erasure->clearComments ? ['comment' => null] : []));
+                $comments = array_filter($mine, static fn (array $row): bool => Rows::text($row, 'comment') !== '');
+                $report = $report->plus(new ErasureReport(approvals: $changed, comments: count($comments)));
+            }
+
+            return $report;
+        });
     }
 
     public function skipOpen(string $instanceId): void

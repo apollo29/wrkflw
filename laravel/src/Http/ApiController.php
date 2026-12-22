@@ -41,7 +41,11 @@ final class ApiController
             self::args($route),
             $request->query->all(),
             // Aus dem rohen Inhalt: Laravel kürzt in `$request->input()` Texte und macht aus '' null.
-            $request->isJson() ? json_decode($request->getContent(), true) : [],
+            ApiRequest::decodeBody(
+                $request->getContent(),
+                $request->headers->get('Content-Type') ?? '',
+                !$request->isJson() && ($request->request->count() > 0 || $request->files->count() > 0),
+            ),
             is_string($idempotencyKey) ? $idempotencyKey : null,
         );
         $out = $user === null ? ApiError::unauthorized() : self::denied($key, $in, $user, $access) ?? $api->handle($key, $in);

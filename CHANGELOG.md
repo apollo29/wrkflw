@@ -27,6 +27,10 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   (`Routes::WITHOUT_ADMIN`). Bisher durfte jede angemeldete Person Abläufe und Vorlagen ändern, alle Durchläufe
   auflisten und abbrechen. Auch den Verlauf sehen ohne Guard nur Admins. Mit Guard entscheidet weiterhin er allein. `ApiFactory::create()` nimmt neu auch einen
   Guard. Umstieg: Leitfaden, Kapitel 1.
+- **Unlesbare Anfragen ergeben 422 (#88):** Schreibende Routen lehnen einen Body ab, der kein JSON-Objekt ist oder in
+  einem bekannten Feld den falschen Typ trägt, statt ihn still als leer oder das Feld als fehlend zu behandeln. Die
+  Antwort nennt die Felder, nie den Inhalt; Rechte gelten zuerst. HTML-Formulare nimmt der Slim-Adapter nicht mehr als
+  Body. Neu: `ApiRequest::decodeBody()` für eigene Adapter. Umstieg: Leitfaden, Kapitel 1.
 - **Entfallen (#42):** die Controller in `WorkflowEngine\Http`, `AccessMiddleware`,
   `RequireAdminMiddleware`, `RouteGuardMiddleware`, die Lesehilfen in `JsonIo` und das
   Request-Attribut `wf.access`. `ConflictException` und `RequestValidationException`
@@ -83,6 +87,13 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 - **Wer hat gestartet (#46):** `WorkflowEngine::start()` und `prepareStart()` nehmen `startedBy`,
   `WorkflowInstance::startedBy()` nennt die Actor-ID. Die REST-API setzt sie selbst. `WorkflowApi` nimmt eine
   Funktion `report` für Fehler, die zu 500 werden.
+- **Person entfernen (#46, ADR 21):** `ActorEraser::forget()`, in Laravel `php artisan wrkflw:forget user:7`, entfernt
+  eine gelöschte Person aus Durchläufen, Verlauf, Freigaben und Protokoll: Die startende Person entfällt, sonst
+  stehen ein Pseudonym und «Gelöschte Person». Kommentare nur auf Wunsch. Eigene Ablagen erfüllen dafür
+  `ActorEraserInterface`. Umstieg: Leitfaden, Kapitel 8.
+- **Laravel, ID der Person (#46):** Die Vorgabe besteht aus dem Morph-Namen des Benutzermodells und dem Schlüssel
+  (`user:7` mit Morph-Map, sonst `App\Models\User:7`). Zwei Benutzertabellen teilen sich keine ID mehr. Kann
+  eine Person zwei IDs oder eine ID zwei Personen haben, lehnt die Integration ohne eigenen `actor` ab.
 - **Start in zwei Teilen (#46):** `WorkflowEngine::prepareStart()` legt einen Durchlauf an, ohne eine
   Aktion auszuführen; `continueStart()` lässt ihn nach dem Commit laufen. So kann eine Host-App in ihrer
   eigenen Transaktion starten, ohne dass Mails vor dem Commit hinausgehen. `start()` bleibt unverändert.

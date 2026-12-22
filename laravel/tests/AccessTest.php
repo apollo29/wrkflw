@@ -43,9 +43,9 @@ final class AccessTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->alex = new Person(7, 'Alex');
-        $this->kim = new Person(8, 'Kim');
-        $this->sascha = new Person(1, 'Sascha');
+        $this->alex = Person::of(7, 'Alex');
+        $this->kim = Person::of(8, 'Kim');
+        $this->sascha = Person::of(1, 'Sascha');
         $form = ['type' => 'interactive', 'ui' => ['fields' => [['name' => 'iban', 'label' => 'IBAN', 'sensitive' => true]]], 'transitions' => [['to' => 'pruefen', 'event' => 'weiter']]];
         $this->define('antrag', ['eingabe' => $form, 'pruefen' => ['type' => 'interactive', 'ui' => ['fields' => []], 'transitions' => [['to' => 'ende', 'event' => 'fertig']]], 'ende' => []]);
         $this->define('rahmen', [
