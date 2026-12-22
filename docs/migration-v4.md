@@ -294,6 +294,17 @@ Wer `ApprovalRepositoryInterface` oder `InstanceLockInterface` selbst umsetzt: A
 Transaktionen heisst das Savepoints, wie sie `illuminate/database` von selbst setzt. Eine Ablage ohne
 `InstanceLockInterface` und ohne Freigaben schützt gleichzeitige Aufrufe nicht voreinander.
 
+### Bekannte Fehler in 3.x, behoben in 4.0
+
+3.x sperrt einen Durchlauf nicht, während er bearbeitet wird. Bei fast gleichzeitigen Aufrufen kann
+darum Folgendes geschehen; eine Korrektur gibt es nur in 4.0:
+
+- **Abbruch (#62):** `cancel()` meldet Erfolg, der Ablauf läuft aber weiter, wenn gleichzeitig sein
+  Unter-Ablauf endet oder abgebrochen wird oder gerade eine Aktion läuft.
+- **Unter-Ablauf (#66):** Endet er sehr früh, wartet der Eltern-Ablauf dauerhaft auf ihn.
+
+In 3.x hilft: nach einem Abbruch den Status des Durchlaufs prüfen und bei Bedarf nochmals abbrechen.
+
 ## 5. Beschriftungen in `options` (#45)
 
 Ab 4.0 hat `options` an Feldern eine feste Bedeutung: Beschriftungen zu Werten. Runner, Formulare
