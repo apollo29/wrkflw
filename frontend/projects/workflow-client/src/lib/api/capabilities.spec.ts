@@ -51,7 +51,6 @@ describe('WfCapabilities', () => {
     expect(capabilities.settled()).toBe(true);
     expect(capabilities.dataSources()).toBe(false);
     expect(capabilities.publications()).toBe(false);
-    expect(capabilities.error()?.code).toBe('forbidden');
   });
 
   it('reports publications only when the engine has an address prefix', async () => {

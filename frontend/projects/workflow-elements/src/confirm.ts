@@ -28,6 +28,11 @@ export class ConfirmController implements ReactiveController {
     });
   }
 
+  /** Schliesst eine offene Rückfrage; sie gilt als abgelehnt. */
+  close(): void {
+    this.#settle(false);
+  }
+
   hostUpdated(): void {
     const dialog = this.#dialog();
     if (dialog !== null && !dialog.open && this.host.isConnected) {

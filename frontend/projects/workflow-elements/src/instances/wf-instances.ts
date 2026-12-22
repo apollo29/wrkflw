@@ -116,6 +116,7 @@ export class WfInstances extends WfElement {
   // ------------------------------------------------------------ Lebenszyklus
 
   protected override forget(): void {
+    this.#confirm.close();
     this.#list = null;
     this.#hasMore = false;
     this.#counts = null;

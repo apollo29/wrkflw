@@ -2,7 +2,7 @@ import { expect, Page, test } from '@playwright/test';
 import { expectFits, misfits, serveAdmin, Theme, violations } from './admin-page';
 import { expectAbortOnTurbo, turboRestore } from './turbo';
 
-/** Datenquellen auf einer Seite ohne Framework (#76): Verbindungen, Endpunkte und Protokoll. */
+/** Datenquellen auf einer Seite ohne Framework (#76): alle vier Bereiche und das Protokoll. */
 const LONG = 'donaudampfschifffahrtsgesellschaft'.repeat(3);
 /** So lang, wie eine ID höchstens sein darf. */
 const LONG_ID = LONG.slice(0, 64);
@@ -41,6 +41,39 @@ async function serve(page: Page, attributes = '', theme: Theme = 'hell') {
       ]),
     ),
     endpoints: new Map(['kontakt', LONG_ID].map((name) => [name, endpoint(name)])),
+    models: new Map(
+      ['antrag', LONG_ID].map((name) => [
+        name,
+        {
+          name,
+          label: `Modell ${name}`,
+          connection: 'antrag-api',
+          idField: 'id',
+          subset: { [LONG_ID]: LONG },
+          operations: { find: { method: 'GET', path: `/${LONG}` } },
+          fields: [
+            { name: 'id', label: 'ID', type: 'text', path: 'data.id' },
+            { name: LONG_ID, label: LONG, type: 'number', path: `data.${LONG}` },
+          ],
+        },
+      ]),
+    ),
+    triggers: new Map(
+      ['offene', LONG_ID].map((id) => [
+        id,
+        {
+          id,
+          name: `Trigger ${id}`,
+          model: 'antrag',
+          conditions: [{ field: LONG_ID, operator: '>', value: 1000 }],
+          definitionId: 'pruefung',
+          inputs: { [LONG]: 'id' },
+          intervalMinutes: 15,
+          lockDays: 7,
+          active: true,
+        },
+      ]),
+    ),
   };
   const audit: Row[] = [];
   const log = (action: string, id: string): void =>
@@ -61,6 +94,38 @@ async function serve(page: Page, attributes = '', theme: Theme = 'hell') {
     sent.push({ method, path: url.pathname, body: request.postData() ?? '' });
     if (area === 'capabilities') {
       return route.fulfill({ json: { dataSources: true } });
+    }
+    if (area === 'workflows') {
+      const inputs = [
+        { name: LONG, label: LONG, required: true },
+        { name: 'notiz', label: 'Notiz', required: true },
+      ];
+      return route.fulfill({
+        json:
+          kind === undefined
+            ? { definitions: [{ id: 'pruefung', name: LONG, version: 3, status: 'active' }] }
+            : { id: 'pruefung', version: 3, definition: { inputs, steps: {} } },
+      });
+    }
+    if (area === 'data-models') {
+      const models = [...stored['models']!.values()].map((m) => ({
+        ...m,
+        operations: { load: true, find: true, update: false, create: false },
+      }));
+      return route.fulfill({ json: { models } });
+    }
+    if (id === 'sample') {
+      const tree = { data: { id: '1', [LONG]: { mail: LONG, posten: [1] }, status: 'offen' } };
+      return route.fulfill({ json: { status: 200, tree, paths: [] } });
+    }
+    if (kind === 'models' && action === 'usage') {
+      const step = { definitionId: LONG_ID, version: 3, step: LONG, fields: [LONG_ID] };
+      return route.fulfill({
+        json:
+          id === LONG_ID
+            ? { name: id, definitions: [step], triggers: [LONG_ID] }
+            : { name: id, definitions: [], triggers: [] },
+      });
     }
     if (kind === 'audit') {
       const entries = audit.filter((e) => e['objectId'] === url.searchParams.get('id'));
@@ -225,6 +290,50 @@ test.describe('Datenquellen ohne Framework', () => {
     expect(errors).toEqual([]);
   });
 
+  test('Datenmodell und Trigger per Tastatur', async ({ page }) => {
+    const { errors, stored } = await serve(page, 'area="models" source-id="antrag"');
+    await page.getByRole('textbox', { name: 'ID für das Beispiel' }).fill('A-1');
+    await page.keyboard.press('Enter');
+    const status = page.getByRole('button', { name: 'status: "offen"' });
+    await status.focus();
+    await page.keyboard.press('Enter');
+    await expect(status).toBeDisabled();
+    await expect(status).toBeFocused();
+    const row = page.getByRole('group', { name: 'status' });
+    await expect(row.getByRole('textbox', { name: 'Pfad' })).toHaveValue('data.status');
+    // Der Text entsteht Zeichen für Zeichen: «id2» ist zwischendurch «id».
+    await page.getByRole('button', { name: '+ Feld' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#field-3-name')).toBeFocused();
+    await page.keyboard.type('id2');
+    await page.getByRole('button', { name: 'Speichern' }).click();
+    await expect(page.getByText('Gespeichert: antrag.')).toBeVisible();
+    expect(stored['models']!.get('antrag')).toMatchObject({
+      idField: 'id',
+      fields: [{ name: 'id' }, {}, { name: 'status', path: 'data.status' }, { name: 'id2' }],
+    });
+
+    await page.getByRole('button', { name: 'Trigger', exact: true }).click();
+    await expect(page.locator('[data-tree]')).toHaveCount(0);
+    await page.locator('[data-source="offene"]').click();
+    await expect(page.getByRole('heading', { name: 'Trigger offene' })).toBeFocused();
+    await page.getByRole('button', { name: 'Speichern' }).click();
+    const notiz = page.getByRole('combobox', { name: 'Feld für notiz' });
+    await expect(notiz).toBeFocused();
+    await expect(notiz).toHaveAccessibleDescription(/Die Pflichtangabe braucht ein Feld/);
+    await notiz.selectOption('status');
+    await page.getByRole('spinbutton', { name: 'Prüfen alle' }).fill('2');
+    await page.getByRole('combobox', { name: 'Einheit' }).selectOption('h');
+    await page.getByRole('button', { name: 'Speichern' }).click();
+    await expect(page.getByText('Gespeichert: offene.')).toBeVisible();
+    expect(stored['triggers']!.get('offene')).toMatchObject({
+      intervalMinutes: 120,
+      conditions: [{ field: LONG_ID, operator: '>', value: 1000 }],
+      inputs: { [LONG]: 'id', notiz: 'status' },
+    });
+    expect(errors).toEqual([]);
+  });
+
   test('Turbo: neu geladen, Eingaben weg, offene Anfragen enden, offene Änderungen fragen nach', async ({
     page,
   }) => {
@@ -269,6 +378,24 @@ test.describe('Datenquellen ohne Framework', () => {
     await expectAbortOnTurbo(page, '**/connections/c-1', () =>
       page.locator('[data-source="c-1"]').click(),
     );
+    const open = (area: string, id: string) =>
+      page.locator(MANAGER).evaluate(
+        (e: any, [a, i]) => {
+          e.area = a;
+          e.sourceId = i;
+        },
+        [area, id],
+      );
+    await open('models', 'antrag');
+    await expectAbortOnTurbo(page, '**/models/sample', async () => {
+      await page.locator('#sample-id').fill('A-1');
+      await page.keyboard.press('Enter');
+    });
+    await expect(page.locator('#model-name')).toHaveValue('antrag');
+    await expectAbortOnTurbo(page, '**/workflows/pruefung/versions/3', () =>
+      open('triggers', 'offene'),
+    );
+    await expect(page.locator('#input-0')).toHaveValue('id');
     expect(errors).toEqual([]);
   });
 
@@ -279,6 +406,12 @@ test.describe('Datenquellen ohne Framework', () => {
         await serve(page, `source-id="${LONG_ID}"`, theme);
         const x = async (selector: string) => (await page.locator(selector).boundingBox())!.x;
         const beside = width === 1280;
+        /** Der Eintrag mit den langen Wörtern; offene Änderungen fallen weg. */
+        const open = async (area: string) => {
+          await page.locator(`[data-area=${area}]`).click();
+          await page.getByRole('dialog').getByRole('button', { name: 'Verwerfen' }).click();
+          await page.locator(`[data-source="${LONG_ID}"]`).click();
+        };
 
         await page.locator('[data-audit] summary').click();
         await expect(page.locator('[data-audit]')).toContainText(LONG);
@@ -311,6 +444,25 @@ test.describe('Datenquellen ohne Framework', () => {
         await page.locator('#response-1-path').fill('kein pfad');
         await page.getByRole('button', { name: 'Speichern' }).click();
         await expect(page.locator('#response-1-path')).toBeFocused();
+        expect(await violations(page)).toEqual([]);
+        await expectFits(page, MANAGER);
+        await open('models');
+        await page.locator('#sample-id').fill('1');
+        await page.locator('[data-sample-fetch]').click();
+        await expect(page.locator('[data-tree]')).toBeVisible();
+        expect((await x('#field-1-path')) > (await x('#field-1-name')) + 50).toBe(beside);
+        await page.locator('#field-0-path').fill('kein pfad');
+        await page.locator('#op-update-path').fill('/ohne');
+        await page.locator('[data-save]').click();
+        await expect(page.locator('#op-update-path')).toBeFocused();
+        expect(await violations(page)).toEqual([]);
+        await expectFits(page, MANAGER);
+
+        await open('triggers');
+        await expect(page.locator('#input-1')).toBeVisible();
+        expect((await x('#condition-0-value')) > (await x('#condition-0-field')) + 50).toBe(beside);
+        await page.locator('[data-save]').click();
+        await expect(page.locator('#input-1')).toBeFocused();
         expect(await violations(page)).toEqual([]);
         await expectFits(page, MANAGER);
       });

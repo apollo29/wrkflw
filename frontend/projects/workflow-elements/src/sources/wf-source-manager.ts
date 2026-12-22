@@ -1,19 +1,20 @@
 import { html, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
-import type { Connection } from '../../../workflow-client/src/lib/api/models';
 import { MESSAGES_ADMIN } from '../admin/messages.de';
 import { adminStyles } from '../admin/styles';
 import { WfApiError, type WfDataSourcesApi } from '../api';
 import { ConfirmController } from '../confirm';
 import { WfElement } from '../element';
-import { Fields, syncSelects } from '../form/fields';
+import { Fields, syncSelects, type Translate } from '../form/fields';
 import { formStyles } from '../form/styles';
 import { MESSAGES_ELEMENTS_DE } from '../messages.de';
 import { baseStyles, listStyles } from '../styles';
 import { UnsavedController } from '../unsaved';
 import { ConnectionForm } from './connection-form';
 import { EndpointForm } from './endpoint-form';
-import type { SourceArea, SourceForm, SourceHost } from './source-form';
+import { ModelForm } from './model-form';
+import type { SourceArea, SourceForm, SourceHost, SourceLists } from './source-form';
+import { TriggerForm } from './trigger-form';
 
 const MESSAGES = { ...MESSAGES_ELEMENTS_DE, ...MESSAGES_ADMIN };
 
@@ -30,17 +31,15 @@ interface Item {
   readonly sub: string;
 }
 
-interface Lists {
+interface Lists extends SourceLists {
   readonly items: readonly Item[];
-  readonly connections: readonly Connection[];
 }
 
 interface Area {
-  /** Texte heissen `sources.area.<label>` und `sources.<texts>.…`. */
-  readonly label: string;
+  /** Texte heissen `sources.<texts>.…`. */
   readonly texts: string;
   readonly hint?: string;
-  lists(api: WfDataSourcesApi, signal: AbortSignal): Promise<Lists>;
+  lists(api: WfDataSourcesApi, signal: AbortSignal, t: Translate): Promise<Lists>;
   load(
     host: SourceHost,
     api: WfDataSourcesApi,
@@ -52,7 +51,6 @@ interface Area {
 
 const AREAS: Readonly<Record<SourceArea, Area>> = {
   connections: {
-    label: 'connections',
     texts: 'connection',
     async lists(api, signal) {
       const { connections } = await api.connections(signal);
@@ -65,8 +63,25 @@ const AREAS: Readonly<Record<SourceArea, Area>> = {
       new ConnectionForm(host, await api.connection(id, signal)),
     create: (host) => new ConnectionForm(host, null),
   },
+  models: {
+    texts: 'model',
+    hint: 'sources.model.hostHint',
+    async lists(api, signal, t) {
+      const [{ models }, { connections }] = await Promise.all([
+        api.restModels(signal),
+        api.connections(signal),
+      ]);
+      const items = models.map((m) => ({
+        id: m.name,
+        title: m.label,
+        sub: t('sources.model.via', { name: m.name, connection: m.connection }),
+      }));
+      return { connections, items };
+    },
+    load: async (host, api, id, signal) => new ModelForm(host, await api.restModel(id, signal)),
+    create: (host) => new ModelForm(host, null),
+  },
   endpoints: {
-    label: 'endpoints',
     texts: 'endpoint',
     hint: 'sources.endpoint.listHint',
     async lists(api, signal) {
@@ -84,6 +99,24 @@ const AREAS: Readonly<Record<SourceArea, Area>> = {
     load: async (host, api, id, signal) => new EndpointForm(host, await api.endpoint(id, signal)),
     create: (host) => new EndpointForm(host, null),
   },
+  triggers: {
+    texts: 'trigger',
+    async lists(api, signal, t) {
+      const [{ triggers }, { models }, { definitions: workflows }] = await Promise.all([
+        api.triggers(signal),
+        api.dataModels(false, signal),
+        api.definitions(signal),
+      ]);
+      const items = triggers.map((x) => ({
+        id: x.id,
+        title: x.name,
+        sub: t('sources.trigger.via', { model: x.model, workflow: x.definitionId }),
+      }));
+      return { models, workflows, items };
+    },
+    load: async (host, api, id, signal) => new TriggerForm(host, await api.trigger(id, signal)),
+    create: (host) => new TriggerForm(host, null),
+  },
 };
 const AREA_NAMES = Object.keys(AREAS) as SourceArea[];
 
@@ -92,8 +125,8 @@ const asArea = (value: string | null): SourceArea =>
   AREA_NAMES.find((a) => a === value) ?? 'connections';
 
 /**
- * `<wf-source-manager api-base="/api/wrkflw">`: Verbindungen und Endpunkte, über die Abläufe fremde
- * Dienste erreichen. Die API verlangt das Admin-Recht.
+ * `<wf-source-manager api-base="/api/wrkflw">`: Verbindungen, Datenmodelle und Endpunkte, über
+ * die Abläufe fremde Dienste erreichen, und Trigger, die Abläufe starten. Die API verlangt das Admin-Recht.
  *
  * **Zugangsdaten** zeigt das Element nie, nur ob welche hinterlegt sind. Eingegebene gehen einmal an die
  * API und stehen sonst nirgends: nicht in Attributen, Ereignissen oder Meldungen.
@@ -149,14 +182,14 @@ export class WfSourceManager extends WfElement {
     this.area = null;
     this.sourceId = null;
     const api = (): WfDataSourcesApi | null => this.#api;
-    const connections = (): readonly Connection[] => this.#lists?.connections ?? [];
+    const lists = (): SourceLists => this.#lists ?? {};
     const t: SourceHost['t'] = (key, params) => this.t(key, params);
     this.#host = {
       get api() {
         return api();
       },
-      get connections() {
-        return connections();
+      get lists() {
+        return lists();
       },
       t,
       fields: new Fields(t, (...to) => this.moveFocus(...to)),
@@ -193,6 +226,10 @@ export class WfSourceManager extends WfElement {
     return this.#form?.dirty ?? false;
   }
 
+  protected override get entered(): boolean {
+    return this.#form?.entered ?? false;
+  }
+
   /** Speichert den offenen Eintrag; `false`, wenn es nicht geklappt hat. */
   save(): Promise<boolean> {
     return this.#unsaved.save(async () => (await this.#form?.save()) ?? false);
@@ -222,11 +259,12 @@ export class WfSourceManager extends WfElement {
       } else if (this.#load === null) {
         void this.#loadForm();
       }
-      const lists = await AREAS[this.#area].lists(api, signal);
+      const lists = await AREAS[this.#area].lists(api, signal, this.#host.t);
       if (signal.aborted) {
         return;
       }
       this.#lists = lists;
+      this.#form?.follow();
     } catch (error) {
       if (signal.aborted) {
         return;
@@ -239,6 +277,7 @@ export class WfSourceManager extends WfElement {
   // ------------------------------------------------------------ Lebenszyklus
 
   protected override forget(): void {
+    this.#confirm.close();
     this.#close();
     this.#available = null;
     this.#lists = null;
@@ -368,6 +407,7 @@ export class WfSourceManager extends WfElement {
       }
       this.#form = form;
       form.loadDetails();
+      form.follow();
     } catch (error) {
       if (signal.aborted) {
         return;
@@ -467,7 +507,7 @@ export class WfSourceManager extends WfElement {
                 }
               }}
             >
-              ${this.t(`sources.area.${AREAS[area].label}`)}
+              ${this.t(`sources.area.${area}`)}
             </button>`,
         )}
       </div>

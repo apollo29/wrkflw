@@ -577,10 +577,23 @@ Server-Rendering. `?name=…` in der Adresse, `hasUnsavedChanges()` und `save()`
 - **Wechsel der Adresse** bei offenen Änderungen, etwa mit «Zurück», fragt jetzt nach.
 - **Texte:** neu `publications.newTitle`; eigene vollständige Kataloge ergänzen ihn.
 
-Für die **Datenquellen** kommen Texte dazu, die Seite im Angular-Client bleibt vorerst dieselbe. Eigene vollständige
-Kataloge ergänzen `sources.title`, `sources.id.taken`, `sources.name.taken`, `sources.connection.newTitle`,
-`sources.connection.secretPending` und `sources.endpoint.newTitle`. Ohne Admin-Recht steht dort jetzt «Dafür fehlt
-das Recht.» statt des Hinweises, der Host habe nichts eingeschaltet; den Grund nennt `WfCapabilities.error`.
+Für die **Datenquellen** (`<wf-data-sources>`) gilt dasselbe für CSS, Tests, Rückfragen und Server-Rendering.
+`?bereich=…&id=…` in der Adresse, `hasUnsavedChanges()` und `save()` bleiben. Dazu:
+
+- **Eigenes CSS:** `.wf-ds` und `.wf-ds__*` entfallen ganz. Stattdessen Tokens `--wfb-*` oder
+  `wf-source-manager::part(…)`.
+- **Eigene Tests:** `data-testid="ds-…"`, `"conn-…"`, `"model-…"`, `"endpoint-…"` und `"trigger-…"` entfallen,
+  `data-item` heisst `data-source`. Neu sind `data-area`, `data-new`, `data-save`, `data-delete`, `data-usage`,
+  `data-audit`, `data-stored`, `data-test`, `data-replace`, `data-sample-fetch`, `data-tree` und `data-check`;
+  `data-field`, `data-op`, `data-path` und `data-input` bleiben.
+- **Verwendung:** Einträge eines anderen Bereichs sind Knöpfe statt Links.
+- **Gesperrte Felder** nennen den Grund als Text, nicht nur im Tooltip.
+- **Meldungen:** Ohne Admin-Recht steht dort «Dafür fehlt das Recht.» statt des Hinweises, der Host habe nichts
+  eingeschaltet. Lädt der Startkontext eines Triggers nicht, steht das da, mit «Erneut versuchen».
+- **Wechsel der Adresse** bei offenen Änderungen, etwa mit «Zurück», fragt jetzt nach.
+- **Texte:** neu `sources.title`, `sources.id.taken`, `sources.name.taken`, `sources.connection.newTitle`,
+  `sources.connection.secretPending`, `sources.endpoint.newTitle`, `sources.model.newTitle`,
+  `sources.trigger.newTitle` und `sources.trigger.inputs.failed`; eigene vollständige Kataloge ergänzen sie.
 
 Neu für **Freigaben**, ohne Folgen für bestehende Hosts: `workflowApprovalRoutes`, `<wf-my-approvals>`,
 `<wf-approval-detail>`, `WorkflowApi.approvals` und die Einstellungen `fileUrl` und `fileOrigins`

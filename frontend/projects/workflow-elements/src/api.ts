@@ -15,15 +15,19 @@ import type {
   InstanceStatus,
   JsonObject,
   ModelInfo,
+  ModelUsage,
   Publication,
   PublicationInput,
   RestEndpoint,
+  RestModel,
+  SampleResult,
   SavedDefinition,
   SaveDefinitionRequest,
   Template,
   TemplateInput,
   TemplateSummary,
   TemplateType,
+  Trigger,
   UploadHandler,
   Usage,
   ValidationError,
@@ -140,7 +144,10 @@ export interface WfPublicationsApi extends Pick<
 }
 
 /** Was die Datenquellen brauchen; Antworten wie in `docs/openapi.yaml`. Alles verlangt das Admin-Recht. */
-export interface WfDataSourcesApi extends Pick<WfPublicationsApi, 'capabilities'> {
+export interface WfDataSourcesApi
+  extends
+    Pick<WfPublicationsApi, 'capabilities' | 'definitions' | 'definitionVersion'>,
+    Pick<WfEditorApi, 'dataModels'> {
   connections(signal: AbortSignal): Promise<{ readonly connections: readonly Connection[] }>;
   /** Zugangsdaten stehen nie in einer Antwort, nur `secretStored`. */
   connection(id: string, signal: AbortSignal): Promise<Connection>;
@@ -158,6 +165,23 @@ export interface WfDataSourcesApi extends Pick<WfPublicationsApi, 'capabilities'
   createEndpoint(endpoint: RestEndpoint): Promise<RestEndpoint>;
   updateEndpoint(name: string, endpoint: RestEndpoint): Promise<RestEndpoint>;
   deleteEndpoint(name: string): Promise<unknown>;
+  /** Die hier beschriebenen Datenmodelle; {@link WfEditorApi.dataModels} kennt auch die der Host-App. */
+  restModels(signal: AbortSignal): Promise<{ readonly models: readonly RestModel[] }>;
+  restModel(name: string, signal: AbortSignal): Promise<RestModel>;
+  createModel(model: RestModel): Promise<RestModel>;
+  updateModel(name: string, model: RestModel): Promise<RestModel>;
+  /** 422, solange ein Ablauf oder Trigger das Modell verwendet. */
+  deleteModel(name: string): Promise<unknown>;
+  modelUsage(name: string, signal: AbortSignal): Promise<ModelUsage>;
+  /** Lädt einen Datensatz mit der noch ungespeicherten Beschreibung. */
+  sampleModel(model: RestModel, id: string, signal: AbortSignal): Promise<SampleResult>;
+  triggers(signal: AbortSignal): Promise<{ readonly triggers: readonly Trigger[] }>;
+  trigger(id: string, signal: AbortSignal): Promise<Trigger>;
+  createTrigger(trigger: Trigger): Promise<Trigger>;
+  updateTrigger(id: string, trigger: Omit<Trigger, 'id'>): Promise<Trigger>;
+  deleteTrigger(id: string): Promise<unknown>;
+  /** Zählt nur, startet nichts. */
+  checkTrigger(id: string): Promise<{ readonly matches: number }>;
   /** Die neusten Einträge des Protokolls zu einem Objekt. */
   sourceAudit(
     type: string,
@@ -352,6 +376,23 @@ export function fetchApi(
     updateEndpoint: (name, body) =>
       send('PUT', path('data-sources', 'endpoints', name), { body: { ...body } }),
     deleteEndpoint: (name) => send('DELETE', path('data-sources', 'endpoints', name)),
+    restModels: (signal) => send('GET', '/data-sources/models', { signal }),
+    restModel: (name, signal) => send('GET', path('data-sources', 'models', name), { signal }),
+    createModel: (body) => send('POST', '/data-sources/models', { body: { ...body } }),
+    updateModel: (name, body) =>
+      send('PUT', path('data-sources', 'models', name), { body: { ...body } }),
+    deleteModel: (name) => send('DELETE', path('data-sources', 'models', name)),
+    modelUsage: (name, signal) =>
+      send('GET', path('data-sources', 'models', name, 'usage'), { signal }),
+    sampleModel: (model, id, signal) =>
+      send('POST', '/data-sources/models/sample', { body: { model, id }, signal }),
+    triggers: (signal) => send('GET', '/data-sources/triggers', { signal }),
+    trigger: (id, signal) => send('GET', path('data-sources', 'triggers', id), { signal }),
+    createTrigger: (body) => send('POST', '/data-sources/triggers', { body: { ...body } }),
+    updateTrigger: (id, body) =>
+      send('PUT', path('data-sources', 'triggers', id), { body: { ...body } }),
+    deleteTrigger: (id) => send('DELETE', path('data-sources', 'triggers', id)),
+    checkTrigger: (id) => send('POST', path('data-sources', 'triggers', id, 'check-now')),
     sourceAudit: (type, id, limit, signal) =>
       send(
         'GET',

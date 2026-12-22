@@ -157,12 +157,16 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 - **Veröffentlichungen ohne Angular (#76, ADR 19):** `<wf-publication-manager>` in `wf-admin.js`: anlegen,
   Startangaben festlegen, Adresse kopieren, löschen, mit Schutz vor ungespeicherten Änderungen. Ereignis
   `wf-publication-change`.
-- **Datenquellen ohne Angular (#76, ADR 19):** `<wf-source-manager>` in `wf-admin.js`, vorerst mit Verbindungen
-  und Endpunkten: Verbindung testen, Zugangsdaten ersetzen, Verwendung und Protokoll. Zugangsdaten zeigt es nie,
-  nur ob welche hinterlegt sind. Ereignis `wf-source-change`. Die Seite im Angular-Client bleibt noch dieselbe.
+- **Datenquellen ohne Angular (#76, ADR 19):** `<wf-source-manager>` in `wf-admin.js` mit Verbindungen,
+  Datenmodellen, Endpunkten und Triggern: Verbindung testen, Zugangsdaten ersetzen, Beispiel abrufen, Trigger
+  prüfen, Verwendung und Protokoll. Zugangsdaten zeigt es nie, nur ob welche hinterlegt sind. Ereignis
+  `wf-source-change`. Die Seite im Angular-Client nutzt es; öffentliche API und Adressen bleiben.
+- **Datenquellen, Fehler behoben (#76):** Wer in ein neues Feld «id2» tippte, verschob damit das ID-Feld des
+  Modells. Lassen sich die Modelle nicht laden, macht Speichern aus Zahlen in Trigger-Bedingungen keinen Text
+  mehr. Fehlt der Startkontext, steht das da, statt «erwartet keine Eingaben».
 - **Wechsel der API bei offenen Eingaben (#76):** Zeigt ein Element auf eine andere API (`api-base`, `config`),
   verwirft es offene Eingaben mit einem Hinweis. Bisher schickte «Speichern» sie an die neue und konnte dort einen
-  gleichnamigen Eintrag ersetzen. Neuer Text `state.discarded`.
+  gleichnamigen Eintrag ersetzen. Eine offene Rückfrage, etwa zum Löschen, schliesst sich. Neuer Text `state.discarded`.
 - **Wechsel während des Speicherns (#76):** Er wartet auf das Ergebnis. Bisher bot die Rückfrage «Verwerfen» an,
   gespeichert wurde trotzdem. `save()` während eines laufenden Speicherns liefert dessen Ergebnis.
 - **Composer-Paket (#45):** ohne `backend/demo`; die Demo startet nur im Repository.
