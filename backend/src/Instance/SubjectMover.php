@@ -25,12 +25,13 @@ final readonly class SubjectMover
 
     /**
      * Wiederholbar: Ein zweiter Aufruf findet nur, was unterdessen neu gestartet wurde. Die Host-App
-     * verhindert darum zuerst neue Starts mit dem alten Subjekt.
+     * verhindert darum zuerst neue Starts mit dem alten Subjekt. Nie gleichzeitig mit einem Aufruf in
+     * umgekehrter Richtung oder mit dem Löschen des alten Subjekts.
      *
      * @return int Anzahl der umgehängten Durchläufe, samt Unter-Abläufen
      *
-     * @throws SubjectMoveException die Ablage kann es nicht, Angaben fehlen (beides ohne Änderung) oder es
-     *                              entstehen dauernd neue Durchläufe
+     * @throws SubjectMoveException die Ablage kann es nicht, Angaben fehlen oder sind zu lang (alles ohne
+     *                              Änderung) oder es kommen dauernd Durchläufe dazu
      */
     public function move(?string $fromType, #[\SensitiveParameter] string $fromId, ?string $toType, #[\SensitiveParameter] string $toId): int
     {

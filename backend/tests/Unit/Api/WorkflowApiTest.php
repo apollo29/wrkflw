@@ -134,6 +134,7 @@ final class WorkflowApiTest extends TestCase
         self::assertSame([
             'GET /instances',
             'POST /instances/{id}/cancel',
+            'POST /instances/{id}/resume',
             'GET /instances/{id}/history',
             'GET /workflows',
             'POST /workflows/validate',

@@ -19,7 +19,7 @@ final class QueryCountTest extends IntegrationTestCase
     /**
      * Timer, Mail, Unter-Ablauf und Formular. Vor dem Löschen über das Subjekt (ADR 23) waren es 60. Dazu kommt
      * eine je Eintrag im Verlauf, vor dem noch niemand unter der Sperre nachsah (auf SQLite meist zwei), und zwei
-     * bei der Rückgabe des Unter-Ablaufs. Steigt die Zahl, zuerst prüfen, ob die neue Abfrage nötig ist.
+     * bei der Rückgabe des Unter-Ablaufs, je Hintergrundlauf eine für verlorene Rückgaben (ADR 25). Steigt die Zahl, zuerst prüfen, ob die neue Abfrage nötig ist.
      */
     public function testAWholeRunNeedsFewQueries(): void
     {
@@ -45,6 +45,6 @@ final class QueryCountTest extends IntegrationTestCase
         $h->engine->handleEvent($id, 'weiter');
 
         self::assertSame(InstanceStatus::Completed, $h->workflows->findInstance($id)?->status);
-        self::assertLessThanOrEqual($db->getDriverName() === 'sqlite' ? 71 : 67, count($db->getQueryLog()));
+        self::assertLessThanOrEqual($db->getDriverName() === 'sqlite' ? 72 : 68, count($db->getQueryLog()));
     }
 }

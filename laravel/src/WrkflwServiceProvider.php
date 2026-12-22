@@ -72,6 +72,7 @@ use WorkflowEngine\Form\HtmlSanitizerInterface;
 use WorkflowEngine\Form\StepForms;
 use WorkflowEngine\Instance\SubjectMover;
 use WorkflowEngine\Laravel\Access\ActorResolverInterface;
+use WorkflowEngine\Laravel\Access\AdminRule;
 use WorkflowEngine\Laravel\Access\StarterRule;
 use WorkflowEngine\Laravel\Access\UserActor;
 use WorkflowEngine\Laravel\Access\WorkflowAccess;
@@ -160,9 +161,14 @@ final class WrkflwServiceProvider extends ServiceProvider
         // Vorgaben, die die App mit `Gate::define()` ersetzt; `wrkflw.admin` und `wrkflw.start` haben
         // keine und heissen darum nein. Als Klassenname, damit Octane den Container der Anfrage nimmt.
         $this->callAfterResolving(Gate::class, static function (Gate $gate): void {
-            foreach ([WorkflowAccess::VIEW, WorkflowAccess::CONTINUE] as $ability) {
+            $rules = [
+                WorkflowAccess::VIEW => StarterRule::class,
+                WorkflowAccess::CONTINUE => StarterRule::class,
+                WorkflowAccess::RESUME => AdminRule::class,
+            ];
+            foreach ($rules as $ability => $rule) {
                 if (!$gate->has($ability)) {
-                    $gate->define($ability, StarterRule::class);
+                    $gate->define($ability, $rule);
                 }
             }
         });

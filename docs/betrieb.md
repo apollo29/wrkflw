@@ -101,8 +101,9 @@ Den alten Schlüssel weiter zum Lesen angeben, in Laravel in `APP_PREVIOUS_KEYS`
 Die Engine wirft `ContentCipherException` mit dem Ort, etwa «Durchlauf 4f1c…», ohne den Wert. Der Durchlauf bleibt,
 wie er ist: Er wird nicht `failed` und verbraucht keine Versuche. Der Hintergrundlauf meldet ihn im Log
 (`workflow.unreadable`, eine Zeile je Lauf mit Anzahl und den ersten zehn IDs), nicht im Verlauf, und arbeitet die
-übrigen ab. In der Übersicht steht er weiter als laufend; dasselbe gilt, wenn sich ein Durchlauf gerade nicht
-verschlüsseln lässt. Den Grund nennt nur das Log. Listen zeigen anstelle des unlesbaren Inhalts einen Hinweis. Stimmt der Schlüssel wieder, läuft er von selbst weiter, spätestens nach Ablauf der Lease.
+übrigen ab. In der Übersicht steht er weiter als laufend, dazu «Inhalt nicht lesbar seit …» (REST: `blockedSince`); dasselbe
+gilt, wenn sich ein Durchlauf gerade nicht verschlüsseln lässt. Den Grund nennt nur das Log. Der Hinweis verschwindet, sobald
+der Durchlauf wieder gespeichert wird. Listen zeigen anstelle des unlesbaren Inhalts einen Hinweis. Stimmt der Schlüssel wieder, läuft er von selbst weiter, spätestens nach Ablauf der Lease.
 
 Was unterdessen gespeichert wurde, ist mit dem falschen Schlüssel verschlüsselt: neue Durchläufe und alte, noch
 lesbare, die weiterliefen. Er muss danach zum Lesen weiter angegeben sein (`APP_PREVIOUS_KEYS`).
@@ -114,12 +115,61 @@ Fällt der Dienst erst aus, nachdem `start()` den Durchlauf angelegt hat, wirft 
 Hintergrundlauf führt ihn weiter. Seine ID steht dann in `ContentCipherException::$createdInstanceId`. Ein zweiter
 Versuch legte einen weiteren Durchlauf an.
 
-Eine Ausnahme: Fällt ein Schlüsseldienst genau dann aus, wenn ein im Hintergrund beendeter Unter-Ablauf sein
-Ergebnis übergibt, wartet der Eltern-Ablauf weiter, ohne dass ihn jemand weckt. In der Übersicht steht er auf
-«wartet», der Unter-Ablauf ist beendet. Er lässt sich dann nur abbrechen.
+Fällt ein Schlüsseldienst genau dann aus, wenn ein Unter-Ablauf sein Ergebnis übergibt, wartet der Eltern-Ablauf noch. Der
+Hintergrundlauf holt die Rückgabe nach ([unten](#verlorene-rückgaben-von-unter-abläufen)).
 
 Dasselbe wie bei einem falschen Schlüssel passiert, wenn die Verschlüsselung wieder ausgeschaltet wird:
 Verschlüsselte Durchläufe lassen sich dann nicht mehr lesen.
+
+## Fehlgeschlagene Durchläufe fortsetzen
+
+Ist die Ursache behoben, etwa ein Dienst wieder erreichbar, geht ein fehlgeschlagener Durchlauf am selben Schritt weiter
+([ADR 25](adr/0025-fortsetzen.md)): in der Übersicht unter «Verlauf» mit «Fortsetzen», über REST mit
+`POST /instances/{id}/resume` oder im Code:
+
+```php
+$instance = $engine->resume($instanceId, $actor);   // Actor|null, steht mit ID im Verlauf
+```
+
+- **Die gescheiterte Aktion läuft nochmals**, mit frischer Zahl an Versuchen und unverändertem Kontext. Hat sie vor dem Fehler
+  schon etwas bewirkt, geschieht das ein zweites Mal. Frühere Schritte laufen nicht nochmals.
+- **Von selbst** setzt die Engine nichts fort. Rufen zwei Personen zugleich auf, gibt es eine Fortsetzung; die andere erhält
+  `InvalidStateException` (409).
+- **Nicht fortsetzen** lassen sich abgebrochene und abgelehnte Durchläufe, solche mit gelöschten Inhalten und solche, deren
+  Definition fehlt.
+- **Ist der Ablauf ausgeschaltet**, geht es trotzdem: Ausschalten verhindert nur neue Starts. Der Durchlauf behält seine
+  Version; eine Korrektur an der Definition wirkt erst in neuen Durchläufen.
+- **Ein Unter-Ablauf**, dessen Fehler der Eltern-Ablauf schon übernommen hat, läuft für sich weiter. Sein Ergebnis geht
+  nirgends hin, und der Eltern-Ablauf hört nichts mehr davon. Soll das Ganze nochmals laufen, den Eltern-Ablauf ansehen.
+
+Soll er nicht weiterlaufen, lässt er sich abbrechen, auch mit `$engine->cancel()`. Danach ist er endgültig beendet.
+
+**Rechte:** ohne Guard das Admin-Recht. In Laravel gilt die eigene Regel `wrkflw.resume`.
+
+### Verlorene Rückgaben von Unter-Abläufen
+
+Bricht ein Prozess ab, nachdem ein Unter-Ablauf beendet ist und bevor der Eltern-Ablauf davon weiss, wartet dieser. Der
+Hintergrundlauf sucht seit 4.1 solche Eltern-Abläufe und gibt ihnen das Ergebnis, auch bei mehreren Prozessen genau einmal.
+Ist der Unter-Ablauf gelöscht oder geleert, gilt er als «abgebrochen».
+
+Das betrifft auch Durchläufe, die seit einer früheren Version so stehen: Sie gehen mit dem ersten Lauf nach dem Update
+weiter, höchstens so viele je Lauf wie fällige Durchläufe. Dabei können Mails hinausgehen. Wer sie vorher ansehen will,
+fragt vor dem Update ab (MariaDB, MySQL):
+
+```sql
+SELECT p.id, p.definition_id, p.current_step, p.updated_at, c.status AS unterablauf
+FROM wf_instance p
+LEFT JOIN wf_instance c ON c.id = JSON_UNQUOTE(JSON_EXTRACT(p.context, '$.__awaitWorkflow'))
+WHERE p.status = 'waiting_event'
+  AND JSON_EXTRACT(p.context, '$.__awaitWorkflow') IS NOT NULL
+  AND (c.id IS NULL OR c.status IN ('completed', 'failed', 'cancelled', 'rejected'));
+```
+
+Was nicht weitergehen soll, vor dem Update abbrechen.
+
+**Eigene Ablagen** der Durchläufe setzen dafür `WaitingParentsInterface` um und für den Hinweis «Inhalt nicht lesbar»
+`BlockedInstancesInterface`; ihre Liste füllt `InstanceSummary::$resumable` und `$blockedSince`. Ohne das bleibt es beim
+Verhalten von 4.0.
 
 ## Alle Inhalte eines Subjekts löschen
 
@@ -146,7 +196,8 @@ In Laravel auch `php artisan wrkflw:erase-subject person 17 --reason=Löschbegeh
 | Beendete Durchläufe | Status und Zeiten unverändert |
 | Bezug, Definition, Version, IDs handelnder Personen | bleiben; Personen entfernt `forget` |
 
-1. **Zuerst neue Starts verhindern**, auch durch Trigger. Der Aufruf lässt sich beliebig wiederholen.
+1. **Zuerst neue Starts verhindern**, auch durch Trigger, und das Subjekt nicht gleichzeitig
+   [umhängen](#durchläufe-auf-ein-anderes-subjekt-umhängen). Der Aufruf lässt sich beliebig wiederholen.
 2. **Der Grund bleibt lesbar.** Er darf keine Angaben zur Person enthalten.
 3. **In einer Transaktion der App** gilt beides zusammen oder nichts. Die Transaktion danach kurz halten: Bis zum
    Commit warten die Durchläufe des Subjekts, auf MySQL und MariaDB vereinzelt auch jene anderer Subjekte. Bei einem
@@ -191,6 +242,11 @@ danach auch, was vom alten kam.
 1. **Zuerst neue Starts mit dem alten Subjekt verhindern**, auch durch Trigger. Der Aufruf lässt sich beliebig wiederholen.
 2. **In einer Transaktion der App** gilt beides zusammen oder nichts. Die Sperren halten dann bis zum Commit; bei einem
    Deadlock wiederholt die App ihre Transaktion.
+3. **Nicht gleichzeitig mit dem Löschen desselben Subjekts.** Sonst leert `erase()` nur, was noch am alten hängt, und meldet
+   trotzdem Erfolg; der Bericht kann das nicht erkennen. Ist es doch geschehen, danach auch das neue Subjekt löschen.
+4. **Nie zwei gegenläufige Umhängungen zugleich** (17 → 42 und 42 → 17): Danach ist offen, welcher Durchlauf wo hängt, und
+   ein Aufruf kann mit `SubjectMoveException` abbrechen.
+5. **Typ und ID fassen je 64 Zeichen.** Längere lehnt der Aufruf ab, bevor sich etwas ändert.
 
 **Die App hängt selbst um**, was die Engine nicht kennt:
 

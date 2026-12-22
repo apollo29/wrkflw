@@ -173,6 +173,20 @@ test.describe('Instanzen', () => {
     await expect(page.getByText('Keine Durchläufe mit diesem Status.')).toBeVisible();
   });
 
+  test('Fehlgeschlagenen Durchlauf fortsetzen, mit Hinweis auf die Wiederholung', async ({
+    page,
+  }) => {
+    await page.goto('/admin/instanzen?status=failed');
+    await page.locator('[data-instance] [data-history]').click();
+    await expect(page.getByRole('button', { name: 'Durchlauf abbrechen' })).toBeVisible();
+    await page.getByRole('button', { name: 'Fortsetzen', exact: true }).click();
+    const frage = page.getByRole('dialog', { name: 'Durchlauf fortsetzen?' });
+    await expect(frage).toContainText('geschieht das ein zweites Mal');
+    await frage.getByRole('button', { name: 'Fortsetzen', exact: true }).click();
+    await expect(page.getByText('Durchlauf fortgesetzt.')).toBeVisible();
+    await expect(page.getByText('Keine Durchläufe mit diesem Status.')).toBeVisible();
+  });
+
   test('«Bearbeiten» öffnet den Durchlauf, Zurück führt zum Filter', async ({ page }) => {
     await page.goto('/admin/instanzen');
     await page

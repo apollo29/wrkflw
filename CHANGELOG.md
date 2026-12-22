@@ -24,8 +24,20 @@ Wird 4.1.0.
 3. **Wer `wf_definition` selbst abfragt:** `active` = 1 bezeichnet nicht mehr die neueste Version, sondern jene, die
    über Starts bestimmt. Startbar ist die Version mit `active = 1 AND status = 'active'`.
 
+4. **Wer verknüpfte Abläufe einsetzt:** Eltern-Abläufe, die auf einen schon beendeten Unter-Ablauf warten, gehen mit dem ersten
+   Hintergrundlauf nach dem Update weiter und können dabei Mails verschicken. Wer sie vorher ansehen will, findet die Abfrage
+   in [`docs/betrieb.md`](docs/betrieb.md#verlorene-rückgaben-von-unter-abläufen).
+
+5. **Wer einen eigenen Guard oder eigene Regeln je Route hat:** `POST /instances/{id}/resume` einordnen, wie den Abbruch.
+
 ### Neu
 
+- **Fehlgeschlagene Durchläufe fortsetzen (#17, ADR 25):** `WorkflowEngine::resume()`, `POST /instances/{id}/resume` und
+  «Fortsetzen» in der Übersicht. Die gescheiterte Aktion läuft nochmals, mit frischer Zahl an Versuchen; der Verlauf nennt
+  die Person (`resumed`). In Laravel mit eigener Regel `wrkflw.resume`, vorgegeben ist `wrkflw.admin`. Einzelheiten:
+  [`docs/betrieb.md`](docs/betrieb.md#fehlgeschlagene-durchläufe-fortsetzen).
+- **Nicht lesbare Durchläufe in der Übersicht (#17):** «Inhalt nicht lesbar seit …», bisher nur im Log. REST: `blockedSince` und
+  `resumable` in der Liste. Eigene Ablagen brauchen dafür `BlockedInstancesInterface`.
 - **Entwurf neben der aktiven Version (#108, ADR 3):** Starts nehmen die aktive Version, auch wenn es einen neueren
   Entwurf gibt, ebenso Trigger, `start_workflow` und veröffentlichte Adressen. Der Editor öffnet den Entwurf und
   nennt die aktive Version; die Übersicht zeigt beide.
@@ -49,6 +61,8 @@ Wird 4.1.0.
 
 ### Geändert
 
+- **`cancel()` geht auch bei einem fehlgeschlagenen Durchlauf (#17);** bisher kam 409. Danach ist er «abgebrochen».
+- **Neue Verlaufsart `HistoryKind::Resumed` (#17):** Ein `match` ohne `default` im Host muss sie kennen.
 - **Gelöschte Durchläufe (#104):** Löscht die App eine Zeile in `wf_instance`, legt ein laufender Schritt sie nicht wieder an.
 - **Entwurf (#108):** Er überschreibt nur noch einen Entwurf, nie eine aktive oder inaktive Version. «Inaktiv» schaltet
   den Ablauf weiterhin ganz aus.
@@ -62,6 +76,8 @@ Wird 4.1.0.
 
 ### Behoben
 
+- **Eltern-Abläufe warten nicht mehr für immer (#17),** wenn der Prozess zwischen dem Ende des Unter-Ablaufs und der Rückgabe
+  abbrach: Der Hintergrundlauf holt sie genau einmal nach. Eigene Ablagen brauchen dafür `WaitingParentsInterface`.
 - **Unter-Abläufe:** Bricht der Lauf ab, nachdem der Eltern-Ablauf das Ergebnis übernommen hat, startet er keinen zweiten
   Unter-Ablauf mehr.
 - **Hintergrundlauf:** Lässt sich ein Fehler nicht in den Verlauf schreiben, bricht der Lauf nicht mehr ab. Es steht als
