@@ -194,23 +194,26 @@ readonly class DatabaseWorkflowRepository implements
             && $replaceable
             && $this->countInstances($definition->id, $currentVersion) === 0;
 
+        // Ein Entwurf neben einer anderen Version lässt `active` dort stehen (siehe Tables).
+        $draft = $status === DefinitionStatus::Draft;
+        if (!$draft) {
+            $this->definitions()->where('id', $definition->id)->update(['active' => 0]);
+        }
         if ($overwrite) {
             $this->definitions()->where('id', $definition->id)->where('version', $currentVersion)->update([
                 'name' => $definition->name,
                 'definition' => DefinitionRevision::json($definition),
                 'status' => $status->value,
                 'updated_at' => $this->now(),
-            ]);
+            ] + ($draft ? [] : ['active' => 1]));
 
             return new SavedVersion($definition->id, (int) $currentVersion, $status, false);
         }
 
-        $this->definitions()->where('id', $definition->id)->update(['active' => 0]);
-
-        return $this->insertVersion($definition, $status, ($currentVersion ?? 0) + 1);
+        return $this->insertVersion($definition, $status, ($currentVersion ?? 0) + 1, !$draft || $currentVersion === null);
     }
 
-    private function insertVersion(WorkflowDefinition $definition, DefinitionStatus $status, int $version): SavedVersion
+    private function insertVersion(WorkflowDefinition $definition, DefinitionStatus $status, int $version, bool $active = true): SavedVersion
     {
         $now = $this->now();
         $this->definitions()->insert([
@@ -218,7 +221,7 @@ readonly class DatabaseWorkflowRepository implements
             'version' => $version,
             'name' => $definition->name,
             'definition' => DefinitionRevision::json($definition),
-            'active' => 1,
+            'active' => $active ? 1 : 0,
             'status' => $status->value,
             'created_at' => $now,
             'updated_at' => $now,

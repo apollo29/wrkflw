@@ -32,7 +32,7 @@ final class Migrations
     }
 
     /**
-     * @return array<string, \Closure(Builder, Tables): void> Name => Migration
+     * @return array<string, \Closure(Builder, Tables, \Closure(string, array<string, mixed>): void): void> Name => Migration; das dritte Argument meldet, was jemand wissen muss
      */
     public static function all(): array
     {
@@ -105,10 +105,11 @@ final class Migrations
             },
             // 4.1: Ein neuerer Entwurf lässt die aktive Version jetzt in Betrieb (ADR 3, #108). Bis 4.0
             // schaltete er den Ablauf aus; damit nichts von selbst wieder anläuft, wird er «Inaktiv».
-            '4.1.0-001-draft-off' => static function (Builder $schema, Tables $tables): void {
+            // Nur Entwürfe von damals tragen `active` = 1, spätere rührt ein weiterer Lauf nicht an.
+            '4.1.0-001-draft-off' => static function (Builder $schema, Tables $tables, \Closure $notice): void {
                 $definitions = static fn (): QueryBuilder => $schema->getConnection()->table($tables->name('wf_definition'));
                 $newest = $governing = [];
-                foreach ($definitions()->orderBy('id')->orderBy('version')->get(['id', 'version', 'status']) as $row) {
+                foreach ($definitions()->orderBy('id')->orderBy('version')->get(['id', 'version', 'status', 'active']) as $row) {
                     $row = Rows::of($row);
                     $newest[Rows::str($row, 'id')] = $row;
                     if (Rows::str($row, 'status') !== 'draft') {
@@ -116,8 +117,9 @@ final class Migrations
                     }
                 }
                 foreach ($newest as $id => $row) {
-                    if (Rows::str($row, 'status') === 'draft' && ($governing[$id] ?? null) === 'active') {
+                    if (Rows::str($row, 'status') === 'draft' && Rows::int($row, 'active') === 1 && ($governing[$id] ?? null) === 'active') {
                         $definitions()->where('id', (string) $id)->where('version', Rows::int($row, 'version'))->update(['status' => 'inactive']);
+                        $notice('workflow.draft_switched_off', ['definitionId' => (string) $id, 'version' => Rows::int($row, 'version')]);
                     }
                 }
             },

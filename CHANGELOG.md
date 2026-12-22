@@ -14,8 +14,12 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 1. **Alle:** Den Hintergrundlauf (Cron) anhalten, aktualisieren, sofort `bin/migrate.php` ausführen (in Laravel
    `php artisan migrate`), dann den Hintergrundlauf wieder starten. Abläufe, die bisher ein neuerer Entwurf
    ausgeschaltet hat, bleiben so aus; ohne die Migration liefen sie wieder an.
-2. **Danach die Übersicht ansehen:** Solche Abläufe stehen neu auf «Inaktiv» statt «Entwurf». Wer sie in Betrieb
-   haben will, speichert sie mit «Aktiv».
+2. **Danach die ausgeschalteten Abläufe ansehen:** Sie stehen neu auf «Inaktiv» statt «Entwurf», der Inhalt bleibt.
+   - **Finden:** je Ablauf ein Eintrag `workflow.draft_switched_off` mit `definitionId` und `version` im Log (Laravel:
+     Kanal `log.channel`; `bin/migrate.php`: in der Ausgabe), in der Übersicht mit dem Filter «Inaktiv» oder vor dem
+     Update mit der Abfrage in `docs/migration-v4.md`.
+   - **Einschalten:** im Editor öffnen, prüfen und als «Aktiv» speichern.
+   - Die Migration darf mehrmals laufen; Entwürfe, die seit 4.1 entstanden sind, bleiben unberührt.
 
 ### Neu
 
@@ -31,7 +35,7 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 - **Versionen entfernen:** Die Version, die über Starts bestimmt, bleibt erhalten (`deleteBlockedBy: current`,
   `VersionDeleteBlock::Current`). Ein `match` ohne `default` im Host muss den Fall kennen.
 - **Eigene Ablage der Definitionen:** `findDefinition()` ohne Version und `save()` sollen den Regeln am Port
-  `DefinitionRepositoryInterface` folgen.
+  `DefinitionRepositoryInterface` folgen. Bleibt sie bei jenen von 4.0, gilt für sie das bisherige Verhalten.
 
 ## [4.0.1] – 2026-12-22
 

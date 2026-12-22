@@ -62,6 +62,18 @@ Engine und Client gehören in dasselbe Deployment. Zuerst auf einer Kopie der Da
    php vendor/apollo29/workflow-engine/backend/bin/migrate.php
    ```
 
+   Betroffene Abläufe waren schon vorher ausgeschaltet und bleiben es. Sie stehen in der Ausgabe von `migrate.php`
+   und als `workflow.draft_switched_off` im Log. Wer sie vorher sehen will:
+
+   ```sql
+   SELECT d.id, d.version, d.name FROM wf_definition d
+   WHERE d.status = 'draft' AND d.active = 1 AND 'active' = (
+     SELECT g.status FROM wf_definition g WHERE g.id = d.id AND g.status <> 'draft' ORDER BY g.version DESC LIMIT 1
+   );
+   ```
+
+   Einschalten: im Editor öffnen, prüfen und als «Aktiv» speichern.
+
    Liegt das Paket als Subtree oder Symlink (`path`-Repository) im Projekt, findet das Skript den Autoloader der App
    unter Umständen nicht («Class … not found»). Dann vorgeben:
 

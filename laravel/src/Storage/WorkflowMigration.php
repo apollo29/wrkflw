@@ -7,6 +7,9 @@ namespace WorkflowEngine\Laravel\Storage;
 use Illuminate\Container\Container;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Log\LogManager;
+use Psr\Log\LoggerInterface;
+use WorkflowEngine\Laravel\Support\Settings;
 use WorkflowEngine\Persistence\Schema\TableNames;
 use WorkflowEngine\Persistence\SchemaMigrator;
 
@@ -32,7 +35,14 @@ abstract class WorkflowMigration extends Migration
     {
         // null = die Verbindung, die `migrate --database=…` gerade zum Standard macht.
         $connection = Container::getInstance()->make(DatabaseManager::class)->connection($this->getConnection());
-        (new SchemaMigrator($connection, new TableNames(self::locator()->prefix())))->migrate($this->name);
+        (new SchemaMigrator($connection, new TableNames(self::locator()->prefix()), self::logger()))->migrate($this->name);
+    }
+
+    private static function logger(): LoggerInterface
+    {
+        $app = Container::getInstance();
+
+        return $app->make(LogManager::class)->channel($app->make(Settings::class)->text('log.channel'));
     }
 
     private static function locator(): StorageLocatorInterface

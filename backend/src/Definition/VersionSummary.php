@@ -19,23 +19,6 @@ final readonly class VersionSummary
     ) {
     }
 
-    /**
-     * Die Version, mit der neue Durchläufe starten: die neueste ohne Entwürfe, sofern sie aktiv ist.
-     *
-     * @param list<self> $versions neueste zuerst, wie von
-     *                             {@see \WorkflowEngine\Contracts\DefinitionRepositoryInterface::versions()}
-     */
-    public static function active(array $versions): ?self
-    {
-        foreach ($versions as $version) {
-            if ($version->status !== DefinitionStatus::Draft) {
-                return $version->status->isStartable() ? $version : null;
-            }
-        }
-
-        return null;
-    }
-
     public function isDeletable(): bool
     {
         return $this->deleteBlockedBy === null;

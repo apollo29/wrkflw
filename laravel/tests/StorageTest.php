@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace WorkflowEngine\Laravel\Tests;
 
 use Illuminate\Contracts\Config\Repository;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
 use WorkflowEngine\Contracts\ApprovalListenerInterface;
 use WorkflowEngine\Laravel\Storage\StorageLocatorInterface;
@@ -50,6 +53,34 @@ final class StorageTest extends TestCase
         self::assertNotNull($this->saved($id));
         $this->artisanOk('migrate');
         self::assertNotNull($this->saved($id));
+    }
+
+    /** Welche Abläufe das Update auf 4.1 auf «Inaktiv» stellt, steht im Kanal `log.channel` (#108). */
+    public function testMigrateReportsSwitchedOffDraftsInTheLog(): void
+    {
+        $this->artisanOk('migrate');
+        $table = static fn (string $name): Builder => DB::connection()->table("wf_{$name}");
+        /** @var \ArrayObject<int, mixed> $seen */
+        $seen = new \ArrayObject();
+        Event::listen(MessageLogged::class, static function (MessageLogged $e) use ($seen): void {
+            $seen->append([$e->level, $e->message, $e->context]);
+        });
+        foreach (['migrate', 'wrkflw:migrate'] as $command) {
+            $table('definition')->delete();
+            foreach ([[1, 'active', 0], [2, 'draft', 1]] as [$version, $status, $active]) {
+                $table('definition')->insert([
+                    'id' => 'alt', 'version' => $version, 'name' => 'Alt', 'definition' => '{}', 'status' => $status, 'active' => $active,
+                    'created_at' => '2026-01-01 00:00:00', 'updated_at' => '2026-01-01 00:00:00',
+                ]);
+            }
+            $table('schema_version')->where('name', '4.1.0-001-draft-off')->delete();
+            DB::table('migrations')->where('migration', 'like', '%draft_off')->delete();
+            $seen->exchangeArray([]);
+
+            $this->artisanOk($command);
+
+            self::assertSame([['warning', 'workflow.draft_switched_off', ['definitionId' => 'alt', 'version' => 2]]], $seen->getArrayCopy(), $command);
+        }
     }
 
     public function testMigrateUsesTheConfiguredPrefix(): void

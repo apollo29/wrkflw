@@ -52,7 +52,14 @@ Veröffentlichungen prüfen ihre Startangaben gegen die aktive Version, ohne ein
 **Bestand.** Ein Entwurf über einer aktiven Version hiess bis 4.0 «ausgeschaltet», gewollt oder nicht.
 Mit der neuen Regel liefen solche Abläufe nach dem Update von selbst wieder an, samt Triggern und
 Mails. Die Migration `4.1.0-001-draft-off` setzt darum genau diese Entwürfe auf «Inaktiv». Der Inhalt
-bleibt; in Betrieb geht der Ablauf, wenn ihn jemand aktiv speichert.
+bleibt; in Betrieb geht der Ablauf, wenn ihn jemand aktiv speichert. Je Ablauf entsteht ein Log-Eintrag `workflow.draft_switched_off`.
+
+Die Migration darf mehrmals laufen, auch ohne Buchführung. Dafür trägt `wf_definition.active` seit 4.1 nicht
+mehr die neueste, sondern die massgebende Version (solange es nur Entwürfe gibt, den ersten). Ein Entwurf
+mit `active` = 1 über einer aktiven Version stammt darum immer aus der Zeit vor 4.1; nur solche stellt sie um.
+
+**Eigene Ablagen** der Host-App dürfen bei den Regeln von 4.0 bleiben. Welche Version aktiv ist, fragt die API
+dort, wo auch der Start fragt (`findDefinition()` ohne Version). Nennt die Ablage keine, ist `activeVersion` `null`.
 
 Erwogen: die neue Regel ohne Migration, mit Hinweis im CHANGELOG. Ein unerwartet gestarteter Ablauf
 wiegt schwerer als einer, der aus bleibt wie bisher.

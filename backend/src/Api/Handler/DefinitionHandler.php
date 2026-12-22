@@ -124,7 +124,7 @@ final readonly class DefinitionHandler
             'status' => $saved->status->value,
             'newVersion' => $saved->newVersion,
             'revision' => DefinitionRevision::of($saved->version, $saved->status, DefinitionRevision::json($definition)),
-            'activeVersion' => self::activeVersion($this->s->definitions->versions($saved->id)),
+            'activeVersion' => $this->activeVersion($saved->id),
             'validation' => $report->toArray(),
         ]);
     }
@@ -214,11 +214,16 @@ final readonly class DefinitionHandler
     }
 
     /**
-     * @param list<VersionSummary> $versions
+     * Womit neue Durchläufe starten. Gefragt wird die Ablage, die auch die Engine fragt: Eine eigene der
+     * Host-App nach den Regeln von 4.0 nennt nur die neueste Version, und genau das gilt dann.
      */
-    private static function activeVersion(array $versions): ?int
+    private function activeVersion(string $id): ?int
     {
-        return VersionSummary::active($versions)?->version;
+        try {
+            return $this->s->workflows->findDefinition($id)->version;
+        } catch (NotFoundException|InvalidDefinitionException) {
+            return null;
+        }
     }
 
     /**
@@ -234,7 +239,7 @@ final readonly class DefinitionHandler
             'status' => $version->status->value,
             // Ältere Versionen sind schreibgeschützt (E-65).
             'readOnly' => $version->version !== $versions[0]->version,
-            'activeVersion' => self::activeVersion($versions),
+            'activeVersion' => $this->activeVersion($id),
             'updatedAt' => ApiResult::time($version->updatedAt),
             'revision' => DefinitionRevision::of($version->version, $version->status, $json),
             'definition' => json_decode($json, false, 512, JSON_THROW_ON_ERROR),

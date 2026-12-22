@@ -13,6 +13,7 @@ use WorkflowEngine\Publication\PublicationValidationException;
 use WorkflowEngine\Tests\Support\ApiDefinitions;
 use WorkflowEngine\Tests\Support\EngineHarness;
 use WorkflowEngine\Tests\Support\InMemoryPublicationRepository;
+use WorkflowEngine\Tests\Support\LegacyDefinitionRepository;
 
 /** Regeln beim Speichern einer Veröffentlichung. */
 final class PublicationAdminTest extends TestCase
@@ -127,6 +128,18 @@ final class PublicationAdminTest extends TestCase
 
         $this->h->repo->save(DefinitionParser::fromArray($draft), DefinitionStatus::Inactive);
         self::assertArrayHasKey('urlInputs', $this->errors(self::input()), 'Ohne aktive Version zählt die neueste.');
+    }
+
+    /** Eine Ablage nach den Regeln von 4.0 kennt neben einem Entwurf keine aktive Version. */
+    public function testAnOlderRepositoryOfTheHostKeepsItsRules(): void
+    {
+        $this->admin = new PublicationAdmin($this->repo, new LegacyDefinitionRepository($this->h->repo));
+        self::assertSame(['antragId'], $this->admin->save(self::input())->urlInputs);
+
+        $draft = ['inputs' => [['name' => 'anders', 'label' => 'Anders', 'required' => true]]] + ApiDefinitions::antrag();
+        $this->h->repo->save(DefinitionParser::fromArray($draft), DefinitionStatus::Draft);
+
+        self::assertArrayHasKey('urlInputs', $this->errors(self::input()));
     }
 
     public function testValidUntilIsADate(): void

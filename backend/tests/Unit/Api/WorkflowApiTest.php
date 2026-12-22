@@ -17,6 +17,7 @@ use WorkflowEngine\Contracts\TemplateRepositoryInterface;
 use WorkflowEngine\Contracts\TemplateType;
 use WorkflowEngine\Tests\Support\ApiDefinitions;
 use WorkflowEngine\Tests\Support\CoreApiHarness;
+use WorkflowEngine\Tests\Support\LegacyDefinitionRepository;
 
 /**
  * Die Anwendungsschicht der REST-API ohne Framework (#42, ADR 16): Eingabe-DTO hinein,
@@ -197,6 +198,30 @@ final class WorkflowApiTest extends TestCase
             array_values(array_filter(Routes::routeList(), static fn (string $r): bool => preg_match('~ /(data-sources|publications)(/|$)~', $r) === 1)),
             $refused,
         );
+    }
+
+    /** Eine eigene Ablage nach den Regeln von 4.0 bleibt beim bisherigen Verhalten (#108). */
+    public function testAnOlderRepositoryOfTheHostKeepsItsRules(): void
+    {
+        $s = $this->api->services;
+        $legacy = new LegacyDefinitionRepository($this->api->h->repo);
+        $api = new WorkflowApi(new ApiServices($s->engine, $legacy, $legacy, $s->instances, $s->templates, $s->validator, $s->actions, $s->catalog));
+        $send = static function (string $route, array $body = []) use ($api): array {
+            $result = $api->handle($route, new ApiRequest(CoreApiHarness::access('admin'), ['def' => 'antrag', 'version' => '1'], [], $body));
+
+            return self::payload(self::ok($result));
+        };
+        $definition = ApiDefinitions::antrag();
+
+        self::assertSame(1, $send('POST /workflows/{def}', ['definition' => $definition])['activeVersion']);
+        self::assertSame(1, $send('GET /workflows/{def}')['activeVersion']);
+        self::assertNull($send('POST /workflows/{def}', ['definition' => $definition, 'status' => 'draft'])['activeVersion']);
+        self::assertNull($send('GET /workflows/{def}')['activeVersion']);
+        self::assertNull($send('GET /workflows/{def}/versions/{version}')['activeVersion']);
+        $row = $send('GET /workflows')['definitions'];
+        self::assertIsArray($row);
+        self::assertIsArray($row[0]);
+        self::assertSame(['draft', null, null], [$row[0]['status'], $row[0]['activeVersion'], $row[0]['activeInputs']]);
     }
 
     public function testUnknownOrSwitchedOffRoutesAre404(): void

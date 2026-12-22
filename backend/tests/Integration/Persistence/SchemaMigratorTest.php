@@ -8,6 +8,9 @@ use Illuminate\Database\Schema\Blueprint;
 use PHPUnit\Framework\Attributes\DataProvider;
 use WorkflowEngine\Action\ActionRegistry;
 use WorkflowEngine\Contracts\TemplateType;
+use WorkflowEngine\Definition\DefinitionParser;
+use WorkflowEngine\Definition\DefinitionStatus;
+use WorkflowEngine\Definition\WorkflowDefinition;
 use WorkflowEngine\Engine\SymfonyExpressionEvaluator;
 use WorkflowEngine\Engine\WorkflowEngine;
 use WorkflowEngine\Exception\WorkflowException;
@@ -18,6 +21,7 @@ use WorkflowEngine\Persistence\Rows;
 use WorkflowEngine\Persistence\Schema\Migrations;
 use WorkflowEngine\Persistence\Schema\Tables;
 use WorkflowEngine\Persistence\SchemaMigrator;
+use WorkflowEngine\Tests\Support\ArrayLogger;
 use WorkflowEngine\Tests\Support\FrozenClock;
 use WorkflowEngine\Tests\Support\IntegrationTestCase;
 
@@ -173,12 +177,18 @@ final class SchemaMigratorTest extends IntegrationTestCase
         foreach ($before as $id => $statuses) {
             foreach ($statuses as $i => $status) {
                 $this->connection()->table('wf_definition')->insert([
-                    'id' => $id, 'version' => $i + 1, 'name' => $id, 'definition' => '{}', 'status' => $status, 'updated_at' => '2026-01-01 00:00:00',
+                    'id' => $id, 'version' => $i + 1, 'name' => $id, 'definition' => '{}', 'status' => $status, 'active' => $i + 1 === count($statuses) ? 1 : 0, 'updated_at' => '2026-01-01 00:00:00',
                 ]);
             }
         }
 
-        self::assertSame(['4.1.0-001-draft-off'], $this->migrator()->migrate());
+        $logger = new ArrayLogger();
+        self::assertSame(['4.1.0-001-draft-off'], (new SchemaMigrator($this->connection(), logger: $logger))->migrate());
+        self::assertSame(['workflow.draft_switched_off'], array_values(array_unique(array_column($logger->records, 'message'))));
+        self::assertEqualsCanonicalizing(
+            [['definitionId' => 'entwurf-daneben', 'version' => 2], ['definitionId' => 'mehrere', 'version' => 3]],
+            array_column($logger->records, 'context'),
+        );
 
         $after = [];
         foreach (Rows::all($this->connection()->table('wf_definition')->orderBy('version')->get()) as $row) {
@@ -189,6 +199,37 @@ final class SchemaMigratorTest extends IntegrationTestCase
             'entwurf-daneben' => ['active', 'inactive'],
             'mehrere' => ['active', 'draft', 'inactive'],
         ] + $before, $after);
+    }
+
+    /** Auch ohne Buchführung: Ein weiterer Lauf schaltet nichts aus, was seit 4.1 läuft. */
+    public function testRepeatingTheMigrationKeepsDraftsMadeSince(): void
+    {
+        $repo = new DatabaseWorkflowRepository($this->connection());
+        $definition = static fn (string $id): WorkflowDefinition => DefinitionParser::fromArray(['id' => $id, 'startStep' => 'a', 'steps' => ['a' => ['type' => 'interactive']]]);
+        $histories = [
+            'neu' => [DefinitionStatus::Active, DefinitionStatus::Draft, DefinitionStatus::Draft],
+            'wieder-ein' => [DefinitionStatus::Active, DefinitionStatus::Draft, DefinitionStatus::Inactive, DefinitionStatus::Draft, DefinitionStatus::Active, DefinitionStatus::Draft],
+            'erst-entwurf' => [DefinitionStatus::Draft, DefinitionStatus::Active, DefinitionStatus::Draft],
+        ];
+        foreach ($histories as $id => $statuses) {
+            foreach ($statuses as $status) {
+                $repo->save($definition($id), $status);
+            }
+            self::assertSame(1, $this->connection()->table('wf_definition')->where('id', $id)->where('active', 1)->count(), $id);
+        }
+        $before = $this->rows();
+        $logger = new ArrayLogger();
+
+        for ($run = 0; $run < 2; ++$run) {
+            $this->connection()->table('wf_schema_version')->where('name', '4.1.0-001-draft-off')->delete();
+            (new SchemaMigrator($this->connection(), logger: $logger))->migrate();
+        }
+
+        self::assertEquals($before, $this->rows());
+        self::assertSame([], $logger->records);
+        foreach (array_keys($histories) as $id) {
+            $repo->findDefinition($id);
+        }
     }
 
     /** Stand 3.0 bis 3.2: Bremse, Veröffentlichungen und Endpunkte fehlen noch. */

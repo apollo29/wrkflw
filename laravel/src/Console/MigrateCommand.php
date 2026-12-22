@@ -6,10 +6,12 @@ namespace WorkflowEngine\Laravel\Console;
 
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Log\LogManager;
 use Symfony\Component\Console\Attribute\AsCommand;
 use WorkflowEngine\Laravel\Storage\StorageLocatorInterface;
 use WorkflowEngine\Laravel\Storage\StorageSwitch;
 use WorkflowEngine\Laravel\Storage\WorkflowStorage;
+use WorkflowEngine\Laravel\Support\Settings;
 use WorkflowEngine\Persistence\SchemaMigrator;
 
 /**
@@ -32,7 +34,11 @@ final class MigrateCommand extends Command
         $done = $this->inStorage($switch, $locator, static function () use ($app): array {
             $storage = $app->make(WorkflowStorage::class);
 
-            return (new SchemaMigrator($storage->connection, $storage->names))->migrate();
+            return (new SchemaMigrator(
+                $storage->connection,
+                $storage->names,
+                $app->make(LogManager::class)->channel($app->make(Settings::class)->text('log.channel')),
+            ))->migrate();
         });
 
         $this->line(match ($done) {
