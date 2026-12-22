@@ -38,7 +38,10 @@ jobs:
       - name: Version aus Tag uebernehmen (client-vX.Y.Z -> X.Y.Z)
         run: |
           VERSION="${GITHUB_REF_NAME#client-v}"
-          echo "CLIENT_VERSION=$VERSION" >> "$GITHUB_ENV"
+          VORAB="$("$GITHUB_WORKSPACE/scripts/version.sh" ist-vorab "$VERSION")"
+          # Eine Vorabversion darf `npm install` ohne Versionsangabe nicht bekommen.
+          if [ "$VORAB" = true ]; then NPM_TAG=next; else NPM_TAG=latest; fi
+          { echo "CLIENT_VERSION=$VERSION"; echo "VORAB=$VORAB"; echo "NPM_TAG=$NPM_TAG"; } >> "$GITHUB_ENV"
           npm version "$VERSION" --no-git-tag-version --allow-same-version
         working-directory: frontend/projects/workflow-client
 
@@ -63,7 +66,7 @@ jobs:
           if npm view "@apollo29/workflow-elements@$CLIENT_VERSION" version > /dev/null 2>&1; then
             echo "@apollo29/workflow-elements@$CLIENT_VERSION ist schon veroeffentlicht."
           else
-            npm publish
+            npm publish --tag "$NPM_TAG"
           fi
         working-directory: frontend/dist/workflow-elements
         env:
@@ -75,7 +78,7 @@ jobs:
           if npm view "@apollo29/workflow-client@$CLIENT_VERSION" version > /dev/null 2>&1; then
             echo "@apollo29/workflow-client@$CLIENT_VERSION ist schon veroeffentlicht."
           else
-            npm publish
+            npm publish --tag "$NPM_TAG"
           fi
         working-directory: frontend/dist/workflow-client
         env:
@@ -94,6 +97,7 @@ jobs:
         with:
           name: "@apollo29/workflow-client ${{ env.CLIENT_VERSION }}"
           make_latest: 'false'
+          prerelease: ${{ env.VORAB == 'true' }}
           files: |
             frontend/dist/workflow-client/*.tgz
             frontend/dist/workflow-elements/*.tgz
