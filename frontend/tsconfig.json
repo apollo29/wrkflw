@@ -15,7 +15,8 @@
     "module": "preserve",
     "paths": {
       "@apollo29/workflow-client": ["./projects/workflow-client/src/public-api.ts"],
-      "@apollo29/workflow-elements": ["./dist/workflow-elements/wf-elements"]
+      "@apollo29/workflow-elements": ["./dist/workflow-elements/wf-elements"],
+      "@apollo29/workflow-elements/templates": ["./dist/workflow-elements/wf-templates"]
     }
   },
   "angularCompilerOptions": {

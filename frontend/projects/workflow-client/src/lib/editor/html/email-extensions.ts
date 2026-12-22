@@ -198,6 +198,22 @@ function renameAttribute(html: string, from: string, to: string): string {
   );
 }
 
+type HtmlPolicy = { createHTML(html: string): string };
+const page = globalThis as unknown as {
+  trustedTypes?: { createPolicy(name: string, rules: HtmlPolicy): HtmlPolicy };
+  [key: symbol]: HtmlPolicy | undefined;
+};
+const POLICY = Symbol.for('@apollo29/workflow-html');
+
+/**
+ * Für Seiten mit `require-trusted-types-for 'script'`. Die Policy prüft nichts: Das HTML landet nur
+ * in einem Dokument, das nichts ausführt. Einmal je Seite, auch bei mehreren Bundles.
+ */
+function trusted(html: string): string {
+  page[POLICY] ??= page.trustedTypes?.createPolicy('wrkflw-html', { createHTML: (s) => s });
+  return page[POLICY]?.createHTML(html) ?? html;
+}
+
 /**
  * Liest HTML in ein Dokument, das nichts lädt und nichts ausführt. `style` heisst darin
  * `data-wf-style`: Unter einer Content-Security-Policy ohne `unsafe-inline` wirkt das Attribut
@@ -205,7 +221,7 @@ function renameAttribute(html: string, from: string, to: string): string {
  */
 export function parseHtml(html: string): HTMLElement {
   const source = `<body>${renameAttribute(html, 'style', STYLE)}</body>`;
-  return new DOMParser().parseFromString(source, 'text/html').body;
+  return new DOMParser().parseFromString(trusted(source), 'text/html').body;
 }
 
 /** Setzt die Stile aus {@link parseHtml} über das CSSOM, das jede Policy erlaubt. */

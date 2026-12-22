@@ -448,65 +448,7 @@
   margin: 0;
 }
 
-/* Übersicht (9.2) */
-.wf-ov {
-  display: flex;
-  flex-direction: column;
-  gap: var(--wfb-space-4);
-}
-.wf-ov-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-.wf-ov-search {
-  position: relative;
-  flex: 0 1 320px;
-  min-width: 220px;
-  color: var(--wfb-text-muted);
-}
-.wf-ov-search wf-icon {
-  position: absolute;
-  left: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-}
-.wf-ov-search .wf-inp {
-  padding-left: 32px;
-}
-.wf-ov-list {
-  padding: 0;
-  overflow: hidden;
-}
-.wf-ov-row {
-  padding: 14px 18px;
-  align-items: center;
-  cursor: pointer;
-}
-.wf-ov-item + .wf-ov-item,
-.wf-ov-head + .wf-ov-item {
-  border-top: 1px solid var(--wfb-border);
-}
-.wf-ov-row:hover {
-  background: var(--wfb-bg-soft);
-}
-.wf-ov-head {
-  padding-top: 10px;
-  padding-bottom: 10px;
-  cursor: default;
-}
-.wf-ov-head:hover {
-  background: transparent;
-}
-.wf-ov-thumb-link {
-  display: block;
-  height: 52px;
-  padding: 6px 8px;
-  border: 1px solid var(--wfb-border);
-  border-radius: var(--wfb-radius-sm);
-  background: var(--wfb-bg-soft);
-}
+/* Vorschaubild eines Ablaufs (E-63) */
 .wf-ov-thumb {
   display: block;
   width: 100%;
@@ -523,100 +465,6 @@
 }
 .wf-ov-thumb rect {
   fill: var(--wfb-k-fg);
-}
-.wf-ov-name {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.wf-ov-title {
-  font-weight: 600;
-  color: var(--wfb-text);
-  text-decoration: none;
-}
-.wf-ov-title:hover {
-  color: var(--wfb-primary-fg);
-  text-decoration: underline;
-}
-.wf-ov-runs {
-  display: flex;
-  flex-direction: column;
-}
-.wf-ov-sm-only {
-  display: none;
-}
-.wf-ov-expander {
-  display: flex;
-  justify-content: flex-end;
-}
-.wf-ov-expander wf-icon {
-  transition: transform var(--wfb-duration);
-}
-.wf-ov-rot {
-  transform: rotate(180deg);
-}
-.wf-ov-vers {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px 18px 14px;
-  background: var(--wfb-bg-soft);
-  border-top: 1px solid var(--wfb-border);
-}
-.wf-ov-vrow {
-  align-items: center;
-  padding: 6px 0;
-}
-.wf-ov-vrow + .wf-ov-vrow {
-  border-top: 1px dashed var(--wfb-border-strong);
-}
-.wf-ov-vx {
-  display: flex;
-  justify-content: flex-end;
-}
-.wf-ov-empty {
-  padding: 24px 18px;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-}
-@container wf (max-width: 767px) {
-  .wf-ov-search {
-    flex: 1 1 100%;
-  }
-  .wf-ov-toolbar > a {
-    width: 100%;
-  }
-  .wf-ov-list {
-    background: transparent;
-    border: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  .wf-ov-item {
-    background: var(--wfb-bg);
-    border: 1px solid var(--wfb-border) !important;
-    border-radius: var(--wfb-radius);
-    overflow: hidden;
-  }
-  .wf-ov-row {
-    gap: 10px;
-  }
-  .wf-ov-thumb-link {
-    height: 70px;
-    padding: 8px 10px;
-  }
-  .wf-ov-sm-only {
-    display: block;
-  }
-  .wf-ov-expander {
-    justify-content: flex-start;
-    border-top: 1px solid var(--wfb-border);
-    padding-top: 6px;
-  }
 }
 
 /* Instanzen */
@@ -717,9 +565,6 @@
 }
 .wf-in-more {
   align-self: flex-start;
-}
-.wf-ov-expander:empty {
-  display: none;
 }
 
 /* Runner (F-50 bis F-56); sein Inhalt steht im Shadow DOM von <wf-runner> */
@@ -893,63 +738,6 @@
   color: var(--wfb-primary-fg);
   font-family: var(--wfb-font-mono);
   font-size: 0.92em;
-}
-
-/* Vorlagen (9.11) */
-.wf-tpl {
-  align-items: start;
-}
-.wf-tpl__list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.wf-tpl__list wf-segment {
-  margin-bottom: 6px;
-}
-.wf-tpl__item {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 8px 10px;
-  text-align: left;
-  border: 1px solid transparent;
-  border-radius: var(--wfb-radius-sm);
-  background: transparent;
-  color: var(--wfb-text);
-  font: inherit;
-  cursor: pointer;
-}
-.wf-tpl__item:hover {
-  background: var(--wfb-bg);
-}
-.wf-tpl__item--on {
-  background: var(--wfb-bg);
-  border-color: var(--wfb-border);
-  box-shadow: inset 3px 0 0 var(--wfb-primary);
-}
-.wf-tpl__name {
-  font-weight: 500;
-}
-.wf-tpl__form {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 20px 22px;
-  min-width: 0;
-}
-.wf-tpl__form > wf-pill {
-  align-self: flex-start;
-}
-.wf-tpl__usage {
-  padding-top: 12px;
-  border-top: 1px solid var(--wfb-border);
-  font-size: var(--wfb-text-sm);
-}
-.wf-tpl__usage ul {
-  margin: 6px 0 0;
-  padding-left: 18px;
 }
 
 /* Datenquellen (9.16) */

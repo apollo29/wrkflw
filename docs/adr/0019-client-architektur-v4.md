@@ -169,6 +169,10 @@ laufen im bestehenden Frontend-Job, ohne neuen CI-Job (#53).
   beiden Stellen zu beheben.
 - Datenquellen, Veröffentlichungen, Instanzliste und Rahmen (`wf-admin-shell`) bleiben in 4.0
   Angular; #45 nennt sie nicht. Hosts ohne Angular haben dafür nur die API.
+- Links im Angular-Client: Die Elemente bekommen echte Adressen aus dem Router, der Wrapper übernimmt den
+  gewöhnlichen Klick. Das Element kennt den Router nicht, und «In neuem Tab öffnen» geht.
+- Unter Trusted Types läuft das Lesen von Vorlagen über die eigene Policy `wrkflw-html`. Sie prüft nichts, denn
+  das HTML landet nur in einem Dokument, das nichts ausführt.
 - `lit` ist auch eine gewöhnliche Abhängigkeit des npm-Pakets, nur für die Typen: Ohne sie bricht ein
   Host mit `skipLibCheck: false` ab. Der Build prüft, dass die Typen sonst kein fremdes Paket brauchen.
 - Neue Abhängigkeiten im Client: `lit` und `dompurify`, fest versioniert und im Bundle enthalten; TipTap

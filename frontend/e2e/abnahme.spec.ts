@@ -141,18 +141,16 @@ test.describe('Abnahme 9.15', () => {
         document.querySelector('wf-admin-shell main, wf-admin-shell')!.getBoundingClientRect()
           .width,
     );
-    expect((await row.boundingBox())!.width).toBeGreaterThan(width * 0.9);
+    expect((await page.locator('wf-overview').boundingBox())!.width).toBeGreaterThan(width * 0.9);
     await row.getByRole('link').first().click();
     await expect(page).toHaveURL(/\/admin\/workflows\/antrag-pruefung$/);
   });
 
   test('9.15-9 ältere Versionen: entfernbar oder mit Grund gesperrt', async ({ page }) => {
     await page.goto('/admin');
-    await page.locator('[data-workflow="antrag-pruefung"]').getByTestId('overview-older').click();
+    await page.locator('[data-workflow="antrag-pruefung"]').locator('[data-toggle]').click();
     const v1 = page.locator('[data-version="1"]');
-    await expect(
-      v1.getByRole('button', { name: 'Version v1 entfernen – gesperrt' }),
-    ).toBeDisabled();
+    await expect(v1.getByRole('button')).toHaveCount(0);
     await expect(v1).toContainText('Ein abgeschlossener Durchlauf verweist noch darauf.');
     await expect(
       page.locator('[data-version="2"]').getByRole('button', { name: 'Version v2 entfernen' }),
@@ -170,13 +168,11 @@ test.describe('Abnahme 9.15', () => {
 
   test('9.15-11 Vorlage mit Tabelle, Vorschau und Verwendung', async ({ page }) => {
     await page.goto('/admin/vorlagen?id=antrag-ok');
-    await expect(page.getByTestId('templates-usage')).toContainText('Verwendet in');
-    await page.locator('.wf-html__content table').first().click();
-    await expect(page.getByTestId('html-tablebar')).toBeVisible();
-    await page.getByTestId('html-preview-toggle').click();
-    await expect(
-      page.frameLocator('[data-testid="html-preview-frame"]').locator('table'),
-    ).toBeVisible();
+    await expect(page.locator('wf-templates .usage')).toContainText('Verwendet in');
+    await page.locator('wf-html-field .ProseMirror table').first().click();
+    await expect(page.locator('[data-table]')).toBeVisible();
+    await page.locator('[data-toggle=preview]').click();
+    await expect(page.frameLocator('wf-html-field iframe').locator('table')).toBeVisible();
   });
 
   test('9.15-12 hell und dunkel lesbar, 375 px ohne waagrechtes Scrollen', async ({ page }) => {

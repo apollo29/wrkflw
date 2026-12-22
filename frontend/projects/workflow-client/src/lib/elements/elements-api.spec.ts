@@ -61,6 +61,28 @@ describe('elementsConfig', () => {
     await expect(api.sendEvent!('i', 'submit', {}, 'k')).rejects.toMatchObject({ code: 'unknown' });
   });
 
+  it('bringt jede Anfrage von Übersicht und Vorlagen an ihre Adresse', async () => {
+    const { api, http } = setup();
+    const { signal } = new AbortController();
+    const template = { name: 'A', type: 'email', subject: '', body: '' } as const;
+    const calls: [Promise<unknown>, string, string][] = [
+      [api.definitions!(signal), 'GET', '/api/workflows'],
+      [api.versions!('a b', signal), 'GET', '/api/workflows/a%20b/versions'],
+      [api.definitionVersion!('a', 2, signal), 'GET', '/api/workflows/a/versions/2'],
+      [api.deleteVersion!('a', 2), 'DELETE', '/api/workflows/a/versions/2'],
+      [api.templates!('page', signal), 'GET', '/api/templates?type=page'],
+      [api.loadTemplate!('t', signal), 'GET', '/api/templates/t'],
+      [api.saveTemplate!('t', template), 'POST', '/api/templates/t'],
+      [api.deleteTemplate!('t'), 'DELETE', '/api/templates/t'],
+      [api.templateUsage!('t', signal), 'GET', '/api/templates/t/usage'],
+    ];
+    for (const [answer, method, url] of calls) {
+      http.expectOne((q) => q.method === method && q.urlWithParams === url).flush({ url });
+      await expect(answer).resolves.toEqual({ url });
+    }
+    http.verify();
+  });
+
   it('bricht die Anfrage mit dem Signal des Elements ab', async () => {
     const { api, http } = setup();
     const controller = new AbortController();

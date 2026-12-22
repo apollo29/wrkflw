@@ -181,7 +181,22 @@ describe('<wf-templates>', () => {
     expect(el.renderRoot.querySelector('#template-subject')).toBeNull();
     expect($('[data-template]').dataset['template']).toBe('info');
     expect(api.loadTemplate).toHaveBeenCalledTimes(1);
+    // Der Host nannte die falsche Art; so stimmt danach auch seine Adresse.
+    expect(events).toEqual([{ templateId: 'info', type: 'page' }]);
+  });
+
+  it('meldet, was offen bleibt, wenn ein Wechsel des Hosts abgelehnt wird', async () => {
+    await mount(fakeApi(), { 'template-id': 'antrag-ok' });
+    const name = $<HTMLInputElement>('#template-name');
+    name.value = 'Neu';
+    name.dispatchEvent(new Event('input'));
+    el.templateId = null;
+    await settle();
     expect(events).toEqual([]);
+    $('[data-cancel]').click();
+    await settle();
+    expect(el.templateId).toBe('antrag-ok');
+    expect(events).toEqual([{ templateId: 'antrag-ok', type: 'email' }]);
   });
 
   it('formatiert über die Werkzeuge und fügt Platzhalter ein', async () => {

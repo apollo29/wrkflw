@@ -11,10 +11,10 @@ test.describe('Übersicht', () => {
       '8 Schritte, 1 Verzweigung(en)',
     );
 
-    await page.getByTestId('overview-search').fill('nichts-da');
+    await page.getByRole('searchbox').fill('nichts-da');
     await expect(page.getByText('Keine Workflows gefunden.')).toBeVisible();
-    await page.getByTestId('overview-search').fill('');
-    await page.getByRole('radio', { name: 'Entwurf' }).click();
+    await page.getByRole('searchbox').fill('');
+    await page.locator('wf-overview').getByRole('combobox').selectOption('draft');
     await expect(page.locator('[data-workflow]')).toHaveCount(1);
     await expect(page.locator('[data-workflow="mahnung"]')).toBeVisible();
   });
@@ -23,11 +23,9 @@ test.describe('Übersicht', () => {
     page,
   }) => {
     await page.goto('/admin');
-    await page.locator('[data-workflow="antrag-pruefung"]').getByTestId('overview-older').click();
+    await page.locator('[data-workflow="antrag-pruefung"]').locator('[data-toggle]').click();
     const v1 = page.locator('[data-version="1"]');
-    await expect(
-      v1.getByRole('button', { name: 'Version v1 entfernen – gesperrt' }),
-    ).toBeDisabled();
+    await expect(v1.getByRole('button')).toHaveCount(0);
     await expect(v1).toContainText('Ein abgeschlossener Durchlauf verweist noch darauf.');
 
     await page
@@ -36,10 +34,10 @@ test.describe('Übersicht', () => {
       .click();
     const dialog = page.getByRole('dialog', { name: 'Version v2 entfernen?' });
     await dialog.getByRole('button', { name: 'Version v2 entfernen' }).click();
-    await expect(page.getByTestId('overview-message')).toHaveText('antrag-pruefung v2 entfernt.');
+    await expect(page.getByText('antrag-pruefung v2 entfernt.')).toBeVisible();
     await expect(page.locator('[data-version="2"]')).toHaveCount(0);
 
-    await v1.getByRole('link', { name: 'Ansehen' }).click();
+    await v1.getByRole('link', { name: 'Ansehen: Antrag prüfen v1' }).click();
     await expect(page).toHaveURL(/workflows\/antrag-pruefung\/v\/1$/);
     await expect(page.getByText('Ältere Version – schreibgeschützt.')).toBeVisible();
     await expect(page.getByTestId('editor-save')).toHaveCount(0);
@@ -51,7 +49,7 @@ test.describe('Übersicht', () => {
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/workflows\/antrag-pruefung$/);
     await page.goto('/admin');
-    await page.getByTestId('overview-new').click();
+    await page.getByRole('link', { name: '+ Neuer Workflow' }).click();
     await expect(page).toHaveURL(/workflows\/neu$/);
   });
 });

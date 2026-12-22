@@ -328,7 +328,7 @@ nicht geben.
 ## 7. Angular-Client auf Web Components (#45, ADR 19)
 
 `@apollo29/workflow-client` zeigt Teile der Oberfläche über `@apollo29/workflow-elements` an, bisher
-den Runner. Selektoren, Eingaben, Ausgaben, `provideWorkflowAdmin()`, Routen, CSS-Variablen und
+Runner, Übersicht und Vorlagen. Selektoren, Eingaben, Ausgaben, `provideWorkflowAdmin()`, Routen, CSS-Variablen und
 Exporte bleiben; Anfragen gehen weiter über den `HttpClient` mit den Interceptors der Host-App. Das Paket der
 Web Components kommt als Abhängigkeit in derselben Version mit, aus derselben Registry. Es bringt
 `lit` für seine Typen mit; im Browser läuft das Lit im Bundle.
@@ -364,5 +364,29 @@ Was die Host-App prüfen muss, wenn sie `<wf-workflow-runner>` verwendet:
     require-trusted-types-for 'script'; trusted-types angular lit-html dompurify
   ```
 
+  Die Admin-Routen brauchen mehr, siehe unten.
+
 - **Bedienung:** Die Eingabetaste sendet das erste Ereignis, wie in einem gewöhnlichen Formular.
 - **Server-Rendering:** Auf dem Server steht nur der Ladetext; der Runner startet im Browser.
+
+Für **Übersicht und Vorlagen** (`<wf-workflow-overview>`, `<wf-template-manager>`, `workflowAdminRoutes`)
+gelten eigenes CSS, eigene Tests und Server-Rendering ebenso. Dazu:
+
+- **Eigenes CSS:** `.wf-ov-*` und `.wf-tpl__*` entfallen (`.wf-ov-thumb` von `<wf-flow-thumbnail>` bleibt).
+  Stattdessen Tokens `--wfb-*` oder `wf-overview::part(…)` und `wf-templates::part(…)`.
+- **Eigene Tests:** `data-testid="overview-…"`, `"templates-…"` und im HTML-Editor der Vorlagen `"html-…"`
+  entfallen; `data-workflow`, `data-version` und `data-template` bleiben.
+- **Trusted Types:** TipTap kommt dazu, und beide Bundles laden auf derselben Seite:
+  `trusted-types angular lit-html dompurify wrkflw-html ProseMirrorClipboard 'allow-duplicates'`. Der
+  Angular-Editor läuft damit noch nicht (Angulars `innerHTML`); Instanzen, Datenquellen und
+  Veröffentlichungen sind nicht geprüft.
+- **Übersicht:** eine Liste statt der Spalten; der Statusfilter ist ein Auswahlfeld. Eine gesperrte ältere
+  Version nennt den Grund, statt einen deaktivierten Knopf zu zeigen.
+- **Links:** bleiben echte Adressen und laufen über den Angular-Router, auch mit Basisadresse und
+  `HashLocationStrategy`.
+- **Vorlagen:** Die Art ist ein Auswahlfeld. `?type=…&id=…` in der Adresse bleibt. Wechselt die Adresse bei
+  offenen Änderungen, etwa mit «Zurück», fragt die Seite jetzt nach; bisher gingen sie verloren. Nennt die
+  Adresse die falsche Art, wird sie berichtigt.
+- **Rückfragen** innerhalb der Seite stehen im Element, nicht im `WfDialogService`; wer diesen ersetzt, sieht
+  dort nur noch die Rückfrage beim Verlassen der Seite. «Abbrechen» ersetzt «Im Editor bleiben».
+- **Texte:** neu `templates.newTitle`; eigene vollständige Kataloge ergänzen ihn.

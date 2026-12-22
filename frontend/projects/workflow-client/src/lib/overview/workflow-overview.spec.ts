@@ -1,183 +1,165 @@
-import { provideHttpClient } from '@angular/common/http';
+import { HttpInterceptorFn, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import type { WfOverview } from '@apollo29/workflow-elements';
+import { EMPTY } from 'rxjs';
 import type { DefinitionSummary } from '../api/models';
-import { provideWorkflowAdmin } from '../config/config';
-import { WfDialogService } from '../ui/dialog';
+import { WorkflowApi } from '../api/workflow-api';
+import { provideWorkflowAdmin, resolveConfig, WF_CONFIG } from '../config/config';
+import { WF_MESSAGES } from '../i18n/i18n';
+import { MESSAGES_DE } from '../i18n/messages.de';
+import { stubDialog } from '../elements/jsdom-dialog.testing';
 import { WfWorkflowOverview } from './workflow-overview';
 
-const DEFS: DefinitionSummary[] = [
-  {
-    id: 'antrag-pruefung',
-    name: 'Antrag prüfen',
-    version: 3,
-    status: 'active',
-    updatedAt: '2026-10-28T09:00:00Z',
-    runningInstances: 2,
-    totalInstances: 12,
-    olderVersions: 2,
-    olderRunning: [{ version: 2, running: 1 }],
-    structure: { startStep: 'a', steps: [{ name: 'a', kind: 'interactive', transitions: [] }] },
-  },
-  {
-    id: 'mahnung',
-    name: 'Mahnung',
-    version: 1,
-    status: 'draft',
-    updatedAt: '2026-10-20T09:00:00Z',
-    runningInstances: 0,
-    totalInstances: 0,
-    olderVersions: 0,
-    structure: null,
-  },
-];
+const DEF: DefinitionSummary = {
+  id: 'antrag-pruefung',
+  name: 'Antrag prüfen',
+  version: 3,
+  status: 'active',
+  updatedAt: '2026-10-28T09:00:00Z',
+  runningInstances: 2,
+  totalInstances: 12,
+  olderVersions: 1,
+  olderRunning: [{ version: 2, running: 1 }],
+  structure: { startStep: 'a', steps: [{ name: 'a', kind: 'interactive', transitions: [] }] },
+};
+const V2 = {
+  version: 2,
+  name: 'x',
+  status: 'inactive',
+  createdAt: '',
+  updatedAt: '2026-10-03T00:00:00Z',
+  runningInstances: 0,
+  totalInstances: 0,
+  deletable: true,
+  deleteBlockedBy: null,
+};
 
 describe('WfWorkflowOverview', () => {
   let http: HttpTestingController;
-  let confirm: ReturnType<typeof vi.fn>;
 
-  async function setup(defs: DefinitionSummary[] = DEFS) {
-    confirm = vi.fn().mockResolvedValue(true);
+  beforeAll(stubDialog);
+
+  async function setup(
+    component: unknown = WfWorkflowOverview,
+    interceptor: HttpInterceptorFn = (req, next) => next(req),
+  ) {
     TestBed.configureTestingModule({
       providers: [
-        provideHttpClient(),
+        provideHttpClient(withInterceptors([interceptor])),
         provideHttpClientTesting(),
         provideWorkflowAdmin({ apiBaseUrl: '/api' }),
         provideRouter([
-          { path: '', component: WfWorkflowOverview },
-          { path: 'workflows/:id', children: [] },
+          {
+            path: 'admin',
+            children: [
+              { path: '', component: component as typeof WfWorkflowOverview },
+              { path: 'workflows', children: [{ path: '**', children: [] }] },
+            ],
+          },
         ]),
-        { provide: WfDialogService, useValue: { confirm } },
       ],
     });
     http = TestBed.inject(HttpTestingController);
-    const harness = await RouterTestingHarness.create('/');
-    http.expectOne('/api/workflows').flush({ definitions: defs });
-    await harness.fixture.whenStable();
-    return { harness, el: harness.routeNativeElement as HTMLElement };
+    const harness = await RouterTestingHarness.create('/admin');
+    await settle(harness);
+    const roots = [...harness.fixture.nativeElement.querySelectorAll('wf-overview')].map(
+      (e: WfOverview) => e.shadowRoot!,
+    );
+    return { harness, root: roots[0]!, roots };
   }
 
-  it('shows one row per workflow with runs, older running and status (E-60 to E-62, E-66)', async () => {
-    const { el } = await setup();
-    const rows = el.querySelectorAll('[data-workflow]');
-    expect(rows).toHaveLength(2);
-    expect(rows[0]?.textContent).toContain('2 laufend · 12 gesamt');
-    expect(rows[0]?.textContent).toContain('1 laufend auf v2');
-    expect(rows[0]?.textContent).toContain('28.10.2026');
-    expect(rows[1]?.textContent).toContain('keine Durchläufe');
-    expect(rows[1]?.querySelector('[data-testid="overview-older"]')).toBeNull();
-    expect(el.querySelector('svg[role="img"]')?.getAttribute('aria-label')).toBe(
-      '1 Schritte, keine Verzweigung',
+  /** Lädt das Element nach und lässt Angular und Lit fertig zeichnen. */
+  async function settle(harness: RouterTestingHarness): Promise<void> {
+    for (let i = 0; i < 4; i++) {
+      await harness.fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+  }
+
+  it('zeigt die Abläufe und öffnet sie über den Router (E-60 bis E-64)', async () => {
+    const { harness, root } = await setup();
+    http.expectOne('/api/workflows').flush({ definitions: [DEF] });
+    await settle(harness);
+    const item = root.querySelector('[data-workflow="antrag-pruefung"]')!;
+    expect(item.textContent).toContain('2 laufend · 12 gesamt');
+    expect(item.textContent).toContain('1 laufend auf v2');
+    expect(root.querySelector('[part~="link-new"]')?.getAttribute('href')).toBe(
+      '/admin/workflows/neu',
     );
+    root.querySelector<HTMLElement>('[part="row"]')!.click();
+    await settle(harness);
+    expect(TestBed.inject(Router).url).toBe('/admin/workflows/antrag-pruefung');
   });
 
-  it('filters by text and status and explains an empty result (E-61, E-67)', async () => {
-    const { harness, el } = await setup();
-    const search = el.querySelector<HTMLInputElement>('[data-testid="overview-search"]')!;
-    search.value = 'MAHN';
-    search.dispatchEvent(new Event('input'));
-    await harness.fixture.whenStable();
-    expect(
-      [...el.querySelectorAll('[data-workflow]')].map((r) => r.getAttribute('data-workflow')),
-    ).toEqual(['mahnung']);
-
-    search.value = 'gibt-es-nicht';
-    search.dispatchEvent(new Event('input'));
-    await harness.fixture.whenStable();
-    expect(el.textContent).toContain('Keine Workflows gefunden.');
-  });
-
-  it('shows the empty state without workflows', async () => {
-    const { el } = await setup([]);
-    expect(el.textContent).toContain('Noch keine Workflows.');
-  });
-
-  it('opens the editor on a row click (E-64)', async () => {
-    const { harness, el } = await setup();
-    (el.querySelector('[data-workflow="mahnung"] .wf-ov-row') as HTMLElement).click();
-    await harness.fixture.whenStable();
-    expect(TestBed.inject(Router).url).toBe('/workflows/mahnung');
-  });
-
-  it('lists older versions, removes one after confirmation and locks referenced ones (E-65, E-66)', async () => {
-    const { harness, el } = await setup();
-    (el.querySelector('[data-testid="overview-older"]') as HTMLButtonElement).click();
-    const versions = (deletable: boolean) => ({
-      id: 'antrag-pruefung',
-      versions: [
-        {
-          version: 3,
-          name: 'x',
-          status: 'active',
-          createdAt: '',
-          updatedAt: '',
-          runningInstances: 2,
-          totalInstances: 8,
-          deletable: false,
-          deleteBlockedBy: 'latest',
-        },
-        ...(deletable
-          ? [
-              {
-                version: 2,
-                name: 'x',
-                status: 'inactive',
-                createdAt: '',
-                updatedAt: '2026-10-03T00:00:00Z',
-                runningInstances: 0,
-                totalInstances: 0,
-                deletable: true,
-                deleteBlockedBy: null,
-              },
-            ]
-          : []),
-        {
-          version: 1,
-          name: 'x',
-          status: 'inactive',
-          createdAt: '',
-          updatedAt: '',
-          runningInstances: 0,
-          totalInstances: 4,
-          deletable: false,
-          deleteBlockedBy: 'referenced',
-        },
-      ],
-    });
-    http.expectOne('/api/workflows/antrag-pruefung/versions').flush(versions(true));
-    await harness.fixture.whenStable();
-
-    expect(
-      [...el.querySelectorAll('[data-version]')].map((r) => r.getAttribute('data-version')),
-    ).toEqual(['2', '1']);
-    const locked = el.querySelector<HTMLButtonElement>('[data-version="1"] button')!;
-    expect(locked.disabled).toBe(true);
-    expect(locked.getAttribute('aria-label')).toBe('Version v1 entfernen – gesperrt');
-    expect(el.querySelector('[data-version="1"]')?.textContent).toContain(
-      'Ein abgeschlossener Durchlauf verweist noch darauf.',
+  it('entfernt eine ältere Version nach Rückfrage (E-65, 9.14)', async () => {
+    const { harness, root } = await setup();
+    http.expectOne('/api/workflows').flush({ definitions: [DEF] });
+    await settle(harness);
+    root.querySelector<HTMLButtonElement>('[data-toggle]')!.click();
+    const versions = '/api/workflows/antrag-pruefung/versions';
+    http.expectOne(versions).flush({ id: DEF.id, versions: [V2] });
+    await settle(harness);
+    expect(root.querySelector('[data-version="2"] a')?.getAttribute('href')).toBe(
+      '/admin/workflows/antrag-pruefung/v/2',
     );
-    expect(el.querySelector('[data-version="2"] a')?.getAttribute('href')).toBe(
-      '/workflows/antrag-pruefung/v/2',
-    );
-
-    el.querySelector<HTMLButtonElement>('[data-version="2"] button')!.click();
-    await harness.fixture.whenStable();
-    expect(confirm).toHaveBeenCalled();
+    root.querySelector<HTMLButtonElement>('[data-remove]')!.click();
+    await settle(harness);
+    http.expectNone(`${versions}/2`);
+    root.querySelector<HTMLButtonElement>('[data-confirm]')!.click();
+    await settle(harness);
     http
-      .expectOne(
-        (r) => r.method === 'DELETE' && r.url === '/api/workflows/antrag-pruefung/versions/2',
-      )
+      .expectOne({ method: 'DELETE', url: `${versions}/2` })
       .flush(null, { status: 204, statusText: 'No Content' });
-    await harness.fixture.whenStable();
-    http.expectOne('/api/workflows/antrag-pruefung/versions').flush(versions(false));
-    await new Promise((resolve) => setTimeout(resolve));
-    TestBed.tick();
-    http.expectOne((r) => r.url === '/api/workflows').flush({ definitions: DEFS });
-    await harness.fixture.whenStable();
-    expect(el.querySelector('[data-testid="overview-message"]')?.textContent).toContain(
-      'antrag-pruefung v2 entfernt.',
-    );
+    await settle(harness);
+    http.expectOne(versions).flush({ id: DEF.id, versions: [] });
+    http.expectOne('/api/workflows').flush({ definitions: [{ ...DEF, olderVersions: 0 }] });
+    await settle(harness);
+    expect(root.textContent).toContain('antrag-pruefung v2 entfernt.');
+  });
+
+  it('bietet einen neuen Versuch an, wenn ein Interceptor ohne Antwort endet', async () => {
+    const { root } = await setup(WfWorkflowOverview, () => EMPTY);
+    expect(root.querySelector('[role="alert"] button')?.textContent).toContain('Erneut versuchen');
+  });
+
+  it('hält zwei Übersichten mit verschiedener API und eigenen Texten auseinander', async () => {
+    const area = (apiBaseUrl: string, label: string) => [
+      WorkflowApi,
+      { provide: WF_CONFIG, useValue: resolveConfig({ apiBaseUrl }) },
+      { provide: WF_MESSAGES, useValue: { ...MESSAGES_DE, 'overview.label': label } },
+    ];
+    @Component({
+      selector: 'test-one',
+      imports: [WfWorkflowOverview],
+      changeDetection: ChangeDetectionStrategy.OnPush,
+      providers: area('/eins', 'Eins'),
+      template: '<wf-workflow-overview />',
+    })
+    class One {}
+    @Component({
+      selector: 'test-two',
+      imports: [WfWorkflowOverview],
+      changeDetection: ChangeDetectionStrategy.OnPush,
+      providers: area('/zwei', 'Zwei'),
+      template: '<wf-workflow-overview />',
+    })
+    class Two {}
+    @Component({
+      imports: [One, Two],
+      changeDetection: ChangeDetectionStrategy.OnPush,
+      template: '<test-one /><test-two />',
+    })
+    class Both {}
+    const { harness, roots } = await setup(Both);
+    http.expectOne('/eins/workflows').flush({ definitions: [DEF] });
+    http.expectOne('/zwei/workflows').flush({ definitions: [] });
+    http.verify();
+    await settle(harness);
+    expect(roots.map((r) => r.querySelector('h2')?.textContent)).toEqual(['Eins', 'Zwei']);
+    expect(roots.map((r) => r.querySelectorAll('[data-workflow]').length)).toEqual([1, 0]);
   });
 });

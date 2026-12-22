@@ -1,7 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, Page, test } from '@playwright/test';
 import { existsSync, readFileSync } from 'node:fs';
-import { MAIL_LOG } from '../playwright.echt.config';
+import { DEMO_HOST, MAIL_LOG } from '../playwright.echt.config';
 
 /** Offene, nicht archivierte Anträge laut Engine («Jetzt prüfen» des Seed-Triggers). */
 async function openApplications(page: Page): Promise<number> {
@@ -76,6 +76,66 @@ test.describe('Echtes Backend (Beispieldaten 9.13)', () => {
     expect(await completed(page)).toBe(completedBefore + 2);
   });
 
+  test('Freigaben: Der Runner wartet und zeigt nach «Aktualisieren», wie entschieden wurde', async ({
+    page,
+    browser,
+  }) => {
+    /** Entscheidet in der Demo ohne Framework als eine andere Person. */
+    const decide = async (person: string, purpose: string, button: 'Freigeben' | 'Ablehnen') => {
+      const context = await browser.newContext({ baseURL: DEMO_HOST });
+      const other = await context.newPage();
+      await other.goto('/');
+      await other.getByRole('combobox', { name: 'Angemeldet als' }).selectOption(person);
+      await other.getByRole('button', { name: 'Wechseln' }).click();
+      const list = (await (await other.request.get('/api/approvals')).json()) as {
+        approvals: { id: number }[];
+      };
+      for (const { id } of list.approvals) {
+        if ((await (await other.request.get(`/api/approvals/${id}`)).text()).includes(purpose)) {
+          await other.goto(`/freigaben/${id}`);
+        }
+      }
+      await other.getByRole('button', { name: button }).click();
+      const dialog = other.getByRole('dialog');
+      await dialog.getByRole('textbox').fill('Geprüft');
+      await dialog.getByRole('button', { name: button }).click();
+      await expect(dialog).toHaveCount(0);
+      await context.close();
+    };
+    const submit = async (purpose: string) => {
+      await page.goto('/durchspielen');
+      await page.getByTestId('playground-workflow').selectOption('spesen');
+      await page.getByTestId('playground-start').click();
+      await page.getByRole('textbox', { name: 'Zweck' }).fill(purpose);
+      await page.getByLabel('Betrag in Franken').fill('120');
+      await page.getByRole('textbox', { name: 'IBAN' }).fill('CH93-GEHEIM');
+      await page.getByRole('button', { name: 'Einreichen' }).click();
+      await expect(state).toContainText('Wartet auf eine Freigabe');
+    };
+    const state = page.locator('wf-runner [data-state]');
+    const refresh = page.locator('wf-runner').getByRole('button', { name: 'Aktualisieren' });
+
+    const hotel = `Angular Hotel ${Date.now()}`;
+    await submit(hotel);
+    await expectAccessible(page);
+    await expect(page.getByRole('button', { name: 'Einreichen' })).toHaveCount(0);
+    await expect(page.getByText('CH93-GEHEIM')).toHaveCount(0);
+    await expect(state).toContainText('Freigabe Leitung');
+    await decide('leitung', hotel, 'Freigeben');
+    await refresh.click();
+    await expect(state).toContainText('Freigabe Finanzen');
+    await expect(state).toContainText('Wartet auf eine Freigabe');
+    await decide('finanzen', hotel, 'Freigeben');
+    await refresh.click();
+    await expect(state).toContainText('Der Ablauf ist abgeschlossen.');
+
+    const zirkus = `Angular Zirkus ${Date.now()}`;
+    await submit(zirkus);
+    await decide('leitung', zirkus, 'Ablehnen');
+    await refresh.click();
+    await expect(state).toContainText('Die Freigabe wurde abgelehnt.');
+  });
+
   test('Editor: Entwurf speichern ergibt eine neue Version in der Übersicht', async ({ page }) => {
     await page.goto('/admin/workflows/antrag-pruefung');
     await expect(page.getByTestId('editor-version')).toHaveText('v3');
@@ -91,15 +151,17 @@ test.describe('Echtes Backend (Beispieldaten 9.13)', () => {
 
   test('Vorlagen: Verwendung ablesen und neue Vorlage speichern', async ({ page }) => {
     await page.goto('/admin/vorlagen?id=antrag-ok');
-    await expect(page.getByTestId('templates-usage')).toContainText('bestaetigung');
-    await page.getByTestId('templates-new').click();
-    await page.getByTestId('templates-id').fill('echt-test');
-    await page.getByTestId('templates-name').fill('Echt');
-    await page.getByTestId('templates-subject').fill('Hallo {{antrag_id}}');
-    await page.locator('.wf-html__content .ProseMirror').click();
+    await expect(page.locator('wf-templates .usage')).toContainText('bestaetigung');
+    await page.locator('[data-new]').click();
+    await page.locator('#template-id').fill('echt-test');
+    await page.locator('#template-name').fill('Echt');
+    await page.locator('#template-subject').fill('Hallo {{antrag_id}}');
+    await page.locator('wf-html-field .ProseMirror').click();
     await page.keyboard.type('Inhalt');
-    await page.getByTestId('templates-save').click();
-    await expect(page.getByTestId('templates-message')).toContainText('Gespeichert: echt-test.');
+    await page.locator('[data-save]').click();
+    await expect(page.locator('wf-templates :is([part=notice], [part=banner])')).toContainText(
+      'Gespeichert: echt-test.',
+    );
     const res = await page.request.get('/api/templates/echt-test');
     expect(((await res.json()) as { subject: string }).subject).toBe('Hallo {{antrag_id}}');
   });
@@ -110,8 +172,8 @@ test.describe('Echtes Backend (Beispieldaten 9.13)', () => {
       expect((await page.request.post(url, { data: { name, type: 'email' } })).ok()).toBe(true);
     const stored = async () =>
       ((await (await page.request.get(url)).json()) as { name: string }).name;
-    const name = page.getByTestId('templates-name');
-    const save = page.getByTestId('templates-save');
+    const name = page.locator('#template-name');
+    const save = page.locator('[data-save]');
     const stale = page.getByRole('dialog', { name: 'Vorlage inzwischen geändert' });
 
     await change('Alt');
@@ -126,7 +188,9 @@ test.describe('Echtes Backend (Beispieldaten 9.13)', () => {
     await page.keyboard.press('Escape');
     await expect(stale).toHaveCount(0);
     await expect(name).toHaveValue('Meine');
-    await expect(page.getByTestId('templates-message')).toContainText('inzwischen geändert');
+    await expect(page.locator('wf-templates :is([part=notice], [part=banner])')).toContainText(
+      'inzwischen geändert',
+    );
     await expectAccessible(page);
     expect(await stored()).toBe('Fremd');
 
@@ -136,14 +200,16 @@ test.describe('Echtes Backend (Beispieldaten 9.13)', () => {
     await expect(name).toHaveValue('Fremd');
     await name.fill('Danach');
     await save.click();
-    await expect(page.getByTestId('templates-dirty')).toHaveCount(0);
+    await expect(page.locator('wf-templates .actions [role=status]')).toBeEmpty();
     expect(await stored()).toBe('Danach');
 
     await change('Fremd 2');
     await name.fill('Meine 2');
     await save.click();
     await stale.getByRole('button', { name: 'Trotzdem speichern' }).click();
-    await expect(page.getByTestId('templates-message')).toContainText('Gespeichert: echt-stand.');
+    await expect(page.locator('wf-templates :is([part=notice], [part=banner])')).toContainText(
+      'Gespeichert: echt-stand.',
+    );
     expect(await stored()).toBe('Meine 2');
   });
 
@@ -154,17 +220,19 @@ test.describe('Echtes Backend (Beispieldaten 9.13)', () => {
     const url = '/api/templates/echt-belegt';
     const created = await page.request.post(url, { data: { name: 'Fremd', type: 'email' } });
     expect(created.ok()).toBe(true);
-    await page.getByTestId('templates-new').click();
-    await page.getByTestId('templates-id').fill('echt-belegt');
-    await page.getByTestId('templates-name').fill('Meine');
-    await page.getByTestId('templates-save').click();
+    await page.locator('[data-new]').click();
+    await page.locator('#template-id').fill('echt-belegt');
+    await page.locator('#template-name').fill('Meine');
+    await page.locator('[data-save]').click();
     await expect(page.getByText('Diese ID gibt es schon.')).toBeVisible();
     await expectAccessible(page);
     expect(await (await page.request.get(url)).json()).toMatchObject({ name: 'Fremd' });
 
-    await page.getByTestId('templates-id').fill('echt-frei');
-    await page.getByTestId('templates-save').click();
-    await expect(page.getByTestId('templates-message')).toContainText('Gespeichert: echt-frei.');
+    await page.locator('#template-id').fill('echt-frei');
+    await page.locator('[data-save]').click();
+    await expect(page.locator('wf-templates :is([part=notice], [part=banner])')).toContainText(
+      'Gespeichert: echt-frei.',
+    );
     expect(await (await page.request.get('/api/templates/echt-frei')).json()).toMatchObject({
       name: 'Meine',
     });

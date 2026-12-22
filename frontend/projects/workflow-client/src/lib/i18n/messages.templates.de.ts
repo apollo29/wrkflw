@@ -56,6 +56,7 @@ export const MESSAGES_TEMPLATES_DE = {
   'templates.new': '+ Vorlage',
   'templates.empty': 'Noch keine Vorlagen.',
   'templates.none': 'Wähle links eine Vorlage oder lege mit «+ Vorlage» eine neue an.',
+  'templates.newTitle': 'Neue Vorlage',
   'templates.formLabel': 'Vorlage {id}',
   'templates.id': 'ID',
   'templates.id.placeholder': 'antrag-ok',

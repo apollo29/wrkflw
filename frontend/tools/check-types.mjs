@@ -24,7 +24,10 @@ const program = ts.createProgram(files, {
   moduleResolution: ts.ModuleResolutionKind.Bundler,
   lib: ['lib.es2023.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts'],
   types: [],
-  paths: { '@apollo29/workflow-elements': [join(elements, 'wf-elements')] },
+  paths: {
+    '@apollo29/workflow-elements': [join(elements, 'wf-elements')],
+    '@apollo29/workflow-elements/templates': [join(elements, 'wf-templates')],
+  },
 });
 const problems = ts.getPreEmitDiagnostics(program);
 if (problems.length > 0) {

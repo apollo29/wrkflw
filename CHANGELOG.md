@@ -48,6 +48,9 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 - **Angular-Client, Runner (#45, ADR 19):** `<wf-workflow-runner>` zeigt `<wf-runner>` aus
   `@apollo29/workflow-elements` an. Selektor, Eingabe und Ausgaben bleiben; eigenes CSS und Tests, die in den
   Runner greifen, sind anzupassen (Migrationsleitfaden Kapitel 7).
+- **Angular-Client, Übersicht und Vorlagen (#45, ADR 19):** `<wf-workflow-overview>` und
+  `<wf-template-manager>` zeigen `<wf-overview>` und `<wf-templates>`. Exporte, Routen und Adressen bleiben;
+  eigenes CSS und eigene Tests für ihren Inhalt anpassen (Migrationsleitfaden Kapitel 7).
 
 ### Neu
 
@@ -55,7 +58,7 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   Ausgaben, Routen und CSS-Variablen mit `public-api.txt`, auch in der CI.
 - **`<wf-runner>` (#45):** Methoden `send()`, `back()` und `focus()`.
 - **Seitenvorlagen (#45):** `HtmlSanitizerInterface` nennt die erlaubten Elemente und Attribute, dieselben
-  wie in `<wf-runner>`.
+  wie in `<wf-runner>`; anwenden muss sie die Host-App. Links bekommen immer `rel="noopener"`.
 - **Freigaben (#50, ADR 18):** Schrittart `approval` mit Rolle und Frist, in höchstens zwei
   Stufen (einstellbar am `DefinitionValidator`). `WorkflowEngine::approve()` und `reject()`
   sperren den Durchlauf, sind bei Doppelklick ohne Wirkung und setzen Rolle und

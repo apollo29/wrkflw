@@ -76,7 +76,8 @@ const asType = (type: string | null): TemplateType => (type === 'page' ? 'page' 
  * `<wf-overview>`. Offene Änderungen schützt es bei einem Wechsel, beim Schliessen der Seite und
  * bei einer Turbo-Navigation; andere Router fragen {@link dirty}.
  *
- * @fires wf-template-change - andere Vorlage oder Art offen, {@link WfTemplateEventDetail}
+ * @fires wf-template-change - andere Vorlage oder Art offen, oder ein Wechsel des Hosts wurde
+ * abgelehnt; {@link WfTemplateEventDetail} nennt, was offen ist
  */
 export class WfTemplates extends WfElement {
   static override readonly styles = [baseStyles, listStyles, templatesStyles];
@@ -215,6 +216,9 @@ export class WfTemplates extends WfElement {
     this.#switching = false;
     if (!ok) {
       this.#reflect();
+      if (!byUser) {
+        this.#changed(); // Der Host hatte gewechselt, z. B. über «Zurück»; seine Adresse stimmt nicht.
+      }
       return;
     }
     const typeChanged = type !== this.#type;
@@ -291,6 +295,7 @@ export class WfTemplates extends WfElement {
         this.#type = type;
         this.#list = null;
         this.#reflect();
+        this.#changed();
         void this.refresh();
       }
       void this.#loadUsage(api, edit, load.signal);
