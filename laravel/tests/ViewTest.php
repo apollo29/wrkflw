@@ -10,10 +10,12 @@ use Illuminate\Foundation\Vite;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\View\ViewException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use WorkflowEngine\Laravel\Tests\Support\DiskUploads;
+use WorkflowEngine\Laravel\Tests\Support\Person;
 
 /** Blade-Komponenten: Elemente, Skript und veröffentlichte Dateien (#46). */
 final class ViewTest extends TestCase
@@ -57,6 +59,21 @@ final class ViewTest extends TestCase
 
         self::assertStringContainsString(str_replace('{x}', e($evil), $expected), $html);
         self::assertStringNotContainsString('<img', $html);
+    }
+
+    /** Die Reiter sieht nur, wer die Seiten dahinter öffnen darf. */
+    public function testTheNavigationNeedsTheRightOfTheAdministration(): void
+    {
+        $tag = '<x-wrkflw::admin-nav current="instances" :overview-url="$x" />';
+        $evil = '"><img src=x>';
+        self::assertStringNotContainsString('wf-admin-nav', $this->render($tag, ['x' => $evil]));
+        $this->actingAs(Person::of(7, 'Alex'));
+        self::assertStringNotContainsString('wf-admin-nav', $this->render($tag, ['x' => $evil]));
+
+        Gate::define('wrkflw.admin', static fn (Person $p): bool => $p->getKey() === 8);
+        self::assertStringNotContainsString('wf-admin-nav', $this->render($tag, ['x' => $evil]));
+        $this->actingAs(Person::of(8, 'Kim'));
+        self::assertStringContainsString('<wf-admin-nav api-base="/wrkflw/api" current="instances" overview-url="' . e($evil) . '">', $this->render($tag, ['x' => $evil]));
     }
 
     /** `{id}` in einer Adresse ist Sache des Elements; Blade lässt es stehen. */

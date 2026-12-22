@@ -379,6 +379,14 @@ final class StepFormsTest extends TestCase
             self::assertFalse($this->forms()->wasSent($id, $wrong + $post));
         }
         self::assertFalse($this->forms()->wasSent('fehlt', $post));
+
+        // Dasselbe, wenn der Guard der API den Durchlauf inzwischen sperrt.
+        $closed = $this->forms(guard: static fn (): bool => false);
+        $max = CoreApiHarness::access('max');
+        self::assertTrue($closed->submit($id, $max, $post, [], self::URL)->accepted ?? null);
+        self::assertInstanceOf(ApiError::class, $closed->submit($id, $max, ['wf_key' => str_repeat('b', 32)] + $post, [], self::URL));
+        $anonymous = $this->forms()->submit($id, null, $post, [], self::URL);
+        self::assertSame(401, $anonymous->status);
     }
 
     /** `<wf-runner>` lädt eine Datei hoch, bevor das Formular abgeht: ein Aufruf je Feld. */
