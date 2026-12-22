@@ -77,8 +77,8 @@ Der übrige PHP-Code aus 3.x läuft weiter; veraltete Namen bleiben bis 5.0.
 
 **E-Mails**
 
-- **Nur noch erlaubte Adressen (#97):** `send_email` und `otp_request` ersetzen beim Versand Adressen mit `javascript:` und
-  anderen nicht erlaubten Schemas durch `#`, auch in bestehenden Vorlagen und aus Platzhaltern. Erlaubt sind unter anderem
+- **Nur noch erlaubte Adressen (#97):** Beim Versand ersetzt die Engine Adressen mit `javascript:` und anderen
+  nicht erlaubten Schemas durch `#`, auch in bestehenden Vorlagen und aus Platzhaltern. Erlaubt sind unter anderem
   `https:`, `http:`, `mailto:` und `tel:`. Ein vollständiger HTML-Filter ist das nicht. Liste und Grenzen: Leitfaden, Kapitel 6.
 
 **Angular-Client**
