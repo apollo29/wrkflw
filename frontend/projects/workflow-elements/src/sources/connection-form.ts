@@ -285,7 +285,7 @@ export class ConnectionForm extends SourceForm<ConnectionDraft, Connection> {
           // Die Eingabetaste gälte sonst dem ganzen Formular.
           if (replacing && e.key === 'Enter') {
             e.preventDefault();
-            void this.#replace();
+            this.host.track(this.#replace());
           }
         }}
       >
@@ -324,7 +324,7 @@ export class ConnectionForm extends SourceForm<ConnectionDraft, Connection> {
                 part="button"
                 data-replace-apply
                 aria-disabled=${this.#busy === 'replace' ? 'true' : nothing}
-                @click=${() => void this.#replace()}
+                @click=${() => this.host.track(this.#replace())}
               >
                 ${t('sources.connection.replaceApply')}
               </button>

@@ -24,6 +24,33 @@ return [
         'migrations' => true,
     ],
 
+    // REST-API für die Oberfläche. Rechte: Gates der App, siehe docs/laravel.md.
+    'api' => [
+        // false: keine Routen, oder eigene Gruppe mit WorkflowEngine\Laravel\Http\ApiRoutes::register().
+        'enabled' => true,
+        'prefix' => 'wrkflw/api',
+        // Ohne angemeldete Person antwortet die API immer mit 401, auch wenn `auth` hier fehlt.
+        'middleware' => ['web', 'auth'],
+    ],
+
+    // Wer handelt: Klasse mit WorkflowEngine\Laravel\Access\ActorResolverInterface.
+    // null = ID `user:<Schlüssel>`, Name aus dem Attribut `name`.
+    'actor' => null,
+
+    // Verwaltung der REST-Datenquellen (nur mit dem Gate `wrkflw.admin`).
+    'data_sources' => true,
+
+    'publications' => [
+        // Präfix öffentlicher Adressen, etwa https://app.example.org/w/; null = keine
+        // Veröffentlichungen. Die Seite dahinter baut die App.
+        'url' => null,
+        // Startangaben, die nie aus der Adresse kommen dürfen, etwa eine Personen-ID.
+        'protected_inputs' => [],
+    ],
+
+    // Datei-Prüfungen für den Editor: Klasse mit WorkflowEngine\Contracts\UploadHandlerCatalogInterface.
+    'uploads' => null,
+
     'engine' => [
         // Versuche einer Aktion, danach schlägt der Durchlauf fehl. Der Abstand verdoppelt sich.
         'max_attempts' => 3,

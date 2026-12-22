@@ -67,6 +67,29 @@ darum `TransactionAwareEngine`:
   Inhalt.
 - Bei der Queue `sync` kommt der Fehler direkt zurück. Dann wiederholt die Engine, und es gibt kein Ereignis.
 
+### API und Rechte
+
+- Das Paket trägt alle Routen der Engine ein (`Routes::all()`) und übersetzt nur; Regeln der API bleiben in
+  `WorkflowApi` (ADR 16). Davor fragt es die App über Gates: `wrkflw.admin`, `wrkflw.start`,
+  `wrkflw.view`, `wrkflw.continue`.
+- **Ohne Regel ist alles zu.** Was der Controller keiner Regel zuordnet, ist Verwaltung, auch eine neue Route
+  der Engine. Ein Test verlangt für jede Route aus `Routes::WITHOUT_ADMIN` eine Zuordnung.
+- **Vorgabe für einen Durchlauf: wer ihn gestartet hat.** Dafür merkt sich die Engine die Person
+  (`start(startedBy:)`, `WorkflowInstance::startedBy()`), leitet selbst aber keine Rechte daraus ab
+  (ADR 11). Der Bezug (`subjectId`) taugt nicht: Ihn wählt der Browser. Auch wer eingereicht hat, zählt nicht,
+  sonst behielte die Person nach einer Übergabe den Zugriff.
+- Die Vorgabe schliesst aus: Übergabe an andere, Durchläufe ohne startende Person und öffentliche Links. Dafür
+  setzt die App eigene Regeln. Zu eng fällt sofort auf, zu weit nicht.
+- Fremd heisst 404 mit derselben Antwort wie unbekannt. Bei einem Unter-Ablauf zählt der oberste.
+- **Verwalten heisst nicht Einsicht:** `wrkflw.admin` öffnet kein fremdes Formular, denn dort stehen heikle
+  Werte. `GET /instances/{id}` darf sie, ohne heikle Werte.
+- Auch Anmeldung und CSRF antworten im Fehlerformat, nie mit einer Umleitung (`ApiFormat`). Den Body liest der
+  Controller roh, weil Laravel Texte kürzt und aus `''` `null` macht.
+- Platzhalter heissen `{wrkflw_id}` statt `{id}`, damit Muster und Bindungen der App nicht greifen.
+
+**Verworfen:** Policies für `WorkflowInstance`. Sie hängen an einer Klasse der Engine, und Verwaltung und
+Start haben keinen Durchlauf. Ein Gate darf weiterhin auf eine Policy-Methode zeigen.
+
 ### Zugangsdaten
 
 `LaravelSecretStore` verschlüsselt mit dem `APP_KEY` und liest mit `APP_PREVIOUS_KEYS` auch ältere Texte.

@@ -2,7 +2,7 @@ import type { LitElement, ReactiveController } from 'lit';
 
 interface UnsavedOptions {
   /** Fragt, ob die Änderungen verworfen werden dürfen. */
-  readonly mayDiscard: () => Promise<boolean>;
+  readonly ask: () => Promise<boolean>;
   readonly discard: () => void;
 }
 
@@ -11,6 +11,9 @@ interface UnsavedOptions {
  * Router fragen `dirty` am Element.
  */
 export class UnsavedController implements ReactiveController {
+  #saving: Promise<boolean> | null = null;
+  readonly #running = new Set<Promise<unknown>>();
+
   constructor(
     private readonly host: LitElement & { readonly dirty: boolean },
     private readonly options: UnsavedOptions,
@@ -36,13 +39,45 @@ export class UnsavedController implements ReactiveController {
     }
   }
 
+  /** Speichert nie doppelt: Ein zweiter Aufruf bekommt das Ergebnis des laufenden. */
+  save(run: () => Promise<boolean>): Promise<boolean> {
+    if (this.#saving !== null) {
+      // Was inzwischen dazukam, ist nicht mitgespeichert.
+      return this.#saving.then((ok) => ok && !this.host.dirty);
+    }
+    const saving = run().finally(() => (this.#saving = null));
+    this.#saving = saving;
+    return this.track(saving);
+  }
+
+  /** Läuft das noch, wartet {@link mayDiscard} darauf. */
+  track<T>(work: Promise<T>): Promise<T> {
+    this.#running.add(work);
+    void work.finally(() => this.#running.delete(work));
+    return work;
+  }
+
+  /**
+   * Darf ein anderer Eintrag aufgehen? Was gerade gespeichert wird, lässt sich nicht mehr verwerfen; erst
+   * danach steht fest, ob noch etwas offen ist.
+   */
+  async mayDiscard(): Promise<boolean> {
+    if (this.#running.size > 0) {
+      await Promise.allSettled(this.#running);
+      if (!this.host.isConnected) {
+        return false;
+      }
+    }
+    return !this.host.dirty || this.options.ask();
+  }
+
   readonly #onVisit = (event: Event): void => {
     if (event.defaultPrevented || !this.host.dirty) {
       return;
     }
     event.preventDefault();
     const { url } = (event as CustomEvent<{ readonly url: string }>).detail;
-    void this.options.mayDiscard().then((ok) => {
+    void this.mayDiscard().then((ok) => {
       if (ok) {
         this.options.discard();
         const { Turbo } = globalThis as { Turbo?: { visit(url: string): void } };

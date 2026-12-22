@@ -121,6 +121,10 @@ export class WfApproval extends WfElement {
 
   // ------------------------------------------------------------ Lebenszyklus
 
+  protected override forget(): void {
+    this.#approval = null;
+  }
+
   protected override start(): void {
     this.stop();
     const id = String(this.approvalId ?? '');

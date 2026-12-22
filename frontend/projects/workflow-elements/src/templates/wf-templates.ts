@@ -95,6 +95,16 @@ export class WfTemplates extends WfElement {
   declare versionUrl: string | null;
 
   readonly #confirm = new ConfirmController(this);
+  readonly #unsaved = new UnsavedController(this, {
+    ask: () =>
+      this.#confirm.ask({
+        title: this.t('dialog.unsaved.title'),
+        text: this.t('templates.switch.text'),
+        confirm: this.t('dialog.unsaved.discard'),
+        cancel: this.t('action.cancel'),
+      }),
+    discard: () => (this.#edit = null),
+  });
   #api: WfTemplatesApi | null = null;
   #listLoad: AbortController | null = null;
   #load: AbortController | null = null;
@@ -112,10 +122,6 @@ export class WfTemplates extends WfElement {
 
   constructor() {
     super();
-    new UnsavedController(this, {
-      mayDiscard: () => this.#mayDiscard(),
-      discard: () => (this.#edit = null),
-    });
     this.type = null;
     this.templateId = null;
     this.editorUrl = null;
@@ -131,7 +137,7 @@ export class WfTemplates extends WfElement {
   }
 
   /** Gibt es Änderungen, die noch nicht gespeichert sind? */
-  get dirty(): boolean {
+  override get dirty(): boolean {
     return this.#edit !== null && !same(this.#edit.draft, this.#edit.saved);
   }
 
@@ -162,6 +168,7 @@ export class WfTemplates extends WfElement {
   // ------------------------------------------------------------ Lebenszyklus
 
   protected override forget(): void {
+    this.#edit = null;
     this.#list = null;
     this.#notice = null;
   }
@@ -202,26 +209,15 @@ export class WfTemplates extends WfElement {
 
   // ------------------------------------------------------------ Auswahl
 
-  async #mayDiscard(): Promise<boolean> {
-    return (
-      !this.dirty ||
-      (await this.#confirm.ask({
-        title: this.t('dialog.unsaved.title'),
-        text: this.t('templates.switch.text'),
-        confirm: this.t('dialog.unsaved.discard'),
-        cancel: this.t('action.cancel'),
-      }))
-    );
-  }
-
   /** Öffnet eine Vorlage, eine neue (`isNew`) oder keine; fragt vorher nach offenen Änderungen. */
   async #go(type: TemplateType, id: string | null, isNew = false, byUser = false): Promise<void> {
+    const before = this.#id;
     this.#switching = true;
-    const ok = await this.#mayDiscard();
+    const ok = await this.#unsaved.mayDiscard();
     this.#switching = false;
     if (!ok) {
       this.#reflect();
-      if (!byUser) {
+      if (!byUser || this.#id !== before) {
         this.#changed(); // Der Host hatte gewechselt, z. B. über «Zurück»; seine Adresse stimmt nicht.
       }
       return;
@@ -266,6 +262,14 @@ export class WfTemplates extends WfElement {
     this.type = this.#type;
     this.templateId = this.#id;
     this.requestUpdate();
+  }
+
+  /** Neu gespeichert: Das Element bleibt dabei, ausser ein Wechsel wartet schon. */
+  #keep(): void {
+    if (!this.#switching) {
+      this.#reflect();
+      this.#changed();
+    }
   }
 
   #changed(): void {
@@ -384,7 +388,7 @@ export class WfTemplates extends WfElement {
 
   /** Speichert die offene Vorlage; `false`, wenn es nicht geklappt hat. */
   save(): Promise<boolean> {
-    return this.#save(false);
+    return this.#unsaved.save(() => this.#save(false));
   }
 
   /** `overwrite`: auch wenn jemand die Vorlage inzwischen geändert hat. */
@@ -429,8 +433,7 @@ export class WfTemplates extends WfElement {
         this.#notice = { ok: true, text: this.t('templates.saved', { id: saved.id }) };
         if (wasNew) {
           this.#id = saved.id;
-          this.#reflect();
-          this.#changed();
+          this.#keep();
         }
       }
       void this.refresh();
@@ -514,7 +517,7 @@ export class WfTemplates extends WfElement {
   protected override render(): TemplateResult {
     const list = this.#list;
     return html`
-      ${this.renderBanner(this.#listError, () => this.refresh())}
+      ${this.renderDiscarded()} ${this.renderBanner(this.#listError, () => this.refresh())}
       <section class="card" part="card" aria-labelledby="title">
         <h2 id="title" part="title" tabindex="-1">${this.t('templates.label')}</h2>
         <div class="layout" part="layout">

@@ -5,14 +5,19 @@ declare(strict_types=1);
 namespace WorkflowEngine\Laravel;
 
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Encryption\Encrypter;
+use Illuminate\Contracts\Foundation\CachesRoutes;
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Contracts\Mail\Factory as MailFactory;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\DatabaseTransactionsManager;
 use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Http\Kernel;
 use Illuminate\Log\LogManager;
+use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
 use WorkflowEngine\Action\ActionRegistry;
 use WorkflowEngine\Action\ApiCallAction;
@@ -22,6 +27,10 @@ use WorkflowEngine\Action\OtpVerifyAction;
 use WorkflowEngine\Action\SendEmailAction;
 use WorkflowEngine\Action\SubWorkflowAction;
 use WorkflowEngine\Action\WriteDataAction;
+use WorkflowEngine\Api\ApiServices;
+use WorkflowEngine\Api\DataSources;
+use WorkflowEngine\Api\Publications;
+use WorkflowEngine\Api\WorkflowApi;
 use WorkflowEngine\Approval\ApprovalGate;
 use WorkflowEngine\Contracts\ActionInterface;
 use WorkflowEngine\Contracts\AdminTriggerRepositoryInterface;
@@ -46,6 +55,7 @@ use WorkflowEngine\Contracts\SecretStoreInterface;
 use WorkflowEngine\Contracts\TemplateRepositoryInterface;
 use WorkflowEngine\Contracts\TriggerLockInterface;
 use WorkflowEngine\Contracts\TriggerSourceInterface;
+use WorkflowEngine\Contracts\UploadHandlerCatalogInterface;
 use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
 use WorkflowEngine\Contracts\WorkflowStarterInterface;
 use WorkflowEngine\Definition\DefinitionValidator;
@@ -54,6 +64,10 @@ use WorkflowEngine\Engine\PlaceholderRenderer;
 use WorkflowEngine\Engine\SymfonyExpressionEvaluator;
 use WorkflowEngine\Engine\WorkflowEngine;
 use WorkflowEngine\Engine\WorkflowRunner;
+use WorkflowEngine\Laravel\Access\ActorResolverInterface;
+use WorkflowEngine\Laravel\Access\StarterRule;
+use WorkflowEngine\Laravel\Access\UserActor;
+use WorkflowEngine\Laravel\Access\WorkflowAccess;
 use WorkflowEngine\Laravel\Approval\NoApprovers;
 use WorkflowEngine\Laravel\Console\MigrateCommand;
 use WorkflowEngine\Laravel\Console\RotateSecretsCommand;
@@ -61,6 +75,8 @@ use WorkflowEngine\Laravel\Console\RunCommand;
 use WorkflowEngine\Laravel\Engine\OpenTransactions;
 use WorkflowEngine\Laravel\Engine\TransactionAwareEngine;
 use WorkflowEngine\Laravel\Exception\ConfigurationException;
+use WorkflowEngine\Laravel\Http\ApiFormat;
+use WorkflowEngine\Laravel\Http\ApiRoutes;
 use WorkflowEngine\Laravel\Mail\MailQueue;
 use WorkflowEngine\Laravel\Mail\QueuedMailer;
 use WorkflowEngine\Laravel\Security\LaravelSecretStore;
@@ -70,7 +86,9 @@ use WorkflowEngine\Laravel\Storage\StorageSwitch;
 use WorkflowEngine\Laravel\Storage\WorkflowStorage;
 use WorkflowEngine\Laravel\Support\LaravelClock;
 use WorkflowEngine\Laravel\Support\LaravelRequestOrigin;
+use WorkflowEngine\Laravel\Support\Reportable;
 use WorkflowEngine\Laravel\Support\Settings;
+use WorkflowEngine\Model\DataCatalog;
 use WorkflowEngine\Model\DataGateway;
 use WorkflowEngine\Model\DataModelRegistry;
 use WorkflowEngine\Model\DataModelSourceInterface;
@@ -85,8 +103,10 @@ use WorkflowEngine\Persistence\DatabaseTriggerLock;
 use WorkflowEngine\Persistence\DatabaseWorkflowRepository;
 use WorkflowEngine\Persistence\PersistenceRegistry;
 use WorkflowEngine\Persistence\Schema\TableNames;
+use WorkflowEngine\Publication\PublicationAdmin;
 use WorkflowEngine\Rest\AdminTriggerSource;
 use WorkflowEngine\Rest\ApiCallStepRule;
+use WorkflowEngine\Rest\DataSourceAdmin;
 use WorkflowEngine\Rest\RestClient;
 use WorkflowEngine\Rest\RestDataModelSource;
 use WorkflowEngine\Rest\RestOptions;
@@ -118,6 +138,16 @@ final class WrkflwServiceProvider extends ServiceProvider
             [...array_keys($services), ApprovalListenerInterface::class],
         ));
 
+        // Vorgaben, die die App mit `Gate::define()` ersetzt; `wrkflw.admin` und `wrkflw.start` haben
+        // keine und heissen darum nein. Als Klassenname, damit Octane den Container der Anfrage nimmt.
+        $this->callAfterResolving(Gate::class, static function (Gate $gate): void {
+            foreach ([WorkflowAccess::VIEW, WorkflowAccess::CONTINUE] as $ability) {
+                if (!$gate->has($ability)) {
+                    $gate->define($ability, StarterRule::class);
+                }
+            }
+        });
+
         // Erst füllen, wenn das Verzeichnis im Container liegt: So darf eine Aktion der Host-App
         // die Engine im Konstruktor verlangen, ohne dass sich beide im Kreis bauen.
         $this->app->resolving(ActionRegistry::class, self::registerActions(...));
@@ -129,6 +159,18 @@ final class WrkflwServiceProvider extends ServiceProvider
         $settings = new Settings($this->app->make(Repository::class));
         if ($settings->bool('storage.migrations', true)) {
             $this->loadMigrationsFrom(self::path('database/migrations'));
+        }
+        $kernel = $this->app->bound(HttpKernel::class) ? $this->app->make(HttpKernel::class) : null;
+        if ($kernel instanceof Kernel) {
+            // Vor `auth` und CSRF, auch wenn diese in einer Gruppe der App weiter aussen stehen.
+            $kernel->prependToMiddlewarePriority(ApiFormat::class);
+        }
+        if ($settings->bool('api.enabled', true) && !($this->app instanceof CachesRoutes && $this->app->routesAreCached())) {
+            $router = $this->app->make(Router::class);
+            $router->group([
+                'prefix' => $settings->text('api.prefix') ?? 'wrkflw/api',
+                'middleware' => $settings->strings('api.middleware', ['web', 'auth']),
+            ], static fn () => ApiRoutes::register($router));
         }
         if (!$this->app->runningInConsole()) {
             return;
@@ -388,7 +430,73 @@ final class WrkflwServiceProvider extends ServiceProvider
 
                 return $runner;
             },
+
+            // ------------------------------------------------------------ API und Rechte
+            ActorResolverInterface::class => static function (Application $app): ActorResolverInterface {
+                $class = $app->make(Settings::class)->text('actor') ?? UserActor::class;
+
+                return self::make($app, 'actor', $class, ActorResolverInterface::class);
+            },
+            WorkflowAccess::class => static fn (Application $app): WorkflowAccess => new WorkflowAccess(
+                $app->make(Gate::class),
+                $app->make(ActorResolverInterface::class),
+                $app->make(WorkflowRepositoryInterface::class),
+            ),
+            DataSourceAdmin::class => static fn (Application $app): DataSourceAdmin => new DataSourceAdmin(
+                $app->make(RestConnectionRepositoryInterface::class),
+                $app->make(RestModelRepositoryInterface::class),
+                $app->make(AdminTriggerRepositoryInterface::class),
+                $app->make(AuditLogInterface::class),
+                $app->make(SecretStoreInterface::class),
+                $app->make(UrlGuard::class),
+                $app->make(SafeHttpClient::class),
+                $app->make(DataModelRegistry::class),
+                $app->make(DataGateway::class),
+                $app->make(WorkflowRepositoryInterface::class),
+                $app->make(ModelUsageQueryInterface::class),
+                $app->make(RestOptions::class),
+                $app->make(LaravelClock::class),
+                $app->make(RestEndpointRepositoryInterface::class),
+            ),
+            DataCatalog::class => static fn (Application $app): DataCatalog => new DataCatalog($app->make(DataModelRegistry::class)),
+            WorkflowApi::class => self::workflowApi(...),
         ];
+    }
+
+    private static function workflowApi(Application $app): WorkflowApi
+    {
+        $settings = $app->make(Settings::class);
+        $url = $settings->text('publications.url');
+        $uploads = $settings->text('uploads');
+
+        return new WorkflowApi(new ApiServices(
+            engine: $app->make(WorkflowEngine::class),
+            workflows: $app->make(WorkflowRepositoryInterface::class),
+            definitions: $app->make(DefinitionRepositoryInterface::class),
+            instances: $app->make(InstanceQueryInterface::class),
+            templates: $app->make(TemplateRepositoryInterface::class),
+            validator: $app->make(DefinitionValidator::class),
+            actions: $app->make(ActionRegistry::class),
+            catalog: $app->make(DataCatalog::class),
+            uploadHandlers: $uploads === null ? null : self::make($app, 'uploads', $uploads, UploadHandlerCatalogInterface::class),
+            dataSources: $settings->bool('data_sources', true) ? new DataSources(
+                $app->make(DataSourceAdmin::class),
+                $app->make(RestConnectionRepositoryInterface::class),
+                $app->make(RestModelRepositoryInterface::class),
+                $app->make(AdminTriggerRepositoryInterface::class),
+                $app->make(AuditLogInterface::class),
+                $app->make(RestEndpointRepositoryInterface::class),
+            ) : null,
+            publications: $url === null ? null : new Publications(
+                new PublicationAdmin(
+                    $app->make(PublicationRepositoryInterface::class),
+                    $app->make(DefinitionRepositoryInterface::class),
+                    $settings->strings('publications.protected_inputs'),
+                ),
+                $app->make(PublicationRepositoryInterface::class),
+                rtrim($url, '/') . '/',
+            ),
+        ), report: static fn (\Throwable $e) => $app->make(ExceptionHandler::class)->report(Reportable::of($e)));
     }
 
     private static function openTransactions(Application $app): OpenTransactions

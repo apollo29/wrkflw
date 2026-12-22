@@ -70,12 +70,14 @@ final readonly class Settings
     }
 
     /**
+     * @param list<string> $default
+     *
      * @return list<string>
      */
-    public function strings(string $key): array
+    public function strings(string $key, array $default = []): array
     {
         $out = [];
-        foreach ($this->items($key) as $value) {
+        foreach ($this->raw($key) === null ? $default : $this->items($key) as $value) {
             $out[] = is_string($value) && $value !== '' ? $value : throw ConfigurationException::expected($key, 'eine Liste von Texten');
         }
 

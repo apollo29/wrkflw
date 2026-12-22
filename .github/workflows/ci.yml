@@ -294,6 +294,13 @@ jobs:
           php artisan route:cache
           php artisan schedule:list | grep 'wrkflw:run'
           php artisan wrkflw:run | grep 'Fehler: 0'
+          # Mit zwischengespeicherten Routen und Einstellungen: ohne Anmeldung ist die API zu.
+          php -r '
+          require "vendor/autoload.php";
+          $app = require "bootstrap/app.php";
+          $response = $app->make(Illuminate\Contracts\Http\Kernel::class)->handle(Illuminate\Http\Request::create("/wrkflw/api/workflows"));
+          echo $response->getStatusCode(), " ", $response->getContent(), "\n";
+          ' | grep '^401 .*unauthorized'
 
   # Ein Job für alles rund um das Frontend: eine Installation von Node und Playwright statt
   # zwei (vorher «Frontend» und «End-to-End (echtes Backend)»).

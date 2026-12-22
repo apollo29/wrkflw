@@ -616,4 +616,51 @@ describe('<wf-editor>', () => {
     expect(has('[data-save]')).toBe(false);
     expect($<HTMLAnchorElement>('a').getAttribute('href')).toBe('/alle');
   });
+
+  it('schickt offene Änderungen nie an eine andere API und sagt, dass sie weg sind', async () => {
+    await mount();
+    await set('definition-name', 'Hier geändert');
+    const other = fakeApi();
+    el.config = { api: other as unknown as WfElementsApi };
+    await settle();
+    expect($('[data-discarded]').textContent).toContain('verworfen');
+    expect($('#definition-name')).not.toHaveProperty('value', 'Hier geändert');
+    expect(el.dirty).toBe(false);
+    await set('definition-status', 'draft');
+    expect(await el.save()).toBe(true);
+    expect(other.saveDefinition.mock.lastCall![1].name).not.toBe('Hier geändert');
+    expect(api.saveDefinition).not.toHaveBeenCalled();
+  });
+
+  it('behält offene Änderungen, wenn sich nur Texte ändern', async () => {
+    await mount();
+    await set('definition-name', 'Offen');
+    el.config = { ...el.config, messages: { 'action.save': 'Sichern' } };
+    await settle();
+    expect($('#definition-name')).toHaveProperty('value', 'Offen');
+    expect(has('[data-discarded]')).toBe(false);
+  });
+
+  it('lässt einen Wechsel auf das laufende Speichern warten, ohne «Verwerfen» anzubieten', async () => {
+    await mount({});
+    await set('definition-id', 'frisch');
+    await click('.add-step[data-kind=interactive]');
+    await set('definition-status', 'draft');
+    const answer = api.saveDefinition.getMockImplementation()!;
+    let done!: () => void;
+    api.saveDefinition.mockImplementationOnce(
+      (...args) => new Promise((resolve) => (done = () => resolve(answer(...args)))),
+    );
+    const saving = el.save();
+    await settle();
+    el.definitionId = 'alles';
+    await settle();
+    expect(has('dialog')).toBe(false);
+    done();
+    expect(await saving).toBe(true);
+    await settle();
+    // Der Host hat gewählt; die neue ID drängt sich nicht dazwischen.
+    expect(el.definitionId).toBe('alles');
+    expect(api.definition).toHaveBeenLastCalledWith('alles', expect.anything());
+  });
 });

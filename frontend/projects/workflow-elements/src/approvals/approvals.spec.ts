@@ -358,4 +358,24 @@ describe('<wf-approvals>', () => {
     await settle();
     expect(el.renderRoot.querySelectorAll('li').length).toBe(1);
   });
+
+  it('zeigt nach einem Wechsel der API nichts mehr von der vorigen', async () => {
+    const api = fakeApi();
+    await mount(api);
+    api.approvals.mockReturnValue(new Promise(() => undefined));
+    el.apiBase = '/andere';
+    await settle();
+    expect(el.renderRoot.querySelector('li')).toBeNull();
+
+    const detail = document.createElement('wf-approval');
+    detail.setAttribute('approval-id', '7');
+    detail.config = { api };
+    document.body.append(detail);
+    await settle();
+    expect(detail.renderRoot.querySelector('[data-decision]')).not.toBeNull();
+    api.approval.mockReturnValue(new Promise(() => undefined));
+    detail.apiBase = '/andere';
+    await settle();
+    expect(detail.renderRoot.querySelector('[data-decision]')).toBeNull();
+  });
 });

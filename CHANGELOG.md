@@ -76,6 +76,13 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   `wrkflw:run`, `wrkflw:migrate` und `wrkflw:rotate-secrets` samt Scheduler, Mails über die Queue und
   Zugangsdaten mit dem `APP_KEY` mit. `start()` in einer offenen Transaktion der App läuft erst nach dem
   Commit; Ereignisse, Entscheide und Abbrüche lehnt die Engine dort ab. Anleitung: `docs/laravel.md`.
+- **Laravel-Integration, API und Rechte (#46, ADR 20):** Die REST-API liegt unter `/wrkflw/api`. Rechte setzt
+  die App mit den Gates `wrkflw.admin`, `wrkflw.start`, `wrkflw.view` und `wrkflw.continue`. Ohne Regel ist die
+  Verwaltung und jeder Start gesperrt; einen Durchlauf sieht und bearbeitet nur, wer ihn gestartet hat, andere
+  bekommen 404.
+- **Wer hat gestartet (#46):** `WorkflowEngine::start()` und `prepareStart()` nehmen `startedBy`,
+  `WorkflowInstance::startedBy()` nennt die Actor-ID. Die REST-API setzt sie selbst. `WorkflowApi` nimmt eine
+  Funktion `report` für Fehler, die zu 500 werden.
 - **Start in zwei Teilen (#46):** `WorkflowEngine::prepareStart()` legt einen Durchlauf an, ohne eine
   Aktion auszuführen; `continueStart()` lässt ihn nach dem Commit laufen. So kann eine Host-App in ihrer
   eigenen Transaktion starten, ohne dass Mails vor dem Commit hinausgehen. `start()` bleibt unverändert.
@@ -146,6 +153,11 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 - **Datenquellen, Fehler behoben (#76):** Wer in ein neues Feld «id2» tippte, verschob damit das ID-Feld des
   Modells. Lassen sich die Modelle nicht laden, macht Speichern aus Zahlen in Trigger-Bedingungen keinen Text
   mehr. Fehlt der Startkontext, steht das da, statt «erwartet keine Eingaben».
+- **Wechsel der API bei offenen Eingaben (#76):** Zeigt ein Element auf eine andere API (`api-base`, `config`),
+  verwirft es offene Eingaben mit einem Hinweis. Bisher schickte «Speichern» sie an die neue und konnte dort einen
+  gleichnamigen Eintrag ersetzen. Neuer Text `state.discarded`.
+- **Wechsel während des Speicherns (#76):** Er wartet auf das Ergebnis. Bisher bot die Rückfrage «Verwerfen» an,
+  gespeichert wurde trotzdem. `save()` während eines laufenden Speicherns liefert dessen Ergebnis.
 - **Composer-Paket (#45):** ohne `backend/demo`; die Demo startet nur im Repository.
 - **Demo ohne Framework (#45):** `backend/demo/host`, eine kleine Host-App mit allen Web Components,
   CSRF-Schutz, strenger Content-Security-Policy und Rechten je Route. Der Seed bringt den Ablauf `spesen`

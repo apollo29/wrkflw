@@ -72,7 +72,8 @@ async function serve(
   const saved: Record<string, any>[] = [];
   const requested: string[] = [];
   page.on('console', (m) => {
-    if (m.type() === 'error') {
+    // «zweiter» gibt es hier nicht; den 404 dazu meldet der Browser selbst.
+    if (m.type() === 'error' && m.location().url !== `${HOST}/api/workflows/zweiter`) {
       errors.push(m.text());
     }
   });
@@ -304,8 +305,7 @@ test.describe('Editor ohne Framework', () => {
     await expectAbortOnTurbo(page, '**/api/workflows/zweiter', () =>
       page.locator('wf-editor').evaluate((e: any) => void (e.definitionId = 'zweiter')),
     );
-    // Das neue Element lädt «zweiter»; diesen Workflow kennt der Host hier nicht.
-    expect(errors.filter((e) => !e.includes('404'))).toEqual([]);
+    expect(errors).toEqual([]);
   });
 
   test('320 px: nichts ragt hinaus, Ziele sind gross genug', async ({ page }) => {
