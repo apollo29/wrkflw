@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { render } from 'lit';
-import { pageTemplate, sanitizePage } from './page-template';
+import { ALLOWED_ATTR, ALLOWED_TAGS, pageTemplate, sanitizePage } from './page-template';
 
 const SRC = import.meta.dirname;
 
@@ -50,6 +50,19 @@ describe('Seitenvorlage', () => {
     ]) {
       expect(sanitizePage(markup)).toBe(markup);
     }
+  });
+
+  it('erlaubt dasselbe wie die Vorgabe für Formulare ohne JavaScript', () => {
+    const php = readFileSync(
+      join(SRC, '../../../../backend/src/Form/HtmlSanitizerInterface.php'),
+      'utf8',
+    );
+    const list = (name: string): string[] =>
+      [...(new RegExp(`${name} = \\[([^\\]]+)`).exec(php)?.[1] ?? '').matchAll(/'(\w+)'/g)].map(
+        ([, value]) => value,
+      );
+    expect(list('ALLOWED_ELEMENTS')).toEqual(ALLOWED_TAGS);
+    expect(list('ALLOWED_ATTRIBUTES')).toEqual(ALLOWED_ATTR);
   });
 
   it('ist die einzige Stelle, die HTML einsetzt (ADR 19)', () => {

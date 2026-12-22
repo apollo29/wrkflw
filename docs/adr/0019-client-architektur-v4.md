@@ -101,7 +101,10 @@ Teil 5 geht je Komponente: zuerst der Runner, dann Übersicht und Vorlagen, zule
 - Texte aus Definitionen, Kontext und Eingaben gehen nur als Text in Templates.
 - Einzige Stelle mit HTML ist die Seitenvorlage (`ui.template`). Angular bereinigt sie heute
   selbst, Lit nicht. Platzhalterwerte werden escapt, danach geht das Ergebnis durch DOMPurify.
-  Ein Test lässt `unsafeHTML` an keiner anderen Stelle zu.
+  Ein Test lässt `unsafeHTML` an keiner anderen Stelle zu. Erlaubt sind Text, Gliederung, Tabellen, Bilder
+  und Links, aber kein `class`: Im Shadow DOM gälten die Klassen des Runners, eine Vorlage könnte also
+  Meldungen und Knöpfe nachahmen oder Text verstecken. Für PHP steht dieselbe Liste in
+  `HtmlSanitizerInterface`.
 - Die Vorschau in `<wf-templates>` zeigt den Inhalt einer Vorlage unverändert, aber in einem
   `iframe` mit `sandbox` ohne `allow-scripts`; darin läuft nichts.
 - Heikle Felder zeigt die Oberfläche als verborgen. Den Wert bekommt sie gar nicht erst (ADR 18).

@@ -348,11 +348,17 @@ Was die Host-App prüfen muss, wenn sie `<wf-workflow-runner>` verwendet:
   einmal je Ende, nicht bei jedem Aktualisieren.
 - **Seitenvorlagen:** Statt Angular bereinigt DOMPurify, mit engerer Liste. Text, Gliederung (auch
   `section`, `dl`, `details`), Tabellen, Bilder, Links, `align` und `bgcolor` bleiben. Es entfallen
-  `class`, `video`, `audio`, `picture` und Bereiche wie `header`, `nav` und `main`; ihr Text bleibt stehen.
-  `style` und Formularfelder waren schon bisher nicht erlaubt. Vorlagen damit vor dem Umstieg im
-  Runner ansehen.
+  `class` (es könnte Meldungen und Knöpfe nachahmen), `video`, `audio`,
+  `picture` und Bereiche wie `header`, `nav` und `main`; ihr Text bleibt stehen. `style` und
+  Formularfelder waren schon bisher nicht erlaubt. Vorlagen damit vor dem Umstieg im Runner ansehen.
 - **Trusted Types:** Wer `require-trusted-types-for 'script'` setzt, ergänzt `lit-html` und `dompurify`:
-  `trusted-types angular lit-html dompurify`. Sonst lädt der Runner nicht. Mehrere Bundles der Web
-  Components auf einer Seite brauchen zusätzlich `'allow-duplicates'`.
+  sonst lädt der Runner nicht. Mehrere Bundles der Web Components auf einer Seite brauchen zusätzlich
+  `'allow-duplicates'`. Beispiel (Nonce je Antwort neu):
+
+  ```
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'nonce-…';
+    require-trusted-types-for 'script'; trusted-types angular lit-html dompurify
+  ```
+
 - **Bedienung:** Die Eingabetaste sendet das erste Ereignis, wie in einem gewöhnlichen Formular.
 - **Server-Rendering:** Auf dem Server steht nur der Ladetext; der Runner startet im Browser.

@@ -367,6 +367,46 @@ describe('WfWorkflowRunner', () => {
     expect(view.el.querySelector('[part="banner"]')).toBeNull();
   });
 
+  it('hält zwei Runner mit verschiedener API auf einer Seite auseinander', async () => {
+    const area = (apiBaseUrl: string, apiKey: string) => [
+      WorkflowApi,
+      { provide: WF_CONFIG, useValue: resolveConfig({ apiBaseUrl, apiKey }) },
+    ];
+    @Component({
+      selector: 'test-one',
+      imports: [WfWorkflowRunner],
+      changeDetection: ChangeDetectionStrategy.OnPush,
+      providers: area('/eins', 'a'),
+      template: '<wf-workflow-runner instanceId="i-1" />',
+    })
+    class One {}
+    @Component({
+      selector: 'test-two',
+      imports: [WfWorkflowRunner],
+      changeDetection: ChangeDetectionStrategy.OnPush,
+      providers: area('/zwei', 'b'),
+      template: '<wf-workflow-runner instanceId="i-1" />',
+    })
+    class Two {}
+    @Component({
+      imports: [One, Two],
+      changeDetection: ChangeDetectionStrategy.OnPush,
+      template: '<test-one /><test-two />',
+    })
+    class Both {}
+    setup();
+    const fixture = TestBed.createComponent(Both);
+    await settle(fixture);
+    for (const [base, token] of [
+      ['/eins', 'a'],
+      ['/zwei', 'b'],
+    ]) {
+      const { request } = http.expectOne(`${base}/instances/i-1/current-step`);
+      expect(request.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    }
+    http.verify();
+  });
+
   it('nimmt Einstellungen einer Route oder Komponente vor denen der Anwendung', async () => {
     @Component({
       imports: [WfWorkflowRunner],

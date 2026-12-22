@@ -6,14 +6,16 @@ import type { JsonObject } from '../../workflow-client/src/lib/api/models';
 import { renderTemplate } from '../../workflow-client/src/lib/runner/runner-model';
 
 /**
- * Was in einer Seitenvorlage erlaubt ist: Text und seine Gliederung, Tabellen, Bilder und Links. Kein `style`,
- * kein `class`, keine Formulare: Eine Vorlage soll die Bedienung nicht nachahmen können.
+ * Was in einer Seitenvorlage erlaubt ist: Text und seine Gliederung, Tabellen, Bilder und Links.
+ * Kein `style` und keine Formulare, und auch kein `class`: Im Shadow DOM träfen die Klassen des
+ * Runners (`banner`, `primary`, `sr-only`), eine Vorlage könnte damit Meldungen und Knöpfe nachahmen.
+ * Dieselbe Liste steht für PHP in `HtmlSanitizerInterface`; ein Test hält beide gleich.
  */
-const ALLOWED_TAGS =
+export const ALLOWED_TAGS =
   'a abbr address article aside b bdi bdo blockquote br caption center cite code col colgroup dd del details dfn div dl dt em figcaption figure h1 h2 h3 h4 h5 h6 hr i img ins kbd li mark ol p pre q s samp section small span strike strong sub summary sup table tbody td tfoot th thead time tr tt u ul var'.split(
     ' ',
   );
-const ALLOWED_ATTR =
+export const ALLOWED_ATTR =
   'href src alt title width height colspan rowspan scope lang dir start target rel align valign bgcolor border cellpadding cellspacing datetime open'.split(
     ' ',
   );

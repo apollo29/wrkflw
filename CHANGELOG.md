@@ -54,6 +54,8 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 - **Öffentliche API des Clients (#45):** `npm run api:check` vergleicht Exporte, Selektoren, Ein- und
   Ausgaben, Routen und CSS-Variablen mit `public-api.txt`, auch in der CI.
 - **`<wf-runner>` (#45):** Methoden `send()`, `back()` und `focus()`.
+- **Seitenvorlagen (#45):** `HtmlSanitizerInterface` nennt die erlaubten Elemente und Attribute, dieselben
+  wie in `<wf-runner>`.
 - **Freigaben (#50, ADR 18):** Schrittart `approval` mit Rolle und Frist, in höchstens zwei
   Stufen (einstellbar am `DefinitionValidator`). `WorkflowEngine::approve()` und `reject()`
   sperren den Durchlauf, sind bei Doppelklick ohne Wirkung und setzen Rolle und
