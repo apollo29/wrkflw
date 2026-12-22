@@ -318,6 +318,11 @@ jobs:
         if: needs.scope.outputs.frontend == 'true'
         run: npx ng build workflow-client
 
+      # #45: Export, Selektor, Eingabe oder CSS-Variable verschwindet nicht unbemerkt.
+      - name: Öffentliche API des Clients
+        if: needs.scope.outputs.frontend == 'true'
+        run: npm run api:check
+
       - name: Build Elemente (Web Components)
         if: needs.scope.outputs.frontend == 'true'
         run: npm run build:elements

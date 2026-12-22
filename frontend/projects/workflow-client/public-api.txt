@@ -1,0 +1,2465 @@
+# Öffentliche API von @apollo29/workflow-client, erzeugt mit `npm run api:update`
+
+## Exporte
+
+const ADDABLE_KINDS: readonly StepKind[];
+
+const API_VERSION = 3;
+
+const AUTH_TYPES: readonly AuthType[];
+
+interface ActionInfo {
+    readonly key: string;
+    readonly label: string;
+    readonly fields: readonly {
+        readonly name: string;
+        readonly label: string;
+        readonly type: string;
+    }[];
+}
+
+interface ApiEndpointInfo extends RestEndpoint {
+    readonly connectionName: string;
+}
+
+interface ApiErrorBody {
+    readonly error: {
+        readonly code: string;
+        readonly message: string;
+        readonly details?: {
+            readonly fields?: Readonly<Record<string, readonly string[]>>;
+            readonly missing?: readonly string[];
+            readonly errors?: readonly ValidationError[];
+        } & JsonObject;
+    };
+}
+
+interface AuditEntry {
+    readonly at: string;
+    readonly actor: {
+        readonly id: string;
+        readonly name: string;
+    };
+    readonly action: string;
+    readonly objectType: string;
+    readonly objectId: string;
+    readonly detail: JsonObject;
+}
+
+type AuthType = 'api_key' | 'basic' | 'bearer' | 'none';
+
+const BODY_METHODS: readonly string[];
+
+const CLIENT_VERSION = string;
+
+interface Capabilities {
+    readonly dataSources: boolean;
+    readonly apiEndpoints?: boolean;
+    readonly publications?: boolean;
+}
+
+type CheckCode = 'action_missing' | 'action_unknown' | 'api_endpoint_missing' | 'api_param_missing' | 'api_required_unmapped' | 'api_unknown_field' | 'file_without_handler' | 'id_missing' | 'interactive_without_event' | 'otp_field_missing' | 'otp_request_missing' | 'otp_table_missing' | 'start_step_missing' | 'target_unknown' | 'workflow_input_missing';
+
+interface CheckContext {
+    hasAction(key: string): boolean;
+    startInputs?(workflowId: string): readonly StructureInput[];
+    endpoint?(name: string): ApiEndpointInfo | undefined;
+}
+
+const Column: Node<any, any>;
+
+const Columns: Node<any, any>;
+
+interface ConditionDraft {
+    field: string;
+    operator: string;
+    value: string;
+}
+
+type ConditionOp = '!=' | '<' | '<=' | '==' | '>' | '>=';
+
+interface Connection {
+    readonly id: string;
+    readonly name: string;
+    readonly baseUrl: string;
+    readonly authType: AuthType;
+    readonly authHeader: string | null;
+    readonly secretStored: boolean;
+}
+
+interface ConnectionDraft {
+    id: string;
+    name: string;
+    baseUrl: string;
+    authType: AuthType;
+    authHeader: string;
+    secret: string;
+    user: string;
+    password: string;
+}
+
+interface ConnectionInput {
+    readonly id?: string;
+    readonly name: string;
+    readonly baseUrl: string;
+    readonly authType: AuthType;
+    readonly authHeader?: string;
+    readonly secret?: string;
+}
+
+interface ConnectionTest {
+    readonly ok: boolean;
+    readonly status: number | null;
+    readonly durationMs: number;
+    readonly message: string | null;
+}
+
+interface ContextVariable {
+    readonly name: string;
+    readonly origin: VariableOrigin;
+}
+
+interface CurrentStep {
+    readonly instanceId: string;
+    readonly status: InstanceStatus;
+    readonly step: string;
+    readonly type: StepType;
+    readonly interactive: boolean;
+    readonly finished: boolean;
+    readonly ui: JsonObject;
+    readonly events: readonly StepEvent[];
+    readonly canGoBack: boolean;
+    readonly context: JsonObject;
+}
+
+type DefinitionStatus = 'active' | 'draft' | 'inactive';
+
+interface DefinitionStructure {
+    readonly startStep: string;
+    readonly steps: readonly {
+        readonly name: string;
+        readonly kind: string;
+        readonly transitions: readonly StructureTransition[];
+    }[];
+    readonly inputs?: readonly StructureInput[];
+}
+
+interface DefinitionSummary {
+    readonly id: string;
+    readonly name: string;
+    readonly version: number;
+    readonly status: DefinitionStatus;
+    readonly updatedAt: string;
+    readonly runningInstances: number;
+    readonly totalInstances: number;
+    readonly olderVersions: number;
+    readonly structure: DefinitionStructure | null;
+    readonly olderRunning?: readonly {
+        readonly version: number;
+        readonly running: number;
+    }[];
+}
+
+interface DefinitionVersion {
+    readonly id: string;
+    readonly version: number;
+    readonly status: DefinitionStatus;
+    readonly readOnly: boolean;
+    readonly updatedAt: string;
+    readonly revision?: string;
+    readonly definition: JsonObject;
+}
+
+const EMAIL_BUTTON_STYLE = "display:inline-block;padding:12px 22px;background:#4338ca;color:#ffffff;border-radius:6px;text-decoration:none;font-weight:600;";
+
+const EMAIL_CELL_STYLE = "border:1px solid #d4d4d9;padding:8px 10px;vertical-align:top;text-align:left;";
+
+const EMAIL_HEADER_BG = "background:#f4f4f5;";
+
+const EMAIL_TABLE_STYLE = "width:100%;border-collapse:collapse;";
+
+const ENDPOINT_METHODS: readonly [
+    "GET",
+    "POST",
+    "PUT",
+    "PATCH",
+    "DELETE"
+];
+
+const ENDPOINT_NAME_PATTERN: RegExp;
+
+interface EditorCatalogs {
+    readonly actions: readonly ActionInfo[];
+    readonly models: readonly ModelInfo[];
+    readonly writableModels: readonly ModelInfo[];
+    readonly uploadHandlers: readonly UploadHandler[];
+    readonly templates: readonly TemplateSummary[];
+    readonly definitions: readonly DefinitionSummary[];
+    readonly endpoints: readonly ApiEndpointInfo[];
+}
+
+interface EditorCondition {
+    field: string;
+    op: ConditionOp;
+    value: string;
+}
+
+interface EditorField {
+    name: string;
+    label: string;
+    type: string;
+    handler?: string;
+    required?: boolean;
+    sensitive?: boolean;
+    options?: unknown;
+    extra?: Extra;
+}
+
+interface EditorInput {
+    name: string;
+    label: string;
+    required: boolean;
+    beispiel: string;
+    extra?: Extra;
+}
+
+interface EditorIssue {
+    readonly step: string | null;
+    readonly message: string;
+    readonly severity: 'error' | 'hint';
+    readonly code: string;
+    readonly transition?: number;
+    readonly field?: number;
+}
+
+interface EditorMessage {
+    readonly tone: 'error' | 'ok';
+    readonly text: string;
+}
+
+interface EditorModel {
+    id: string;
+    name: string;
+    startStep: string;
+    inputs: EditorInput[];
+    steps: EditorStep[];
+    extra?: Extra;
+}
+
+interface EditorStep {
+    name: string;
+    type: StepType;
+    action: string | null;
+    config: Record<string, unknown>;
+    title: string;
+    description: string;
+    fields: EditorField[];
+    pageTemplateId: string;
+    backAllowed: boolean;
+    publicVisible: boolean | null;
+    sensitiveKeys: string[];
+    delaySeconds: number | null;
+    actionOn: string[] | null;
+    role?: string;
+    dueDays?: number;
+    until?: string;
+    keepUi?: boolean;
+    uiExtra?: Extra;
+    extra?: Extra;
+    transitions: EditorTransition[];
+}
+
+class EditorStore
+  add(kind: StepKind): void;
+  applyJson(): boolean;
+  constructor();
+  endpoint(name: string): ApiEndpointInfo | undefined;
+  load(id: string, version?: number): Promise<void>;
+  newWorkflow(): Promise<void>;
+  readonly busy: import("@angular/core").WritableSignal<boolean>;
+  readonly canSave: import("@angular/core").Signal<boolean>;
+  readonly catalogs: import("@angular/core").WritableSignal<EditorCatalogs>;
+  readonly dirty: import("@angular/core").Signal<boolean>;
+  readonly errors: import("@angular/core").Signal<EditorIssue[]>;
+  readonly isNew: import("@angular/core").Signal<boolean>;
+  readonly issues: import("@angular/core").Signal<EditorIssue[]>;
+  readonly jsonText: import("@angular/core").WritableSignal<string>;
+  readonly loadError: import("@angular/core").WritableSignal<string | null>;
+  readonly loading: import("@angular/core").WritableSignal<boolean>;
+  readonly message: import("@angular/core").WritableSignal<EditorMessage | null>;
+  readonly model: import("@angular/core").WritableSignal<EditorModel>;
+  readonly order: import("@angular/core").Signal<string[]>;
+  readonly readOnly: import("@angular/core").WritableSignal<boolean>;
+  readonly sections: import("@angular/core").Signal<import("@apollo29/workflow-client").FlowSection[]>;
+  readonly selected: import("@angular/core").WritableSignal<string | null>;
+  readonly selectedStep: import("@angular/core").Signal<EditorStep | null>;
+  readonly serverErrors: import("@angular/core").WritableSignal<readonly ValidationError[]>;
+  readonly status: import("@angular/core").WritableSignal<DefinitionStatus>;
+  readonly steps: import("@angular/core").Signal<EditorStep[]>;
+  readonly stepsWithErrors: import("@angular/core").Signal<Set<string>>;
+  readonly unreachable: import("@angular/core").Signal<Set<string>>;
+  readonly variables: import("@angular/core").Signal<import("@apollo29/workflow-client").ContextVariable[]>;
+  readonly version: import("@angular/core").WritableSignal<number | null>;
+  readonly view: import("@angular/core").WritableSignal<EditorView>;
+  remove(name: string): void;
+  rename(from: string, to: string): string | null;
+  save(): Promise<boolean>;
+  select(name: string | null): void;
+  setKind(name: string, kind: StepKind): void;
+  setStatus(status: DefinitionStatus): void;
+  setView(view: EditorView): void;
+  update(change: (model: EditorModel) => EditorModel): void;
+  updateStep(name: string, change: (step: EditorStep) => EditorStep): void;
+
+interface EditorTransition {
+    to: string;
+    event: string | null;
+    mode: 'assistant' | 'else' | 'raw';
+    condition: EditorCondition;
+    raw: string;
+    label: string;
+    skipRequired?: boolean;
+    extra?: Extra;
+}
+
+type EditorView = 'json' | 'visual';
+
+const EmailButton: Node<any, any>;
+
+const EmailImage: Node<import("@tiptap/extension-image").ImageOptions, any>;
+
+interface EndpointDraft {
+    name: string;
+    label: string;
+    connection: string;
+    method: string;
+    path: string;
+    schema: string;
+    responseFields: {
+        name: string;
+        path: string;
+    }[];
+}
+
+type Extra = Readonly<Record<string, unknown>>;
+
+const FIELD_NAME_PATTERN: RegExp;
+
+const FIELD_PATH_PATTERN: RegExp;
+
+const FIELD_TYPES: readonly FieldType[];
+
+interface FieldDraft {
+    name: string;
+    label: string;
+    type: FieldType;
+    path: string;
+    writable: boolean;
+}
+
+interface FieldOption {
+    readonly value: string;
+    readonly label: string;
+}
+
+type FieldType = 'bool' | 'date' | 'datetime' | 'number' | 'text';
+
+interface FlowLane {
+    readonly label: LaneLabel;
+    readonly steps: readonly string[];
+}
+
+type FlowSection = {
+    readonly kind: 'chain';
+    readonly steps: readonly string[];
+} | {
+    readonly kind: 'fork';
+    readonly prev: string | null;
+    readonly from: string;
+    readonly lanes: readonly FlowLane[];
+    readonly merge: string | null;
+    readonly tail: readonly string[];
+    readonly continues: boolean;
+} | {
+    readonly kind: 'unreachable';
+    readonly steps: readonly string[];
+};
+
+type FormErrors = Record<string, string>;
+
+interface HistoryEntry {
+    readonly kind: string;
+    readonly step: string | null;
+    readonly detail: JsonObject;
+    readonly at: string;
+}
+
+interface HistoryLine {
+    readonly at: string;
+    readonly text: string;
+    readonly error: boolean;
+}
+
+const INSTANCE_PAGE_SIZE = 50;
+
+interface Instance extends InstanceBrief {
+    readonly definitionId: string;
+    readonly definitionVersion: number;
+    readonly subjectType: string | null;
+    readonly subjectId: string | null;
+    readonly wakeAt: string | null;
+    readonly context: JsonObject;
+    readonly lastError: string | null;
+}
+
+interface InstanceBrief {
+    readonly id: string;
+    readonly status: InstanceStatus;
+    readonly currentStep: string;
+}
+
+interface InstanceFilter {
+    readonly status?: InstanceStatus;
+    readonly definition?: string;
+    readonly subjectType?: string;
+    readonly subjectId?: string;
+    readonly limit?: number;
+    readonly offset?: number;
+}
+
+interface InstanceList {
+    readonly instances: readonly InstanceSummary[];
+    readonly counts: Readonly<Record<InstanceStatus, number>>;
+}
+
+type InstanceStatus = 'cancelled' | 'completed' | 'failed' | 'rejected' | 'running' | 'waiting_event' | 'waiting_timer';
+
+interface InstanceSummary {
+    readonly id: string;
+    readonly definitionId: string;
+    readonly definitionVersion: number;
+    readonly definitionName: string;
+    readonly currentStep: string;
+    readonly status: InstanceStatus;
+    readonly subjectType: string | null;
+    readonly subjectId: string | null;
+    readonly wakeAt: string | null;
+    readonly lastError: string | null;
+    readonly createdAt: string;
+    readonly updatedAt: string;
+}
+
+type JsonObject = Record<string, unknown>;
+
+const KIND_ACTIONS: readonly string[];
+
+const LANE_H = 56;
+
+type LaneLabel = {
+    readonly kind: 'condition';
+    readonly text: string;
+} | {
+    readonly kind: 'button';
+    readonly text: string;
+} | {
+    readonly kind: 'else';
+    readonly text: '';
+};
+
+interface LocalCheck {
+    readonly code: CheckCode;
+    readonly step: string | null;
+    readonly transition?: number;
+    readonly field?: number;
+    readonly severity: 'error' | 'hint';
+}
+
+const MESSAGES_DE: {
+    readonly 'app.title': string;
+    readonly 'nav.label': string;
+    readonly 'nav.workflows': string;
+    readonly 'nav.instances': string;
+    readonly 'nav.templates': string;
+    readonly 'nav.dataSources': string;
+    readonly 'nav.publications': string;
+    readonly 'nav.backToWorkflows': string;
+    readonly 'page.placeholder': string;
+    readonly 'instances.label': string;
+    readonly 'instances.filter': string;
+    readonly 'instances.filter.all': string;
+    readonly 'instances.col.workflow': string;
+    readonly 'instances.col.subject': string;
+    readonly 'instances.col.step': string;
+    readonly 'instances.col.status': string;
+    readonly 'instances.col.next': string;
+    readonly 'instances.col.updated': string;
+    readonly 'instances.col.history': string;
+    readonly 'instances.history': string;
+    readonly 'instances.history.title': string;
+    readonly 'instances.history.loading': string;
+    readonly 'instances.history.empty': string;
+    readonly 'instances.more': string;
+    readonly 'instances.empty': string;
+    readonly 'instances.emptyFiltered': string;
+    readonly 'instances.footer': string;
+    readonly 'instances.cancel': string;
+    readonly 'instances.cancel.title': string;
+    readonly 'instances.cancel.text': string;
+    readonly 'instances.cancel.confirm': string;
+    readonly 'instances.cancel.keep': string;
+    readonly 'instances.cancelled': string;
+    readonly 'publications.label': string;
+    readonly 'publications.unavailable': string;
+    readonly 'publications.unavailable.hint': string;
+    readonly 'publications.empty': string;
+    readonly 'publications.new': string;
+    readonly 'publications.none': string;
+    readonly 'publications.starts': string;
+    readonly 'publications.status.active': string;
+    readonly 'publications.status.off': string;
+    readonly 'publications.status.expired': string;
+    readonly 'publications.form': string;
+    readonly 'publications.name': string;
+    readonly 'publications.name.hint': string;
+    readonly 'publications.name.invalid': string;
+    readonly 'publications.name.taken': string;
+    readonly 'publications.workflow': string;
+    readonly 'publications.workflow.choose': string;
+    readonly 'publications.workflow.missing': string;
+    readonly 'publications.title': string;
+    readonly 'publications.title.hint': string;
+    readonly 'publications.description': string;
+    readonly 'publications.active': string;
+    readonly 'publications.validUntil': string;
+    readonly 'publications.validUntil.hint': string;
+    readonly 'publications.validUntil.invalid': string;
+    readonly 'publications.inputs': string;
+    readonly 'publications.inputs.input': string;
+    readonly 'publications.inputs.fixed': string;
+    readonly 'publications.inputs.fromUrl': string;
+    readonly 'publications.inputs.required': string;
+    readonly 'publications.inputs.none': string;
+    readonly 'publications.inputs.uncovered': string;
+    readonly 'publications.url': string;
+    readonly 'publications.url.pending': string;
+    readonly 'publications.url.copy': string;
+    readonly 'publications.url.copied': string;
+    readonly 'publications.url.example': string;
+    readonly 'publications.writes': string;
+    readonly 'publications.saved': string;
+    readonly 'publications.deleted': string;
+    readonly 'publications.delete.title': string;
+    readonly 'publications.delete.text': string;
+    readonly 'publications.switch.text': string;
+    readonly 'sources.area': string;
+    readonly 'sources.area.connections': string;
+    readonly 'sources.area.models': string;
+    readonly 'sources.area.endpoints': string;
+    readonly 'sources.area.triggers': string;
+    readonly 'sources.none': string;
+    readonly 'sources.unavailable': string;
+    readonly 'sources.unavailable.hint': string;
+    readonly 'sources.id': string;
+    readonly 'sources.id.fixed': string;
+    readonly 'sources.id.invalid': string;
+    readonly 'sources.name': string;
+    readonly 'sources.name.missing': string;
+    readonly 'sources.saved': string;
+    readonly 'sources.deleted': string;
+    readonly 'sources.deleteLocked': string;
+    readonly 'sources.delete.title': string;
+    readonly 'sources.delete.text': string;
+    readonly 'sources.switch.text': string;
+    readonly 'sources.remove': string;
+    readonly 'sources.removeItem': string;
+    readonly 'sources.removeLocked': string;
+    readonly 'sources.connection.label': string;
+    readonly 'sources.connection.new': string;
+    readonly 'sources.connection.empty': string;
+    readonly 'sources.connection.baseUrl': string;
+    readonly 'sources.connection.baseUrl.hint': string;
+    readonly 'sources.connection.https': string;
+    readonly 'sources.connection.auth': string;
+    readonly 'sources.connection.auth.none': string;
+    readonly 'sources.connection.auth.bearer': string;
+    readonly 'sources.connection.auth.api_key': string;
+    readonly 'sources.connection.auth.basic': string;
+    readonly 'sources.connection.header': string;
+    readonly 'sources.connection.headerName': string;
+    readonly 'sources.connection.secret.bearer': string;
+    readonly 'sources.connection.secret.api_key': string;
+    readonly 'sources.connection.secret.basic': string;
+    readonly 'sources.connection.user': string;
+    readonly 'sources.connection.password': string;
+    readonly 'sources.connection.stored': string;
+    readonly 'sources.connection.notStored': string;
+    readonly 'sources.connection.replace': string;
+    readonly 'sources.connection.replaceApply': string;
+    readonly 'sources.connection.replaced': string;
+    readonly 'sources.connection.secretHint': string;
+    readonly 'sources.connection.secretMissing': string;
+    readonly 'sources.connection.test': string;
+    readonly 'sources.connection.testResult': string;
+    readonly 'sources.connection.testFailed': string;
+    readonly 'sources.connection.testHint': string;
+    readonly 'sources.connection.usage': string;
+    readonly 'sources.connection.usage.none': string;
+    readonly 'sources.connection.usageEndpoints': string;
+    readonly 'sources.endpoint.empty': string;
+    readonly 'sources.endpoint.new': string;
+    readonly 'sources.endpoint.listHint': string;
+    readonly 'sources.endpoint.label': string;
+    readonly 'sources.endpoint.title': string;
+    readonly 'sources.endpoint.method': string;
+    readonly 'sources.endpoint.path': string;
+    readonly 'sources.endpoint.path.hint': string;
+    readonly 'sources.endpoint.pathParams': string;
+    readonly 'sources.endpoint.pathInvalid': string;
+    readonly 'sources.endpoint.schema': string;
+    readonly 'sources.endpoint.schema.hint': string;
+    readonly 'sources.endpoint.schemaJson': string;
+    readonly 'sources.endpoint.schemaRoot': string;
+    readonly 'sources.endpoint.noBody': string;
+    readonly 'sources.endpoint.response': string;
+    readonly 'sources.endpoint.responseAdd': string;
+    readonly 'sources.endpoint.responseRemove': string;
+    readonly 'sources.endpoint.response.hint': string;
+    readonly 'sources.model.label': string;
+    readonly 'sources.model.new': string;
+    readonly 'sources.model.empty': string;
+    readonly 'sources.model.hostHint': string;
+    readonly 'sources.model.via': string;
+    readonly 'sources.model.title': string;
+    readonly 'sources.model.connectionLabel': string;
+    readonly 'sources.model.connectionChoose': string;
+    readonly 'sources.model.connection': string;
+    readonly 'sources.model.name': string;
+    readonly 'sources.model.operations': string;
+    readonly 'sources.model.op.load': string;
+    readonly 'sources.model.op.find': string;
+    readonly 'sources.model.op.update': string;
+    readonly 'sources.model.op.create': string;
+    readonly 'sources.model.opMethod': string;
+    readonly 'sources.model.opPath': string;
+    readonly 'sources.model.opEmpty': string;
+    readonly 'sources.model.opOff': string;
+    readonly 'sources.model.opHint': string;
+    readonly 'sources.model.idPlaceholder': string;
+    readonly 'sources.model.listPath': string;
+    readonly 'sources.model.listPath.hint': string;
+    readonly 'sources.model.path': string;
+    readonly 'sources.model.subset': string;
+    readonly 'sources.model.subsetKey': string;
+    readonly 'sources.model.subsetValue': string;
+    readonly 'sources.model.subsetAdd': string;
+    readonly 'sources.model.subsetRemove': string;
+    readonly 'sources.model.subset.hint': string;
+    readonly 'sources.model.sample': string;
+    readonly 'sources.model.sampleId': string;
+    readonly 'sources.model.sampleResult': string;
+    readonly 'sources.model.sample.hint': string;
+    readonly 'sources.model.sampleTaken': string;
+    readonly 'sources.model.sampleTake': string;
+    readonly 'sources.model.sampleList': string;
+    readonly 'sources.model.fields': string;
+    readonly 'sources.model.fieldAdd': string;
+    readonly 'sources.model.fieldName': string;
+    readonly 'sources.model.fieldDuplicate': string;
+    readonly 'sources.model.fieldLabel': string;
+    readonly 'sources.model.fieldType': string;
+    readonly 'sources.model.fieldPath': string;
+    readonly 'sources.model.fieldWritable': string;
+    readonly 'sources.model.fieldWritableFor': string;
+    readonly 'sources.model.noFields': string;
+    readonly 'sources.model.idField': string;
+    readonly 'sources.model.idFieldLocked': string;
+    readonly 'sources.model.fieldUsed': string;
+    readonly 'sources.model.fields.hint': string;
+    readonly 'sources.model.usage': string;
+    readonly 'sources.model.usageTriggers': string;
+    readonly 'sources.model.usage.none': string;
+    readonly 'sources.type.text': string;
+    readonly 'sources.type.number': string;
+    readonly 'sources.type.bool': string;
+    readonly 'sources.type.date': string;
+    readonly 'sources.type.datetime': string;
+    readonly 'sources.trigger.label': string;
+    readonly 'sources.trigger.new': string;
+    readonly 'sources.trigger.empty': string;
+    readonly 'sources.trigger.via': string;
+    readonly 'sources.trigger.modelLabel': string;
+    readonly 'sources.trigger.model.hint': string;
+    readonly 'sources.trigger.model': string;
+    readonly 'sources.trigger.workflowLabel': string;
+    readonly 'sources.trigger.workflow.hint': string;
+    readonly 'sources.trigger.workflow': string;
+    readonly 'sources.trigger.choose': string;
+    readonly 'sources.trigger.conditions': string;
+    readonly 'sources.trigger.conditionAdd': string;
+    readonly 'sources.trigger.conditionField': string;
+    readonly 'sources.trigger.conditionOperator': string;
+    readonly 'sources.trigger.conditionValue': string;
+    readonly 'sources.trigger.conditionRemove': string;
+    readonly 'sources.trigger.conditions.hint': string;
+    readonly 'sources.trigger.conditions.none': string;
+    readonly 'sources.trigger.yes': string;
+    readonly 'sources.trigger.no': string;
+    readonly 'sources.trigger.inputs': string;
+    readonly 'sources.trigger.inputs.none': string;
+    readonly 'sources.trigger.inputs.choose': string;
+    readonly 'sources.trigger.required': string;
+    readonly 'sources.trigger.inputField': string;
+    readonly 'sources.trigger.inputNone': string;
+    readonly 'sources.trigger.inputRequired': string;
+    readonly 'sources.trigger.every': string;
+    readonly 'sources.trigger.unit': string;
+    readonly 'sources.trigger.unit.min': string;
+    readonly 'sources.trigger.unit.h': string;
+    readonly 'sources.trigger.interval': string;
+    readonly 'sources.trigger.lockDays': string;
+    readonly 'sources.trigger.lockDays.hint': string;
+    readonly 'sources.trigger.lock': string;
+    readonly 'sources.trigger.status': string;
+    readonly 'sources.trigger.active': string;
+    readonly 'sources.trigger.active.hint': string;
+    readonly 'sources.trigger.check': string;
+    readonly 'sources.trigger.checkResult': string;
+    readonly 'sources.op.eq': string;
+    readonly 'sources.op.ne': string;
+    readonly 'sources.op.lt': string;
+    readonly 'sources.op.le': string;
+    readonly 'sources.op.gt': string;
+    readonly 'sources.op.ge': string;
+    readonly 'sources.op.empty': string;
+    readonly 'sources.op.notEmpty': string;
+    readonly 'sources.audit': string;
+    readonly 'sources.audit.none': string;
+    readonly 'sources.audit.entry': string;
+    readonly 'sources.audit.changed': string;
+    readonly 'sources.audit.created': string;
+    readonly 'sources.audit.updated': string;
+    readonly 'sources.audit.deleted': string;
+    readonly 'sources.audit.secret_replaced': string;
+    readonly 'sources.audit.other': string;
+    readonly 'sources.when.now': string;
+    readonly 'sources.when.minutes': string;
+    readonly 'sources.when.hours': string;
+    readonly 'sources.when.days': string;
+    readonly 'runner.page.back': string;
+    readonly 'runner.page.subject': string;
+    readonly 'instances.edit': string;
+    readonly 'history.start': string;
+    readonly 'history.action': string;
+    readonly 'history.actionTo': string;
+    readonly 'history.transition': string;
+    readonly 'history.wait_event': string;
+    readonly 'history.wait_timer': string;
+    readonly 'history.wait_approval': string;
+    readonly 'history.approved': string;
+    readonly 'history.rejected': string;
+    readonly 'history.wait_subworkflow': string;
+    readonly 'history.subworkflow_done': string;
+    readonly 'history.event': string;
+    readonly 'history.event_duplicate': string;
+    readonly 'history.event_payload_rejected': string;
+    readonly 'history.retry': string;
+    readonly 'history.error': string;
+    readonly 'history.back': string;
+    readonly 'history.cancelled': string;
+    readonly 'history.cancelled_parent': string;
+    readonly 'history.complete': string;
+    readonly 'history.other': string;
+    readonly 'toast.region': string;
+    readonly 'theme.light': string;
+    readonly 'theme.dark': string;
+    readonly 'theme.label': string;
+    readonly 'step.kind.automatic': string;
+    readonly 'step.kind.interactive': string;
+    readonly 'step.kind.timer': string;
+    readonly 'step.kind.workflow': string;
+    readonly 'step.kind.data-check': string;
+    readonly 'step.kind.data-write': string;
+    readonly 'step.kind.api-call': string;
+    readonly 'step.kind.automatic.description': string;
+    readonly 'step.kind.interactive.description': string;
+    readonly 'step.kind.timer.description': string;
+    readonly 'step.kind.workflow.description': string;
+    readonly 'step.kind.data-check.description': string;
+    readonly 'step.kind.data-write.description': string;
+    readonly 'step.kind.api-call.description': string;
+    readonly 'step.kind.otp-request': string;
+    readonly 'step.kind.otp-verify': string;
+    readonly 'step.kind.otp-request.description': string;
+    readonly 'step.kind.otp-verify.description': string;
+    readonly 'editor.id': string;
+    readonly 'editor.id.placeholder': string;
+    readonly 'editor.name': string;
+    readonly 'editor.version.title': string;
+    readonly 'editor.version.new': string;
+    readonly 'editor.status.label': string;
+    readonly 'editor.status.active.hint': string;
+    readonly 'editor.status.draft.hint': string;
+    readonly 'editor.status.inactive.hint': string;
+    readonly 'editor.view.label': string;
+    readonly 'editor.view.visual': string;
+    readonly 'editor.view.json': string;
+    readonly 'editor.readOnly': string;
+    readonly 'editor.loading': string;
+    readonly 'editor.message.saved': string;
+    readonly 'editor.message.idMissing': string;
+    readonly 'editor.message.jsonInvalid': string;
+    readonly 'editor.message.jsonInvalidSwitch': string;
+    readonly 'editor.issues.title': string;
+    readonly 'editor.issues.titleOne': string;
+    readonly 'editor.issues.general': string;
+    readonly 'editor.issues.activeBlocked': string;
+    readonly 'editor.flow.title': string;
+    readonly 'editor.flow.label': string;
+    readonly 'editor.flow.collapse': string;
+    readonly 'editor.flow.expand': string;
+    readonly 'editor.flow.empty': string;
+    readonly 'editor.flow.else': string;
+    readonly 'editor.flow.merge': string;
+    readonly 'editor.flow.button': string;
+    readonly 'editor.flow.unreachable': string;
+    readonly 'editor.side.label': string;
+    readonly 'editor.steps.title': string;
+    readonly 'editor.steps.add': string;
+    readonly 'editor.steps.delete': string;
+    readonly 'editor.steps.start': string;
+    readonly 'editor.steps.unreachable': string;
+    readonly 'editor.step.deleted': string;
+    readonly 'editor.startStep': string;
+    readonly 'editor.inputs.title': string;
+    readonly 'editor.inputs.add': string;
+    readonly 'editor.inputs.name': string;
+    readonly 'editor.inputs.required': string;
+    readonly 'editor.inputs.label': string;
+    readonly 'editor.inputs.example': string;
+    readonly 'editor.inputs.remove': string;
+    readonly 'editor.inputs.empty': string;
+    readonly 'editor.vars.title': string;
+    readonly 'editor.vars.empty': string;
+    readonly 'editor.vars.origin.input': string;
+    readonly 'editor.vars.origin.data-check': string;
+    readonly 'editor.vars.origin.data-write': string;
+    readonly 'editor.vars.origin.otp': string;
+    readonly 'editor.vars.origin.workflow': string;
+    readonly 'editor.vars.origin.api-call': string;
+    readonly 'editor.vars.origin.field': string;
+    readonly 'editor.detail.empty.title': string;
+    readonly 'editor.detail.empty.text': string;
+    readonly 'editor.step.name': string;
+    readonly 'editor.step.nameHint': string;
+    readonly 'editor.step.nameHintStart': string;
+    readonly 'editor.step.nameError.empty': string;
+    readonly 'editor.step.nameError.invalid': string;
+    readonly 'editor.step.nameError.duplicate': string;
+    readonly 'editor.step.kind': string;
+    readonly 'editor.step.public': string;
+    readonly 'editor.step.public.default': string;
+    readonly 'editor.step.public.show': string;
+    readonly 'editor.step.public.hide': string;
+    readonly 'editor.step.template': string;
+    readonly 'editor.step.template.none': string;
+    readonly 'editor.step.template.hint': string;
+    readonly 'editor.step.title': string;
+    readonly 'editor.step.titlePublic': string;
+    readonly 'editor.step.description': string;
+    readonly 'editor.step.sensitive': string;
+    readonly 'editor.step.sensitive.hint': string;
+    readonly 'editor.step.back': string;
+    readonly 'editor.step.back.hint': string;
+    readonly 'editor.step.issues': string;
+    readonly 'editor.fields.title': string;
+    readonly 'editor.fields.add': string;
+    readonly 'editor.fields.name': string;
+    readonly 'editor.fields.label': string;
+    readonly 'editor.fields.type': string;
+    readonly 'editor.fields.remove': string;
+    readonly 'editor.fields.type.text': string;
+    readonly 'editor.fields.type.boolean': string;
+    readonly 'editor.fields.type.file': string;
+    readonly 'editor.fields.type.display': string;
+    readonly 'editor.fields.display.hint': string;
+    readonly 'editor.fields.handler': string;
+    readonly 'editor.fields.handler.none': string;
+    readonly 'editor.fields.handler.missing': string;
+    readonly 'editor.fields.handler.empty': string;
+    readonly 'editor.fields.new.label': string;
+    readonly 'editor.fields.required': string;
+    readonly 'editor.fields.required.hint.boolean': string;
+    readonly 'editor.fields.required.hint': string;
+    readonly 'editor.action': string;
+    readonly 'editor.action.none': string;
+    readonly 'editor.action.empty': string;
+    readonly 'editor.action.templateInline': string;
+    readonly 'editor.action.templateOverrides': string;
+    readonly 'editor.action.yes': string;
+    readonly 'editor.timer.wait': string;
+    readonly 'editor.timer.unit': string;
+    readonly 'editor.timer.minutes': string;
+    readonly 'editor.timer.hours': string;
+    readonly 'editor.timer.days': string;
+    readonly 'editor.workflow.target': string;
+    readonly 'editor.workflow.none': string;
+    readonly 'editor.workflow.wait': string;
+    readonly 'editor.workflow.inputs': string;
+    readonly 'editor.workflow.inputs.none': string;
+    readonly 'editor.workflow.inputs.hint': string;
+    readonly 'editor.workflow.inputs.required': string;
+    readonly 'editor.workflow.inputs.unset': string;
+    readonly 'editor.workflow.inputs.custom': string;
+    readonly 'editor.workflow.inputs.customPlaceholder': string;
+    readonly 'editor.workflow.inputs.inherited': string;
+    readonly 'editor.workflow.inputs.missing': string;
+    readonly 'editor.api.endpoint': string;
+    readonly 'editor.api.endpoint.none': string;
+    readonly 'editor.api.endpoint.empty': string;
+    readonly 'editor.api.endpoint.info': string;
+    readonly 'editor.api.endpoint.unknown': string;
+    readonly 'editor.api.params': string;
+    readonly 'editor.api.query': string;
+    readonly 'editor.api.query.hint': string;
+    readonly 'editor.api.query.add': string;
+    readonly 'editor.api.query.key': string;
+    readonly 'editor.api.query.remove': string;
+    readonly 'editor.api.payload': string;
+    readonly 'editor.api.payload.none': string;
+    readonly 'editor.api.payload.hint': string;
+    readonly 'editor.api.required': string;
+    readonly 'editor.api.unset': string;
+    readonly 'editor.api.custom': string;
+    readonly 'editor.api.customPlaceholder': string;
+    readonly 'editor.api.missing': string;
+    readonly 'editor.api.array.fixed': string;
+    readonly 'editor.api.array.each': string;
+    readonly 'editor.api.array.whole': string;
+    readonly 'editor.api.array.mode': string;
+    readonly 'editor.api.array.source': string;
+    readonly 'editor.api.array.entry': string;
+    readonly 'editor.api.array.add': string;
+    readonly 'editor.api.array.remove': string;
+    readonly 'editor.api.array.itemHint': string;
+    readonly 'editor.api.array.element': string;
+    readonly 'editor.api.preview': string;
+    readonly 'editor.api.preview.hint': string;
+    readonly 'editor.api.as': string;
+    readonly 'editor.api.asHint': string;
+    readonly 'editor.api.unknownFields': string;
+    readonly 'editor.workflow.wait.hint': string;
+    readonly 'editor.data.table': string;
+    readonly 'editor.data.table.none': string;
+    readonly 'editor.data.table.writeHint': string;
+    readonly 'editor.data.table.empty': string;
+    readonly 'editor.data.id': string;
+    readonly 'editor.data.field': string;
+    readonly 'editor.data.field.none': string;
+    readonly 'editor.data.fields': string;
+    readonly 'editor.data.fields.first': string;
+    readonly 'editor.data.fields.hint': string;
+    readonly 'editor.data.as': string;
+    readonly 'editor.data.check.asHint': string;
+    readonly 'editor.data.write.values': string;
+    readonly 'editor.data.write.value': string;
+    readonly 'editor.data.write.valuePlaceholder': string;
+    readonly 'editor.data.write.conditional': string;
+    readonly 'editor.data.write.when': string;
+    readonly 'editor.data.write.else': string;
+    readonly 'editor.data.write.elsePlaceholder': string;
+    readonly 'editor.data.write.elseHint': string;
+    readonly 'editor.data.write.timeHint': string;
+    readonly 'editor.data.write.create': string;
+    readonly 'editor.data.write.createHint': string;
+    readonly 'editor.data.write.asHint': string;
+    readonly 'editor.otp.table.hint': string;
+    readonly 'editor.otp.field': string;
+    readonly 'editor.otp.field.hint': string;
+    readonly 'editor.otp.emailField': string;
+    readonly 'editor.otp.emailField.hint': string;
+    readonly 'editor.otp.inputLabel': string;
+    readonly 'editor.otp.template': string;
+    readonly 'editor.otp.template.none': string;
+    readonly 'editor.otp.template.hint': string;
+    readonly 'editor.otp.minutes': string;
+    readonly 'editor.otp.neutral': string;
+    readonly 'editor.otp.verify.request': string;
+    readonly 'editor.otp.verify.noRequest': string;
+    readonly 'editor.otp.verify.asHint': string;
+    readonly 'editor.otp.attempts': string;
+    readonly 'otp.default.requestTitle': string;
+    readonly 'otp.default.requestDescription': string;
+    readonly 'otp.default.identifierLabel': string;
+    readonly 'otp.default.sendLabel': string;
+    readonly 'otp.default.verifyTitle': string;
+    readonly 'otp.default.verifyDescription': string;
+    readonly 'otp.default.codeLabel': string;
+    readonly 'otp.default.confirmLabel': string;
+    readonly 'otp.default.renewLabel': string;
+    readonly 'editor.transitions.titleInteractive': string;
+    readonly 'editor.transitions.title': string;
+    readonly 'editor.transitions.add': string;
+    readonly 'editor.transitions.id': string;
+    readonly 'editor.transitions.hint': string;
+    readonly 'editor.transitions.hintInteractive': string;
+    readonly 'editor.transitions.empty': string;
+    readonly 'editor.transitions.on': string;
+    readonly 'editor.transitions.event': string;
+    readonly 'editor.transitions.button': string;
+    readonly 'editor.transitions.skipRequired': string;
+    readonly 'editor.transitions.skipRequired.title': string;
+    readonly 'editor.transitions.elseGoto': string;
+    readonly 'editor.transitions.goto': string;
+    readonly 'editor.transitions.target': string;
+    readonly 'editor.transitions.target.none': string;
+    readonly 'editor.transitions.unconditional': string;
+    readonly 'editor.transitions.addCondition': string;
+    readonly 'editor.transitions.remove': string;
+    readonly 'editor.transitions.mode': string;
+    readonly 'editor.transitions.mode.assistant': string;
+    readonly 'editor.transitions.mode.raw': string;
+    readonly 'editor.transitions.if': string;
+    readonly 'editor.transitions.field': string;
+    readonly 'editor.transitions.op': string;
+    readonly 'editor.transitions.value': string;
+    readonly 'editor.transitions.expression': string;
+    readonly 'editor.transitions.valueHint': string;
+    readonly 'editor.transitions.preview': string;
+    readonly 'editor.transitions.op.==': string;
+    readonly 'editor.transitions.op.!=': string;
+    readonly 'editor.transitions.op.>': string;
+    readonly 'editor.transitions.op.<': string;
+    readonly 'editor.transitions.op.>=': string;
+    readonly 'editor.transitions.op.<=': string;
+    readonly 'editor.add.title': string;
+    readonly 'editor.add.otp': string;
+    readonly 'editor.json.label': string;
+    readonly 'editor.json.hint': string;
+    readonly 'editor.json.apply': string;
+    readonly 'validation.id_missing': string;
+    readonly 'validation.start_step_missing': string;
+    readonly 'validation.target_unknown': string;
+    readonly 'validation.interactive_without_event': string;
+    readonly 'validation.action_missing': string;
+    readonly 'validation.action_unknown': string;
+    readonly 'validation.file_without_handler': string;
+    readonly 'validation.otp_table_missing': string;
+    readonly 'validation.otp_field_missing': string;
+    readonly 'validation.otp_request_missing': string;
+    readonly 'validation.api_endpoint_missing': string;
+    readonly 'validation.api_param_missing': string;
+    readonly 'validation.api_required_unmapped': string;
+    readonly 'validation.api_unknown_field': string;
+    readonly 'validation.workflow_input_missing': string;
+    readonly 'dialog.unsaved.title': string;
+    readonly 'dialog.unsaved.text': string;
+    readonly 'dialog.unsaved.discard': string;
+    readonly 'dialog.unsaved.stay': string;
+    readonly 'dialog.unsaved.saveAndLeave': string;
+    readonly 'dialog.unsaved.saveFailed': string;
+    readonly 'state.unsaved': string;
+    readonly 'html.toolbar': string;
+    readonly 'html.bold': string;
+    readonly 'html.italic': string;
+    readonly 'html.underline': string;
+    readonly 'html.strike': string;
+    readonly 'html.bulletList': string;
+    readonly 'html.orderedList': string;
+    readonly 'html.quote': string;
+    readonly 'html.alignLeft': string;
+    readonly 'html.alignCenter': string;
+    readonly 'html.alignRight': string;
+    readonly 'html.link': string;
+    readonly 'html.undo': string;
+    readonly 'html.redo': string;
+    readonly 'html.clear': string;
+    readonly 'html.placeholder': string;
+    readonly 'html.placeholder.choose': string;
+    readonly 'html.placeholder.custom': string;
+    readonly 'html.placeholder.insert': string;
+    readonly 'html.image': string;
+    readonly 'html.imageUrl': string;
+    readonly 'html.button': string;
+    readonly 'html.rule': string;
+    readonly 'html.columns': string;
+    readonly 'html.table': string;
+    readonly 'html.rowAdd': string;
+    readonly 'html.rowDelete': string;
+    readonly 'html.colAdd': string;
+    readonly 'html.colDelete': string;
+    readonly 'html.headerRow': string;
+    readonly 'html.tableDelete': string;
+    readonly 'html.source': string;
+    readonly 'html.preview': string;
+    readonly 'html.previewTitle': string;
+    readonly 'html.sample': string;
+    readonly 'html.unlink': string;
+    readonly 'html.url': string;
+    readonly 'html.urlInvalid': string;
+    readonly 'html.text': string;
+    readonly 'html.apply': string;
+    readonly 'templates.label': string;
+    readonly 'templates.type': string;
+    readonly 'templates.type.email': string;
+    readonly 'templates.type.page': string;
+    readonly 'templates.new': string;
+    readonly 'templates.empty': string;
+    readonly 'templates.none': string;
+    readonly 'templates.formLabel': string;
+    readonly 'templates.id': string;
+    readonly 'templates.id.placeholder': string;
+    readonly 'templates.id.fixed': string;
+    readonly 'templates.name': string;
+    readonly 'templates.subject': string;
+    readonly 'templates.body': string;
+    readonly 'templates.bodyPage': string;
+    readonly 'templates.hint': string;
+    readonly 'templates.previewSubject': string;
+    readonly 'templates.usage': string;
+    readonly 'templates.usage.none': string;
+    readonly 'templates.usage.loading': string;
+    readonly 'templates.usage.failed': string;
+    readonly 'templates.saved': string;
+    readonly 'templates.deleted': string;
+    readonly 'templates.idMissing': string;
+    readonly 'templates.idTaken': string;
+    readonly 'templates.idInvalid': string;
+    readonly 'templates.delete.title': string;
+    readonly 'templates.delete.text': string;
+    readonly 'templates.delete.textUsed': string;
+    readonly 'templates.delete.textUnknown': string;
+    readonly 'templates.stale.title': string;
+    readonly 'templates.stale.text': string;
+    readonly 'templates.stale.overwrite': string;
+    readonly 'templates.switch.text': string;
+    readonly 'status.definition.active': string;
+    readonly 'status.definition.draft': string;
+    readonly 'status.definition.inactive': string;
+    readonly 'overview.label': string;
+    readonly 'overview.search': string;
+    readonly 'overview.filter': string;
+    readonly 'overview.filter.all': string;
+    readonly 'overview.new': string;
+    readonly 'overview.col.preview': string;
+    readonly 'overview.col.workflow': string;
+    readonly 'overview.col.version': string;
+    readonly 'overview.col.status': string;
+    readonly 'overview.col.steps': string;
+    readonly 'overview.col.runs': string;
+    readonly 'overview.col.changed': string;
+    readonly 'overview.col.versions': string;
+    readonly 'overview.runs': string;
+    readonly 'overview.runs.none': string;
+    readonly 'overview.runs.older': string;
+    readonly 'overview.steps.meta': string;
+    readonly 'overview.older': string;
+    readonly 'overview.older.long': string;
+    readonly 'overview.older.title': string;
+    readonly 'overview.older.loading': string;
+    readonly 'overview.archive': string;
+    readonly 'overview.version.view': string;
+    readonly 'overview.version.runs.running': string;
+    readonly 'overview.version.runs.done': string;
+    readonly 'overview.version.changed': string;
+    readonly 'overview.version.remove': string;
+    readonly 'overview.version.removeLocked': string;
+    readonly 'overview.version.locked': string;
+    readonly 'overview.version.referenced': string;
+    readonly 'overview.version.referencedRunning': string;
+    readonly 'overview.version.confirm.title': string;
+    readonly 'overview.version.confirm.text': string;
+    readonly 'overview.version.removed': string;
+    readonly 'overview.thumb.alt': string;
+    readonly 'overview.thumb.altNone': string;
+    readonly 'overview.empty': string;
+    readonly 'overview.noMatch': string;
+    readonly 'overview.footer': string;
+    readonly 'status.instance.running': string;
+    readonly 'status.instance.waiting_event': string;
+    readonly 'status.instance.waiting_timer': string;
+    readonly 'status.instance.completed': string;
+    readonly 'status.instance.failed': string;
+    readonly 'status.instance.cancelled': string;
+    readonly 'status.instance.rejected': string;
+    readonly 'status.instance.waitingText.running': string;
+    readonly 'status.instance.waitingText.cancelled': string;
+    readonly 'status.instance.waitingText.waiting_event': string;
+    readonly 'status.instance.waitingText.waiting_timer': string;
+    readonly 'status.instance.finishedText.completed': string;
+    readonly 'status.instance.finishedText.failed': string;
+    readonly 'status.instance.finishedText.cancelled': string;
+    readonly 'status.instance.finishedText.rejected': string;
+    readonly 'runner.label': string;
+    readonly 'runner.loading': string;
+    readonly 'runner.interactive': string;
+    readonly 'runner.waitingSub': string;
+    readonly 'runner.waitingApproval': string;
+    readonly 'runner.refresh': string;
+    readonly 'runner.retry': string;
+    readonly 'runner.back': string;
+    readonly 'runner.error': string;
+    readonly 'runner.sending': string;
+    readonly 'runner.stillRunning': string;
+    readonly 'runner.yes': string;
+    readonly 'runner.no': string;
+    readonly 'runner.empty': string;
+    readonly 'runner.file.choose': string;
+    readonly 'runner.file.checking': string;
+    readonly 'runner.file.done': string;
+    readonly 'runner.file.stored': string;
+    readonly 'runner.file.unavailable': string;
+    readonly 'runner.file.failed': string;
+    readonly 'error.network': string;
+    readonly 'error.unauthorized': string;
+    readonly 'error.forbidden': string;
+    readonly 'error.session_expired': string;
+    readonly 'error.not_found': string;
+    readonly 'error.internal_error': string;
+    readonly 'error.unknown': string;
+    readonly 'error.fieldsTitle': string;
+    readonly 'action.save': string;
+    readonly 'action.cancel': string;
+    readonly 'action.close': string;
+    readonly 'action.delete': string;
+    readonly 'action.undo': string;
+    readonly 'action.redo': string;
+    readonly 'action.retry': string;
+    readonly 'action.refresh': string;
+    readonly 'action.add': string;
+    readonly 'action.open': string;
+};
+
+const MESSAGES_RUNNER_DE: {
+    readonly 'status.instance.running': string;
+    readonly 'status.instance.waiting_event': string;
+    readonly 'status.instance.waiting_timer': string;
+    readonly 'status.instance.completed': string;
+    readonly 'status.instance.failed': string;
+    readonly 'status.instance.cancelled': string;
+    readonly 'status.instance.rejected': string;
+    readonly 'status.instance.waitingText.running': string;
+    readonly 'status.instance.waitingText.cancelled': string;
+    readonly 'status.instance.waitingText.waiting_event': string;
+    readonly 'status.instance.waitingText.waiting_timer': string;
+    readonly 'status.instance.finishedText.completed': string;
+    readonly 'status.instance.finishedText.failed': string;
+    readonly 'status.instance.finishedText.cancelled': string;
+    readonly 'status.instance.finishedText.rejected': string;
+    readonly 'runner.label': string;
+    readonly 'runner.loading': string;
+    readonly 'runner.interactive': string;
+    readonly 'runner.waitingSub': string;
+    readonly 'runner.waitingApproval': string;
+    readonly 'runner.refresh': string;
+    readonly 'runner.retry': string;
+    readonly 'runner.back': string;
+    readonly 'runner.error': string;
+    readonly 'runner.sending': string;
+    readonly 'runner.stillRunning': string;
+    readonly 'runner.yes': string;
+    readonly 'runner.no': string;
+    readonly 'runner.empty': string;
+    readonly 'runner.file.choose': string;
+    readonly 'runner.file.checking': string;
+    readonly 'runner.file.done': string;
+    readonly 'runner.file.stored': string;
+    readonly 'runner.file.unavailable': string;
+    readonly 'runner.file.failed': string;
+    readonly 'error.network': string;
+    readonly 'error.unauthorized': string;
+    readonly 'error.forbidden': string;
+    readonly 'error.session_expired': string;
+    readonly 'error.not_found': string;
+    readonly 'error.internal_error': string;
+    readonly 'error.unknown': string;
+    readonly 'error.fieldsTitle': string;
+};
+
+const MIN_INTERVAL_MINUTES = 5;
+
+const MODEL_NAME_PATTERN: RegExp;
+
+interface ModelDraft {
+    name: string;
+    label: string;
+    connection: string;
+    idField: string;
+    listPath: string;
+    subset: {
+        key: string;
+        value: string;
+    }[];
+    operations: Record<OperationKind, {
+        method: string;
+        path: string;
+    }>;
+    fields: FieldDraft[];
+}
+
+interface ModelInfo {
+    readonly name: string;
+    readonly label: string;
+    readonly idField: string;
+    readonly fields: readonly {
+        readonly name: string;
+        readonly label: string;
+        readonly type: FieldType;
+        readonly writable: boolean;
+    }[];
+    readonly operations: {
+        readonly load: boolean;
+        readonly find: boolean;
+        readonly update: boolean;
+        readonly create: boolean;
+    };
+}
+
+interface ModelUsage {
+    readonly name: string;
+    readonly definitions: readonly (Usage & {
+        readonly fields: readonly string[];
+    })[];
+    readonly triggers: readonly string[];
+}
+
+type NameError = 'duplicate' | 'empty' | 'invalid';
+
+const OPERATION_KINDS: readonly OperationKind[];
+
+const OPERATION_METHODS: Readonly<Record<OperationKind, readonly string[]>>;
+
+const OPERATORS: readonly [
+    "=",
+    "!=",
+    "<",
+    "<=",
+    ">",
+    ">=",
+    "empty",
+    "not_empty"
+];
+
+const OPERATOR_KEYS: Readonly<Record<Operator, string>>;
+
+const OTP: {
+    readonly identifierField: "otpIdentifier";
+    readonly codeField: "otpCode";
+    readonly sendEvent: "senden";
+    readonly confirmEvent: "bestaetigen";
+    readonly renewEvent: "neu";
+};
+
+type OperationKind = 'create' | 'find' | 'load' | 'update';
+
+type Operator = (typeof OPERATORS)[number];
+
+interface OtpTexts {
+    readonly requestTitle: string;
+    readonly requestDescription: string;
+    readonly identifierLabel: string;
+    readonly sendLabel: string;
+    readonly verifyTitle: string;
+    readonly verifyDescription: string;
+    readonly codeLabel: string;
+    readonly confirmLabel: string;
+    readonly renewLabel: string;
+}
+
+const PAIRED_KINDS: readonly StepKind[];
+
+const PREVIEW_CSS: string;
+
+const PlaceholderHighlight: Extension<any, any>;
+
+interface PreviewLane {
+    condition: string;
+    isElse: boolean;
+    button: string | null;
+    steps: string[];
+}
+
+type PreviewNode = {
+    kind: 'step';
+    name: string;
+} | {
+    kind: 'fork';
+    from: string;
+    lanes: PreviewLane[];
+    merge: string | null;
+};
+
+interface Publication {
+    readonly name: string;
+    readonly definitionId: string;
+    readonly title: string;
+    readonly description: string;
+    readonly active: boolean;
+    readonly validUntil: string | null;
+    readonly fixedInputs: Readonly<Record<string, string>>;
+    readonly urlInputs: readonly string[];
+    readonly starts: number;
+    readonly updatedAt: string | null;
+    readonly url: string;
+}
+
+interface PublicationDraft {
+    readonly name: string;
+    readonly definitionId: string;
+    readonly title: string;
+    readonly description: string;
+    readonly active: boolean;
+    readonly validUntil: string;
+    readonly fixedInputs: Readonly<Record<string, string>>;
+    readonly urlInputs: readonly string[];
+}
+
+interface PublicationFacts {
+    readonly inputs: readonly StartInput[];
+    readonly writeSteps: readonly string[];
+}
+
+type PublicationInput = Omit<Publication, 'starts' | 'updatedAt' | 'url'>;
+
+type PublicationStatus = 'active' | 'expired' | 'off';
+
+const RESPONSE_FIELD_PATTERN: RegExp;
+
+const RESPONSE_PATH_PATTERN: RegExp;
+
+const RUNNER_POLL_LIMIT_MS = 120000;
+
+const RUNNER_POLL_MS = 800;
+
+interface ResolvedWorkflowAdminConfig {
+    readonly apiBaseUrl: string;
+    readonly authToken: () => string | null;
+    readonly theme: WfTheme;
+    readonly uploadFile: WfUploadFile | null;
+    readonly uploadImage: WfUploadImage | null;
+}
+
+interface ResponseFieldSpec {
+    readonly name: string;
+    readonly path: string;
+}
+
+interface RestEndpoint {
+    readonly name: string;
+    readonly label: string;
+    readonly connection: string;
+    readonly method: string;
+    readonly path: string;
+    readonly pathParams?: readonly string[];
+    readonly requestSchema: string | null;
+    readonly responseFields: readonly ResponseFieldSpec[];
+}
+
+interface RestModel {
+    readonly name: string;
+    readonly label: string;
+    readonly connection: string;
+    readonly idField?: string;
+    readonly listPath?: string;
+    readonly subset?: Readonly<Record<string, string>>;
+    readonly operations: Partial<Record<'create' | 'find' | 'load' | 'update', RestOperation>>;
+    readonly fields: readonly {
+        readonly name: string;
+        readonly label?: string;
+        readonly type?: FieldType;
+        readonly path?: string;
+        readonly writable?: boolean;
+    }[];
+}
+
+interface RestOperation {
+    readonly method?: string;
+    readonly path: string;
+}
+
+interface RunnerField {
+    readonly name: string;
+    readonly label: string;
+    readonly type: RunnerFieldType;
+    readonly handler: string | null;
+    readonly required: boolean;
+    readonly options?: readonly FieldOption[];
+}
+
+type RunnerFieldType = 'boolean' | 'display' | 'file' | 'text';
+
+type RunnerState = 'finished' | 'interactive' | 'loading' | 'running' | 'waiting';
+
+type RunnerValues = Readonly<Record<string, string | boolean>>;
+
+const SOURCE_ID_PATTERN: RegExp;
+
+const STEP_KINDS: readonly [
+    "automatic",
+    "interactive",
+    "timer",
+    "workflow",
+    "data-check",
+    "data-write",
+    "api-call",
+    "otp-request",
+    "otp-verify"
+];
+
+const SWITCHABLE_KINDS: readonly StepKind[];
+
+interface SampleNode {
+    readonly depth: number;
+    readonly key: string;
+    readonly path: string;
+    readonly kind: 'group' | 'leaf' | 'list';
+    readonly value?: string;
+}
+
+interface SampleResult {
+    readonly status: number;
+    readonly tree: unknown;
+    readonly paths: readonly {
+        readonly path: string;
+        readonly type: string;
+        readonly sample: string | number | boolean | null;
+    }[];
+}
+
+interface SaveDefinitionRequest {
+    readonly definition: JsonObject;
+    readonly name?: string;
+    readonly status?: DefinitionStatus;
+    readonly create?: boolean;
+    readonly revision?: string;
+}
+
+interface SavedDefinition {
+    readonly id: string;
+    readonly version: number;
+    readonly status: DefinitionStatus;
+    readonly newVersion: boolean;
+    readonly revision?: string;
+    readonly validation: readonly ValidationError[];
+}
+
+interface StartInput {
+    readonly name: string;
+    readonly label: string;
+    readonly required: boolean;
+    readonly example: string;
+}
+
+interface StartRequest {
+    readonly context?: JsonObject;
+    readonly subjectType?: string;
+    readonly subjectId?: string;
+}
+
+interface StepEvent {
+    readonly event: string;
+    readonly label: string;
+}
+
+type StepKind = (typeof STEP_KINDS)[number];
+
+interface StepKindInfo {
+    readonly kind: StepKind;
+    readonly icon: WfIconName;
+    readonly colorClass: string;
+    readonly label: WfMessageKey;
+    readonly description: WfMessageKey;
+}
+
+type StepType = 'approval' | 'automatic' | 'interactive' | 'timer';
+
+interface StepUi {
+    readonly title: string;
+    readonly description: string;
+    readonly template: string | null;
+    readonly fields: readonly RunnerField[];
+}
+
+interface StructureInput {
+    readonly name: string;
+    readonly label: string;
+    readonly required: boolean;
+}
+
+interface StructureTransition {
+    readonly to: string;
+    readonly conditional: boolean;
+    readonly event: string | null;
+}
+
+interface Template extends TemplateSummary {
+    readonly subject: string;
+    readonly body: string;
+    readonly revision?: string;
+}
+
+interface TemplateInput extends Omit<Template, 'id'> {
+    readonly create?: boolean;
+}
+
+interface TemplateSummary {
+    readonly id: string;
+    readonly name: string;
+    readonly type: TemplateType;
+}
+
+type TemplateType = 'email' | 'page';
+
+interface ThumbnailLayout {
+    readonly width: number;
+    readonly squares: readonly ThumbnailSquare[];
+    readonly paths: readonly string[];
+    readonly steps: number;
+    readonly branches: number;
+}
+
+interface ThumbnailSquare {
+    readonly x: number;
+    readonly y: number;
+    readonly kind: StepKind;
+}
+
+type Translate = (key: string, params?: Record<string, string | number>) => string;
+
+interface Trigger {
+    readonly id: string;
+    readonly name: string;
+    readonly model: string;
+    readonly conditions: readonly TriggerCondition[];
+    readonly definitionId: string;
+    readonly inputs: Readonly<Record<string, string>>;
+    readonly intervalMinutes: number;
+    readonly lockDays: number;
+    readonly active: boolean;
+    readonly lastPolledAt?: string | null;
+}
+
+interface TriggerCondition {
+    readonly field: string;
+    readonly operator: string;
+    readonly value: string | number | boolean | null;
+}
+
+interface TriggerDraft {
+    id: string;
+    name: string;
+    model: string;
+    conditions: ConditionDraft[];
+    definitionId: string;
+    inputs: Record<string, string>;
+    every: number;
+    unit: 'h' | 'min';
+    lockDays: number;
+    active: boolean;
+}
+
+interface UploadHandler {
+    readonly key: string;
+    readonly label: string;
+    readonly description: string;
+}
+
+interface Usage {
+    readonly definitionId: string;
+    readonly version: number;
+    readonly step: string;
+}
+
+const VALIDATE_DEBOUNCE_MS = 400;
+
+interface ValidationError {
+    readonly code: string;
+    readonly message: string;
+    readonly step: string | null;
+    readonly transition: number | null;
+}
+
+interface ValidationResult {
+    readonly valid: boolean;
+    readonly errors: readonly ValidationError[];
+}
+
+type VariableOrigin = {
+    readonly kind: 'input';
+} | {
+    readonly kind: 'api-call' | 'data-check' | 'data-write' | 'field' | 'otp' | 'workflow';
+    readonly step: string;
+};
+
+interface VersionSummary {
+    readonly version: number;
+    readonly name: string;
+    readonly status: DefinitionStatus;
+    readonly createdAt: string;
+    readonly updatedAt: string;
+    readonly runningInstances: number;
+    readonly totalInstances: number;
+    readonly deletable: boolean;
+    readonly deleteBlockedBy: 'latest' | 'referenced' | null;
+}
+
+const WF_CONFIG: InjectionToken<ResolvedWorkflowAdminConfig>;
+
+const WF_ICONS: {
+    readonly automatic: "<path d=\"M9 1.5 3.5 9H8l-1 5.5L12.5 7H8z\"/>";
+    readonly interactive: "<rect x=\"2.5\" y=\"2\" width=\"11\" height=\"12\" rx=\"1.5\"/><path d=\"M5 5.5h6M5 8h6M5 10.5h3.5\"/>";
+    readonly timer: "<circle cx=\"8\" cy=\"8\" r=\"6\"/><path d=\"M8 4.8V8l2.3 1.5\"/>";
+    readonly workflow: "<circle cx=\"3.8\" cy=\"8\" r=\"2.2\"/><circle cx=\"12.2\" cy=\"8\" r=\"2.2\"/><path d=\"M6 8h4\"/>";
+    readonly 'data-check': "<ellipse cx=\"8\" cy=\"3.8\" rx=\"5\" ry=\"1.9\"/><path d=\"M3 3.8v8.4c0 1 2.2 1.9 5 1.9s5-.9 5-1.9V3.8M3 8c0 1 2.2 1.9 5 1.9s5-.9 5-1.9\"/>";
+    readonly 'data-write': "<ellipse cx=\"9.5\" cy=\"3.8\" rx=\"4.5\" ry=\"1.8\"/><path d=\"M5 3.8v8.4c0 1 2 1.8 4.5 1.8s4.5-.8 4.5-1.8V3.8M1 9h5.5M4.5 7l2 2-2 2\"/>";
+    readonly 'api-call': "<path d=\"M5.5 4 2 8l3.5 4M10.5 4 14 8l-3.5 4M9 3 7 13\"/>";
+    readonly 'otp-request': "<rect x=\"1.5\" y=\"3.5\" width=\"13\" height=\"9\" rx=\"1.5\"/><path d=\"m2 4.5 6 4.5 6-4.5\"/>";
+    readonly 'otp-verify': "<path d=\"M8 1.5 13 3.5v4c0 3.2-2.2 5.6-5 7-2.8-1.4-5-3.8-5-7v-4z\"/><path d=\"m5.6 8 1.7 1.7L10.6 6.3\"/>";
+    readonly search: "<circle cx=\"7\" cy=\"7\" r=\"4.5\"/><path d=\"M10.5 10.5 14 14\"/>";
+    readonly chevron: "<path d=\"M4 6l4 4 4-4\"/>";
+    readonly arrow: "<path d=\"M1.5 8h12M10 4.5 13.5 8 10 11.5\"/>";
+    readonly undo: "<path d=\"M5 3 2 6l3 3M2 6h7.5a4 4 0 0 1 0 8H7\"/>";
+    readonly redo: "<path d=\"M11 3l3 3-3 3M14 6H6.5a4 4 0 0 0 0 8H9\"/>";
+    readonly close: "<path d=\"M4 4l8 8M12 4l-8 8\"/>";
+    readonly plus: "<path d=\"M8 3v10M3 8h10\"/>";
+    readonly 'align-left': "<path d=\"M2 4h12M2 8h8M2 12h11\"/>";
+    readonly 'align-center': "<path d=\"M2 4h12M4 8h8M3 12h10\"/>";
+    readonly 'align-right': "<path d=\"M2 4h12M6 8h8M3 12h11\"/>";
+    readonly 'clear-format': "<path d=\"M4 3h9M8.5 3 6 13M3 13h5M11 10l3 3M14 10l-3 3\"/>";
+};
+
+const WF_MESSAGES: InjectionToken<WfMessages>;
+
+class WfAdminShell
+  @selector "wf-admin-shell"
+  @inputs {}
+  @outputs {}
+
+class WfApiError  extends Error
+  constructor(status: number, code: string, message: string, details?: ApiErrorBody['error']['details']);
+  fieldErrors(): Readonly<Record<string, readonly string[]>>;
+  missingInputs(): readonly string[];
+  readonly code: string;
+  readonly details: ApiErrorBody['error']['details'];
+  readonly status: number;
+  static from(error: unknown): WfApiError;
+  validationErrors(): readonly ValidationError[];
+
+class WfBanner
+  @selector "wf-banner"
+  @inputs { "tone": { "alias": "tone"; "required": false; "isSignal": true; }; "heading": { "alias": "heading"; "required": false; "isSignal": true; }; }
+  @outputs {}
+  readonly heading: import("@angular/core").InputSignal<string | null>;
+  readonly tone: import("@angular/core").InputSignal<WfBannerTone>;
+
+type WfBannerTone = 'error' | 'info' | 'ok';
+
+class WfButton
+  @selector "button[wfButton], a[wfButton]"
+  @inputs { "variant": { "alias": "variant"; "required": false; "isSignal": true; }; "size": { "alias": "size"; "required": false; "isSignal": true; }; "busy": { "alias": "busy"; "required": false; "isSignal": true; }; }
+  @outputs {}
+  readonly busy: import("@angular/core").InputSignal<boolean>;
+  readonly size: import("@angular/core").InputSignal<WfButtonSize>;
+  readonly variant: import("@angular/core").InputSignal<WfButtonVariant>;
+
+type WfButtonSize = 'md' | 'sm';
+
+type WfButtonVariant = 'danger' | 'default' | 'icon' | 'primary' | 'text';
+
+class WfCapabilities
+  constructor();
+  readonly dataSources: import("@angular/core").Signal<boolean>;
+  readonly publications: import("@angular/core").Signal<boolean>;
+  readonly settled: import("@angular/core").Signal<boolean>;
+
+class WfConfirmDialog
+  @selector "wf-confirm-dialog"
+  @inputs { "options": { "alias": "options"; "required": true; "isSignal": true; }; }
+  @outputs { "closed": "closed"; }
+  constructor();
+  readonly closed: import("@angular/core").OutputEmitterRef<T>;
+  readonly options: import("@angular/core").InputSignal<WfConfirmOptions<T>>;
+
+interface WfConfirmOptions<T> {
+    readonly title: string;
+    readonly text?: string;
+    readonly actions: readonly WfDialogAction<T>[];
+    readonly cancelValue: T;
+}
+
+class WfDataSourcesPage  implements WfUnsavedChanges
+  @selector "wf-data-sources"
+  @inputs {}
+  @outputs {}
+  constructor();
+  hasUnsavedChanges(): boolean;
+  save(): Promise<boolean>;
+
+interface WfDialogAction<T> {
+    readonly value: T;
+    readonly label: string;
+    readonly variant?: WfButtonVariant;
+}
+
+class WfDialogService
+  confirm<T>(options: WfConfirmOptions<T>): Promise<T>;
+
+class WfField
+  @selector "wf-field"
+  @inputs { "label": { "alias": "label"; "required": true; "isSignal": true; }; "hint": { "alias": "hint"; "required": false; "isSignal": true; }; "error": { "alias": "error"; "required": false; "isSignal": true; }; }
+  @outputs {}
+  constructor();
+  readonly error: import("@angular/core").InputSignal<string | null | undefined>;
+  readonly hint: import("@angular/core").InputSignal<string | null | undefined>;
+  readonly label: import("@angular/core").InputSignal<string>;
+
+class WfFlowThumbnail
+  @selector "wf-flow-thumbnail"
+  @inputs { "structure": { "alias": "structure"; "required": false; "isSignal": true; }; }
+  @outputs {}
+  readonly structure: import("@angular/core").InputSignal<DefinitionStructure | null>;
+
+class WfHtmlEditor
+  @selector "wf-html-editor"
+  @inputs { "value": { "alias": "value"; "required": false; "isSignal": true; }; "placeholders": { "alias": "placeholders"; "required": false; "isSignal": true; }; "sampleValues": { "alias": "sampleValues"; "required": false; "isSignal": true; }; "label": { "alias": "label"; "required": false; "isSignal": true; }; "disabled": { "alias": "disabled"; "required": false; "isSignal": true; }; }
+  @outputs { "value": "valueChange"; }
+  applyBar(): void;
+  constructor();
+  focusStart(): void;
+  insertPlaceholder(name: string): void;
+  readonly disabled: import("@angular/core").InputSignal<boolean>;
+  readonly label: import("@angular/core").InputSignal<string>;
+  readonly placeholders: import("@angular/core").InputSignal<readonly string[]>;
+  readonly preview: import("@angular/core").WritableSignal<boolean>;
+  readonly sampleValues: import("@angular/core").InputSignal<Readonly<Record<string, string>>>;
+  readonly value: import("@angular/core").ModelSignal<string>;
+  run(command: HtmlCommand): void;
+  toggleSource(): void;
+
+class WfI18n
+  t(key: WfMessageKey, params?: WfMessageParams): string;
+  tDynamic(key: string, params?: WfMessageParams): string;
+
+class WfIcon
+  @selector "wf-icon"
+  @inputs { "name": { "alias": "name"; "required": true; "isSignal": true; }; "size": { "alias": "size"; "required": false; "isSignal": true; }; }
+  @outputs {}
+  readonly name: import("@angular/core").InputSignal<"align-center" | "align-left" | "align-right" | "api-call" | "arrow" | "automatic" | "chevron" | "clear-format" | "close" | "data-check" | "data-write" | "interactive" | "otp-request" | "otp-verify" | "plus" | "redo" | "search" | "timer" | "undo" | "workflow">;
+  readonly size: import("@angular/core").InputSignal<number>;
+
+type WfIconName = keyof typeof WF_ICONS;
+
+class WfInstanceList
+  @selector "wf-instance-list"
+  @inputs {}
+  @outputs {}
+  constructor();
+
+type WfMessageKey = keyof typeof MESSAGES_DE;
+
+type WfMessageParams = Readonly<Record<string, string | number>>;
+
+type WfMessages = Record<WfMessageKey, string>;
+
+class WfPill
+  @selector "wf-pill"
+  @inputs { "kind": { "alias": "kind"; "required": false; "isSignal": true; }; "dashed": { "alias": "dashed"; "required": false; "isSignal": true; }; "dot": { "alias": "dot"; "required": false; "isSignal": true; }; "mono": { "alias": "mono"; "required": false; "isSignal": true; }; "icon": { "alias": "icon"; "required": false; "isSignal": true; }; }
+  @outputs {}
+  readonly dashed: import("@angular/core").InputSignal<boolean>;
+  readonly dot: import("@angular/core").InputSignal<boolean>;
+  readonly icon: import("@angular/core").InputSignal<"align-center" | "align-left" | "align-right" | "api-call" | "arrow" | "automatic" | "chevron" | "clear-format" | "close" | "data-check" | "data-write" | "interactive" | "otp-request" | "otp-verify" | "plus" | "redo" | "search" | "timer" | "undo" | "workflow" | null>;
+  readonly kind: import("@angular/core").InputSignal<WfPillKind>;
+  readonly mono: import("@angular/core").InputSignal<boolean>;
+
+type WfPillKind = 'api-call' | 'automatic' | 'data-check' | 'data-write' | 'error' | 'interactive' | 'neutral' | 'ok' | 'otp-request' | 'otp-verify' | 'plain' | 'timer' | 'workflow';
+
+interface WfPillSpec {
+    readonly kind: WfPillKind;
+    readonly label: WfMessageKey;
+    readonly dashed?: boolean;
+}
+
+class WfPlaceholderPage
+  @selector "wf-placeholder-page"
+  @inputs { "title": { "alias": "title"; "required": false; "isSignal": true; }; "phase": { "alias": "phase"; "required": false; "isSignal": true; }; }
+  @outputs {}
+  readonly phase: import("@angular/core").InputSignal<number>;
+  readonly title: import("@angular/core").InputSignal<"action.add" | "action.cancel" | "action.close" | "action.delete" | "action.open" | "action.redo" | "action.refresh" | "action.retry" | "action.save" | "action.undo" | "app.title" | "dialog.unsaved.discard" | "dialog.unsaved.saveAndLeave" | "dialog.unsaved.saveFailed" | "dialog.unsaved.stay" | "dialog.unsaved.text" | "dialog.unsaved.title" | "editor.action" | "editor.action.empty" | "editor.action.none" | "editor.action.templateInline" | "editor.action.templateOverrides" | "editor.action.yes" | "editor.add.otp" | "editor.add.title" | "editor.api.array.add" | "editor.api.array.each" | "editor.api.array.element" | "editor.api.array.entry" | "editor.api.array.fixed" | "editor.api.array.itemHint" | "editor.api.array.mode" | "editor.api.array.remove" | "editor.api.array.source" | "editor.api.array.whole" | "editor.api.as" | "editor.api.asHint" | "editor.api.custom" | "editor.api.customPlaceholder" | "editor.api.endpoint" | "editor.api.endpoint.empty" | "editor.api.endpoint.info" | "editor.api.endpoint.none" | "editor.api.endpoint.unknown" | "editor.api.missing" | "editor.api.params" | "editor.api.payload" | "editor.api.payload.hint" | "editor.api.payload.none" | "editor.api.preview" | "editor.api.preview.hint" | "editor.api.query" | "editor.api.query.add" | "editor.api.query.hint" | "editor.api.query.key" | "editor.api.query.remove" | "editor.api.required" | "editor.api.unknownFields" | "editor.api.unset" | "editor.data.as" | "editor.data.check.asHint" | "editor.data.field" | "editor.data.field.none" | "editor.data.fields" | "editor.data.fields.first" | "editor.data.fields.hint" | "editor.data.id" | "editor.data.table" | "editor.data.table.empty" | "editor.data.table.none" | "editor.data.table.writeHint" | "editor.data.write.asHint" | "editor.data.write.conditional" | "editor.data.write.create" | "editor.data.write.createHint" | "editor.data.write.else" | "editor.data.write.elseHint" | "editor.data.write.elsePlaceholder" | "editor.data.write.timeHint" | "editor.data.write.value" | "editor.data.write.valuePlaceholder" | "editor.data.write.values" | "editor.data.write.when" | "editor.detail.empty.text" | "editor.detail.empty.title" | "editor.fields.add" | "editor.fields.display.hint" | "editor.fields.handler" | "editor.fields.handler.empty" | "editor.fields.handler.missing" | "editor.fields.handler.none" | "editor.fields.label" | "editor.fields.name" | "editor.fields.new.label" | "editor.fields.remove" | "editor.fields.required" | "editor.fields.required.hint" | "editor.fields.required.hint.boolean" | "editor.fields.title" | "editor.fields.type" | "editor.fields.type.boolean" | "editor.fields.type.display" | "editor.fields.type.file" | "editor.fields.type.text" | "editor.flow.button" | "editor.flow.collapse" | "editor.flow.else" | "editor.flow.empty" | "editor.flow.expand" | "editor.flow.label" | "editor.flow.merge" | "editor.flow.title" | "editor.flow.unreachable" | "editor.id" | "editor.id.placeholder" | "editor.inputs.add" | "editor.inputs.empty" | "editor.inputs.example" | "editor.inputs.label" | "editor.inputs.name" | "editor.inputs.remove" | "editor.inputs.required" | "editor.inputs.title" | "editor.issues.activeBlocked" | "editor.issues.general" | "editor.issues.title" | "editor.issues.titleOne" | "editor.json.apply" | "editor.json.hint" | "editor.json.label" | "editor.loading" | "editor.message.idMissing" | "editor.message.jsonInvalid" | "editor.message.jsonInvalidSwitch" | "editor.message.saved" | "editor.name" | "editor.otp.attempts" | "editor.otp.emailField" | "editor.otp.emailField.hint" | "editor.otp.field" | "editor.otp.field.hint" | "editor.otp.inputLabel" | "editor.otp.minutes" | "editor.otp.neutral" | "editor.otp.table.hint" | "editor.otp.template" | "editor.otp.template.hint" | "editor.otp.template.none" | "editor.otp.verify.asHint" | "editor.otp.verify.noRequest" | "editor.otp.verify.request" | "editor.readOnly" | "editor.side.label" | "editor.startStep" | "editor.status.active.hint" | "editor.status.draft.hint" | "editor.status.inactive.hint" | "editor.status.label" | "editor.step.back" | "editor.step.back.hint" | "editor.step.deleted" | "editor.step.description" | "editor.step.issues" | "editor.step.kind" | "editor.step.name" | "editor.step.nameError.duplicate" | "editor.step.nameError.empty" | "editor.step.nameError.invalid" | "editor.step.nameHint" | "editor.step.nameHintStart" | "editor.step.public" | "editor.step.public.default" | "editor.step.public.hide" | "editor.step.public.show" | "editor.step.sensitive" | "editor.step.sensitive.hint" | "editor.step.template" | "editor.step.template.hint" | "editor.step.template.none" | "editor.step.title" | "editor.step.titlePublic" | "editor.steps.add" | "editor.steps.delete" | "editor.steps.start" | "editor.steps.title" | "editor.steps.unreachable" | "editor.timer.days" | "editor.timer.hours" | "editor.timer.minutes" | "editor.timer.unit" | "editor.timer.wait" | "editor.transitions.add" | "editor.transitions.addCondition" | "editor.transitions.button" | "editor.transitions.elseGoto" | "editor.transitions.empty" | "editor.transitions.event" | "editor.transitions.expression" | "editor.transitions.field" | "editor.transitions.goto" | "editor.transitions.hint" | "editor.transitions.hintInteractive" | "editor.transitions.id" | "editor.transitions.if" | "editor.transitions.mode" | "editor.transitions.mode.assistant" | "editor.transitions.mode.raw" | "editor.transitions.on" | "editor.transitions.op" | "editor.transitions.op.!=" | "editor.transitions.op.<" | "editor.transitions.op.<=" | "editor.transitions.op.==" | "editor.transitions.op.>" | "editor.transitions.op.>=" | "editor.transitions.preview" | "editor.transitions.remove" | "editor.transitions.skipRequired" | "editor.transitions.skipRequired.title" | "editor.transitions.target" | "editor.transitions.target.none" | "editor.transitions.title" | "editor.transitions.titleInteractive" | "editor.transitions.unconditional" | "editor.transitions.value" | "editor.transitions.valueHint" | "editor.vars.empty" | "editor.vars.origin.api-call" | "editor.vars.origin.data-check" | "editor.vars.origin.data-write" | "editor.vars.origin.field" | "editor.vars.origin.input" | "editor.vars.origin.otp" | "editor.vars.origin.workflow" | "editor.vars.title" | "editor.version.new" | "editor.version.title" | "editor.view.json" | "editor.view.label" | "editor.view.visual" | "editor.workflow.inputs" | "editor.workflow.inputs.custom" | "editor.workflow.inputs.customPlaceholder" | "editor.workflow.inputs.hint" | "editor.workflow.inputs.inherited" | "editor.workflow.inputs.missing" | "editor.workflow.inputs.none" | "editor.workflow.inputs.required" | "editor.workflow.inputs.unset" | "editor.workflow.none" | "editor.workflow.target" | "editor.workflow.wait" | "editor.workflow.wait.hint" | "error.fieldsTitle" | "error.forbidden" | "error.internal_error" | "error.network" | "error.not_found" | "error.session_expired" | "error.unauthorized" | "error.unknown" | "history.action" | "history.actionTo" | "history.approved" | "history.back" | "history.cancelled" | "history.cancelled_parent" | "history.complete" | "history.error" | "history.event" | "history.event_duplicate" | "history.event_payload_rejected" | "history.other" | "history.rejected" | "history.retry" | "history.start" | "history.subworkflow_done" | "history.transition" | "history.wait_approval" | "history.wait_event" | "history.wait_subworkflow" | "history.wait_timer" | "html.alignCenter" | "html.alignLeft" | "html.alignRight" | "html.apply" | "html.bold" | "html.bulletList" | "html.button" | "html.clear" | "html.colAdd" | "html.colDelete" | "html.columns" | "html.headerRow" | "html.image" | "html.imageUrl" | "html.italic" | "html.link" | "html.orderedList" | "html.placeholder" | "html.placeholder.choose" | "html.placeholder.custom" | "html.placeholder.insert" | "html.preview" | "html.previewTitle" | "html.quote" | "html.redo" | "html.rowAdd" | "html.rowDelete" | "html.rule" | "html.sample" | "html.source" | "html.strike" | "html.table" | "html.tableDelete" | "html.text" | "html.toolbar" | "html.underline" | "html.undo" | "html.unlink" | "html.url" | "html.urlInvalid" | "instances.cancel" | "instances.cancel.confirm" | "instances.cancel.keep" | "instances.cancel.text" | "instances.cancel.title" | "instances.cancelled" | "instances.col.history" | "instances.col.next" | "instances.col.status" | "instances.col.step" | "instances.col.subject" | "instances.col.updated" | "instances.col.workflow" | "instances.edit" | "instances.empty" | "instances.emptyFiltered" | "instances.filter" | "instances.filter.all" | "instances.footer" | "instances.history" | "instances.history.empty" | "instances.history.loading" | "instances.history.title" | "instances.label" | "instances.more" | "nav.backToWorkflows" | "nav.dataSources" | "nav.instances" | "nav.label" | "nav.publications" | "nav.templates" | "nav.workflows" | "otp.default.codeLabel" | "otp.default.confirmLabel" | "otp.default.identifierLabel" | "otp.default.renewLabel" | "otp.default.requestDescription" | "otp.default.requestTitle" | "otp.default.sendLabel" | "otp.default.verifyDescription" | "otp.default.verifyTitle" | "overview.archive" | "overview.col.changed" | "overview.col.preview" | "overview.col.runs" | "overview.col.status" | "overview.col.steps" | "overview.col.version" | "overview.col.versions" | "overview.col.workflow" | "overview.empty" | "overview.filter" | "overview.filter.all" | "overview.footer" | "overview.label" | "overview.new" | "overview.noMatch" | "overview.older" | "overview.older.loading" | "overview.older.long" | "overview.older.title" | "overview.runs" | "overview.runs.none" | "overview.runs.older" | "overview.search" | "overview.steps.meta" | "overview.thumb.alt" | "overview.thumb.altNone" | "overview.version.changed" | "overview.version.confirm.text" | "overview.version.confirm.title" | "overview.version.locked" | "overview.version.referenced" | "overview.version.referencedRunning" | "overview.version.remove" | "overview.version.removeLocked" | "overview.version.removed" | "overview.version.runs.done" | "overview.version.runs.running" | "overview.version.view" | "page.placeholder" | "publications.active" | "publications.delete.text" | "publications.delete.title" | "publications.deleted" | "publications.description" | "publications.empty" | "publications.form" | "publications.inputs" | "publications.inputs.fixed" | "publications.inputs.fromUrl" | "publications.inputs.input" | "publications.inputs.none" | "publications.inputs.required" | "publications.inputs.uncovered" | "publications.label" | "publications.name" | "publications.name.hint" | "publications.name.invalid" | "publications.name.taken" | "publications.new" | "publications.none" | "publications.saved" | "publications.starts" | "publications.status.active" | "publications.status.expired" | "publications.status.off" | "publications.switch.text" | "publications.title" | "publications.title.hint" | "publications.unavailable" | "publications.unavailable.hint" | "publications.url" | "publications.url.copied" | "publications.url.copy" | "publications.url.example" | "publications.url.pending" | "publications.validUntil" | "publications.validUntil.hint" | "publications.validUntil.invalid" | "publications.workflow" | "publications.workflow.choose" | "publications.workflow.missing" | "publications.writes" | "runner.back" | "runner.empty" | "runner.error" | "runner.file.checking" | "runner.file.choose" | "runner.file.done" | "runner.file.failed" | "runner.file.stored" | "runner.file.unavailable" | "runner.interactive" | "runner.label" | "runner.loading" | "runner.no" | "runner.page.back" | "runner.page.subject" | "runner.refresh" | "runner.retry" | "runner.sending" | "runner.stillRunning" | "runner.waitingApproval" | "runner.waitingSub" | "runner.yes" | "sources.area" | "sources.area.connections" | "sources.area.endpoints" | "sources.area.models" | "sources.area.triggers" | "sources.audit" | "sources.audit.changed" | "sources.audit.created" | "sources.audit.deleted" | "sources.audit.entry" | "sources.audit.none" | "sources.audit.other" | "sources.audit.secret_replaced" | "sources.audit.updated" | "sources.connection.auth" | "sources.connection.auth.api_key" | "sources.connection.auth.basic" | "sources.connection.auth.bearer" | "sources.connection.auth.none" | "sources.connection.baseUrl" | "sources.connection.baseUrl.hint" | "sources.connection.empty" | "sources.connection.header" | "sources.connection.headerName" | "sources.connection.https" | "sources.connection.label" | "sources.connection.new" | "sources.connection.notStored" | "sources.connection.password" | "sources.connection.replace" | "sources.connection.replaceApply" | "sources.connection.replaced" | "sources.connection.secret.api_key" | "sources.connection.secret.basic" | "sources.connection.secret.bearer" | "sources.connection.secretHint" | "sources.connection.secretMissing" | "sources.connection.stored" | "sources.connection.test" | "sources.connection.testFailed" | "sources.connection.testHint" | "sources.connection.testResult" | "sources.connection.usage" | "sources.connection.usage.none" | "sources.connection.usageEndpoints" | "sources.connection.user" | "sources.delete.text" | "sources.delete.title" | "sources.deleteLocked" | "sources.deleted" | "sources.endpoint.empty" | "sources.endpoint.label" | "sources.endpoint.listHint" | "sources.endpoint.method" | "sources.endpoint.new" | "sources.endpoint.noBody" | "sources.endpoint.path" | "sources.endpoint.path.hint" | "sources.endpoint.pathInvalid" | "sources.endpoint.pathParams" | "sources.endpoint.response" | "sources.endpoint.response.hint" | "sources.endpoint.responseAdd" | "sources.endpoint.responseRemove" | "sources.endpoint.schema" | "sources.endpoint.schema.hint" | "sources.endpoint.schemaJson" | "sources.endpoint.schemaRoot" | "sources.endpoint.title" | "sources.id" | "sources.id.fixed" | "sources.id.invalid" | "sources.model.connection" | "sources.model.connectionChoose" | "sources.model.connectionLabel" | "sources.model.empty" | "sources.model.fieldAdd" | "sources.model.fieldDuplicate" | "sources.model.fieldLabel" | "sources.model.fieldName" | "sources.model.fieldPath" | "sources.model.fieldType" | "sources.model.fieldUsed" | "sources.model.fieldWritable" | "sources.model.fieldWritableFor" | "sources.model.fields" | "sources.model.fields.hint" | "sources.model.hostHint" | "sources.model.idField" | "sources.model.idFieldLocked" | "sources.model.idPlaceholder" | "sources.model.label" | "sources.model.listPath" | "sources.model.listPath.hint" | "sources.model.name" | "sources.model.new" | "sources.model.noFields" | "sources.model.op.create" | "sources.model.op.find" | "sources.model.op.load" | "sources.model.op.update" | "sources.model.opEmpty" | "sources.model.opHint" | "sources.model.opMethod" | "sources.model.opOff" | "sources.model.opPath" | "sources.model.operations" | "sources.model.path" | "sources.model.sample" | "sources.model.sample.hint" | "sources.model.sampleId" | "sources.model.sampleList" | "sources.model.sampleResult" | "sources.model.sampleTake" | "sources.model.sampleTaken" | "sources.model.subset" | "sources.model.subset.hint" | "sources.model.subsetAdd" | "sources.model.subsetKey" | "sources.model.subsetRemove" | "sources.model.subsetValue" | "sources.model.title" | "sources.model.usage" | "sources.model.usage.none" | "sources.model.usageTriggers" | "sources.model.via" | "sources.name" | "sources.name.missing" | "sources.none" | "sources.op.empty" | "sources.op.eq" | "sources.op.ge" | "sources.op.gt" | "sources.op.le" | "sources.op.lt" | "sources.op.ne" | "sources.op.notEmpty" | "sources.remove" | "sources.removeItem" | "sources.removeLocked" | "sources.saved" | "sources.switch.text" | "sources.trigger.active" | "sources.trigger.active.hint" | "sources.trigger.check" | "sources.trigger.checkResult" | "sources.trigger.choose" | "sources.trigger.conditionAdd" | "sources.trigger.conditionField" | "sources.trigger.conditionOperator" | "sources.trigger.conditionRemove" | "sources.trigger.conditionValue" | "sources.trigger.conditions" | "sources.trigger.conditions.hint" | "sources.trigger.conditions.none" | "sources.trigger.empty" | "sources.trigger.every" | "sources.trigger.inputField" | "sources.trigger.inputNone" | "sources.trigger.inputRequired" | "sources.trigger.inputs" | "sources.trigger.inputs.choose" | "sources.trigger.inputs.none" | "sources.trigger.interval" | "sources.trigger.label" | "sources.trigger.lock" | "sources.trigger.lockDays" | "sources.trigger.lockDays.hint" | "sources.trigger.model" | "sources.trigger.model.hint" | "sources.trigger.modelLabel" | "sources.trigger.new" | "sources.trigger.no" | "sources.trigger.required" | "sources.trigger.status" | "sources.trigger.unit" | "sources.trigger.unit.h" | "sources.trigger.unit.min" | "sources.trigger.via" | "sources.trigger.workflow" | "sources.trigger.workflow.hint" | "sources.trigger.workflowLabel" | "sources.trigger.yes" | "sources.type.bool" | "sources.type.date" | "sources.type.datetime" | "sources.type.number" | "sources.type.text" | "sources.unavailable" | "sources.unavailable.hint" | "sources.when.days" | "sources.when.hours" | "sources.when.minutes" | "sources.when.now" | "state.unsaved" | "status.definition.active" | "status.definition.draft" | "status.definition.inactive" | "status.instance.cancelled" | "status.instance.completed" | "status.instance.failed" | "status.instance.finishedText.cancelled" | "status.instance.finishedText.completed" | "status.instance.finishedText.failed" | "status.instance.finishedText.rejected" | "status.instance.rejected" | "status.instance.running" | "status.instance.waitingText.cancelled" | "status.instance.waitingText.running" | "status.instance.waitingText.waiting_event" | "status.instance.waitingText.waiting_timer" | "status.instance.waiting_event" | "status.instance.waiting_timer" | "step.kind.api-call" | "step.kind.api-call.description" | "step.kind.automatic" | "step.kind.automatic.description" | "step.kind.data-check" | "step.kind.data-check.description" | "step.kind.data-write" | "step.kind.data-write.description" | "step.kind.interactive" | "step.kind.interactive.description" | "step.kind.otp-request" | "step.kind.otp-request.description" | "step.kind.otp-verify" | "step.kind.otp-verify.description" | "step.kind.timer" | "step.kind.timer.description" | "step.kind.workflow" | "step.kind.workflow.description" | "templates.body" | "templates.bodyPage" | "templates.delete.text" | "templates.delete.textUnknown" | "templates.delete.textUsed" | "templates.delete.title" | "templates.deleted" | "templates.empty" | "templates.formLabel" | "templates.hint" | "templates.id" | "templates.id.fixed" | "templates.id.placeholder" | "templates.idInvalid" | "templates.idMissing" | "templates.idTaken" | "templates.label" | "templates.name" | "templates.new" | "templates.none" | "templates.previewSubject" | "templates.saved" | "templates.stale.overwrite" | "templates.stale.text" | "templates.stale.title" | "templates.subject" | "templates.switch.text" | "templates.type" | "templates.type.email" | "templates.type.page" | "templates.usage" | "templates.usage.failed" | "templates.usage.loading" | "templates.usage.none" | "theme.dark" | "theme.label" | "theme.light" | "toast.region" | "validation.action_missing" | "validation.action_unknown" | "validation.api_endpoint_missing" | "validation.api_param_missing" | "validation.api_required_unmapped" | "validation.api_unknown_field" | "validation.file_without_handler" | "validation.id_missing" | "validation.interactive_without_event" | "validation.otp_field_missing" | "validation.otp_request_missing" | "validation.otp_table_missing" | "validation.start_step_missing" | "validation.target_unknown" | "validation.workflow_input_missing">;
+
+class WfPublicationsPage  implements WfUnsavedChanges
+  @selector "wf-publications"
+  @inputs {}
+  @outputs {}
+  constructor();
+  hasUnsavedChanges(): boolean;
+  save(): Promise<boolean>;
+
+type WfResolvedTheme = 'dunkel' | 'hell';
+
+type WfRunnerMessageKey = keyof typeof MESSAGES_RUNNER_DE;
+
+type WfRunnerMessages = Record<WfRunnerMessageKey, string>;
+
+class WfRunnerPage
+  @selector "wf-runner-page"
+  @inputs { "id": { "alias": "id"; "required": true; "isSignal": true; }; }
+  @outputs {}
+  constructor();
+  readonly id: import("@angular/core").InputSignal<string>;
+
+class WfSegment
+  @selector "wf-segment"
+  @inputs { "options": { "alias": "options"; "required": true; "isSignal": true; }; "value": { "alias": "value"; "required": true; "isSignal": true; }; "label": { "alias": "label"; "required": true; "isSignal": true; }; }
+  @outputs { "value": "valueChange"; }
+  readonly label: import("@angular/core").InputSignal<string>;
+  readonly options: import("@angular/core").InputSignal<readonly WfSegmentOption<T>[]>;
+  readonly value: import("@angular/core").ModelSignal<T>;
+  select(value: T): void;
+
+interface WfSegmentOption<T extends string = string> {
+    readonly value: T;
+    readonly label: string;
+    readonly ok?: boolean;
+    readonly disabled?: boolean;
+}
+
+class WfTemplateManager  implements WfUnsavedChanges
+  @selector "wf-template-manager"
+  @inputs {}
+  @outputs {}
+  constructor();
+  hasUnsavedChanges(): boolean;
+  save(): Promise<boolean>;
+
+type WfTheme = 'dunkel' | 'hell' | 'system';
+
+class WfThemeService
+  constructor();
+  readonly theme: import("@angular/core").Signal<WfResolvedTheme>;
+  set(theme: WfResolvedTheme | null): void;
+
+interface WfToast extends WfToastOptions {
+    readonly id: number;
+}
+
+interface WfToastHandle {
+    dismiss(): void;
+}
+
+class WfToastHost
+  @selector "wf-toast-host"
+  @inputs {}
+  @outputs {}
+
+interface WfToastOptions {
+    readonly message: string;
+    readonly actionLabel?: string;
+    readonly onAction?: () => void;
+    readonly durationMs?: number;
+}
+
+class WfToastService
+  act(id: number): void;
+  dismiss(id: number): void;
+  pause(id: number): void;
+  readonly toasts: import("@angular/core").Signal<readonly WfToast[]>;
+  resume(id: number): void;
+  show(options: WfToastOptions): WfToastHandle;
+  static readonly DEFAULT_DURATION_MS = 6000;
+
+class WfTranslatePipe  implements PipeTransform
+  @pipe "wfT"
+  transform(key: WfMessageKey | string, params?: WfMessageParams): string;
+
+interface WfUnsavedChanges {
+    hasUnsavedChanges(): boolean;
+    save?(): Promise<boolean>;
+}
+
+interface WfUploadContext {
+    readonly handler: string | null;
+    readonly instanceId: string;
+    readonly step: string;
+    readonly field: string;
+}
+
+type WfUploadFile = (file: File, context: WfUploadContext) => Promise<WfUploadResult>;
+
+type WfUploadImage = (file: File) => Promise<string>;
+
+type WfUploadResult = {
+    readonly value: string;
+} | {
+    readonly rejected: string;
+};
+
+class WfWorkflowEditor  implements WfUnsavedChanges
+  @selector "wf-workflow-editor"
+  @inputs { "id": { "alias": "id"; "required": false; "isSignal": true; }; "version": { "alias": "version"; "required": false; "isSignal": true; }; }
+  @outputs {}
+  constructor();
+  hasUnsavedChanges(): boolean;
+  readonly id: import("@angular/core").InputSignal<string | undefined>;
+  readonly version: import("@angular/core").InputSignal<string | undefined>;
+  save(): Promise<boolean>;
+
+class WfWorkflowOverview
+  @selector "wf-workflow-overview"
+  @inputs {}
+  @outputs {}
+
+class WfWorkflowRunner
+  @selector "wf-workflow-runner"
+  @inputs { "instanceId": { "alias": "instanceId"; "required": true; "isSignal": true; }; }
+  @outputs { "finished": "finished"; "stepChange": "stepChange"; "instanceChange": "instanceChange"; }
+  back(): Promise<void>;
+  constructor();
+  readonly finished: import("@angular/core").OutputEmitterRef<CurrentStep>;
+  readonly instanceChange: import("@angular/core").OutputEmitterRef<string>;
+  readonly instanceId: import("@angular/core").InputSignal<string>;
+  readonly stepChange: import("@angular/core").OutputEmitterRef<CurrentStep>;
+  refresh(id?: string): Promise<void>;
+  send(event: string): Promise<void>;
+  upload(field: RunnerField, inputEl: HTMLInputElement): Promise<void>;
+
+interface WorkflowAdminConfig {
+    readonly apiBaseUrl: string;
+    readonly apiKey?: string;
+    readonly authToken?: () => string | null;
+    readonly messages?: Partial<WfMessages>;
+    readonly theme?: WfTheme;
+    readonly uploadFile?: WfUploadFile;
+    readonly uploadImage?: WfUploadImage;
+}
+
+class WorkflowApi
+  headers(extra?: Readonly<Record<string, string>>): HttpHeaders;
+  readonly catalogs: {
+    actions: () => Observable<{
+        actions: ActionInfo[];
+    }>;
+    dataModels: (writable?: boolean) => Observable<{
+        models: ModelInfo[];
+    }>;
+    uploadHandlers: () => Observable<{
+        handlers: UploadHandler[];
+    }>;
+    capabilities: () => Observable<Capabilities>;
+    apiEndpoints: () => Observable<{
+        endpoints: ApiEndpointInfo[];
+    }>;
+};
+  readonly dataSources: {
+    connections: () => Observable<{
+        connections: Connection[];
+    }>;
+    connection: (id: string) => Observable<Connection>;
+    createConnection: (body: ConnectionInput & {
+        id: string;
+    }) => Observable<Connection>;
+    updateConnection: (id: string, body: ConnectionInput) => Observable<Connection>;
+    replaceSecret: (id: string, secret: string) => Observable<Connection>;
+    deleteConnection: (id: string) => Observable<void>;
+    testConnection: (id: string) => Observable<ConnectionTest>;
+    connectionUsage: (id: string) => Observable<{
+        id: string;
+        models: string[];
+        endpoints?: string[];
+    }>;
+    endpoints: () => Observable<{
+        endpoints: RestEndpoint[];
+    }>;
+    endpoint: (name: string) => Observable<RestEndpoint>;
+    createEndpoint: (body: RestEndpoint) => Observable<RestEndpoint>;
+    updateEndpoint: (name: string, body: RestEndpoint) => Observable<RestEndpoint>;
+    deleteEndpoint: (name: string) => Observable<void>;
+    models: () => Observable<{
+        models: RestModel[];
+    }>;
+    model: (name: string) => Observable<RestModel>;
+    createModel: (body: RestModel) => Observable<RestModel>;
+    updateModel: (name: string, body: RestModel) => Observable<RestModel>;
+    deleteModel: (name: string) => Observable<void>;
+    modelUsage: (name: string) => Observable<ModelUsage>;
+    sample: (model: RestModel, id: string) => Observable<SampleResult>;
+    triggers: () => Observable<{
+        triggers: Trigger[];
+    }>;
+    trigger: (id: string) => Observable<Trigger>;
+    createTrigger: (body: Trigger) => Observable<Trigger>;
+    updateTrigger: (id: string, body: Omit<Trigger, "id">) => Observable<Trigger>;
+    deleteTrigger: (id: string) => Observable<void>;
+    checkTrigger: (id: string) => Observable<{
+        id: string;
+        matches: number;
+    }>;
+    audit: (query?: {
+        type?: string;
+        id?: string;
+        limit?: number;
+    }) => Observable<{
+        entries: AuditEntry[];
+    }>;
+};
+  readonly definitions: {
+    list: () => Observable<{
+        definitions: DefinitionSummary[];
+    }>;
+    get: (id: string) => Observable<DefinitionVersion>;
+    versions: (id: string) => Observable<{
+        id: string;
+        versions: VersionSummary[];
+    }>;
+    version: (id: string, version: number) => Observable<DefinitionVersion>;
+    save: (id: string, body: SaveDefinitionRequest) => Observable<SavedDefinition>;
+    validate: (definition: JsonObject) => Observable<ValidationResult>;
+    deleteVersion: (id: string, version: number) => Observable<void>;
+};
+  readonly instances: {
+    start: (definitionId: string, body?: StartRequest) => Observable<InstanceBrief>;
+    list: (filter?: InstanceFilter) => Observable<InstanceList>;
+    get: (id: string) => Observable<Instance>;
+    currentStep: (id: string) => Observable<CurrentStep>;
+    sendEvent: (id: string, event: string, payload?: JsonObject, idempotencyKey?: string) => Observable<InstanceBrief>;
+    back: (id: string, idempotencyKey?: string) => Observable<InstanceBrief>;
+    cancel: (id: string) => Observable<InstanceBrief>;
+    history: (id: string) => Observable<{
+        instanceId: string;
+        history: HistoryEntry[];
+    }>;
+};
+  readonly publications: {
+    list: () => Observable<{
+        publications: Publication[];
+    }>;
+    get: (name: string) => Observable<Publication>;
+    create: (body: PublicationInput) => Observable<Publication>;
+    update: (name: string, body: PublicationInput) => Observable<Publication>;
+    delete: (name: string) => Observable<void>;
+};
+  readonly templates: {
+    list: (type?: TemplateType) => Observable<{
+        templates: TemplateSummary[];
+    }>;
+    get: (id: string) => Observable<Template>;
+    save: (id: string, body: TemplateInput) => Observable<Template>;
+    delete: (id: string) => Observable<void>;
+    usage: (id: string) => Observable<{
+        templateId: string;
+        usage: Usage[];
+    }>;
+};
+  url(path: string): string;
+
+class WorkflowResources
+  actions(): HttpResourceRef<{
+    actions: ActionInfo[];
+} | undefined>;
+  dataModels(writable?: boolean): HttpResourceRef<{
+    models: ModelInfo[];
+} | undefined>;
+  definitions(): HttpResourceRef<{
+    definitions: DefinitionSummary[];
+} | undefined>;
+  instances(filter: Signal<InstanceFilter>): HttpResourceRef<InstanceList | undefined>;
+  templates(type?: Signal<TemplateType | undefined>): HttpResourceRef<{
+    templates: TemplateSummary[];
+} | undefined>;
+
+function addStep(model: EditorModel, kind: StepKind, otpTexts?: OtpTexts): {
+    model: EditorModel;
+    name: string;
+};
+
+function apiPath(...parts: readonly (string | number)[]): string;
+
+function applyStyles(root: ParentNode): void;
+
+function assistantCondition(when: string): EditorCondition;
+
+function canWrite(d: ModelDraft): boolean;
+
+function compileCondition(cond: EditorCondition): string;
+
+function conditionValue(c: ConditionDraft, type: FieldType | undefined): TriggerCondition['value'];
+
+function connectionDraft(c: Connection | null): ConnectionDraft;
+
+function contextVariables(model: EditorModel, endpoint?: (name: string) => ApiEndpointInfo | undefined): ContextVariable[];
+
+function definitionStatusPill(status: DefinitionStatus): WfPillSpec;
+
+function describeHistory(entries: readonly HistoryEntry[], t: Translate): HistoryLine[];
+
+function displayValue(value: unknown): string | boolean | null;
+
+function draftKey(d: PublicationDraft): string;
+
+function emailifyHtml(html: string): string;
+
+function emptyCondition(): EditorCondition;
+
+function emptyModel(): EditorModel;
+
+function emptyStep(name: string, type: StepType): EditorStep;
+
+function endpointDraft(e: RestEndpoint | null): EndpointDraft;
+
+function enteredSecret(d: ConnectionDraft): string;
+
+function exampleUrl(url: string, urlInputs: readonly string[]): string | null;
+
+function fieldFromSample(sample: {
+    readonly path: string;
+    readonly type: string;
+    readonly sample?: unknown;
+}, existing: readonly string[]): FieldDraft;
+
+function flowSections(model: EditorModel): FlowSection[];
+
+function forkPaths(lanes: number): string[];
+
+function formatDate(value: string | null | undefined): string;
+
+function formatDateTime(value: string | null | undefined): string;
+
+function formatMessage(text: string, params?: WfMessageParams): string;
+
+function formatShort(value: string | null | undefined): string;
+
+function fromDefinition(json: Record<string, unknown>): EditorModel;
+
+function initialValues(fields: readonly RunnerField[], context: JsonObject): Record<string, string | boolean>;
+
+function instanceStatusPill(status: InstanceStatus): WfPillSpec;
+
+function intervalMinutes(d: Pick<TriggerDraft, 'every' | 'unit'>): number;
+
+function isCompatibleEngine(engineVersion: string): boolean;
+
+function laneGeometry(lanes: number): {
+    height: number;
+    mid: number;
+    ys: number[];
+};
+
+function laneLabel(lane: PreviewLane): LaneLabel;
+
+function localChecks(model: EditorModel, ctx: CheckContext): LocalCheck[];
+
+function localDate(date: Date): string;
+
+function mergePaths(lanes: number): string[];
+
+function modelDraft(m: RestModel | null): ModelDraft;
+
+function nameError(model: EditorModel, current: string, next: string): NameError | null;
+
+function needsValue(operator: string): boolean;
+
+function newEventKey(): string;
+
+function nextStepName(model: EditorModel): string;
+
+function optionLabel(options: readonly FieldOption[] | undefined, value: unknown): string | null;
+
+function orderedStepNames(model: EditorModel): string[];
+
+function parseCondition(when: string): EditorCondition | null;
+
+function parseHtml(html: string): HTMLElement;
+
+function parseOptions(raw: unknown): readonly FieldOption[];
+
+function parseStepUi(ui: JsonObject | null | undefined): StepUi;
+
+function payloadFor(fields: readonly RunnerField[], values: RunnerValues): Record<string, string | boolean>;
+
+function placeholderMatches(text: string): {
+    index: number;
+    text: string;
+}[];
+
+function previewDocument(body: string): string;
+
+function previewFlow(model: EditorModel): PreviewNode[];
+
+function previewHtml(html: string, samples: Readonly<Record<string, string>>, unknown: (name: string) => string): string;
+
+function previewText(text: string, samples: Readonly<Record<string, string>>, unknown: (name: string) => string): string;
+
+function provideWorkflowAdmin(config: WorkflowAdminConfig): EnvironmentProviders;
+
+function publicationDraft(p: Publication | null): PublicationDraft;
+
+function publicationFacts(version: DefinitionVersion): PublicationFacts;
+
+function publicationStatus(p: Pick<Publication, 'active' | 'validUntil'>, today: string): PublicationStatus;
+
+function removeStep(model: EditorModel, index: number): EditorModel;
+
+function renameStep(model: EditorModel, from: string, to: string): EditorModel;
+
+function renderTemplate(html: string, context: JsonObject): string;
+
+function resolveConfig(config: WorkflowAdminConfig): ResolvedWorkflowAdminConfig;
+
+function runnerState(step: CurrentStep | null): RunnerState;
+
+function sampleNodes(tree: unknown, prefix?: string, depth?: number): SampleNode[];
+
+function setDelay(step: EditorStep, delaySeconds: number): EditorStep;
+
+function setFixedValue(d: PublicationDraft, input: string, value: string): PublicationDraft;
+
+function setFromUrl(d: PublicationDraft, input: string, on: boolean): PublicationDraft;
+
+function setKind(model: EditorModel, name: string, kind: StepKind): EditorModel;
+
+function stateMessageKey(step: CurrentStep, stillRunning?: boolean): string;
+
+function stepKind(step: Pick<EditorStep, 'action' | 'type'>): StepKind;
+
+function stepKindInfo(kind: StepKind): StepKindInfo;
+
+function stepKindOf(step: {
+    readonly type?: string;
+    readonly action?: string | null;
+}): StepKind;
+
+function thumbnailLayout(structure: DefinitionStructure | null): ThumbnailLayout;
+
+function toConnectionInput(d: ConnectionDraft): ConnectionInput & {
+    id: string;
+};
+
+function toDefinition(model: EditorModel): Record<string, unknown>;
+
+function toPublicationInput(d: PublicationDraft, declared: readonly string[] | null): PublicationInput;
+
+function toRestEndpoint(d: EndpointDraft): RestEndpoint;
+
+function toRestModel(d: ModelDraft): RestModel;
+
+function toTrigger(d: TriggerDraft, fields: readonly {
+    readonly name: string;
+    readonly type?: FieldType;
+}[]): Trigger;
+
+function triggerDraft(t: Trigger | null): TriggerDraft;
+
+function updateStep(model: EditorModel, name: string, change: (step: EditorStep) => EditorStep): EditorModel;
+
+function validateConnection(d: ConnectionDraft): FormErrors;
+
+function validateEndpoint(d: EndpointDraft): FormErrors;
+
+function validateModel(d: ModelDraft): FormErrors;
+
+function validatePublication(d: PublicationDraft, inputs: readonly StartInput[] | null): FormErrors;
+
+function validateTrigger(d: TriggerDraft, inputs: readonly {
+    readonly name: string;
+    readonly required: boolean;
+}[]): FormErrors;
+
+function wfBeforeUnload(hasUnsavedChanges: () => boolean): void;
+
+function wfConfirmDiscard(dialogs: WfDialogService, i18n: WfI18n, text: string): Promise<boolean>;
+
+const wfUnsavedChangesGuard: CanDeactivateFn<WfUnsavedChanges>;
+
+const workflowAdminRoutes: Routes;
+
+function workflowInputs(config: Record<string, unknown>): Record<string, string>;
+
+## Nicht exportiert, aber darin genannt
+
+type HtmlCommand = 'blockquote' | 'bold' | 'bulletList' | 'center' | 'clear' | 'colAdd' | 'colDelete' | 'columns' | 'h2' | 'h3' | 'headerRow' | 'italic' | 'left' | 'orderedList' | 'redo' | 'right' | 'rowAdd' | 'rowDelete' | 'rule' | 'strike' | 'table' | 'tableDelete' | 'underline' | 'undo';
+
+## Routen unter workflowAdminRoutes
+
+/
+/
+/workflows/neu
+/workflows/:id
+/workflows/:id/v/:version
+/instanzen
+/instanzen/:id
+/vorlagen
+/oeffentlich
+/datenquellen
+
+## CSS-Variablen
+
+--wfb-api-bd
+--wfb-api-bg
+--wfb-api-fg
+--wfb-auto-bd
+--wfb-auto-bg
+--wfb-auto-fg
+--wfb-bg
+--wfb-bg-soft
+--wfb-border
+--wfb-border-strong
+--wfb-control-h
+--wfb-control-h-sm
+--wfb-dc-bd
+--wfb-dc-bg
+--wfb-dc-fg
+--wfb-duration
+--wfb-dw-bd
+--wfb-dw-bg
+--wfb-dw-fg
+--wfb-err-bd
+--wfb-err-bg
+--wfb-err-fg
+--wfb-focus-ring
+--wfb-font-mono
+--wfb-font-sans
+--wfb-int-bd
+--wfb-int-bg
+--wfb-int-fg
+--wfb-k-bd
+--wfb-k-bg
+--wfb-k-fg
+--wfb-ok-bd
+--wfb-ok-bg
+--wfb-ok-fg
+--wfb-on-primary
+--wfb-otp-bd
+--wfb-otp-bg
+--wfb-otp-fg
+--wfb-page
+--wfb-primary
+--wfb-primary-fg
+--wfb-primary-soft
+--wfb-radius
+--wfb-radius-full
+--wfb-radius-lg
+--wfb-radius-sm
+--wfb-radius-xs
+--wfb-scrim
+--wfb-shadow-dialog
+--wfb-space-1
+--wfb-space-2
+--wfb-space-3
+--wfb-space-4
+--wfb-space-5
+--wfb-space-6
+--wfb-space-7
+--wfb-space-8
+--wfb-text
+--wfb-text-base
+--wfb-text-lg
+--wfb-text-md
+--wfb-text-muted
+--wfb-text-sm
+--wfb-text-xl
+--wfb-text-xs
+--wfb-tim-bd
+--wfb-tim-bg
+--wfb-tim-fg
+--wfb-touch-h
+--wfb-wf-bd
+--wfb-wf-bg
+--wfb-wf-fg

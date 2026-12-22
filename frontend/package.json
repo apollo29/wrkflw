@@ -8,6 +8,8 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test workflow-client --watch=false && ng test demo --watch=false && npm run test:elements",
     "build:lib": "ng build workflow-client",
+    "api:check": "node tools/public-api.mjs",
+    "api:update": "node tools/public-api.mjs --schreiben",
     "build:elements": "node projects/workflow-elements/build.mjs",
     "test:elements": "tsc -p projects/workflow-elements/tsconfig.json && vitest run --config projects/workflow-elements/vitest.config.ts",
     "build:demo": "ng build demo",
