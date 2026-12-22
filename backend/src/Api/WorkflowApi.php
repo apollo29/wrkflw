@@ -103,6 +103,7 @@ final class WorkflowApi
         $handler = [$entry['handler'], $entry['action']];
         assert(is_callable($handler));
         try {
+            $this->checkBody($route, $entry['handler'], $request);
             $result = $handler($request);
         } catch (\Throwable $e) {
             $error = ApiError::fromThrowable($e);
@@ -114,6 +115,26 @@ final class WorkflowApi
         }
 
         return $result instanceof ApiResult ? $result : ApiError::fromThrowable(new \LogicException("Handler für '{$route}' lieferte kein ApiResult."));
+    }
+
+    /** Erst nach dem Zugriff: Wer nicht darf, erfährt das und nichts über den Body. */
+    private function checkBody(string $route, object $handler, ApiRequest $request): void
+    {
+        $shape = BodyFields::of($route);
+        if ($shape === null) {
+            return;
+        }
+        $errors = $request->bodyError === null ? $shape->errors($request->body) : [];
+        if ($request->bodyError === null && $errors === []) {
+            return;
+        }
+        if ($handler instanceof ApprovalHandler) {
+            $handler->assertMayDecide($request); // hier prüft sonst erst die Engine das Recht
+        }
+
+        throw $request->bodyError !== null
+            ? new RequestValidationException($request->bodyError->message())
+            : new RequestValidationException(implode(' ', array_merge(...array_values($errors))), $errors);
     }
 
     /**

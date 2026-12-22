@@ -89,14 +89,53 @@ final class ApiTest extends TestCase
     }
 
     /** Nur JSON zählt; ein Formular einer fremden Seite könnte sonst Felder setzen. */
-    public function testAFormPostHasNoBody(): void
+    public function testAFormPostIsRefused(): void
     {
         $this->admin();
-        $this->post('/wrkflw/api/workflows/validate', ['id' => 'x'])->assertStatus(422);
-        $this->call('POST', '/wrkflw/api/templates/info', server: ['CONTENT_TYPE' => 'text/plain'], content: '{"name":"X","body":"Y"}')
-            ->assertCreated()
-            ->assertJsonPath('name', 'info')
-            ->assertJsonPath('body', '');
+        $this->post('/wrkflw/api/templates/info', ['name' => 'X'])->assertStatus(422)->assertJsonPath('error.code', 'validation_error');
+        $this->raw('/templates/info', '{"name":"X","body":"Y"}', 'text/plain')->assertStatus(422);
+        self::assertNull($this->service(TemplateRepositoryInterface::class)->findTemplate('info'));
+    }
+
+    public function testAnUnreadableBodyIsRefusedWithoutItsContent(): void
+    {
+        $this->admin();
+        foreach (['{"name":"Geheim', '["Geheim"]', '"Geheim"'] as $raw) {
+            $response = $this->raw('/templates/info', $raw)->assertStatus(422)->assertJsonPath('error.code', 'validation_error');
+            self::assertStringNotContainsString('Geheim', (string) $response->getContent());
+        }
+        $this->api('POST', '/templates/info', ['name' => 5])
+            ->assertStatus(422)
+            ->assertJsonPath('error.details.fields', ['name' => ["'name' muss ein Text sein."]]);
+        self::assertNull($this->service(TemplateRepositoryInterface::class)->findTemplate('info'));
+
+        $this->raw('/templates/info', '')->assertCreated();
+    }
+
+    /** Wer nicht darf, erfährt das, nicht den Fehler im Body. */
+    public function testTheRightIsCheckedBeforeTheBody(): void
+    {
+        $this->define('antrag', self::FORM);
+        $this->raw('/workflows/antrag/instances', '{')->assertUnauthorized();
+
+        $this->actingAs(new Person(7, 'Alex'));
+        $this->raw('/workflows/antrag/instances', '{')->assertForbidden();
+        $this->raw('/templates/info', '{')->assertForbidden();
+        $this->raw('/instances/fehlt/events', '{')->assertNotFound();
+
+        Gate::define('wrkflw.start', static fn (Person $p, WorkflowStart $s): bool => true);
+        $this->raw('/workflows/antrag/instances', '{')->assertStatus(422);
+        $this->api('POST', '/workflows/antrag/instances', ['subjectId' => 5])
+            ->assertStatus(422)
+            ->assertJsonPath('error.details.fields.subjectId', ["'subjectId' muss ein Text sein."]);
+    }
+
+    /**
+     * @return TestResponse<\Symfony\Component\HttpFoundation\Response>
+     */
+    private function raw(string $path, string $body, string $type = 'application/json'): TestResponse
+    {
+        return $this->call('POST', '/wrkflw/api' . $path, server: ['CONTENT_TYPE' => $type, 'HTTP_ACCEPT' => 'application/json'], content: $body);
     }
 
     public function testErrorsHaveTheFormatOfTheEngine(): void

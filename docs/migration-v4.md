@@ -90,6 +90,20 @@ Ein Beispiel steht in `backend/demo/host/index.php`. In Laravel übernimmt es di
    der Resolver ein `Http\Access` liefert; am einfachsten wechseln Resolver und Guard
    zusammen auf `Api\Access`.
 
+### Unlesbare und falsch getypte Anfragen (#88)
+
+Schreibende Routen lehnen ab, was sie bisher still übergingen, und speichern dann nichts (422 `validation_error`):
+
+- **Body ohne JSON-Objekt:** abgeschnittenes JSON, eine Liste, ein Text oder ein anderer Content-Type. Clients müssen
+  `Content-Type: application/json` (oder `…+json`) schicken. HTML-Formulare nimmt die API nicht mehr an; bisher las der
+  Slim-Adapter sie mit. Ein leerer Body und `{}` bleiben erlaubt, ebenso `[]`, das PHP aus einem leeren Array macht.
+- **Falscher Typ in einem bekannten Feld:** etwa `subjectId: 5` statt `"5"`, `active: "true"` statt `true` oder
+  `context` als Text. `details.fields` nennt alle betroffenen Felder, in Listen als `fields.1.writable`, nie den Wert.
+  `null` gilt weiter als «nicht angegeben», unbekannte Felder bleiben ohne Wirkung. Die Typen stehen in `openapi.yaml`.
+
+Zuerst kommt immer das Recht (401, 403, bei Freigaben und in Laravel auch 404). Eigene Adapter lesen den Body am besten
+mit `ApiRequest::decodeBody()`; was sie sonst übergeben und kein Objekt ist, ergibt ebenfalls 422.
+
 ### Entfallen oder verschoben
 
 Nur relevant, wer diese Klassen direkt benutzt hat:
@@ -143,7 +157,7 @@ Route::prefix('wf')->middleware('auth')->group(function () use ($api): void {
                 access: $user === null ? null : new Access(new Actor((string) $user->id, $user->name), $user->is_admin),
                 args: $request->route()->parameters(),
                 query: $request->query(),
-                body: $request->json()->all(),
+                body: ApiRequest::decodeBody($request->getContent(), $request->headers->get('Content-Type') ?? ''),
                 idempotencyKey: $request->header('Idempotency-Key'),
             ));
             $result = $out instanceof ApiError ? $out->toResult() : $out;
