@@ -1,8 +1,16 @@
+import { MESSAGES_ACTIONS_DE } from '../../workflow-client/src/lib/i18n/messages.actions.de';
+import { MESSAGES_OVERVIEW_DE } from '../../workflow-client/src/lib/i18n/messages.overview.de';
 import { MESSAGES_RUNNER_DE } from '../../workflow-client/src/lib/i18n/messages.runner.de';
+import type { MESSAGES_TEMPLATES } from './templates/messages.de';
 
 /** Deutscher Nachrichtenkatalog der Web Components; ersetzbar über `messages`. */
 export const MESSAGES_ELEMENTS_DE = {
+  ...MESSAGES_ACTIONS_DE,
   ...MESSAGES_RUNNER_DE,
+  ...MESSAGES_OVERVIEW_DE,
+
+  // Übersicht
+  'overview.count': '{n} Workflows.',
 
   // «Meine Freigaben»
   'approvals.title': 'Meine Freigaben',
@@ -53,4 +61,7 @@ export const MESSAGES_ELEMENTS_DE = {
   'error.approval_denied': 'Hier ist kein Entscheid möglich.',
 } as const;
 
-export type WfElementMessages = Record<keyof typeof MESSAGES_ELEMENTS_DE, string>;
+export type WfElementMessages = Record<
+  keyof typeof MESSAGES_ELEMENTS_DE | keyof typeof MESSAGES_TEMPLATES,
+  string
+>;

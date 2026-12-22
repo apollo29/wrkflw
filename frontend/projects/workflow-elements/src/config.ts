@@ -45,6 +45,8 @@ export interface WfElementsConfig {
    * vorhanden ist.
    */
   readonly fileUrl?: (file: WfSubmittedFile) => string | null;
+  /** Nimmt ein Bild für eine Vorlage an und liefert seine Adresse; ohne ihn gibt es nur «Bild-URL». */
+  readonly uploadImage?: (file: File) => Promise<string>;
   /** Ersetzt einzelne Texte des deutschen Katalogs oder alle. */
   readonly messages?: Partial<WfElementMessages>;
   /**
@@ -54,26 +56,33 @@ export interface WfElementsConfig {
   readonly api?: Partial<WfElementsApi>;
 }
 
-let shared: WfElementsConfig = {};
-const listeners = new Set<() => void>();
+interface Shared {
+  config: WfElementsConfig;
+  readonly listeners: Set<() => void>;
+}
+
+/** Auf der Seite statt im Modul: `wf-elements.js` und `wf-templates.js` teilen die Einstellungen. */
+const KEY = Symbol.for('@apollo29/workflow-elements');
+const page = globalThis as unknown as Record<symbol, Shared | undefined>;
+const shared = (page[KEY] ??= { config: {}, listeners: new Set() });
 
 /**
  * Einstellungen für alle Elemente der Seite. Mehrere Aufrufe ergänzen sich; Elemente, die
  * schon dastehen, übernehmen sie.
  */
 export function configureWorkflowElements(config: WfElementsConfig): void {
-  shared = { ...shared, ...config };
-  for (const listener of [...listeners]) {
+  shared.config = { ...shared.config, ...config };
+  for (const listener of [...shared.listeners]) {
     listener();
   }
 }
 
 export function sharedConfig(): WfElementsConfig {
-  return shared;
+  return shared.config;
 }
 
 /** @returns meldet den Empfänger wieder ab */
 export function onConfigChange(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+  shared.listeners.add(listener);
+  return () => shared.listeners.delete(listener);
 }

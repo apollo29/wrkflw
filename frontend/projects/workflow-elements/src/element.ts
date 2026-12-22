@@ -1,4 +1,11 @@
-import { LitElement, type PropertyDeclarations, type PropertyValues } from 'lit';
+import {
+  html,
+  LitElement,
+  nothing,
+  type PropertyDeclarations,
+  type PropertyValues,
+  type TemplateResult,
+} from 'lit';
 import {
   formatMessage,
   type WfMessageParams,
@@ -85,9 +92,14 @@ export abstract class WfElement extends LitElement {
     return base === undefined ? null : fetchApi(base, config);
   }
 
+  /** Deutsche Texte des Elements; ein eigener Einstieg bringt weitere mit. */
+  protected get catalog(): Readonly<Record<string, string>> {
+    return MESSAGES_ELEMENTS_DE;
+  }
+
   protected t(key: string, params?: WfMessageParams): string {
     const messages: Readonly<Record<string, string | undefined>> = {
-      ...MESSAGES_ELEMENTS_DE,
+      ...this.catalog,
       ...sharedConfig().messages,
       ...this.config?.messages,
     };
@@ -122,18 +134,33 @@ export abstract class WfElement extends LitElement {
     });
   }
 
+  /** Fehler mit «Erneut versuchen», über dem Inhalt. */
+  protected renderBanner(
+    error: string | null,
+    retry: () => unknown,
+  ): TemplateResult | typeof nothing {
+    return error === null
+      ? nothing
+      : html`<div class="banner" part="banner" role="alert">
+          <span>${this.t('runner.error', { message: error })}</span>
+          <button type="button" part="button" @click=${() => void retry()}>
+            ${this.t('runner.retry')}
+          </button>
+        </div>`;
+  }
+
   protected emit<T>(name: string, detail: T): void {
     this.dispatchEvent(new CustomEvent<T>(name, { detail, bubbles: true, composed: true }));
   }
 
-  /** Zeitpunkt in der Sprache der Seite. */
-  protected dateTime(iso: string | null): string {
+  /** Zeitpunkt oder nur der Tag in der Sprache der Seite. */
+  protected dateTime(iso: string | null, timeStyle: 'short' | undefined = 'short'): string {
     const date = iso === null ? null : new Date(iso);
     if (date === null || Number.isNaN(date.getTime())) {
       return iso ?? '';
     }
     const language = this.closest('[lang]')?.getAttribute('lang') || document.documentElement.lang;
-    const format = { dateStyle: 'medium', timeStyle: 'short' } as const;
+    const format: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle };
     try {
       return new Intl.DateTimeFormat(language || 'de-CH', format).format(date);
     } catch {

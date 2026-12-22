@@ -4,7 +4,7 @@ import type { InstanceStatus } from '../../../workflow-client/src/lib/api/models
 import { optionLabel, parseOptions } from '../../../workflow-client/src/lib/runner/runner-model';
 import { WfApiError, type WfApprovalApi } from '../api';
 import { WfElement } from '../element';
-import { baseStyles } from '../styles';
+import { baseStyles, listStyles } from '../styles';
 import {
   type Approval,
   type ApprovalDecision,
@@ -49,7 +49,7 @@ const OUTDATED = [403, 404, 409];
  * @fires wf-approval-decided - entschieden, {@link WfApprovalEventDetail}
  */
 export class WfApproval extends WfElement {
-  static override readonly styles = [baseStyles, approvalStyles];
+  static override readonly styles = [baseStyles, listStyles, approvalStyles];
 
   static override readonly properties = {
     approvalId: { attribute: 'approval-id' },
@@ -252,16 +252,7 @@ export class WfApproval extends WfElement {
       <div class="sr-only" aria-live="polite">
         ${a === null ? nothing : `${a.title}: ${this.t(`approval.state.${a.state}`)}`}
       </div>
-      ${
-        this.#error === null
-          ? nothing
-          : html`<div class="banner" part="banner" role="alert">
-              <span>${this.t('runner.error', { message: this.#error })}</span>
-              <button type="button" part="button" @click=${() => void this.refresh()}>
-                ${this.t('runner.retry')}
-              </button>
-            </div>`
-      }
+      ${this.renderBanner(this.#error, () => this.refresh())}
       ${a !== null ? this.#renderApproval(a) : this.#error === null ? this.#renderLoading() : nothing}
       ${this.#dialog !== null && a !== null ? this.#renderDialog(this.#dialog, a) : nothing}
     `;

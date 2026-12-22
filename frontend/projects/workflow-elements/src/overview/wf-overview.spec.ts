@@ -1,0 +1,218 @@
+import '../index';
+import type {
+  DefinitionSummary,
+  VersionSummary,
+} from '../../../workflow-client/src/lib/api/models';
+import { WfApiError, type WfElementsApi } from '../api';
+import type { WfOverview } from './wf-overview';
+
+const summary = (id: string, over: Partial<DefinitionSummary> = {}): DefinitionSummary => ({
+  id,
+  name: `Ablauf ${id}`,
+  version: 3,
+  status: 'active',
+  updatedAt: '2026-01-02T08:00:00+00:00',
+  runningInstances: 1,
+  totalInstances: 4,
+  olderVersions: 0,
+  structure: {
+    startStep: 'a',
+    steps: [
+      {
+        name: 'a',
+        kind: 'interactive',
+        transitions: [{ to: 'b', conditional: false, event: 'x' }],
+      },
+      { name: 'b', kind: 'automatic', transitions: [] },
+    ],
+  },
+  ...over,
+});
+const version = (n: number, over: Partial<VersionSummary> = {}): VersionSummary => ({
+  version: n,
+  name: 'Ablauf',
+  status: 'active',
+  createdAt: '2026-01-01T08:00:00+00:00',
+  updatedAt: '2026-01-01T08:00:00+00:00',
+  runningInstances: 0,
+  totalInstances: 0,
+  deletable: true,
+  deleteBlockedBy: null,
+  ...over,
+});
+
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.setAttribute('open', '');
+};
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+  if (this.open) {
+    this.removeAttribute('open');
+    this.dispatchEvent(new Event('close'));
+  }
+};
+
+function fakeApi(definitions: DefinitionSummary[], versions: VersionSummary[] = []) {
+  return {
+    definitions: vi.fn<WfElementsApi['definitions']>(() => Promise.resolve({ definitions })),
+    versions: vi.fn<WfElementsApi['versions']>(() => Promise.resolve({ versions })),
+    deleteVersion: vi.fn<WfElementsApi['deleteVersion']>(() => Promise.resolve()),
+  };
+}
+
+const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve));
+
+afterEach(() => document.body.replaceChildren());
+
+describe('<wf-overview>', () => {
+  let el: WfOverview;
+  const $ = <T extends Element = HTMLElement>(selector: string): T =>
+    el.renderRoot.querySelector<T>(selector)!;
+  const text = (): string => (el.renderRoot.textContent ?? '').replace(/\s+/g, ' ');
+  const items = (): (string | null)[] =>
+    [...el.renderRoot.querySelectorAll('[data-workflow]')].map((e) =>
+      e.getAttribute('data-workflow'),
+    );
+
+  async function mount(
+    api: Partial<WfElementsApi>,
+    attributes: Record<string, string> = {},
+  ): Promise<void> {
+    el = document.createElement('wf-overview');
+    Object.entries(attributes).forEach(([k, v]) => el.setAttribute(k, v));
+    el.config = { api };
+    document.body.append(el);
+    await settle();
+  }
+
+  it('zeigt Abläufe als Text; ohne Adressen des Hosts gibt es keine Links', async () => {
+    await mount(
+      fakeApi([
+        summary('a', { name: '<img src=x>', olderRunning: [{ version: 2, running: 5 }] }),
+        summary('b', { status: 'draft', totalInstances: 0, structure: null }),
+      ]),
+    );
+    expect($('[data-workflow="a"] strong').textContent).toBe('<img src=x>');
+    expect(text()).toContain('1 laufend · 4 gesamt');
+    expect(text()).toContain('5 laufend auf v2');
+    expect(text()).toContain('keine Durchläufe');
+    expect(text()).toContain('2 Workflows.');
+    expect($('svg').getAttribute('aria-label')).toBe('2 Schritte, keine Verzweigung');
+    expect(el.renderRoot.querySelectorAll('rect')).toHaveLength(2);
+    expect($('rect').namespaceURI).toBe('http://www.w3.org/2000/svg');
+    expect(el.renderRoot.querySelector('a, img')).toBeNull();
+  });
+
+  it('verlinkt Editor, Version und «Neu»; ein Klick auf die Zeile folgt dem Link', async () => {
+    await mount(fakeApi([summary('a/b', { olderVersions: 1 })], [version(1)]), {
+      'editor-url': '/w/{id}',
+      'version-url': '/w/{id}/v/{version}',
+      'new-url': '/w/neu',
+    });
+    const link = $<HTMLAnchorElement>('[data-workflow] a.open');
+    expect(link.getAttribute('href')).toBe('/w/a%2Fb');
+    expect($('.new').getAttribute('href')).toBe('/w/neu');
+    const clicked = vi.fn((e: Event) => e.preventDefault());
+    link.addEventListener('click', clicked);
+    $('svg').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(clicked).toHaveBeenCalledTimes(1);
+    $('[data-toggle]').click();
+    await settle();
+    expect($('[data-version="1"] a').getAttribute('href')).toBe('/w/a%2Fb/v/1');
+    expect(clicked).toHaveBeenCalledTimes(1);
+  });
+
+  it('sucht nach Name und ID und filtert nach Status', async () => {
+    await mount(fakeApi([summary('eins'), summary('zwei', { status: 'draft', name: 'Spesen' })]));
+    const query = $<HTMLInputElement>('#query');
+    query.value = 'SPES';
+    query.dispatchEvent(new Event('input'));
+    await el.updateComplete;
+    expect(items()).toEqual(['zwei']);
+    query.value = '';
+    query.dispatchEvent(new Event('input'));
+    const filter = $<HTMLSelectElement>('#filter');
+    filter.value = 'active';
+    filter.dispatchEvent(new Event('change'));
+    await el.updateComplete;
+    expect(items()).toEqual(['eins']);
+    query.value = 'nichts';
+    query.dispatchEvent(new Event('input'));
+    await el.updateComplete;
+    expect($('[role=status]').textContent.trim()).toBe('Keine Workflows gefunden.');
+  });
+
+  it('entfernt eine ältere Version erst nach der Rückfrage', async () => {
+    const api = fakeApi(
+      [summary('a', { olderVersions: 2 })],
+      [
+        version(3, { deletable: false, deleteBlockedBy: 'latest' }),
+        version(2, { deletable: false, deleteBlockedBy: 'referenced', totalInstances: 2 }),
+        version(1),
+      ],
+    );
+    await mount(api);
+    $('[data-toggle]').click();
+    await settle();
+    expect(el.renderRoot.querySelector('[data-version="3"]')).toBeNull();
+    expect($('[data-version="2"]').textContent).toContain('abgeschlossener Durchlauf verweist');
+    expect(el.renderRoot.querySelectorAll('[data-remove]')).toHaveLength(1);
+
+    $('[data-remove]').click();
+    await el.updateComplete;
+    expect($('dialog').textContent).toContain('Die Version a v1 wird endgültig entfernt.');
+    $('[data-cancel]').click();
+    await settle();
+    expect(api.deleteVersion).not.toHaveBeenCalled();
+    expect(el.renderRoot.querySelector('dialog')).toBeNull();
+
+    $('[data-remove]').click();
+    await el.updateComplete;
+    $('[data-confirm]').click();
+    await settle();
+    expect(api.deleteVersion).toHaveBeenCalledExactlyOnceWith('a', 1);
+    expect($('[part=notice]').textContent).toBe('a v1 entfernt.');
+    expect(api.definitions).toHaveBeenCalledTimes(2);
+    expect(api.versions).toHaveBeenCalledTimes(2);
+  });
+
+  it('nennt den Grund, wenn das Entfernen abgelehnt wird', async () => {
+    const api = fakeApi([summary('a', { olderVersions: 1 })], [version(1)]);
+    api.deleteVersion.mockRejectedValue(new WfApiError(409, 'in_use', 'Wird noch gebraucht.'));
+    await mount(api);
+    $('[data-toggle]').click();
+    await settle();
+    $('[data-remove]').click();
+    await el.updateComplete;
+    $('[data-confirm]').click();
+    await settle();
+    expect($('[role=alert]').textContent).toBe('Wird noch gebraucht.');
+  });
+
+  it('meldet einen Fehler beim Laden und versucht es erneut', async () => {
+    const api = fakeApi([]);
+    api.definitions.mockRejectedValueOnce(new WfApiError(403, 'forbidden'));
+    await mount(api);
+    expect($('[role=alert]').textContent).toContain('Dafür fehlt das Recht.');
+    $('[role=alert] button').click();
+    await settle();
+    expect(text()).toContain('Noch keine Workflows.');
+    expect(el.renderRoot.querySelector('[role=alert]')).toBeNull();
+  });
+
+  it('bricht beim Trennen ab und lädt beim Einhängen neu; eine offene Rückfrage gilt als Nein', async () => {
+    const api = fakeApi([summary('a', { olderVersions: 1 })], [version(1)]);
+    await mount(api);
+    $('[data-toggle]').click();
+    await settle();
+    $('[data-remove]').click();
+    await el.updateComplete;
+    el.remove();
+    expect(api.definitions.mock.calls[0]?.[0].aborted).toBe(true);
+    document.body.append(el);
+    await settle();
+    expect(api.deleteVersion).not.toHaveBeenCalled();
+    expect(api.definitions).toHaveBeenCalledTimes(2);
+    expect(api.versions).toHaveBeenCalledTimes(2);
+    expect($('[data-version="1"]')).not.toBeNull();
+  });
+});
