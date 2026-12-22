@@ -241,4 +241,13 @@ describe('<wf-overview>', () => {
     expect(api.versions).toHaveBeenCalledTimes(2);
     expect($('[data-version="1"]')).not.toBeNull();
   });
+
+  it('zeigt nach einem Wechsel der API nichts mehr von der vorigen', async () => {
+    const api = fakeApi([summary('a')]);
+    await mount(api);
+    api.definitions.mockReturnValue(new Promise(() => undefined));
+    el.apiBase = '/andere';
+    await settle();
+    expect(items()).toEqual([]);
+  });
 });

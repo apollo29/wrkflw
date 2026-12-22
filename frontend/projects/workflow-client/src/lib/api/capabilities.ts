@@ -1,4 +1,5 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
+import { WfApiError } from './api-error';
 import { WorkflowApi } from './workflow-api';
 import type { Capabilities } from './models';
 
@@ -18,9 +19,13 @@ import type { Capabilities } from './models';
 export class WfCapabilities {
   private readonly answer = signal<Capabilities | null>(null);
   private readonly done = signal(false);
+  private readonly failed = signal<WfApiError | null>(null);
 
   /** Die Antwort ist da, oder es steht fest, dass keine kommt. */
   readonly settled = this.done.asReadonly();
+
+  /** Warum die Angabe fehlt, z. B. 403 ohne Admin-Recht; dann ist nicht bekannt, was eingerichtet ist. */
+  readonly error = this.failed.asReadonly();
 
   /** REST-Datenquellen sind eingeschaltet (9.16). */
   readonly dataSources = computed(() => this.answer()?.dataSources === true);
@@ -36,7 +41,17 @@ export class WfCapabilities {
           this.answer.set(answer);
           this.done.set(true);
         },
-        error: () => this.done.set(true),
+        error: (error: unknown) => {
+          this.failed.set(WfApiError.from(error));
+          this.done.set(true);
+        },
+        // Ein Interceptor kann ohne Antwort enden (`EMPTY`).
+        complete: () => {
+          if (!this.done()) {
+            this.failed.set(WfApiError.from(null));
+            this.done.set(true);
+          }
+        },
       });
   }
 }

@@ -45,6 +45,7 @@ const DEFINITIONS: Record<string, unknown> = {
     steps: { erfassen: { type: 'interactive' }, ablegen: { action: 'write_data' } },
   },
   kontakt: { inputs: [], steps: {} },
+  alt: { inputs: [], steps: {} },
 };
 
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
@@ -429,5 +430,96 @@ describe('<wf-publication-manager>', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('schickt offene Änderungen nie an eine andere API und sagt, dass sie weg sind', async () => {
+    const api = fakeApi();
+    const other = fakeApi([{ ...SAISON, title: 'Dort' }]);
+    await mount(api, 'anmeldung');
+    await type('#publication-heading', 'Hier geändert');
+    el.config = { api: other };
+    await settle();
+    expect($<HTMLInputElement>('#publication-heading').value).toBe('Dort');
+    expect(text($('[data-discarded]'))).toContain('verworfen');
+    await save();
+    expect(other.updatePublication.mock.lastCall![1].title).toBe('Dort');
+    expect(api.updatePublication).not.toHaveBeenCalled();
+    await click('[data-discarded] button');
+    expect($('[data-discarded]')).toBeNull();
+  });
+
+  it('speichert nie doppelt', async () => {
+    const api = fakeApi();
+    await mount(api, 'anmeldung');
+    let answer!: (p: Publication) => void;
+    api.updatePublication.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await type('#publication-heading', 'Eins');
+    const first = el.save();
+    await click('[data-save]');
+    const second = el.save();
+    expect(api.updatePublication).toHaveBeenCalledExactlyOnceWith('anmeldung', expect.anything());
+    answer({ ...SAISON, title: 'Eins' });
+    expect(await Promise.all([first, second])).toEqual([true, true]);
+    await el.save();
+    expect(api.updatePublication).toHaveBeenCalledTimes(2);
+  });
+
+  it('lässt einen Wechsel auf das Speichern warten und fragt nur, wenn es scheitert', async () => {
+    const api = fakeApi();
+    await mount(api);
+    await click('[data-new]');
+    await type('#publication-name', 'neu');
+    await type('#publication-workflow', 'kontakt');
+    events.length = 0;
+    let answer!: (p: Publication) => void;
+    api.createPublication.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await save();
+    await click('[data-publication=kontakt]');
+    expect($('dialog')).toBeNull();
+    answer({ ...KONTAKT, name: 'neu' });
+    await settle();
+    expect($('dialog')).toBeNull();
+    expect($<HTMLInputElement>('#publication-name').value).toBe('kontakt');
+    expect(events).toEqual([{ publication: 'kontakt' }]);
+    expect(text()).not.toContain('Gespeichert');
+
+    let fail!: (e: unknown) => void;
+    api.updatePublication.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    await type('#publication-heading', 'Anders');
+    await save();
+    await click('[data-publication=anmeldung]');
+    fail(new WfApiError(500, 'internal_error'));
+    await settle();
+    expect(text($('dialog'))).toContain('noch nicht gespeichert');
+    await click('[data-cancel]');
+    expect($<HTMLInputElement>('#publication-heading').value).toBe('Anders');
+  });
+
+  it('öffnet nach «Verwerfen», was der Host inzwischen gewählt hat', async () => {
+    await mount(fakeApi(), 'anmeldung');
+    await type('#publication-heading', 'Anders');
+    el.publication = null;
+    await settle();
+    el.publication = 'kontakt';
+    await settle();
+    await click('[data-confirm]');
+    expect($<HTMLInputElement>('#publication-name').value).toBe('kontakt');
+  });
+
+  it('nennt den Grund, wenn das Löschen scheitert', async () => {
+    const api = fakeApi();
+    await mount(api, 'anmeldung');
+    api.deletePublication.mockRejectedValueOnce(new WfApiError(403, 'forbidden'));
+    await click('[data-delete]');
+    await click('[data-confirm]');
+    expect(text($('[role=alert]'))).toContain('Dafür fehlt das Recht.');
+    expect($('form')).not.toBeNull();
+  });
+
+  it('bietet einen gewählten, inzwischen inaktiven Workflow weiter an', async () => {
+    await mount(fakeApi([{ ...KONTAKT, definitionId: 'alt' }]), 'kontakt');
+    const select = $<HTMLSelectElement>('#publication-workflow');
+    expect(select.value).toBe('alt');
+    expect(text(select.selectedOptions[0]!)).toContain('Alt');
   });
 });

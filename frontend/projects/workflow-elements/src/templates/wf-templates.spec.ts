@@ -351,7 +351,7 @@ describe('<wf-templates>', () => {
     expect(el.dirty).toBe(true);
   });
 
-  it('wendet eine späte Antwort nie auf die inzwischen offene Vorlage an', async () => {
+  it('entscheidet erst nach dem Speichern über einen Wechsel, auch bei einer fremden Änderung', async () => {
     const api = fakeApi();
     let fail!: () => void;
     api.saveTemplate.mockImplementationOnce(
@@ -365,12 +365,18 @@ describe('<wf-templates>', () => {
     await save();
     el.templateId = 'antrag-ok';
     await settle();
+    // Erst das Ergebnis zeigt, ob noch etwas zu verwerfen ist.
+    expect($('dialog')).toBeNull();
+    fail();
+    await settle();
+    expect($('dialog').textContent).toContain('inzwischen');
+    $('[data-cancel]').click();
+    await settle();
+    expect($('dialog').textContent).toContain('noch nicht gespeichert');
     $('[data-confirm]').click();
     await settle();
     expect($<HTMLInputElement>('#template-id').value).toBe('antrag-ok');
-    fail();
-    await settle();
-    expect(el.shadowRoot!.querySelector('dialog')).toBeNull();
+    expect($('dialog')).toBeNull();
     expect(api.saveTemplate).toHaveBeenCalledTimes(1);
     expect(api.store.get('antrag-ok')).toEqual(OK);
   });
@@ -525,5 +531,31 @@ describe('<wf-templates>', () => {
     a.configureWorkflowElements({ apiBase: '/geteilt' });
     expect(b.sharedConfig().apiBase).toBe('/geteilt');
     a.configureWorkflowElements({ apiBase: undefined });
+  });
+
+  it('schickt offene Änderungen nie an eine andere API und sagt, dass sie weg sind', async () => {
+    const api = fakeApi();
+    const other = fakeApi();
+    other.store.set('info', { ...other.store.get('info')!, name: 'Dort' });
+    await mount(api, { 'template-id': 'info' });
+    type('#template-name', 'Hier geändert');
+    el.config = { api: other };
+    await settle();
+    expect($<HTMLInputElement>('#template-name').value).toBe('Dort');
+    expect(el.dirty).toBe(false);
+    expect($('[data-discarded]').textContent).toContain('verworfen');
+    await save();
+    expect(other.saveTemplate.mock.lastCall?.[1].name).toBe('Dort');
+    expect(api.saveTemplate).not.toHaveBeenCalled();
+    $<HTMLButtonElement>('[data-discarded] button').click();
+    await settle();
+    expect($('[data-discarded]')).toBeNull();
+
+    // Ohne offene Änderungen kein Hinweis; die alte Liste ist trotzdem weg.
+    other.templates.mockReturnValue(new Promise(() => undefined));
+    el.apiBase = '/andere';
+    await settle();
+    expect($('[data-discarded]')).toBeNull();
+    expect($('[data-template]')).toBeNull();
   });
 });

@@ -305,6 +305,120 @@ test.describe('<wf-publication-manager> gegen das echte Backend', () => {
   });
 });
 
+test.describe('<wf-source-manager> gegen das echte Backend', () => {
+  test('Verbindung und Endpunkt: der Server nennt Zugangsdaten nie, auch nicht im Protokoll', async ({
+    page,
+  }) => {
+    // Eine Adresse statt eines Namens: Der Server löst Namen auf, das geht nicht überall.
+    const PUBLIC = 'https://93.184.215.14';
+    const secrets = ['el-geheimnis-eins', 'el-geheimnis-zwei'];
+    const answers: string[] = [];
+    const sent: string[] = [];
+    const reads: Promise<void>[] = [];
+    page.on('response', (response) => {
+      const request = response.request();
+      if (!request.url().includes('/api/')) {
+        return;
+      }
+      reads.push(
+        response.text().then(
+          (text) => void answers.push(JSON.stringify(response.headers()) + text),
+          () => undefined, // Vom Browser verworfen, z. B. 204.
+        ),
+      );
+      if (secrets.some((s) => (request.url() + (request.postData() ?? '')).includes(s))) {
+        sent.push(`${request.method()} ${new URL(request.url()).pathname}`);
+      }
+    });
+    const get = (path: string) => page.request.get(`/api/data-sources/${path}`);
+    const save = page.getByRole('button', { name: 'Speichern' });
+    const id = page.getByRole('textbox', { name: 'ID' });
+    const url = page.getByRole('textbox', { name: 'Basis-URL' });
+    const token = page.locator('#connection-secret');
+
+    await open(page, '<wf-source-manager api-base="/api"></wf-source-manager>');
+    await page.getByRole('button', { name: '+ Verbindung' }).click();
+    await id.fill('el-kurse');
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Kurse');
+    await url.fill('https://127.0.0.1');
+    await page.getByRole('combobox', { name: 'Anmeldung' }).selectOption('bearer');
+    await token.fill(secrets[0]!);
+    await save.click();
+    // Diese Regel kennt nur der Server; seine Meldung steht am Feld.
+    await expect(url).toHaveAttribute('aria-invalid', 'true');
+    await expect(url).toBeFocused();
+    await url.fill(PUBLIC);
+    await save.click();
+    await expect(page.getByText('Gespeichert: el-kurse.')).toBeVisible();
+    await expect(page.locator('[data-stored]')).toHaveText('Hinterlegt');
+
+    await page.getByRole('button', { name: 'Ersetzen' }).click();
+    await token.fill(secrets[1]!);
+    await page.getByRole('button', { name: 'Übernehmen' }).click();
+    await expect(page.getByText('Zugangsdaten ersetzt.', { exact: true })).toBeVisible();
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Kurse neu');
+    await save.click();
+    await expect(page.getByText('Gespeichert: el-kurse.')).toBeVisible();
+    const log = page.locator('[data-audit]');
+    await log.locator('summary').click();
+    await expect(log.locator('li')).toHaveCount(3);
+    await expect(log).toContainText('Zugangsdaten ersetzt von');
+    expect(await (await get('connections/el-kurse')).json()).toMatchObject({
+      name: 'Kurse neu',
+      secretStored: true, // Ändern lässt das Hinterlegte stehen.
+    });
+
+    // Ein Endpunkt darauf sperrt das Löschen der Verbindung.
+    await page.getByRole('button', { name: 'Endpunkte' }).click();
+    await page.getByRole('button', { name: '+ Neuer Endpunkt' }).click();
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('el-liste');
+    await page.getByRole('textbox', { name: 'Bezeichnung' }).fill('Liste');
+    await page.getByRole('combobox', { name: 'Verbindung' }).selectOption('el-kurse');
+    await page.getByRole('textbox', { name: 'Pfad', exact: true }).fill('/kurse');
+    await save.click();
+    await expect(page.getByText('Gespeichert: el-liste.')).toBeVisible();
+    await page.getByRole('button', { name: 'Verbindungen' }).click();
+    await page.locator('[data-source="el-kurse"]').click();
+    await expect(page.locator('[data-delete]')).toHaveAttribute('aria-disabled', 'true');
+    await page.locator('[data-usage]').getByRole('button', { name: 'el-liste' }).click();
+    const remove = async () => {
+      await page.getByRole('button', { name: 'Löschen' }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Löschen' }).click();
+    };
+    await remove();
+    await expect(page.getByText('Gelöscht: el-liste.')).toBeVisible();
+
+    // Vergebene ID.
+    await page.getByRole('button', { name: 'Verbindungen' }).click();
+    await page.getByRole('button', { name: '+ Verbindung' }).click();
+    await id.fill('el-kurse');
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Doppelt');
+    await url.fill(PUBLIC);
+    await save.click();
+    await expect(id).toHaveAccessibleDescription(/Diese ID gibt es schon/);
+
+    await open(
+      page,
+      '<wf-source-manager api-base="/api" source-id="el-kurse"></wf-source-manager>',
+    );
+    await remove();
+    await expect(page.getByText('Gelöscht: el-kurse.')).toBeVisible();
+    expect((await get('connections/el-kurse')).status()).toBe(404);
+
+    answers.push(await (await get('audit?limit=100')).text());
+    await Promise.all(reads);
+    expect(answers.length).toBeGreaterThan(20);
+    for (const secret of secrets) {
+      expect(answers.join('\n')).not.toContain(secret);
+    }
+    expect(sent).toEqual([
+      'POST /api/data-sources/connections', // vom Server abgewiesen
+      'POST /api/data-sources/connections',
+      'PUT /api/data-sources/connections/el-kurse/secret',
+    ]);
+  });
+});
+
 for (const theme of ['hell', 'dunkel'] as const) {
   for (const width of [320, 1280]) {
     test(`axe: Vorlagen, Instanzen und Editor ${theme}, ${width} px`, async ({ page }) => {

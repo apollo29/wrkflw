@@ -74,6 +74,16 @@ export class WfPublicationManager extends WfElement {
   declare publication: string | null;
 
   readonly #confirm = new ConfirmController(this);
+  readonly #unsaved = new UnsavedController(this, {
+    ask: () =>
+      this.#confirm.ask({
+        title: this.t('dialog.unsaved.title'),
+        text: this.t('publications.switch.text'),
+        confirm: this.t('dialog.unsaved.discard'),
+        cancel: this.t('action.cancel'),
+      }),
+    discard: () => (this.#edit = null),
+  });
   readonly #fields = new Fields(
     (key, params) => this.t(key, params),
     (...to) => this.moveFocus(...to),
@@ -98,10 +108,6 @@ export class WfPublicationManager extends WfElement {
 
   constructor() {
     super();
-    new UnsavedController(this, {
-      mayDiscard: () => this.#mayDiscard(),
-      discard: () => (this.#edit = null),
-    });
     this.publication = null;
   }
 
@@ -114,7 +120,7 @@ export class WfPublicationManager extends WfElement {
   }
 
   /** Gibt es Änderungen, die noch nicht gespeichert sind? */
-  get dirty(): boolean {
+  override get dirty(): boolean {
     return this.#edit !== null && draftKey(this.#edit.draft) !== this.#edit.savedKey;
   }
 
@@ -164,6 +170,7 @@ export class WfPublicationManager extends WfElement {
   // ------------------------------------------------------------ Lebenszyklus
 
   protected override forget(): void {
+    this.#edit = null;
     this.#available = null;
     this.#list = null;
     this.#workflows = [];
@@ -202,26 +209,15 @@ export class WfPublicationManager extends WfElement {
 
   // ------------------------------------------------------------ Auswahl
 
-  async #mayDiscard(): Promise<boolean> {
-    return (
-      !this.dirty ||
-      (await this.#confirm.ask({
-        title: this.t('dialog.unsaved.title'),
-        text: this.t('publications.switch.text'),
-        confirm: this.t('dialog.unsaved.discard'),
-        cancel: this.t('action.cancel'),
-      }))
-    );
-  }
-
   /** Öffnet eine Veröffentlichung, eine neue (`isNew`) oder keine; fragt vorher nach offenen Änderungen. */
   async #go(name: string | null, isNew = false, byUser = false): Promise<void> {
+    const before = this.#name;
     this.#switching = true;
-    const ok = await this.#mayDiscard();
+    const ok = await this.#unsaved.mayDiscard();
     this.#switching = false;
     if (!ok) {
       this.#reflect();
-      if (!byUser) {
+      if (!byUser || this.#name !== before) {
         this.#changed(); // Der Host hatte gewechselt, z. B. über «Zurück»; seine Adresse stimmt nicht.
       }
       return;
@@ -247,6 +243,14 @@ export class WfPublicationManager extends WfElement {
   #reflect(): void {
     this.publication = this.#name;
     this.requestUpdate();
+  }
+
+  /** Neu gespeichert: Das Element bleibt dabei, ausser ein Wechsel wartet schon. */
+  #keep(): void {
+    if (!this.#switching) {
+      this.#reflect();
+      this.#changed();
+    }
   }
 
   #changed(): void {
@@ -318,7 +322,11 @@ export class WfPublicationManager extends WfElement {
   }
 
   /** Speichert die offene Veröffentlichung; `false`, wenn es nicht geklappt hat. */
-  async save(): Promise<boolean> {
+  save(): Promise<boolean> {
+    return this.#unsaved.save(() => this.#save());
+  }
+
+  async #save(): Promise<boolean> {
     const api = this.#api;
     const edit = this.#edit;
     if (api === null || edit === null || this.#saving !== null) {
@@ -358,8 +366,7 @@ export class WfPublicationManager extends WfElement {
         this.#notice = { ok: true, text: this.t('publications.saved', { name: saved.name }) };
         if (wasNew) {
           this.#name = saved.name;
-          this.#reflect();
-          this.#changed();
+          this.#keep();
         }
       }
       void this.refresh();
@@ -447,7 +454,7 @@ export class WfPublicationManager extends WfElement {
 
   protected override render(): TemplateResult {
     return html`
-      ${this.renderBanner(this.#listError, () => this.refresh())}
+      ${this.renderDiscarded()} ${this.renderBanner(this.#listError, () => this.refresh())}
       <section class="card" part="card" aria-labelledby="title">
         <h2 id="title" part="title" tabindex="-1">${this.t('publications.label')}</h2>
         ${

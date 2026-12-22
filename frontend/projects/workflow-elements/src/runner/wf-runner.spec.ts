@@ -382,4 +382,14 @@ describe('<wf-runner>', () => {
     expect(text()).toContain('Wartet auf eine Freigabe');
     expect($('form')).toBeNull();
   });
+
+  it('verwirft Eingaben, wenn die API wechselt: dieselbe ID meint dort einen anderen Durchlauf', async () => {
+    const api = fakeApi(STEP);
+    await mount(api);
+    api.currentStep.mockReturnValue(new Promise(() => undefined));
+    el.apiBase = '/andere';
+    await settle();
+    expect($('input')).toBeNull();
+    expect($('[data-event]')).toBeNull();
+  });
 });

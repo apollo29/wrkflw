@@ -67,6 +67,16 @@ export class WfEditor extends WfElement {
   declare overviewUrl: string | null;
 
   readonly #confirm = new ConfirmController(this);
+  readonly #unsaved = new UnsavedController(this, {
+    ask: () =>
+      this.#confirm.ask({
+        title: this.t('dialog.unsaved.title'),
+        text: this.t('dialog.unsaved.text'),
+        confirm: this.t('dialog.unsaved.discard'),
+        cancel: this.t('action.cancel'),
+      }),
+    discard: () => this.#open(null),
+  });
   #api: WfEditorApi | null = null;
   #load: AbortController | null = null;
   #listLoad: AbortController | null = null;
@@ -84,10 +94,6 @@ export class WfEditor extends WfElement {
 
   constructor() {
     super();
-    new UnsavedController(this, {
-      mayDiscard: () => this.#mayDiscard(),
-      discard: () => this.#open(null),
-    });
     this.definitionId = null;
     this.version = null;
     this.overviewUrl = null;
@@ -102,12 +108,16 @@ export class WfEditor extends WfElement {
   }
 
   /** Gibt es Änderungen, die noch nicht gespeichert sind? */
-  get dirty(): boolean {
+  override get dirty(): boolean {
     return this.#store?.dirty ?? false;
   }
 
   /** Speichert, was offen ist; `false`, wenn es nicht geklappt hat. */
-  async save(): Promise<boolean> {
+  save(): Promise<boolean> {
+    return this.#unsaved.save(() => this.#save());
+  }
+
+  async #save(): Promise<boolean> {
     const store = this.#store;
     if (store === null) {
       return false;
@@ -128,7 +138,9 @@ export class WfEditor extends WfElement {
     }
     if (this.#store === store) {
       this.#id = saved.id;
-      this.#reflect();
+      if (!this.#switching) {
+        this.#reflect(); // Sonst wartet schon ein Wechsel des Hosts.
+      }
     }
     this.emit<WfDefinitionEventDetail>('wf-definition-saved', {
       definitionId: saved.id,
@@ -160,6 +172,12 @@ export class WfEditor extends WfElement {
   }
 
   // ------------------------------------------------------------ Lebenszyklus
+
+  protected override forget(): void {
+    this.#open(null);
+    this.#catalogs = EMPTY_CATALOGS;
+    this.#listsFailed = false;
+  }
 
   protected override start(): void {
     this.stop();
@@ -196,22 +214,10 @@ export class WfEditor extends WfElement {
 
   // ------------------------------------------------------------ Öffnen
 
-  async #mayDiscard(): Promise<boolean> {
-    return (
-      !this.dirty ||
-      (await this.#confirm.ask({
-        title: this.t('dialog.unsaved.title'),
-        text: this.t('dialog.unsaved.text'),
-        confirm: this.t('dialog.unsaved.discard'),
-        cancel: this.t('action.cancel'),
-      }))
-    );
-  }
-
   /** Der Host hat einen anderen Workflow gewählt. */
   async #go(): Promise<void> {
     this.#switching = true;
-    const ok = await this.#mayDiscard();
+    const ok = await this.#unsaved.mayDiscard();
     this.#switching = false;
     if (ok) {
       // Erst jetzt gelesen: Während der Rückfrage kann der Host weitergewechselt haben.
@@ -281,7 +287,8 @@ export class WfEditor extends WfElement {
 
   protected override render(): TemplateResult {
     const store = this.#store;
-    return html`${this.renderBanner(this.#loadError, () => this.#loadDefinition())}
+    return html`${this.renderDiscarded()}
+      ${this.renderBanner(this.#loadError, () => this.#loadDefinition())}
       ${
         this.#listsFailed
           ? html`<div class="banner" part="banner" role="alert">

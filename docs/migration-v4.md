@@ -563,6 +563,11 @@ Server-Rendering. `?name=…` in der Adresse, `hasUnsavedChanges()` und `save()`
 - **Wechsel der Adresse** bei offenen Änderungen, etwa mit «Zurück», fragt jetzt nach.
 - **Texte:** neu `publications.newTitle`; eigene vollständige Kataloge ergänzen ihn.
 
+Für die **Datenquellen** kommen Texte dazu, die Seite im Angular-Client bleibt vorerst dieselbe. Eigene vollständige
+Kataloge ergänzen `sources.title`, `sources.id.taken`, `sources.name.taken`, `sources.connection.newTitle`,
+`sources.connection.secretPending` und `sources.endpoint.newTitle`. Ohne Admin-Recht steht dort jetzt «Dafür fehlt
+das Recht.» statt des Hinweises, der Host habe nichts eingeschaltet; den Grund nennt `WfCapabilities.error`.
+
 Neu für **Freigaben**, ohne Folgen für bestehende Hosts: `workflowApprovalRoutes`, `<wf-my-approvals>`,
 `<wf-approval-detail>`, `WorkflowApi.approvals` und die Einstellungen `fileUrl` und `fileOrigins`
 ([README](../frontend/projects/workflow-client/README.md#freigaben)). Eigene vollständige Kataloge ergänzen

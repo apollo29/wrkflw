@@ -30,6 +30,9 @@ export abstract class WfElement extends LitElement {
   declare config: WfElementsConfig | null;
 
   #offConfig: (() => void) | null = null;
+  /** Woher das Geladene stammt; `null`, solange es keinen Zugang gab. */
+  #origin: { readonly api: unknown; readonly base: string | undefined } | null = null;
+  #discarded = false;
 
   constructor() {
     super();
@@ -43,7 +46,15 @@ export abstract class WfElement extends LitElement {
   /** Beendet Abfragen und Timer. */
   protected abstract stop(): void;
 
-  /** Verwirft Geladenes: Es stammt von einer anderen API (`api-base` geändert). */
+  /** Gibt es Eingaben, die noch nicht gespeichert sind? */
+  protected get dirty(): boolean {
+    return false;
+  }
+
+  /**
+   * Verwirft Geladenes und offene Eingaben: Sie gehören zu einer anderen API ({@link connect}) und dürfen
+   * nie an die neue gehen.
+   */
   protected forget(): void {}
 
   /** Ist schon etwas geladen? Dann ändert eine spätere Einstellung nur Texte. */
@@ -75,9 +86,6 @@ export abstract class WfElement extends LitElement {
   }
 
   protected override willUpdate(changed: PropertyValues): void {
-    if (changed.has('apiBase')) {
-      this.forget();
-    }
     if (this.isConnected && this.restartsOn(changed)) {
       this.start();
     }
@@ -87,15 +95,46 @@ export abstract class WfElement extends LitElement {
     return { ...sharedConfig(), ...this.config };
   }
 
-  /** Zugang zur API oder `null`, solange der Host Attribut oder Einstellung noch nicht setzt. */
+  /**
+   * Zugang zur API oder `null`, solange der Host Attribut oder Einstellung noch nicht setzt. Ist es eine
+   * andere als vorher, beginnt das Element leer; {@link renderDiscarded} sagt es, wenn Eingaben offen waren.
+   */
   protected connect(): WfElementsApi | null {
     const config = this.settings;
     const base = this.apiBase ?? config.apiBase;
-    if (config.api !== undefined) {
-      // Fehlt dem eigenen Zugang etwas, meldet das Element einen Fehler.
-      return config.api as WfElementsApi;
+    const { api } = config;
+    if (api === undefined && base === undefined) {
+      return null;
     }
-    return base === undefined ? null : fetchApi(base, config);
+    const before = this.#origin;
+    this.#origin = { api, base };
+    if (before !== null && (before.api !== api || before.base !== base)) {
+      this.#discarded ||= this.dirty;
+      this.forget();
+      this.requestUpdate();
+    }
+    // Fehlt dem eigenen Zugang etwas, meldet das Element einen Fehler.
+    return api === undefined ? fetchApi(base!, config) : (api as WfElementsApi);
+  }
+
+  /** Hinweis, dass offene Eingaben mit dem Wechsel der API weg sind. */
+  protected renderDiscarded(): TemplateResult | typeof nothing {
+    return this.#discarded
+      ? html`<div class="banner" part="banner" role="alert" data-discarded>
+          <span>${this.t('state.discarded')}</span>
+          <button
+            type="button"
+            part="button"
+            @click=${() => {
+              this.#discarded = false;
+              this.requestUpdate();
+              this.moveFocus('h2');
+            }}
+          >
+            ${this.t('action.close')}
+          </button>
+        </div>`
+      : nothing;
   }
 
   /** Deutsche Texte des Elements; ein eigener Einstieg bringt weitere mit. */
