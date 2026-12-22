@@ -100,6 +100,28 @@ test.describe('Editor', () => {
     await expect(json).toBeVisible();
   });
 
+  for (const width of [320, 768]) {
+    test(`Fehler weiter rechts im Ablauf verbreitert die Seite nicht, ${width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(EDITOR);
+      const changed = await definition<{ steps: Record<string, { transitions: unknown[] }> }>(page);
+      changed.steps['abschluss']!.transitions = [{ to: 'fehlt' }];
+      await page.locator('wf-editor #json').fill(JSON.stringify(changed));
+      await view(page, 'visual');
+      const hint = page.locator('wf-editor .frame .sr-only', { hasText: 'Hinweise' }).first();
+      await expect(hint).toBeAttached();
+      // Der Schritt liegt ausserhalb des Sichtbereichs; scrollen darf nur die Ablauf-Vorschau.
+      expect(
+        await hint.evaluate((e) => e.parentElement!.getBoundingClientRect().right),
+      ).toBeGreaterThan(width);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+      ).toBeLessThanOrEqual(0);
+    });
+  }
+
   test('Verlassen mit Änderungen fragt nach', async ({ page }) => {
     await open(page);
     await page.locator('#definition-name').fill('Geändert');

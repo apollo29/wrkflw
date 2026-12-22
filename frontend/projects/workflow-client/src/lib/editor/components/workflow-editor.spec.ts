@@ -178,6 +178,27 @@ describe('WfWorkflowEditor', () => {
     http.expectOne('/api/workflows/neuer').flush(loaded('neuer'));
   });
 
+  it('gibt die Adresse beim nächsten Speichern, wenn die Person beim ersten geblieben ist', async () => {
+    const { harness, root, page, url } = await setup('/admin/workflows/neu');
+    lists();
+    fill(root(), 'definition-id', 'neuer');
+    guard = () => false; // «Im Editor bleiben»
+    const first = page().save();
+    fill(root(), 'definition-name', 'Weitergetippt');
+    save('neuer').flush(saved('neuer', 1));
+    await first;
+    await settle(harness);
+    expect(asked).toBe(1);
+    expect(url()).toBe('/admin/workflows/neu');
+
+    const second = page().save();
+    save('neuer').flush(saved('neuer', 1));
+    await second;
+    await settle(harness);
+    expect(url()).toBe('/admin/workflows/neuer');
+    http.expectOne('/api/workflows/neuer').flush(loaded('neuer'));
+  });
+
   it('«Speichern und verlassen» führt auch bei einem neuen Workflow ans Ziel', async () => {
     const { harness, root, url } = await setup('/admin/workflows/neu');
     lists();
