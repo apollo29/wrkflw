@@ -123,12 +123,22 @@ export const Column = Node.create({
   content: 'block+',
   isolating: true,
   parseHTML() {
-    return [{ tag: 'td[data-column]' }];
+    // Vor der Regel für gewöhnliche Zellen, aber nur im Baustein selbst.
+    return [{ tag: 'td[data-column]', priority: 60, context: 'columns/' }];
   },
   renderHTML() {
     return ['td', { 'data-column': '', style: 'width:50%;vertical-align:top;padding:0 8px;' }, 0];
   },
 });
+
+/** Die einzige Zeile von {@link Columns}, oder `null` bei anderem Aufbau. */
+function columnsRow(table: HTMLElement): HTMLTableRowElement | null {
+  const rows = (table as HTMLTableElement).rows;
+  const cells = [...(rows[0]?.cells ?? [])];
+  return rows.length === 1 && cells.length === 2 && cells.every((c) => c.matches('td[data-column]'))
+    ? rows[0]!
+    : null;
+}
 
 /** «2 Spalten» als E-Mail-sichere Tabelle (`role=presentation`, E-46). */
 export const Columns = Node.create({
@@ -137,7 +147,17 @@ export const Columns = Node.create({
   content: 'column column',
   isolating: true,
   parseHTML() {
-    return [{ tag: 'table[data-columns]' }];
+    return [
+      {
+        tag: 'table[data-columns]',
+        // Sonst werden die Spalten beim Öffnen zur gewöhnlichen Tabelle mit Rahmen.
+        priority: 60,
+        // Von Hand geändert (weitere Zeilen, andere Zellen): als Tabelle lesen, nichts verlieren.
+        getAttrs: (table) => (columnsRow(table) ? null : false),
+        // Ohne die Zeile, sonst macht die Tabellen-Regel daraus eine Tabelle in der Spalte.
+        contentElement: (table) => columnsRow(table as HTMLElement) ?? (table as HTMLElement),
+      },
+    ];
   },
   renderHTML() {
     return [

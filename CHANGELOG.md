@@ -30,8 +30,12 @@ Symfony 8 / Laravel 13 (#41).
 
 - **Client, HTML-Editor, Baustein «Button»:** Eine gespeicherte oder eingefügte Adresse mit
   `javascript:` wird zu `#`; bisher lief sie beim Klick im Editor, wenn die
-  Content-Security-Policy der Host-App es zuliess. Ein Button bleibt beim nächsten Öffnen ein
-  Button statt eines einfachen Links.
+  Content-Security-Policy der Host-App es zuliess. Erlaubt sind `http:`, `https:`, `mailto:`,
+  `tel:`, `sms:`, relative Adressen und Platzhalter; auch `ftp:`, `callto:`, `webcal:` und
+  `host:port` ohne `https://` werden zu `#`. Ein Button bleibt beim nächsten Öffnen ein Button
+  statt eines einfachen Links.
+- **Client, HTML-Editor, Baustein «2 Spalten»:** Bleibt beim nächsten Öffnen zweispaltig, statt
+  zur gewöhnlichen Tabelle mit Rahmen zu werden.
 - **Migrationen laufen auch unter MySQL 8.** `001_wf_template_type.sql`,
   `002_wf_definition_status.sql` und `3.0.0-001-v3.sql` nutzten `ADD COLUMN IF NOT EXISTS`
   bzw. `ADD INDEX IF NOT EXISTS`, das nur MariaDB kennt (MySQL 8.4: SQLSTATE 42000/1064). Die
