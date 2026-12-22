@@ -1,4 +1,4 @@
-import { inject, Injectable } from '@angular/core';
+import { inject } from '@angular/core';
 import type { WfElementsApi, WfElementsConfig } from '@apollo29/workflow-elements';
 import type { Observable } from 'rxjs';
 import { WfApiError } from '../api/api-error';
@@ -26,7 +26,12 @@ function request<T>(run: () => Observable<T>, signal?: AbortSignal): Promise<T> 
       return;
     }
     try {
-      const subscription = run().subscribe({ next: resolve, error: fail });
+      const subscription = run().subscribe({
+        next: resolve,
+        error: fail,
+        // Ein Interceptor darf eine Anfrage ohne Antwort beenden (`EMPTY`); nach `next` wirkungslos.
+        complete: () => fail(new Error('Keine Antwort')),
+      });
       signal?.addEventListener(
         'abort',
         () => {
@@ -43,25 +48,18 @@ function request<T>(run: () => Observable<T>, signal?: AbortSignal): Promise<T> 
 
 /**
  * Einstellungen der Web Components aus denen von `provideWorkflowAdmin()` (ADR 19). Anfragen
- * gehen über {@link WorkflowApi}, damit Anmeldung und Interceptors der Host-App gelten.
+ * gehen über {@link WorkflowApi}, damit Anmeldung und Interceptors der Host-App gelten. Aufruf in
+ * einem Feld der Komponente: So gelten auch Provider einer Route oder Komponente.
  */
-@Injectable({ providedIn: 'root' })
-export class WfElementsBridge {
-  private readonly api = inject(WorkflowApi);
-  private readonly admin = inject(WF_CONFIG, { optional: true });
-
-  private readonly access: Pick<WfElementsApi, 'currentStep' | 'sendEvent' | 'back' | 'template'> =
-    {
-      currentStep: (id, signal) => request(() => this.api.instances.currentStep(id), signal),
-      sendEvent: (id, event, payload, key) =>
-        request(() => this.api.instances.sendEvent(id, event, payload, key)),
-      back: (id, key) => request(() => this.api.instances.back(id, key)),
-      template: (id, signal) => request(() => this.api.templates.get(id), signal),
-    };
-
-  readonly config: WfElementsConfig = {
-    api: this.access,
-    messages: inject(WF_MESSAGES),
-    ...(this.admin?.uploadFile ? { uploadFile: this.admin.uploadFile } : {}),
+export function elementsConfig(): WfElementsConfig {
+  const api = inject(WorkflowApi);
+  const uploadFile = inject(WF_CONFIG, { optional: true })?.uploadFile;
+  const access: Pick<WfElementsApi, 'currentStep' | 'sendEvent' | 'back' | 'template'> = {
+    currentStep: (id, signal) => request(() => api.instances.currentStep(id), signal),
+    sendEvent: (id, event, payload, key) =>
+      request(() => api.instances.sendEvent(id, event, payload, key)),
+    back: (id, key) => request(() => api.instances.back(id, key)),
+    template: (id, signal) => request(() => api.templates.get(id), signal),
   };
+  return { api: access, messages: inject(WF_MESSAGES), ...(uploadFile ? { uploadFile } : {}) };
 }

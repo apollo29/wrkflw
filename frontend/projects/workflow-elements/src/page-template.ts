@@ -6,15 +6,17 @@ import type { JsonObject } from '../../workflow-client/src/lib/api/models';
 import { renderTemplate } from '../../workflow-client/src/lib/runner/runner-model';
 
 /**
- * Was in einer Seitenvorlage erlaubt ist: Text, Tabellen, Bilder und Links. Kein `style`,
+ * Was in einer Seitenvorlage erlaubt ist: Text und seine Gliederung, Tabellen, Bilder und Links. Kein `style`,
  * kein `class`, keine Formulare: Eine Vorlage soll die Bedienung nicht nachahmen können.
  */
 const ALLOWED_TAGS =
-  'a abbr b blockquote br caption code col colgroup div em figcaption figure h1 h2 h3 h4 h5 h6 hr i img li ol p pre s small span strong sub sup table tbody td tfoot th thead tr u ul'.split(
+  'a abbr address article aside b bdi bdo blockquote br caption center cite code col colgroup dd del details dfn div dl dt em figcaption figure h1 h2 h3 h4 h5 h6 hr i img ins kbd li mark ol p pre q s samp section small span strike strong sub summary sup table tbody td tfoot th thead time tr tt u ul var'.split(
     ' ',
   );
 const ALLOWED_ATTR =
-  'href src alt title width height colspan rowspan scope lang dir start target'.split(' ');
+  'href src alt title width height colspan rowspan scope lang dir start target rel align valign bgcolor border cellpadding cellspacing datetime open'.split(
+    ' ',
+  );
 
 export function sanitizePage(markup: string): string {
   return DOMPurify.sanitize(markup, {

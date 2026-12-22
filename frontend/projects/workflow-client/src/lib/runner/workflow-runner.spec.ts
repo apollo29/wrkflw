@@ -1,9 +1,13 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { WfRunner } from '@apollo29/workflow-elements';
 import type { CurrentStep } from '../api/models';
-import { provideWorkflowAdmin, WfUploadFile } from '../config/config';
+import { WorkflowApi } from '../api/workflow-api';
+import { provideWorkflowAdmin, resolveConfig, WF_CONFIG, WfUploadFile } from '../config/config';
+import { WF_MESSAGES } from '../i18n/i18n';
+import { MESSAGES_DE } from '../i18n/messages.de';
 import { RUNNER_POLL_MS } from './runner-model';
 import { WfWorkflowRunner } from './workflow-runner';
 
@@ -361,5 +365,29 @@ describe('WfWorkflowRunner', () => {
     expect(view.el.querySelector('[part="error"]')?.textContent).toContain('Bitte bestätigen.');
     expect(view.el.querySelector('[data-field="ok"]')?.getAttribute('aria-invalid')).toBe('true');
     expect(view.el.querySelector('[part="banner"]')).toBeNull();
+  });
+
+  it('nimmt Einstellungen einer Route oder Komponente vor denen der Anwendung', async () => {
+    @Component({
+      imports: [WfWorkflowRunner],
+      changeDetection: ChangeDetectionStrategy.OnPush,
+      providers: [
+        WorkflowApi,
+        { provide: WF_CONFIG, useValue: resolveConfig({ apiBaseUrl: '/api/zwei' }) },
+        { provide: WF_MESSAGES, useValue: { ...MESSAGES_DE, 'runner.back': 'Retour' } },
+      ],
+      template: '<wf-workflow-runner instanceId="i-1" />',
+    })
+    class Area {}
+    setup();
+    const fixture = TestBed.createComponent(Area);
+    await settle(fixture);
+    http
+      .expectOne('/api/zwei/instances/i-1/current-step')
+      .flush({ ...STEP, ui: {}, canGoBack: true });
+    await settle(fixture);
+    expect(
+      runner(fixture).shadowRoot?.querySelector('[part~="button-back"]')?.textContent?.trim(),
+    ).toBe('Retour');
   });
 });

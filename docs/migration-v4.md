@@ -330,7 +330,8 @@ nicht geben.
 `@apollo29/workflow-client` zeigt Teile der Oberfläche über `@apollo29/workflow-elements` an, bisher
 den Runner. Selektoren, Eingaben, Ausgaben, `provideWorkflowAdmin()`, Routen, CSS-Variablen und
 Exporte bleiben; Anfragen gehen weiter über den `HttpClient` mit den Interceptors der Host-App. Das Paket der
-Web Components kommt als Abhängigkeit in derselben Version mit, aus derselben Registry.
+Web Components kommt als Abhängigkeit in derselben Version mit, aus derselben Registry. Es bringt
+`lit` für seine Typen mit; im Browser läuft das Lit im Bundle.
 
 Was die Host-App prüfen muss, wenn sie `<wf-workflow-runner>` verwendet:
 
@@ -341,8 +342,17 @@ Was die Host-App prüfen muss, wenn sie `<wf-workflow-runner>` verwendet:
   Testing Library mit Shadow-DOM-Unterstützung suchen dort selbst. `data-testid="runner-…"` entfällt;
   `data-field` und `data-event` bleiben. In jsdom zeichnet das Element erst nach `updateComplete`.
 - **Methoden:** `refresh()` nimmt keine ID mehr (sie wirkte nur mit der angezeigten), `upload()` entfällt.
-  `send()` und `back()` bleiben. Bis der Runner nachgeladen ist, haben sie keine Wirkung.
+  `send()` und `back()` bleiben. Bis der Runner nachgeladen ist und während eines Uploads haben sie keine
+  Wirkung; bisher ging das Ereignis dann ohne die Datei hinaus.
 - **Ausgaben:** `instanceChange` kommt, sobald der Eltern-Ablauf geladen ist, statt davor. `finished` kommt
   einmal je Ende, nicht bei jedem Aktualisieren.
+- **Seitenvorlagen:** Statt Angular bereinigt DOMPurify, mit engerer Liste. Text, Gliederung (auch
+  `section`, `dl`, `details`), Tabellen, Bilder, Links, `align` und `bgcolor` bleiben. Es entfallen
+  `class`, `video`, `audio`, `picture` und Bereiche wie `header`, `nav` und `main`; ihr Text bleibt stehen.
+  `style` und Formularfelder waren schon bisher nicht erlaubt. Vorlagen damit vor dem Umstieg im
+  Runner ansehen.
+- **Trusted Types:** Wer `require-trusted-types-for 'script'` setzt, ergänzt `lit-html` und `dompurify`:
+  `trusted-types angular lit-html dompurify`. Sonst lädt der Runner nicht. Mehrere Bundles der Web
+  Components auf einer Seite brauchen zusätzlich `'allow-duplicates'`.
 - **Bedienung:** Die Eingabetaste sendet das erste Ereignis, wie in einem gewöhnlichen Formular.
 - **Server-Rendering:** Auf dem Server steht nur der Ladetext; der Runner startet im Browser.

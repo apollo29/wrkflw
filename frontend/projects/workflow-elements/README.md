@@ -37,6 +37,9 @@ gehen nur an `api-base`. Stile liegen in `adoptedStyleSheets`; eine strenge Cont
 braucht dafür keine Ausnahme. Die Lizenztexte der enthaltenen Bibliotheken stehen in
 `THIRD-PARTY-LICENSES.txt`; wer die Bundles weitergibt, liefert sie mit.
 
+Mit `require-trusted-types-for 'script'` braucht die Policy `trusted-types lit-html dompurify`, bei
+mehreren Bundles auf einer Seite dazu `'allow-duplicates'`.
+
 ## Einstellungen
 
 `configureWorkflowElements()` gilt für die ganze Seite, die Property `config` für ein Element (sie

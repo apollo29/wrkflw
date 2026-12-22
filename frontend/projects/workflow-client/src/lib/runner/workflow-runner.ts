@@ -3,7 +3,6 @@ import {
   Component,
   CUSTOM_ELEMENTS_SCHEMA,
   ElementRef,
-  inject,
   input,
   linkedSignal,
   output,
@@ -11,7 +10,7 @@ import {
 } from '@angular/core';
 import type { WfRunner } from '@apollo29/workflow-elements';
 import type { CurrentStep } from '../api/models';
-import { WfElementsBridge } from '../elements/elements-api';
+import { elementsConfig } from '../elements/elements-api';
 import { loadElement } from '../elements/load-element';
 import { WfTranslatePipe } from '../i18n/i18n';
 import { WfBanner } from '../ui/banner';
@@ -59,7 +58,7 @@ export class WfWorkflowRunner {
    */
   readonly instanceChange = output<string>();
 
-  protected readonly config = inject(WfElementsBridge).config;
+  protected readonly config = elementsConfig();
   protected readonly state = loadElement(() => import('@apollo29/workflow-elements'));
   protected readonly current = linkedSignal(() => this.instanceId());
   private readonly runner = viewChild<ElementRef<WfRunner>>('runner');

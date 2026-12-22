@@ -144,10 +144,18 @@ if (process.argv.includes('--schreiben')) {
 } else {
   const before = readFileSync(reference, 'utf8');
   if (before !== report) {
-    const now = new Set(report.split('\n'));
-    const old = new Set(before.split('\n'));
-    for (const line of old) if (!now.has(line)) console.error(`- ${line}`);
-    for (const line of now) if (!old.has(line)) console.error(`+ ${line}`);
+    // Je Eintrag verglichen: Dieselbe Zeile kommt an vielen Stellen vor.
+    const entries = (text) =>
+      new Map(text.split(/\n\n/).map((entry) => [entry.split('\n', 1)[0], entry.split('\n')]));
+    const [old, now] = [entries(before), entries(report)];
+    for (const title of new Set([...old.keys(), ...now.keys()])) {
+      const [a, b] = [old.get(title) ?? [], now.get(title) ?? []];
+      const removed = a.filter((line) => !b.includes(line)).map((line) => `- ${line}`);
+      const added = b.filter((line) => !a.includes(line)).map((line) => `+ ${line}`);
+      if (removed.length + added.length > 0) {
+        console.error([`\n${title}`, ...removed, ...added].join('\n'));
+      }
+    }
     console.error(
       '\nDie öffentliche API hat sich geändert. Gewollt? Dann `npm run api:update` und im Migrationsleitfaden festhalten.',
     );

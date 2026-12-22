@@ -41,6 +41,17 @@ describe('Seitenvorlage', () => {
     expect(sanitizePage(markup)).toBe(markup);
   });
 
+  it('behält Gliederung und Ausrichtung, wie sie Angular bisher zeigte', () => {
+    for (const markup of [
+      '<section><dl><dt>T</dt><dd>D</dd></dl></section>',
+      '<details open=""><summary>Mehr</summary><mark>a</mark> <del>b</del></details>',
+      '<table align="center" bgcolor="#eeeeee"><tbody><tr><td valign="top">a</td></tr></tbody></table>',
+      '<a href="/c" target="_blank" rel="noopener">c</a>',
+    ]) {
+      expect(sanitizePage(markup)).toBe(markup);
+    }
+  });
+
   it('ist die einzige Stelle, die HTML einsetzt (ADR 19)', () => {
     const files = sources();
     expect(files.length).toBeGreaterThan(5);

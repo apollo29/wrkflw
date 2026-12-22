@@ -6,11 +6,11 @@ import {
 } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { throwError } from 'rxjs';
+import { EMPTY, throwError } from 'rxjs';
 import { provideWorkflowAdmin } from '../config/config';
-import { WfElementsBridge } from './elements-api';
+import { elementsConfig } from './elements-api';
 
-describe('WfElementsBridge', () => {
+describe('elementsConfig', () => {
   function setup(interceptor: HttpInterceptorFn = (req, next) => next(req)) {
     TestBed.configureTestingModule({
       providers: [
@@ -23,7 +23,7 @@ describe('WfElementsBridge', () => {
         }),
       ],
     });
-    const { config } = TestBed.inject(WfElementsBridge);
+    const config = TestBed.runInInjectionContext(() => elementsConfig());
     return { config, api: config.api!, http: TestBed.inject(HttpTestingController) };
   }
 
@@ -51,6 +51,14 @@ describe('WfElementsBridge', () => {
       message: 'Nein',
       fields: { a: ['Fehlt.'] },
     });
+  });
+
+  it('meldet einen Fehler, wenn ein Interceptor ohne Antwort endet', async () => {
+    const { api } = setup(() => EMPTY);
+    await expect(api.currentStep!('i', new AbortController().signal)).rejects.toMatchObject({
+      code: 'unknown',
+    });
+    await expect(api.sendEvent!('i', 'submit', {}, 'k')).rejects.toMatchObject({ code: 'unknown' });
   });
 
   it('bricht die Anfrage mit dem Signal des Elements ab', async () => {

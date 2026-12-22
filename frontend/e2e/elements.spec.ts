@@ -29,7 +29,11 @@ const APP = `
 
 const RUNNER = '<wf-runner api-base="/api" instance-id="i-1"></wf-runner>';
 
-async function serve(page: Page, html: string): Promise<{ polls: () => number; errors: string[] }> {
+async function serve(
+  page: Page,
+  html: string,
+  csp = CSP,
+): Promise<{ polls: () => number; errors: string[] }> {
   const errors: string[] = [];
   page.on('console', (m) => {
     // Die abgelehnte Eingabe (422) meldet der Browser selbst.
@@ -55,7 +59,7 @@ async function serve(page: Page, html: string): Promise<{ polls: () => number; e
       return path === '/'
         ? route.fulfill({
             contentType: 'text/html',
-            headers: { 'Content-Security-Policy': CSP },
+            headers: { 'Content-Security-Policy': csp },
             body: html,
           })
         : route.fulfill({ status: 404, body: '' });
@@ -195,6 +199,16 @@ async function serveApprovals(page: Page): Promise<{ errors: string[]; decisions
 }
 
 test.describe('Web Components ohne Framework', () => {
+  test('Trusted Types: `lit-html` und `dompurify` genügen', async ({ page }) => {
+    const { errors } = await serve(
+      page,
+      page$(RUNNER),
+      `${CSP}; require-trusted-types-for 'script'; trusted-types lit-html dompurify`,
+    );
+    await expect(page.locator('wf-runner b')).toHaveText('1250');
+    expect(errors).toEqual([]);
+  });
+
   test('Formular ausfüllen, ablehnen, absenden – unter strenger CSP', async ({ page }) => {
     const { errors } = await serve(page, page$(RUNNER));
     await expect(page.getByRole('heading', { level: 2 })).toContainText('Anmeldung');

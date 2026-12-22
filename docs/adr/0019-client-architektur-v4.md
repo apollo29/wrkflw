@@ -166,6 +166,8 @@ laufen im bestehenden Frontend-Job, ohne neuen CI-Job (#53).
   beiden Stellen zu beheben.
 - Datenquellen, Veröffentlichungen, Instanzliste und Rahmen (`wf-admin-shell`) bleiben in 4.0
   Angular; #45 nennt sie nicht. Hosts ohne Angular haben dafür nur die API.
+- `lit` ist auch eine gewöhnliche Abhängigkeit des npm-Pakets, nur für die Typen: Ohne sie bricht ein
+  Host mit `skipLibCheck: false` ab. Der Build prüft, dass die Typen sonst kein fremdes Paket brauchen.
 - Neue Abhängigkeiten im Client: `lit` und `dompurify`, fest versioniert und im Bundle enthalten; TipTap
   steckt nur in `wf-templates.js`. Die Lizenztexte liegen dem Paket bei.
 - Wer eine eigene Oberfläche baut, hat mit dem Vertrag eine feste Grundlage.
