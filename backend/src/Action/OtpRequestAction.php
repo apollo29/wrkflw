@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace WorkflowEngine\Action;
 
 use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use WorkflowEngine\Contracts\ActionInterface;
 use WorkflowEngine\Contracts\ActionResult;
 use WorkflowEngine\Contracts\ConfigurableActionInterface;
@@ -13,6 +15,7 @@ use WorkflowEngine\Contracts\MailerInterface;
 use WorkflowEngine\Contracts\OtpThrottleInterface;
 use WorkflowEngine\Contracts\RequesterAwareOtpThrottleInterface;
 use WorkflowEngine\Contracts\RequestOriginInterface;
+use WorkflowEngine\Contracts\Template;
 use WorkflowEngine\Contracts\TemplateRepositoryInterface;
 use WorkflowEngine\Definition\Step;
 use WorkflowEngine\Engine\PlaceholderRenderer;
@@ -31,6 +34,9 @@ use WorkflowEngine\Model\DataGateway;
  * sieht aber gleich aus: wer Kennungen ausprobiert, erfährt nicht, welche es gibt. Der
  * Code selbst bleibt nie im Kontext; gespeichert wird nur ein Hash unter einem internen
  * Schlüssel, den weder API noch Verlauf zeigen.
+ *
+ * Auch ein Fehler nach der Suche (Bremse, Versand) sieht von aussen gleich aus. Er steht nur
+ * im Log; ohne `logger` im Fehlerprotokoll von PHP.
  *
  * Vor jeder Mail fragt die Aktion die Bremse (`OtpThrottleInterface`): je Kennung und je
  * Adresse eine Mail pro `RESEND_SECONDS`, je Adresse höchstens `MAX_PER_HOUR` pro Stunde,
@@ -75,6 +81,7 @@ final readonly class OtpRequestAction implements ActionInterface, ConfigurableAc
         private ClockInterface $clock = new SystemClock(),
         private ?OtpThrottleInterface $throttle = null,
         private ?RequestOriginInterface $origin = null,
+        private LoggerInterface $logger = new NullLogger(),
     ) {
     }
 
@@ -109,6 +116,8 @@ final readonly class OtpRequestAction implements ActionInterface, ConfigurableAc
         $input = $instance->context[self::INPUT] ?? '';
         $input = is_scalar($input) ? trim((string) $input) : '';
         $inputHash = hash('sha256', $input);
+        // Vor der Suche: Fehlt die Vorlage, scheitert der Schritt für jede Kennung gleich.
+        $template = $this->template($step);
         $now = $this->clock->now();
 
         // Dieselbe Kennung kurz nacheinander: der vorige Code gilt weiter, keine zweite Mail.
@@ -129,12 +138,17 @@ final readonly class OtpRequestAction implements ActionInterface, ConfigurableAc
             $address = $hits[0]->get($emailField);
             $address = is_string($address) ? trim($address) : '';
             if (filter_var($address, \FILTER_VALIDATE_EMAIL) !== false) {
-                if ($this->mayMail($entity, $field, $input, $address, $now)) {
-                    $this->send($instance, $step, $address, $code, $minutes);
-                    $recordId = $hits[0]->id;
-                } elseif ($sameInput) {
-                    // Gebremst, aber der vorige Code dieser Kennung im selben Durchlauf gilt weiter.
-                    return ActionResult::of(['otpRequested' => true]);
+                try {
+                    if ($this->mayMail($entity, $field, $input, $address, $now)) {
+                        $this->send($instance, $step, $template, $address, $code, $minutes);
+                        $recordId = $hits[0]->id;
+                    } elseif ($sameInput) {
+                        // Gebremst, aber der vorige Code dieser Kennung im selben Durchlauf gilt weiter.
+                        return ActionResult::of(['otpRequested' => true]);
+                    }
+                } catch (\Throwable $e) {
+                    // Einheitlich behandelt (ADR 13, Nachtrag 3.7.1): nur ins Log, der Ablauf geht weiter.
+                    $this->logFailure($instance, $step, $e);
                 }
             }
         }
@@ -184,14 +198,44 @@ final readonly class OtpRequestAction implements ActionInterface, ConfigurableAc
         return $this->throttle->acquire($identifierKey, $recipientKey, $now, self::RESEND_SECONDS, self::MAX_PER_HOUR);
     }
 
-    private function send(WorkflowInstance $instance, Step $step, string $to, string $code, int $minutes): void
+    private function template(Step $step): ?Template
+    {
+        $id = self::text($step->config, 'templateId');
+        if ($id === '') {
+            return null;
+        }
+
+        return $this->templates?->findTemplate($id)
+            ?? throw new WorkflowException("Schritt '{$step->name}': Vorlage '{$id}' nicht gefunden.");
+    }
+
+    /** Nur die Klasse des Fehlers: Sein Text nennt oft die Adresse. */
+    private function logFailure(WorkflowInstance $instance, Step $step, \Throwable $e): void
+    {
+        $context = [
+            'definition' => $instance->definitionId,
+            'instanceId' => $instance->id,
+            'step' => $step->name,
+            'template' => self::text($step->config, 'templateId') ?: null,
+            'error' => $e::class,
+        ];
+        if ($this->logger instanceof NullLogger) {
+            error_log('wrkflw: workflow.otp_mail_failed ' . json_encode($context, \JSON_UNESCAPED_UNICODE | \JSON_PARTIAL_OUTPUT_ON_ERROR));
+
+            return;
+        }
+        try {
+            $this->logger->error('workflow.otp_mail_failed', $context);
+        } catch (\Throwable) {
+            // Ein Fehler im Log hält den Ablauf nicht auf.
+        }
+    }
+
+    private function send(WorkflowInstance $instance, Step $step, ?Template $template, string $to, string $code, int $minutes): void
     {
         $subject = 'Ihr Bestätigungscode';
         $body = '<p>Ihr Bestätigungscode lautet: <strong>{{otpCode}}</strong></p><p>Er gilt {{otpMinutes}} Minuten.</p>';
-        $templateId = self::text($step->config, 'templateId');
-        if ($templateId !== '') {
-            $template = $this->templates?->findTemplate($templateId)
-                ?? throw new WorkflowException("Schritt '{$step->name}': Vorlage '{$templateId}' nicht gefunden.");
+        if ($template !== null) {
             $subject = $template->subject;
             $body = $template->body;
         }

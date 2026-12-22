@@ -139,3 +139,13 @@ Kennungen eingibt, braucht nur sein eigenes Kontingent auf.
 - Grenze je Anfragendem allein bei der Host-App: Die Host-App kennt die Adresse nicht. Sie
   könnte nur alle Code-Mails eines Anschlusses bremsen, nicht die an eine Person.
 - Eine Meldung «gebremst»: verriete, dass die Kennung existiert.
+
+## Nachtrag 3.7.1 und 4.0.1: Fehler bei `otp_request`
+
+**Entscheid:** Auch ein Fehler ändert nichts daran, was nach aussen sichtbar ist.
+
+- Die Vorlage liest die Aktion vor der Suche. Fehlt sie, scheitert der Schritt mit 503 `action_failed`.
+- Was nach der Suche scheitert (Bremse, Platzhalter, Versand), steht nur im Log: `workflow.otp_mail_failed` mit der
+  Klasse des Fehlers, ohne seinen Text, weil er oft die Adresse nennt. Der Ablauf geht weiter.
+- Ohne `logger` geht der Eintrag ins Fehlerprotokoll von PHP. Still darf er nicht verschwinden.
+- **Folge:** Bei gestörtem Versand sieht die Person keinen Fehler. Betreiber überwachen das Log.
