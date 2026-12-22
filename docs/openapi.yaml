@@ -219,7 +219,7 @@ paths:
         Ohne `create` und `revision` gilt die letzte Speicherung. `create: true` legt nur neu an. Mit
         `revision` aus der gelesenen Fassung gilt die Anfrage nur, solange niemand sonst den Workflow
         geändert hat. Beides zusammen ergibt 422. Steht der gewünschte Inhalt schon genau so da, gilt
-        die Anfrage als erfolgreich; Wiederholen ist gefahrlos.
+        die Anfrage als erfolgreich; Wiederholen ist gefahrlos. Die ID hat höchstens 64 Zeichen.
       parameters: [{ $ref: '#/components/parameters/DefinitionId' }]
       requestBody:
         required: true
@@ -230,7 +230,7 @@ paths:
               required: [definition]
               properties:
                 definition: { type: object }
-                name: { type: string }
+                name: { type: string, maxLength: 255 }
                 status: { $ref: '#/components/schemas/DefinitionStatus' }
                 create: { type: boolean, default: false, description: Nur neu anlegen (seit 4.0) }
                 revision: { type: [string, 'null'], description: Erwarteter Stand (seit 4.0) }

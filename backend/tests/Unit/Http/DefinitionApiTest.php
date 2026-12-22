@@ -60,6 +60,22 @@ final class DefinitionApiTest extends TestCase
         ]);
     }
 
+    public function testTooLongIdOrNameIsRejectedAtTheField(): void
+    {
+        $send = fn (string $id, string $name): \Psr\Http\Message\ResponseInterface => $this->api->send('POST', "/workflows/{$id}", [
+            'definition' => ['name' => $name] + ApiDefinitions::antrag(),
+            'status' => 'draft',
+        ]);
+        self::assertSame(201, $send(str_repeat('a', 64), str_repeat('ä', 255))->getStatusCode());
+
+        foreach (['id' => [str_repeat('a', 65), 'Kurz', 64], 'name' => ['lang', str_repeat('ä', 256), 255]] as $field => [$id, $name, $max]) {
+            $response = $send($id, $name);
+            self::assertSame(422, $response->getStatusCode(), $field);
+            self::assertStringContainsString("\"{$field}\":[\"Höchstens {$max} Zeichen", (string) json_encode(ApiHarness::json($response), JSON_UNESCAPED_UNICODE));
+            self::assertSame(404, $this->api->send('GET', "/workflows/{$id}")->getStatusCode());
+        }
+    }
+
     public function testCreateNeverReplacesAnExistingWorkflow(): void
     {
         self::assertSame(201, $this->saveWith(['create' => true], 'Erste')->getStatusCode());
