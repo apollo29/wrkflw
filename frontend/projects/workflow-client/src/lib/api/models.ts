@@ -144,6 +144,8 @@ export interface DefinitionVersion {
   readonly revision?: string;
   /** Womit neue Durchläufe starten; `null`: ausgeschaltet (seit 4.1). */
   readonly activeVersion?: number | null;
+  /** Ein Entwurf, der sich verwerfen lässt (seit 4.1). */
+  readonly discardable?: boolean;
   readonly definition: JsonObject;
 }
 
@@ -185,6 +187,8 @@ export interface SavedDefinition {
   readonly revision?: string;
   /** Womit neue Durchläufe starten; `null`: ausgeschaltet (seit 4.1). */
   readonly activeVersion?: number | null;
+  /** Ein Entwurf, der sich verwerfen lässt (seit 4.1). */
+  readonly discardable?: boolean;
   readonly validation: readonly ValidationError[];
 }
 

@@ -6,14 +6,15 @@ namespace WorkflowEngine\Persistence;
 
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
-use Illuminate\Database\SQLiteConnection;
 use Illuminate\Database\Query\JoinClause;
+use Illuminate\Database\SQLiteConnection;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Psr\Clock\ClockInterface;
 use WorkflowEngine\Contracts\ActorEraserInterface;
 use WorkflowEngine\Contracts\ContentCipherInterface;
 use WorkflowEngine\Contracts\ContentPurpose;
 use WorkflowEngine\Contracts\DefinitionRepositoryInterface;
+use WorkflowEngine\Contracts\DraftDiscardInterface;
 use WorkflowEngine\Contracts\InstanceLockInterface;
 use WorkflowEngine\Contracts\InstanceQueryInterface;
 use WorkflowEngine\Contracts\InstanceQueueInterface;
@@ -26,6 +27,7 @@ use WorkflowEngine\Definition\DefinitionRevision;
 use WorkflowEngine\Definition\DefinitionStatus;
 use WorkflowEngine\Definition\DefinitionStructure;
 use WorkflowEngine\Definition\DefinitionSummary;
+use WorkflowEngine\Definition\DraftDiscardBlock;
 use WorkflowEngine\Definition\SavedVersion;
 use WorkflowEngine\Definition\VersionDeleteBlock;
 use WorkflowEngine\Definition\VersionSummary;
@@ -64,7 +66,8 @@ readonly class DatabaseWorkflowRepository implements
     InstanceLockInterface,
     ModelUsageQueryInterface,
     ActorEraserInterface,
-    SubjectInstancesInterface
+    SubjectInstancesInterface,
+    DraftDiscardInterface
 {
     use ErasesActors;
     use ErasesSubjects;
@@ -133,12 +136,9 @@ readonly class DatabaseWorkflowRepository implements
     public function findDefinition(string $id, ?int $version = null): WorkflowDefinition
     {
         if ($version === null) {
-            $row = $this->one($this->governing($id), ['version', 'status', 'active', 'definition']);
-            if ($row === null || self::status($row) !== DefinitionStatus::Active || $this->isOffByOldDraft($id, $row)) {
-                throw new NotFoundException($row === null && !$this->definitions()->where('id', $id)->exists()
-                    ? "Workflow '{$id}' nicht gefunden."
-                    : "Workflow '{$id}' ist nicht aktiv und lässt sich nicht starten.");
-            }
+            $row = $this->startable($id) ?? throw new NotFoundException($this->definitions()->where('id', $id)->exists()
+                ? "Workflow '{$id}' ist nicht aktiv und lässt sich nicht starten."
+                : "Workflow '{$id}' nicht gefunden.");
         } else {
             $row = $this->one($this->definitions()->where('id', $id)->where('version', $version), ['version', 'definition'])
                 ?? throw NotFoundException::definition($id, $version);
@@ -161,14 +161,8 @@ readonly class DatabaseWorkflowRepository implements
         }
 
         return $this->transaction(function () use ($definition, $status, $revision): ?SavedVersion {
-            // Schreiben statt nur sperrend lesen, wie bei {@see LocksInstances}.
-            $this->definitions()->where('id', $definition->id)->update(['id' => $definition->id]);
-            $current = $this->newest($definition->id);
-            if ($current === null || DefinitionRevision::of(
-                Rows::int($current, 'version'),
-                DefinitionStatus::from(Rows::str($current, 'status')),
-                Rows::str($current, 'definition'),
-            ) !== $revision) {
+            $current = $this->lockedNewest($definition->id);
+            if ($current === null || self::revision($current) !== $revision) {
                 return null;
             }
 
@@ -199,15 +193,23 @@ readonly class DatabaseWorkflowRepository implements
     }
 
     /**
+     * Die massgebende Version, wenn sich der Ablauf damit starten lässt.
+     *
      * Nach den Regeln von 4.0 gespeichert, schaltet ein neuerer Entwurf den Ablauf aus: Er trägt `active`, die
      * aktive Version darunter nicht mehr. So bleibt er aus, ob die Migration 4.1.0-001 gelaufen ist oder nicht.
      *
-     * @param array<string, mixed> $governing
+     * @return array<string, mixed>|null
      */
-    private function isOffByOldDraft(string $id, array $governing): bool
+    private function startable(string $id): ?array
     {
-        return Rows::int($governing, 'active') !== 1
-            && $this->definitions()->where('id', $id)->where('version', '>', Rows::int($governing, 'version'))->exists();
+        $row = $this->one($this->governing($id), ['version', 'status', 'active', 'definition']);
+        if ($row === null || self::status($row) !== DefinitionStatus::Active) {
+            return null;
+        }
+        $off = Rows::int($row, 'active') !== 1
+            && $this->definitions()->where('id', $id)->where('version', '>', Rows::int($row, 'version'))->exists();
+
+        return $off ? null : $row;
     }
 
     /**
@@ -219,8 +221,26 @@ readonly class DatabaseWorkflowRepository implements
     {
         return $this->one(
             $this->definitions()->where('id', $id)->orderByDesc('version')->limit(1)->lockForUpdate(),
-            ['version', 'status', 'definition'],
+            ['version', 'status', 'active', 'definition'],
         );
+    }
+
+    /**
+     * Wie {@see self::newest()}. Schreibt, statt nur sperrend zu lesen, wie {@see LocksInstances}.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function lockedNewest(string $id): ?array
+    {
+        $this->definitions()->where('id', $id)->update(['id' => $id]);
+
+        return $this->newest($id);
+    }
+
+    /** @param array<string, mixed> $row */
+    private static function revision(array $row): string
+    {
+        return DefinitionRevision::of(Rows::int($row, 'version'), DefinitionStatus::from(Rows::str($row, 'status')), Rows::str($row, 'definition'));
     }
 
     /**
@@ -245,6 +265,10 @@ readonly class DatabaseWorkflowRepository implements
         $draft = $status === DefinitionStatus::Draft;
         if (!$draft) {
             $this->definitions()->where('id', $definition->id)->update(['active' => 0]);
+        }
+        if ($draft && !$overwrite && $current !== null && self::status($current) === DefinitionStatus::Active) {
+            // Eine Zeile der Host-App trägt `active` vielleicht nicht; darunter gälte sie als ausgeschaltet.
+            $this->definitions()->where('id', $definition->id)->where('version', $currentVersion)->update(['active' => 1]);
         }
         if ($overwrite) {
             $this->definitions()->where('id', $definition->id)->where('version', $currentVersion)->update([
@@ -305,7 +329,7 @@ readonly class DatabaseWorkflowRepository implements
             }
         }
 
-        // Neben einem neueren Entwurf: die massgebende Version, wenn sie aktiv ist (siehe isOffByOldDraft()).
+        // Neben einem neueren Entwurf: die massgebende Version, wenn sie aktiv ist (siehe startable()).
         $beside = [];
         foreach (Rows::all($this->table('wf_definition as d')
             ->select(['d.id', 'd.version', 'd.definition'])
@@ -404,6 +428,44 @@ readonly class DatabaseWorkflowRepository implements
 
             return null;
         });
+    }
+
+    public function discardDraft(string $id, string $revision): ?DraftDiscardBlock
+    {
+        return $this->transaction(function () use ($id, $revision): ?DraftDiscardBlock {
+            $draft = $this->lockedNewest($id);
+            if ($draft === null) {
+                return DraftDiscardBlock::NotFound;
+            }
+            if (self::revision($draft) !== $revision) {
+                return DraftDiscardBlock::Stale;
+            }
+            if (self::status($draft) !== DefinitionStatus::Draft) {
+                return DraftDiscardBlock::NotDraft;
+            }
+            $version = Rows::int($draft, 'version');
+            if ($this->countInstances($id, $version) > 0) {
+                return DraftDiscardBlock::Referenced;
+            }
+            $below = $this->one($this->definitions()->where('id', $id)->where('version', '<', $version)->orderByDesc('version')->limit(1), ['version', 'status']);
+            if ($below === null) {
+                return DraftDiscardBlock::OnlyVersion;
+            }
+            $startable = $this->startable($id) !== null;
+            $this->definitions()->where('id', $id)->where('version', $version)->delete();
+
+            // Der Entwurf gibt `active` nach unten weiter. Hat er die aktive Version ausgeschaltet
+            // (gespeichert mit 4.0), wird sie «Inaktiv»: Sonst liefe der Ablauf wieder an.
+            $changes = Rows::int($draft, 'active') === 1 ? ['active' => 1] : [];
+            if (!$startable && self::status($below) === DefinitionStatus::Active) {
+                $changes = ['active' => 1, 'status' => DefinitionStatus::Inactive->value, 'updated_at' => $this->now()];
+            }
+            if ($changes !== []) {
+                $this->definitions()->where('id', $id)->where('version', Rows::int($below, 'version'))->update($changes);
+            }
+
+            return null;
+        }, 3);
     }
 
     public function findJson(string $id, ?int $version = null): ?string

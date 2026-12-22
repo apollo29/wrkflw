@@ -33,6 +33,7 @@ final class BodyFields
         return match ($route) {
             'POST /workflows/{def}/instances' => ['context' => BodyShape::object(), 'subjectType' => $text, 'subjectId' => $text],
             'POST /instances/{id}/events' => ['event' => $text, 'payload' => BodyShape::object()],
+            'POST /workflows/{def}/discard-draft' => ['revision' => $text],
             'POST /workflows/validate' => ['definition' => BodyShape::object(), 'name' => $text],
             'POST /workflows/{def}' => ['definition' => BodyShape::object(), 'name' => $text, 'status' => $text] + $condition,
             'POST /templates/{id}' => ['name' => $text, 'type' => $text, 'subject' => $text, 'body' => $text] + $condition,

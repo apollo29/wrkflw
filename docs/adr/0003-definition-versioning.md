@@ -67,3 +67,22 @@ dort, wo auch der Start fragt (`findDefinition()` ohne Version). Nennt die Ablag
 
 Erwogen: die neue Regel ohne Migration, mit Hinweis im CHANGELOG. Ein unerwartet gestarteter Ablauf
 wiegt schwerer als einer, der aus bleibt wie bisher.
+
+## Nachtrag 4.1 (2026-12-22, #114): Entwurf verwerfen
+
+Ein Entwurf neben einer anderen Version lässt sich verwerfen, solange kein Durchlauf auf ihn verweist.
+Prüfen und Entfernen geschehen in einem Zug und nur zum gelesenen Stand (`revision`).
+
+- **Startverhalten:** Es ändert sich nichts. Hat ein Entwurf nach den Regeln von 4.0 die aktive Version darunter
+  ausgeschaltet, wird sie beim Verwerfen «Inaktiv»; als neueste Version liefe sie sonst wieder an.
+- **Nummer:** Das nächste Speichern vergibt sie neu. Ein Entwurf überschreibt ohnehin immer denselben Platz, und
+  starten lässt er sich nicht: Kein Durchlauf, kein Verlauf und keine Herkunft geschriebener Daten
+  (`workflow:id@version#…`) nennt ihn. Darum darf auch niemand Durchläufe auf einen Entwurf umhängen.
+  Ausnahme, wie beim Überschreiben an Ort: War die Version früher aktiv und sind ihre Durchläufe gelöscht,
+  kann ein Protokoll der Host-App sie noch nennen.
+- **Nur ein Entwurf, nichts darunter:** Er bleibt. Sonst verschwände der ganze Ablauf, auf den Trigger,
+  Veröffentlichungen und Unter-Abläufe zeigen können.
+- **Eigene Ablagen:** `DraftDiscardInterface` ist freiwillig. Ohne ihn fehlt der Knopf.
+
+Erwogen: ein gespeicherter Zähler je Ablauf, damit Nummern nie zweimal vorkommen. Er bräuchte eine Migration und
+schützte nur Verweise, die es nicht gibt.

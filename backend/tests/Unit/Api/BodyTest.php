@@ -154,6 +154,7 @@ final class BodyTest extends TestCase
             'POST /workflows/{def}/instances' => ['context', 'subjectType', 'subjectId'],
             'POST /instances/{id}/events' => ['event', 'payload'],
             'POST /workflows/validate' => ['definition', 'name'],
+            'POST /workflows/{def}/discard-draft' => ['revision'],
             'POST /workflows/{def}' => ['definition', 'name', 'status', ...$condition],
             'POST /templates/{id}' => ['name', 'type', 'subject', 'body', ...$condition],
             'POST /approvals/{id}/approve' => ['comment'],

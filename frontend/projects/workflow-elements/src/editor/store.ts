@@ -165,6 +165,7 @@ export class EditorStore {
    */
   activeVersion: number | null | undefined;
   #revision: string | undefined;
+  #discardable: boolean;
   readonly readOnly: boolean;
 
   #catalogs = EMPTY_CATALOGS;
@@ -192,6 +193,7 @@ export class EditorStore {
     this.activeVersion =
       loaded === null ? null : loaded.readOnly ? loaded.activeVersion : activeVersionOf(loaded);
     this.#revision = loaded?.revision;
+    this.#discardable = loaded?.discardable ?? false;
     this.readOnly = loaded?.readOnly ?? false;
     this.#selected = orderedStepNames(this.model)[0] ?? null;
     this.#snapshot = canonical(toDefinition(this.model), this.status);
@@ -216,6 +218,15 @@ export class EditorStore {
 
   get isNew(): boolean {
     return this.savedId === null;
+  }
+
+  get discardable(): boolean {
+    return (
+      this.#discardable &&
+      !this.readOnly &&
+      this.#revision !== undefined &&
+      this.#api?.discardDraft !== undefined
+    );
   }
 
   get selected(): string | null {
@@ -580,6 +591,7 @@ export class EditorStore {
       this.savedStatus = saved.status;
       this.activeVersion = activeVersionOf(saved);
       this.#revision = saved.revision;
+      this.#discardable = saved.discardable ?? false;
       if (this.model.steps === model.steps || view === 'json') {
         this.#serverErrors = saved.validation;
         this.#checked = this.model;
@@ -616,6 +628,36 @@ export class EditorStore {
         this.#checked = model;
       }
       return this.#fail(error.errors.map((x) => x.message).join('; '));
+    } finally {
+      this.saving = false;
+      this.changed();
+    }
+  }
+
+  /**
+   * Verwirft den gespeicherten Entwurf und liefert die Fassung darunter. `gone`: Er war schon weg,
+   * etwa weil die Antwort eines ersten Versuchs verloren ging.
+   */
+  async discard(): Promise<{ readonly below: DefinitionVersion; readonly gone: boolean } | null> {
+    const api = this.#api;
+    const id = this.savedId;
+    if (!this.discardable || this.saving || api?.discardDraft === undefined || id === null) {
+      return null;
+    }
+    this.saving = true;
+    this.message = null;
+    this.changed();
+    try {
+      return { below: await api.discardDraft(id, this.#revision ?? ''), gone: false };
+    } catch (e) {
+      const error = WfApiError.from(e);
+      if (error.code !== 'stale') {
+        return this.#fail(this.errorText(error));
+      }
+      const latest = await api.definition(id, new AbortController().signal).catch(() => null);
+      return latest !== null && latest.version < (this.version ?? 0)
+        ? { below: latest, gone: true }
+        : this.#fail(this.t('editor.discard.stale'));
     } finally {
       this.saving = false;
       this.changed();

@@ -134,6 +134,9 @@ export class WorkflowApi {
       this.send('POST', apiPath('workflows', id), body),
     validate: (definition: JsonObject): Observable<ValidationResult> =>
       this.send('POST', '/workflows/validate', { definition }),
+    /** Antwortet mit der Version darunter; 409 `stale`, wenn jemand den Stand inzwischen geändert hat. */
+    discardDraft: (id: string, revision: string): Observable<DefinitionVersion> =>
+      this.send('POST', apiPath('workflows', id, 'discard-draft'), { revision }),
     deleteVersion: (id: string, version: number): Observable<void> =>
       this.send('DELETE', apiPath('workflows', id, 'versions', version)),
   };

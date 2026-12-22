@@ -10,16 +10,16 @@ use WorkflowEngine\Engine\WorkflowRunner;
 use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Tests\Support\ArrayLogger;
 use WorkflowEngine\Tests\Support\DatabaseApprovalEngine;
-use WorkflowEngine\Tests\Support\IntegrationTestCase;
 use WorkflowEngine\Tests\Support\InMemoryTriggerLock;
+use WorkflowEngine\Tests\Support\IntegrationTestCase;
 
 /** Der Hintergrundlauf soll auch auf kleinem Webhosting schnell sein. */
 final class QueryCountTest extends IntegrationTestCase
 {
     /**
      * Timer, Mail, Unter-Ablauf und Formular. Vor dem Löschen über das Subjekt (ADR 23) waren es 60. Dazu kommt
-     * eine je Eintrag im Verlauf ausserhalb einer Sperre (auf SQLite zwei) und eine bei der Rückgabe des
-     * Unter-Ablaufs. Steigt die Zahl, zuerst prüfen, ob die neue Abfrage nötig ist.
+     * eine je Eintrag im Verlauf, vor dem noch niemand unter der Sperre nachsah (auf SQLite meist zwei), und zwei
+     * bei der Rückgabe des Unter-Ablaufs. Steigt die Zahl, zuerst prüfen, ob die neue Abfrage nötig ist.
      */
     public function testAWholeRunNeedsFewQueries(): void
     {
@@ -45,6 +45,6 @@ final class QueryCountTest extends IntegrationTestCase
         $h->engine->handleEvent($id, 'weiter');
 
         self::assertSame(InstanceStatus::Completed, $h->workflows->findInstance($id)?->status);
-        self::assertLessThanOrEqual($db->getDriverName() === 'sqlite' ? 71 : 66, count($db->getQueryLog()));
+        self::assertLessThanOrEqual($db->getDriverName() === 'sqlite' ? 71 : 67, count($db->getQueryLog()));
     }
 }

@@ -11,10 +11,12 @@ use WorkflowEngine\Api\ApiServices;
 use WorkflowEngine\Api\ConflictException;
 use WorkflowEngine\Api\RequestValidationException;
 use WorkflowEngine\Api\SaveCondition;
+use WorkflowEngine\Contracts\DraftDiscardInterface;
 use WorkflowEngine\Definition\DefinitionParser;
 use WorkflowEngine\Definition\DefinitionRevision;
 use WorkflowEngine\Definition\DefinitionStatus;
 use WorkflowEngine\Definition\DefinitionSummary;
+use WorkflowEngine\Definition\DraftDiscardBlock;
 use WorkflowEngine\Definition\SavedVersion;
 use WorkflowEngine\Definition\VersionDeleteBlock;
 use WorkflowEngine\Definition\VersionSummary;
@@ -125,6 +127,7 @@ final readonly class DefinitionHandler
             'newVersion' => $saved->newVersion,
             'revision' => DefinitionRevision::of($saved->version, $saved->status, DefinitionRevision::json($definition)),
             'activeVersion' => $this->activeVersion($saved->id),
+            'discardable' => $saved->status === DefinitionStatus::Draft && $this->isDiscardable($this->s->definitions->versions($saved->id)),
             'validation' => $report->toArray(),
         ]);
     }
@@ -162,6 +165,29 @@ final readonly class DefinitionHandler
         }
 
         return ApiResult::ok(['valid' => $report->isValid(), 'errors' => $report->toArray()]);
+    }
+
+    /** Antwortet mit der Fassung, die danach die neueste ist. */
+    public function discardDraft(ApiRequest $request): ApiResult
+    {
+        $id = $request->arg('def');
+        $revision = ApiRequest::stringOf($request->body, 'revision') ?? '';
+        if ($revision === '') {
+            throw RequestValidationException::field('revision', "Das Feld 'revision' ist erforderlich: der Stand aus der gelesenen Fassung.");
+        }
+        $repo = $this->s->definitions;
+        if (!$repo instanceof DraftDiscardInterface) {
+            throw new NotFoundException('Diese Anwendung kann Entwürfe nicht verwerfen.');
+        }
+        $block = $repo->discardDraft($id, $revision);
+        if ($block === DraftDiscardBlock::NotFound) {
+            throw NotFoundException::definition($id);
+        }
+        if ($block !== null) {
+            throw new ConflictException($block->message(), $block === DraftDiscardBlock::Stale ? 'stale' : 'not_deletable');
+        }
+
+        return $this->get($request);
     }
 
     public function deleteVersion(ApiRequest $request): ApiResult
@@ -227,6 +253,19 @@ final readonly class DefinitionHandler
     }
 
     /**
+     * Ob sich die neueste Version verwerfen lässt; entschieden wird beim Verwerfen.
+     *
+     * @param list<VersionSummary> $versions neueste zuerst
+     */
+    private function isDiscardable(array $versions): bool
+    {
+        return $this->s->definitions instanceof DraftDiscardInterface
+            && count($versions) > 1
+            && $versions[0]->status === DefinitionStatus::Draft
+            && $versions[0]->totalInstances === 0;
+    }
+
+    /**
      * @param non-empty-list<VersionSummary> $versions alle des Ablaufs, neueste zuerst
      */
     private function version(string $id, VersionSummary $version, array $versions): ApiResult
@@ -240,6 +279,7 @@ final readonly class DefinitionHandler
             // Ältere Versionen sind schreibgeschützt (E-65).
             'readOnly' => $version->version !== $versions[0]->version,
             'activeVersion' => $this->activeVersion($id),
+            'discardable' => $version->version === $versions[0]->version && $this->isDiscardable($versions),
             'updatedAt' => ApiResult::time($version->updatedAt),
             'revision' => DefinitionRevision::of($version->version, $version->status, $json),
             'definition' => json_decode($json, false, 512, JSON_THROW_ON_ERROR),

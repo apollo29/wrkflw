@@ -96,6 +96,7 @@ export function elementsConfig(): WfElementsConfig {
     templateUsage: (id, signal) => request(() => api.templates.usage(id), signal),
     definition: (id, signal) => request(() => api.definitions.get(id), signal),
     saveDefinition: (id, body) => request(() => api.definitions.save(id, body)),
+    discardDraft: (id, revision) => request(() => api.definitions.discardDraft(id, revision)),
     validateDefinition: (definition) => request(() => api.definitions.validate(definition)),
     actions: (signal) => request(() => api.catalogs.actions(), signal),
     dataModels: (writable, signal) => request(() => api.catalogs.dataModels(writable), signal),

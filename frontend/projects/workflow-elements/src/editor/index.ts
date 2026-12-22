@@ -9,7 +9,7 @@ export type { WfElementsConfig } from '../config';
 export { WfApiError } from '../api';
 export type { WfEditorApi } from '../api';
 export { WfEditor };
-export type { WfDefinitionEventDetail } from './wf-editor';
+export type { WfDefinitionDiscardedDetail, WfDefinitionEventDetail } from './wf-editor';
 export { MESSAGES_EDITOR } from './messages.de';
 
 if (!customElements.get('wf-editor')) {

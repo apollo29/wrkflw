@@ -100,6 +100,8 @@ export interface WfEditorApi extends Pick<
   definition(id: string, signal: AbortSignal): Promise<DefinitionVersion>;
   /** Abgelehnt als {@link WfApiError} mit `errors`, wenn eine aktive Fassung Fehler hat. */
   saveDefinition(id: string, request: SaveDefinitionRequest): Promise<SavedDefinition>;
+  /** Freiwillig (seit 4.1): Fehlt es, bietet der Editor «Entwurf verwerfen» nicht an. */
+  discardDraft?(id: string, revision: string): Promise<DefinitionVersion>;
   /** Prüft nur. */
   validateDefinition(definition: JsonObject): Promise<ValidationResult>;
   actions(signal: AbortSignal): Promise<{ readonly actions: readonly ActionInfo[] }>;
@@ -332,6 +334,8 @@ export function fetchApi(
       send('DELETE', path('workflows', id, 'versions', String(version))),
     definition: (id, signal) => send('GET', path('workflows', id), { signal }),
     saveDefinition: (id, request) => send('POST', path('workflows', id), { body: { ...request } }),
+    discardDraft: (id, revision) =>
+      send('POST', path('workflows', id, 'discard-draft'), { body: { revision } }),
     validateDefinition: (definition) =>
       send('POST', '/workflows/validate', { body: { definition } }),
     actions: (signal) => send('GET', '/actions', { signal }),
