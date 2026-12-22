@@ -417,6 +417,26 @@ test.describe('Vorlagen ohne Framework', () => {
     expect(errors).toEqual([]);
   });
 
+  test('Turbo: Seite aus dem Cache lädt neu, offene Anfragen enden', async ({ page }) => {
+    const { errors } = await serve(page, TEMPLATES);
+    const open = page.getByRole('button', { name: 'Antrag geprüft' });
+    const content = page.getByRole('textbox', { name: 'Inhalt' });
+    await open.click();
+    await expect(content).toBeVisible();
+    await turboRestore(page);
+    await expect(page.locator('wf-templates')).toHaveCount(1);
+    await open.click();
+    await expect(content).toHaveCount(1);
+
+    await expectAbortOnTurbo(page, /\/api\/templates(\?.*)?$/, () =>
+      page.locator('wf-templates').evaluate((e: any) => void e.refresh()),
+    );
+    await expectAbortOnTurbo(page, '**/api/templates/antrag-ok', () => open.click());
+    await open.click();
+    await expect(content).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
   test('320 px: nichts ragt hinaus, Ziele sind gross genug', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await serve(page, TEMPLATES);

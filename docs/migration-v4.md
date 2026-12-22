@@ -430,6 +430,6 @@ Server-Rendering. Dazu:
   Kataloge ergänzen sie.
 
 Neu für **Freigaben**, ohne Folgen für bestehende Hosts: `workflowApprovalRoutes`, `<wf-my-approvals>`,
-`<wf-approval-detail>`, `WorkflowApi.approvals` und die Einstellung `fileUrl`
+`<wf-approval-detail>`, `WorkflowApi.approvals` und die Einstellungen `fileUrl` und `fileOrigins`
 ([README](../frontend/projects/workflow-client/README.md#freigaben)). Eigene vollständige Kataloge ergänzen
 `approvals.*`, `approval.*` und `error.approval_denied`.

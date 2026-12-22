@@ -60,7 +60,8 @@ function request<T>(run: () => Observable<T>, signal?: AbortSignal): Promise<T> 
  */
 export function elementsConfig(): WfElementsConfig {
   const api = inject(WorkflowApi);
-  const { uploadFile, uploadImage, fileUrl } = inject(WF_CONFIG, { optional: true }) ?? {};
+  const { uploadFile, uploadImage, fileUrl, fileOrigins } =
+    inject(WF_CONFIG, { optional: true }) ?? {};
   const access: WfRunnerApi & WfApprovalApi & WfOverviewApi & WfTemplatesApi & WfEditorApi = {
     currentStep: (id, signal) => request(() => api.instances.currentStep(id), signal),
     sendEvent: (id, event, payload, key) =>
@@ -96,5 +97,6 @@ export function elementsConfig(): WfElementsConfig {
     ...(uploadFile ? { uploadFile } : {}),
     ...(uploadImage ? { uploadImage } : {}),
     ...(fileUrl ? { fileUrl } : {}),
+    ...(fileOrigins ? { fileOrigins } : {}),
   };
 }

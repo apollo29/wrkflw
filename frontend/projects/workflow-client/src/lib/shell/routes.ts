@@ -73,6 +73,8 @@ export const workflowAdminRoutes: Routes = [
  * ```ts
  * { path: 'freigaben', children: workflowApprovalRoutes }
  * ```
+ *
+ * Auch hier braucht der Router `withComponentInputBinding()`; ohne es bleibt die Seite `:id` leer.
  */
 export const workflowApprovalRoutes: Routes = [
   {

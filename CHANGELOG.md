@@ -60,7 +60,8 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 ### Neu
 
 - **Freigaben im Angular-Client (#45, ADR 18, 19):** `workflowApprovalRoutes`, `<wf-my-approvals>`,
-  `<wf-approval-detail>`, `WorkflowApi.approvals` und die Einstellung `fileUrl`. Die Angular-Demo zeigt sie unter
+  `<wf-approval-detail>`, `WorkflowApi.approvals` und die Einstellungen `fileUrl` und `fileOrigins`
+  (ohne sie werden Dateien nur auf der eigenen Herkunft verlinkt). Die Angular-Demo zeigt sie unter
   `/freigaben`, mit Auswahl der Person.
 - **Öffentliche API des Clients (#45):** `npm run api:check` vergleicht Exporte, Selektoren, Ein- und
   Ausgaben, Routen und CSS-Variablen mit `public-api.txt`, auch in der CI.

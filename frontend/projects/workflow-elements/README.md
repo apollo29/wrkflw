@@ -56,7 +56,8 @@ geht vor). Beides darf nach dem Einhängen kommen und gilt für alle Bundles.
 | `messages` | ersetzt einzelne Texte; Schlüssel in `MESSAGES_ELEMENTS_DE`, `MESSAGES_TEMPLATES` und `MESSAGES_EDITOR` |
 | `locale` | Sprache für Datum und Zeit, Standard `de-CH` wie die Texte; wer `messages` übersetzt, setzt sie dazu |
 | `uploadImage` | `(file) => Promise<string>`: Adresse eines Bildes für eine Vorlage oder E-Mail, `https://…` oder `/…`; ohne sie gibt es nur «Bild-URL» |
-| `fileUrl` | `({approvalId, instanceId, step, field, value}) => string \| null`: Adresse einer eingereichten Datei für `<wf-approval>`; ohne sie steht nur «Datei vorhanden» |
+| `fileUrl` | `({approvalId, instanceId, step, field, value}) => string \| null`: Adresse einer eingereichten Datei für `<wf-approval>`; ohne sie steht nur «Datei vorhanden». `value` ist eine ungeprüfte Eingabe und gehört in eine feste Adresse: `` `/dateien/${encodeURIComponent(value)}` `` |
+| `fileOrigins` | weitere Herkunft, auf die `fileUrl` zeigen darf, z. B. `['https://dateien.example.org']`; sonst wird nur die eigene verlinkt |
 | `api` | eigener Zugang zur API statt `fetch`; es genügt, was die Elemente der Seite brauchen (`WfRunnerApi`, `WfApprovalApi`, `WfOverviewApi`, `WfTemplatesApi`, `WfEditorApi`) |
 
 ## `<wf-runner>`

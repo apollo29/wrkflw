@@ -21,7 +21,10 @@ export type WfUploadImage = (file: File) => Promise<string>;
 /** Nimmt eine Datei für ein Datei-Feld an. Die Engine selbst nimmt keine Dateien an. */
 export type WfUploadFile = (file: File, context: WfUploadContext) => Promise<WfUploadResult>;
 
-/** Eine eingereichte Datei in einer Freigabe; `value` ist, was `uploadFile` geliefert hat. */
+/**
+ * Eine eingereichte Datei in einer Freigabe. `value` ist eine ungeprüfte Eingabe: Üblich ist, was
+ * `uploadFile` geliefert hat, über die API lässt sich aber jeder Text einreichen.
+ */
 export interface WfSubmittedFile {
   readonly approvalId: number;
   readonly instanceId: string;
@@ -30,7 +33,14 @@ export interface WfSubmittedFile {
   readonly value: string;
 }
 
-/** Adresse einer eingereichten Datei. Wer sie öffnen darf, prüft die Host-App dahinter. */
+/**
+ * Adresse einer eingereichten Datei. Wer sie öffnen darf, prüft die Host-App dahinter. Den Wert nie
+ * selbst als Adresse nehmen, sondern in eine feste einsetzen:
+ *
+ * ```ts
+ * fileUrl: ({ value }) => `/dateien/${encodeURIComponent(value)}`
+ * ```
+ */
 export type WfFileUrl = (file: WfSubmittedFile) => string | null;
 
 /** Einstellungen der Host-App für die Admin-Oberfläche. */
@@ -51,6 +61,11 @@ export interface WorkflowAdminConfig {
   readonly uploadImage?: WfUploadImage;
   /** Links auf eingereichte Dateien in Freigaben; ohne sie steht dort nur «Datei vorhanden». */
   readonly fileUrl?: WfFileUrl;
+  /**
+   * Weitere Herkunft, auf die `fileUrl` zeigen darf, z. B. `https://dateien.example.org`. Sonst wird
+   * nur die Herkunft der Seite verlinkt.
+   */
+  readonly fileOrigins?: readonly string[];
 }
 
 export interface ResolvedWorkflowAdminConfig {
@@ -60,6 +75,7 @@ export interface ResolvedWorkflowAdminConfig {
   readonly uploadFile: WfUploadFile | null;
   readonly uploadImage: WfUploadImage | null;
   readonly fileUrl?: WfFileUrl | null;
+  readonly fileOrigins?: readonly string[];
 }
 
 export const WF_CONFIG = new InjectionToken<ResolvedWorkflowAdminConfig>('WF_CONFIG');
@@ -74,6 +90,7 @@ export function resolveConfig(config: WorkflowAdminConfig): ResolvedWorkflowAdmi
     uploadFile: config.uploadFile ?? null,
     uploadImage: config.uploadImage ?? null,
     fileUrl: config.fileUrl ?? null,
+    fileOrigins: config.fileOrigins ?? [],
   };
 }
 

@@ -16,13 +16,26 @@ export function subjectText(item: ApprovalItem): string {
   return [item.subjectType, item.subjectId].filter(Boolean).join(' ');
 }
 
-/** Nur Web-Adressen: Der Wert dahinter stammt aus einer Eingabe. */
-export function safeUrl(url: string | null): string | null {
+/**
+ * Nur Web-Adressen der eigenen Herkunft oder einer aus `origins`: Der Wert dahinter stammt aus einer
+ * Eingabe und könnte sonst auf eine fremde Seite führen.
+ */
+export function safeUrl(url: string | null, origins: readonly string[] = []): string | null {
   if (url === null || url === '') {
     return null;
   }
   try {
-    return ['http:', 'https:'].includes(new URL(url, document.baseURI).protocol) ? url : null;
+    const { protocol, origin } = new URL(url, document.baseURI);
+    const allowed = origin === location.origin || origins.some((o) => originOf(o) === origin);
+    return ['http:', 'https:'].includes(protocol) && allowed ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+function originOf(url: string): string | null {
+  try {
+    return new URL(url).origin;
   } catch {
     return null;
   }

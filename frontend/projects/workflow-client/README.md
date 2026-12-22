@@ -135,8 +135,20 @@ Den Rahmen stellt die Host-App; er braucht die Klasse `wf`. Einzeln verwendbar:
   `null` öffnet sich die Freigabe an Ort und Stelle.
 - `<wf-approval-detail [approvalId]="id" (decided)="…" />`: `decided` nennt Entscheid und Stand, ohne Kommentar.
 
-Eingereichte Dateien verlinkt `provideWorkflowAdmin({ fileUrl: ({ value }) => … })`; den Zugriff darauf prüft
-die Host-App. Rolle, Vier-Augen-Prinzip und verborgene Felder prüft der Server.
+Eingereichte Dateien verlinkt `fileUrl`; den Zugriff darauf prüft die Host-App:
+
+```ts
+provideWorkflowAdmin({
+  apiBaseUrl: '/api',
+  fileUrl: ({ value }) => `/dateien/${encodeURIComponent(value)}`,
+});
+```
+
+`value` ist eine ungeprüfte Eingabe: Über die API lässt sich jeder Text einreichen. Darum nie `value` selbst
+als Adresse zurückgeben. Eine Adresse auf anderer Herkunft wird nur verlinkt, wenn `fileOrigins` sie nennt,
+z. B. `fileOrigins: ['https://dateien.example.org']`.
+
+Rolle, Vier-Augen-Prinzip und verborgene Felder prüft der Server.
 
 ## Vorlagen
 

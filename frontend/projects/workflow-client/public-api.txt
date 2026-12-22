@@ -1551,6 +1551,7 @@ interface ResolvedWorkflowAdminConfig {
     readonly uploadFile: WfUploadFile | null;
     readonly uploadImage: WfUploadImage | null;
     readonly fileUrl?: WfFileUrl | null;
+    readonly fileOrigins?: readonly string[];
 }
 
 interface ResponseFieldSpec {
@@ -2181,6 +2182,7 @@ interface WorkflowAdminConfig {
     readonly uploadFile?: WfUploadFile;
     readonly uploadImage?: WfUploadImage;
     readonly fileUrl?: WfFileUrl;
+    readonly fileOrigins?: readonly string[];
 }
 
 class WorkflowApi

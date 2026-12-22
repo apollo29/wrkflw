@@ -15,7 +15,7 @@ export async function turboRestore(page: Page): Promise<void> {
  */
 export async function expectAbortOnTurbo(
   page: Page,
-  url: string,
+  url: string | RegExp,
   load: () => Promise<unknown>,
 ): Promise<void> {
   await page.route(url, () => undefined, { times: 1 });

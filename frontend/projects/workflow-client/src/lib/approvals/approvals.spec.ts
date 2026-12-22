@@ -141,7 +141,10 @@ describe('Freigaben', () => {
 
   it('verlinkt eingereichte Dateien mit der Adresse der Host-App', async () => {
     const fileUrl = vi.fn(() => 'https://example.org/datei-1');
-    const { harness, root } = await setup('/freigaben/7', { fileUrl });
+    const { harness, root } = await setup('/freigaben/7', {
+      fileUrl,
+      fileOrigins: ['https://example.org'],
+    });
     http.expectOne('/api/approvals/7').flush(APPROVAL);
     await settle(harness);
     expect(root('wf-approval').querySelector('a')?.getAttribute('href')).toBe(
@@ -154,6 +157,28 @@ describe('Freigaben', () => {
       field: 'beleg',
       value: 'datei-1',
     });
+  });
+
+  it('überlässt Links auf eine andere Herkunft dem Browser', async () => {
+    @Component({
+      imports: [WfMyApprovals],
+      changeDetection: ChangeDetectionStrategy.OnPush,
+      template: '<wf-my-approvals detailUrl="https://andere.test/f/{id}" />',
+    })
+    class Host {}
+    const { harness, root } = await setup('/start', {}, Host);
+    http.expectOne(LIST).flush({ approvals: [ITEM], total: 1 });
+    await settle(harness);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+    let prevented: boolean | undefined;
+    const stop = (event: Event): void => {
+      prevented = event.defaultPrevented;
+      event.preventDefault(); // jsdom kann nicht wegnavigieren.
+    };
+    document.addEventListener('click', stop, { once: true });
+    root('wf-approvals').querySelector<HTMLAnchorElement>('[data-approval="7"]')!.click();
+    expect(prevented).toBe(false);
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it('öffnet die Freigabe ohne eigene Adresse an Ort und Stelle', async () => {
