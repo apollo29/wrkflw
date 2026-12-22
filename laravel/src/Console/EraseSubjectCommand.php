@@ -18,7 +18,7 @@ final class EraseSubjectCommand extends Command
     use SelectsStorage;
 
     protected $signature = 'wrkflw:erase-subject
-        {type : Typ des Subjekts, wie beim Start angegeben}
+        {type : Typ des Subjekts, wie beim Start angegeben; "" für Durchläufe ohne Typ}
         {id : ID des Subjekts}
         {--reason=Inhalte gelöscht : steht bei abgebrochenen Durchläufen im Verlauf; ohne Angaben zur Person}
         {--related : nur die IDs verwandter Durchläufe eines anderen Subjekts ausgeben, nichts löschen}
@@ -33,6 +33,7 @@ final class EraseSubjectCommand extends Command
             static fn (mixed $value): string => is_string($value) ? $value : '',
             [$this->argument('type'), $this->argument('id'), $this->option('reason')],
         );
+        $type = $type === '' ? null : $type;
         if ((bool) $this->option('related')) {
             foreach ($this->inStorage($switch, $locator, static fn (): array => $app->make(SubjectEraser::class)->related($type, $id)) as $instanceId) {
                 $this->line($instanceId);

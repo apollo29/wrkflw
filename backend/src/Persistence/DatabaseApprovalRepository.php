@@ -15,7 +15,7 @@ use WorkflowEngine\Contracts\ActorEraserInterface;
 use WorkflowEngine\Contracts\ApprovalRepositoryInterface;
 use WorkflowEngine\Contracts\ContentCipherInterface;
 use WorkflowEngine\Contracts\ContentPurpose;
-use WorkflowEngine\Contracts\SubjectEraserInterface;
+use WorkflowEngine\Contracts\SubjectApprovalsInterface;
 use WorkflowEngine\Engine\SystemClock;
 use WorkflowEngine\Exception\ContentCipherException;
 use WorkflowEngine\Exception\WorkflowException;
@@ -32,7 +32,7 @@ use WorkflowEngine\Rest\Actor;
  * Braucht **dieselbe** `Connection` wie {@see DatabaseWorkflowRepository} und dasselbe
  * Tabellen-Präfix (die Ablage des Protokolls ebenso): {@see exclusively()} hält deren Schreibzugriffe in einer Transaktion.
  */
-final readonly class DatabaseApprovalRepository implements ApprovalRepositoryInterface, ActorEraserInterface, SubjectEraserInterface
+final readonly class DatabaseApprovalRepository implements ApprovalRepositoryInterface, ActorEraserInterface, SubjectApprovalsInterface
 {
     use ErasesActors;
     use LocksInstances;
@@ -96,6 +96,17 @@ final readonly class DatabaseApprovalRepository implements ApprovalRepositoryInt
             }
 
             return $report;
+        });
+    }
+
+    public function approvalIdsOf(string $instanceId): array
+    {
+        return $this->withoutValues(function () use ($instanceId): array {
+            $rows = $this->approvals()->where('instance_id', $instanceId)->orderBy('id')
+                ->when($this->db->transactionLevel() > 0, static fn (Builder $q): Builder => $q->lockForUpdate())
+                ->get(['id']);
+
+            return array_map(static fn (array $row): int => Rows::int($row, 'id'), Rows::all($rows));
         });
     }
 

@@ -21,10 +21,11 @@ final class SealedSubjectEraserTest extends SubjectEraserTest
         $this->submitted('7');
         $this->start('eltern');
         self::assertStringNotContainsString('GEHEIM', $this->dump());
-        $this->connection()->listen(static function (\Illuminate\Database\Events\QueryExecuted $query): void {
-            self::assertStringNotContainsString('GEHEIM', serialize($query->bindings));
-        });
+        $this->connection()->enableQueryLog();
         $this->erase('7');
+        $log = $this->connection()->getQueryLog();
+        self::assertNotSame([], $log);
+        self::assertStringNotContainsString('GEHEIM', serialize($log));
         self::assertStringNotContainsString('GEHEIM', $this->dump());
     }
 

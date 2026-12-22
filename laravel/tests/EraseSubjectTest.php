@@ -37,6 +37,16 @@ final class EraseSubjectTest extends TestCase
         self::assertStringContainsString('Nichts gefunden', $this->artisanOk('wrkflw:erase-subject person p-17'));
     }
 
+    public function testAnEmptyTypeMeansWithoutType(): void
+    {
+        $typed = $this->start('warten', '7');
+        $id = $this->engine()->start('warten', ['iban' => 'GEHEIM'], subjectId: '7')->id;
+
+        self::assertStringContainsString('1 Durchläufe', $this->artisanOk('wrkflw:erase-subject "" 7'));
+        self::assertTrue($this->saved($id)?->isErased());
+        self::assertFalse($this->saved($typed)?->isErased());
+    }
+
     public function testRelativesOfAnotherSubjectAreNamed(): void
     {
         $parent = $this->start('eltern', 'p-17');

@@ -39,7 +39,7 @@ Wird 4.1.0.
   Wechsel des Schlüssels.
 - **Alle Inhalte eines Subjekts löschen (#104, ADR 23):** `SubjectEraser::erase()`, in Laravel `wrkflw:erase-subject`, leert alle
   Durchläufe zu einem Subjekt und bricht laufende ab, auch in einer Transaktion der App. Eigene Ablagen brauchen dafür
-  `SubjectEraserInterface` und `SubjectInstancesInterface`. Einzelheiten: [`docs/betrieb.md`](docs/betrieb.md).
+  `SubjectEraserInterface`, `SubjectInstancesInterface` und `SubjectApprovalsInterface`. Einzelheiten: [`docs/betrieb.md`](docs/betrieb.md).
 
 ### Geändert
 

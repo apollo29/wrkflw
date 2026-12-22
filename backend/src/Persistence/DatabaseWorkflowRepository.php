@@ -6,6 +6,7 @@ namespace WorkflowEngine\Persistence;
 
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\SQLiteConnection;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Psr\Clock\ClockInterface;
@@ -489,19 +490,29 @@ readonly class DatabaseWorkflowRepository implements
         $row = $this->one($this->instances()->where('id', $id)
             ->when($this->db->transactionLevel() > 0, static fn (Builder $q): Builder => $q->lockForUpdate()));
 
-        return $row === null ? null : $this->hydrate($row);
+        if ($row === null) {
+            return null;
+        }
+        $instance = $this->hydrate($row);
+        if (!$instance->isErased()) {
+            HeldInstances::on($this->db)->confirm($id);
+        }
+
+        return $instance;
     }
 
     public function logHistory(string $instanceId, HistoryKind $kind, ?string $step, array $detail = []): void
     {
-        $this->exclusively($instanceId, function () use ($instanceId, $kind, $step, $detail): void {
+        $log = function () use ($instanceId, $kind, $step, $detail): void {
             // Unter der Sperre: Ein gelöschter Durchlauf bekommt keinen Eintrag mehr, ein geleerter keinen Inhalt.
-            $row = $this->one($this->instances()->where('id', $instanceId)->lockForUpdate(), ['id', 'context->' . ContextKeys::ERASED . ' as erased']);
-            if ($row === null) {
-                return;
-            }
-            if (isset($row['erased'])) {
-                $detail = self::keptDetail($detail);
+            if (!HeldInstances::on($this->db)->isConfirmed($instanceId)) {
+                $row = $this->one($this->instances()->where('id', $instanceId)->lockForUpdate(), ['id', 'context->' . ContextKeys::ERASED . ' as erased']);
+                if ($row === null) {
+                    return;
+                }
+                if (isset($row['erased'])) {
+                    $detail = self::keptDetail($detail);
+                }
             }
             $this->table('wf_history')->insert([
                 'instance_id' => $instanceId,
@@ -510,7 +521,13 @@ readonly class DatabaseWorkflowRepository implements
                 'detail' => $this->content->json($detail, self::SEARCHABLE_DETAIL, self::purpose('detail', $instanceId)),
                 'created_at' => $this->now(),
             ]);
-        });
+        };
+        // Das Lesen sperrt schon; nur SQLite braucht dafür zuerst ein Schreiben ({@see LocksInstances}).
+        match (true) {
+            $this->db->transactionLevel() > 0 => $log(),
+            $this->db instanceof SQLiteConnection => $this->exclusively($instanceId, $log),
+            default => $this->db->transaction($log, 3),
+        };
     }
 
     public function findHistory(string $instanceId): array

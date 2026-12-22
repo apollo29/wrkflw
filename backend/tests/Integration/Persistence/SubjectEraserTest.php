@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Tests\Integration\Persistence;
 
+use PHPUnit\Framework\Attributes\TestWith;
 use WorkflowEngine\Approval\ApprovalState;
 use WorkflowEngine\Contracts\ContentCipherInterface;
 use WorkflowEngine\Definition\DefinitionParser;
@@ -225,6 +226,39 @@ class SubjectEraserTest extends IntegrationTestCase
         self::assertStringNotContainsString('GEHEIM', $this->dump());
     }
 
+    /** Auf MySQL und MariaDB legt das erste Lesen der Host-App den Stand ihrer Transaktion fest. */
+    #[TestWith([false], 'Entscheid danach')]
+    #[TestWith([true], 'Freigabe erst danach angelegt')]
+    public function testCommentsWrittenAfterTheHostFirstReadAreErasedToo(bool $approvalIsNew): void
+    {
+        if ($this->connection()->getDriverName() === 'sqlite') {
+            self::markTestSkipped('SQLite lässt nach dem Lesen keinen fremden Stand mehr zu.');
+        }
+        $id = $this->start('antrag');
+        $submit = fn () => $this->h->engine->handleEvent($id, 'weiter', ['name' => 'GEHEIM-name'], actor: new Actor('kim', 'Kim'));
+        if (!$approvalIsNew) {
+            $submit();
+        }
+        $host = $this->newConnection();
+        $other = new DatabaseApprovalEngine($host, cipher: $this->cipher());
+        $host->beginTransaction();
+        $host->table('wf_definition')->get();
+        if ($approvalIsNew) {
+            $submit();
+        }
+        $this->approveNext($id, 'lea');
+
+        (new SubjectEraser($other->workflows, $other->approvals, $other->audit))->erase('person', '7', 'gelöscht');
+        $host->commit();
+
+        self::assertStringNotContainsString('GEHEIM', $this->dump());
+        $entries = $this->h->audit->entries('approval');
+        self::assertNotSame([], $entries);
+        foreach ($entries as $entry) {
+            self::assertArrayNotHasKey('comment', $entry->detail);
+        }
+    }
+
     public function testALateSaveBringsNothingBack(): void
     {
         $id = $this->submitted('7');
@@ -265,6 +299,24 @@ class SubjectEraserTest extends IntegrationTestCase
         self::assertSame(1, $this->actions);
         self::assertSame(InstanceStatus::Cancelled, $this->reload($id)->status);
         self::assertCount(1, $this->rows('wf_instance'), 'kein Unter-Ablauf');
+        self::assertStringNotContainsString('GEHEIM', $this->dump());
+    }
+
+    /** Die Ablage merkt sich je Sperre, dass ein Durchlauf nicht geleert ist. Das Löschen darunter gilt trotzdem. */
+    public function testAnEntryAfterErasingUnderTheSameLockHasNoContent(): void
+    {
+        $id = $this->start('kind');
+        $log = fn () => $this->h->workflows->logHistory($id, HistoryKind::Error, 'eingabe', ['message' => 'GEHEIM', 'to' => 'x']);
+
+        $this->h->workflows->exclusively($id, function () use ($id, $log): void {
+            $this->reload($id);
+            $log();
+            self::assertSame('GEHEIM', $this->last($id)->detail['message'] ?? null);
+            $this->erase('7');
+            $log();
+        });
+
+        self::assertSame(['to' => 'x'], $this->last($id)->detail);
         self::assertStringNotContainsString('GEHEIM', $this->dump());
     }
 

@@ -101,7 +101,8 @@ Den alten Schlüssel weiter zum Lesen angeben, in Laravel in `APP_PREVIOUS_KEYS`
 Die Engine wirft `ContentCipherException` mit dem Ort, etwa «Durchlauf 4f1c…», ohne den Wert. Der Durchlauf bleibt,
 wie er ist: Er wird nicht `failed` und verbraucht keine Versuche. Der Hintergrundlauf meldet ihn im Log
 (`workflow.unreadable`, eine Zeile je Lauf mit Anzahl und den ersten zehn IDs), nicht im Verlauf, und arbeitet die
-übrigen ab. Listen zeigen anstelle des unlesbaren Inhalts einen Hinweis. Stimmt der Schlüssel wieder, läuft er von selbst weiter, spätestens nach Ablauf der Lease.
+übrigen ab. In der Übersicht steht er weiter als laufend; dasselbe gilt, wenn sich ein Durchlauf gerade nicht
+verschlüsseln lässt. Den Grund nennt nur das Log. Listen zeigen anstelle des unlesbaren Inhalts einen Hinweis. Stimmt der Schlüssel wieder, läuft er von selbst weiter, spätestens nach Ablauf der Lease.
 
 Was unterdessen gespeichert wurde, ist mit dem falschen Schlüssel verschlüsselt: neue Durchläufe und alte, noch
 lesbare, die weiterliefen. Er muss danach zum Lesen weiter angegeben sein (`APP_PREVIOUS_KEYS`).
@@ -134,7 +135,8 @@ $report = $eraser->erase('person', '17', 'Löschbegehren');   // nur Anzahlen
 $ids = $eraser->related('person', '17');                     // siehe «Andere Subjekte»
 ```
 
-In Laravel auch `php artisan wrkflw:erase-subject person 17 --reason=Löschbegehren`.
+In Laravel auch `php artisan wrkflw:erase-subject person 17 --reason=Löschbegehren`. Für Durchläufe ohne Typ steht
+`null`, im Befehl `""`.
 
 | | Danach |
 | --- | --- |
@@ -149,16 +151,19 @@ In Laravel auch `php artisan wrkflw:erase-subject person 17 --reason=Löschbegeh
 3. **In einer Transaktion der App** gilt beides zusammen oder nichts. Die Sperren halten dann bis zum Commit; bei einem
    Deadlock wiederholt die App ihre Transaktion.
 
-Aktionen laufen keine, und Mails gehen keine hinaus. Eine Aktion, die in diesem Moment schon läuft, lässt sich nicht
-zurückholen; ihr Ergebnis wird aber nicht gespeichert.
+Aktionen laufen keine, und Mails gehen keine hinaus. Hat ein anderer Prozess einen Durchlauf in
+diesem Moment schon geladen, kann aber noch eine Aktion mit den alten Werten laufen, auch kurz nach dem Aufruf. Es
+bleibt bei dieser einen, und ihr Ergebnis wird nicht gespeichert.
 
 **Andere Subjekte.** Ein Eltern- oder Unter-Ablauf mit einem anderen Bezug kann Kopien der Eingaben enthalten. Er behält
 seinen Inhalt. Der Bericht nennt die Anzahl (`related`), `related()` die IDs, vor und nach dem Löschen; die App entscheidet.
 Wartete ein geleerter Durchlauf auf einen solchen Unter-Ablauf, ist dieser abgebrochen. Wartet umgekehrt ein solcher
 Eltern-Ablauf, geht er mit dem nächsten Hintergrundlauf nach Ablauf der Lease weiter, wie nach einem abgebrochenen
-Unter-Ablauf. Bei Unter-Abläufen aus der Zeit vor 4.1, auf die niemand wartete, kennt die Engine nur den letzten.
+Unter-Ablauf. In einer Transaktion, in der die App vorher schon gelesen hat, können auf MySQL und MariaDB eben erst
+gestartete Unter-Abläufe in der Liste fehlen; nach dem Commit nennt `related()` sie. Bei Unter-Abläufen aus der Zeit vor 4.1, auf die niemand wartete, kennt die Engine nur den letzten.
 
 **Nicht betroffen** sind wartende und gescheiterte Mails in der Queue, das Log, Sicherungen und die Tabellen der App.
 
-**Eigene Ablagen** müssen `SubjectEraserInterface` erfüllen, jene der Durchläufe `SubjectInstancesInterface`. Sonst bricht der
+**Eigene Ablagen** müssen `SubjectEraserInterface` erfüllen, jene der Durchläufe `SubjectInstancesInterface`,
+jene der Freigaben `SubjectApprovalsInterface`. Sonst bricht der
 Aufruf ab, bevor sich etwas ändert.

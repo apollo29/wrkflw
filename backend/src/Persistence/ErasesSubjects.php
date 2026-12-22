@@ -159,6 +159,7 @@ trait ErasesSubjects
             if ($row === null || $links === null || $links->erased) {
                 return new SubjectErasureReport();
             }
+            HeldInstances::on($this->db)->doubt($id);
             $context = array_intersect_key(Rows::json($row, 'context'), array_flip(self::KEPT_CONTEXT));
             $context[ContextKeys::ERASED] = ['children' => $links->childIds];
             $this->instances()->where('id', $id)->update([

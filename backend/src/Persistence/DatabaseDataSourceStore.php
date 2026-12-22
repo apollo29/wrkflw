@@ -285,7 +285,10 @@ readonly class DatabaseDataSourceStore implements
     {
         return $this->withoutValues(function () use ($erasure): SubjectErasureReport {
             foreach (array_chunk(array_map(strval(...), $erasure->approvalIds), self::ERASE_PORTION) as $ids) {
-                $rows = $this->table('wf_audit')->where('object_type', 'approval')->whereIn('object_id', $ids)->get(['id', 'object_type', 'object_id', 'detail']);
+                $rows = $this->table('wf_audit')->where('object_type', 'approval')->whereIn('object_id', $ids)
+                    // In einer Transaktion des Hosts sähe ein gewöhnliches Lesen einen alten Stand (#62).
+                    ->when($this->db->transactionLevel() > 0, static fn (Builder $q): Builder => $q->lockForUpdate())
+                    ->get(['id', 'object_type', 'object_id', 'detail']);
                 foreach (Rows::all($rows) as $row) {
                     try {
                         $detail = $this->content->openJson($row, 'detail', self::purposeOf($row));

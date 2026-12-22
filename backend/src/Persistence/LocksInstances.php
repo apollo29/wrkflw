@@ -29,7 +29,7 @@ trait LocksInstances
             // SQLite die Schreibsperre gleich zu Beginn (dort sperrt ein SELECT nichts).
             $this->db->table($this->names->of('wf_instance'))->where('id', $instanceId)->update(['id' => $instanceId]);
 
-            return $work();
+            return HeldInstances::on($this->db)->during($instanceId, $work);
         }, 3);
     }
 }

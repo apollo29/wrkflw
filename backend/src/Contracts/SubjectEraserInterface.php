@@ -11,7 +11,7 @@ use WorkflowEngine\Privacy\SubjectErasureReport;
  * Löscht die Inhalte eines Durchlaufs aus einer Ablage (ADR 23): Eingaben, Kommentare und freie Texte.
  * Jede Ablage, die solche speichert, erfüllt diesen Port; aufgerufen wird er über
  * {@see \WorkflowEngine\Privacy\SubjectEraser}. Die Ablage der Durchläufe erfüllt dazu
- * {@see SubjectInstancesInterface}.
+ * {@see SubjectInstancesInterface}, jene der Freigaben {@see SubjectApprovalsInterface}.
  */
 interface SubjectEraserInterface
 {

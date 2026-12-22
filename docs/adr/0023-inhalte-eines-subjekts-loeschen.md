@@ -12,8 +12,8 @@ offenen Transaktion der Host-App verboten. ADR 21 entfernt handelnde Personen, k
 
 - **Ein Aufruf:** `SubjectEraser::erase($type, $id, $reason)`, in Laravel `php artisan wrkflw:erase-subject`. Er führt keine
   Aktion aus, benachrichtigt niemanden und darf in einer Transaktion der Host-App laufen.
-- **Zwei freiwillige Ports:** `SubjectEraserInterface` je Ablage mit Inhalten, `SubjectInstancesInterface` für die
-  Durchläufe. Fehlt einer, scheitert der Aufruf, bevor sich etwas ändert. Weitere Ablagen nimmt der Konstruktor an.
+- **Freiwillige Ports:** `SubjectEraserInterface` je Ablage mit Inhalten, dazu `SubjectInstancesInterface` für die
+  Durchläufe und `SubjectApprovalsInterface` für die Freigaben. Fehlt einer, scheitert der Aufruf, bevor sich etwas ändert. Weitere Ablagen nimmt der Konstruktor an.
 - **Laufende enden als `cancelled`** mit dem Grund im Verlauf; offene Freigaben werden geschlossen. Beendete behalten
   Status und Zeiten.
 - **Im Kontext bleiben** Actor-IDs, der Verweis auf den Eltern-Ablauf und die lesbare Marke `__erased`. Eine
@@ -31,6 +31,8 @@ offenen Transaktion der Host-App verboten. ADR 21 entfernt handelnde Personen, k
   Zeile wieder an. Fehlt sie, hält der Lauf still an.
 - Eine Aktion läuft ohne Sperre und könnte danach einen Unter-Ablauf starten. Er nennt darum seinen Eltern-Ablauf
   (`__startedFrom`); ist dieser geleert oder gelöscht, entsteht er nicht. Sein Subjekt kommt aus der gespeicherten Zeile.
+- In einer Transaktion der Host-App liest das Löschen sperrend, auch Freigaben und Protokoll. Ihr erstes Lesen legt auf
+  MySQL und MariaDB sonst den Stand fest, und ein Kommentar von danach bliebe stehen.
 
 ### Verwandte Durchläufe eines anderen Subjekts
 

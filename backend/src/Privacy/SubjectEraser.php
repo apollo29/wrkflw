@@ -6,6 +6,7 @@ namespace WorkflowEngine\Privacy;
 
 use WorkflowEngine\Contracts\ApprovalRepositoryInterface;
 use WorkflowEngine\Contracts\AuditLogInterface;
+use WorkflowEngine\Contracts\SubjectApprovalsInterface;
 use WorkflowEngine\Contracts\SubjectEraserInterface;
 use WorkflowEngine\Contracts\SubjectInstancesInterface;
 use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
@@ -155,8 +156,8 @@ final readonly class SubjectEraser
             $workflows->resumeParent($parent->id, $links);
         }
 
-        $approvalIds = array_map(static fn ($approval): int => $approval->id, $this->approvals?->approvalsOf($id) ?? []);
-        $erasure = new InstanceErasure($id, $reason, $approvalIds);
+        $approvals = $this->approvals instanceof SubjectApprovalsInterface ? $this->approvals->approvalIdsOf($id) : [];
+        $erasure = new InstanceErasure($id, $reason, $approvals);
         $report = new SubjectErasureReport();
         foreach ($storages as $storage) {
             $report = $report->plus($storage->eraseInstance($erasure));
@@ -257,6 +258,9 @@ final readonly class SubjectEraser
     private function storages(SubjectInstancesInterface $workflows): array
     {
         $storages = [$workflows];
+        if ($this->approvals !== null && !$this->approvals instanceof SubjectApprovalsInterface) {
+            throw ErasureException::cannotEraseSubject($this->approvals, SubjectApprovalsInterface::class);
+        }
         foreach ([$this->approvals, $this->audit, ...$this->others] as $storage) {
             if ($storage === null) {
                 continue;
