@@ -739,7 +739,7 @@ readonly class DatabaseWorkflowRepository implements
     }
 
     /**
-     * Ein belegter Durchlauf. Lässt er sich nicht entschlüsseln, geht er so an den Lauf, wie er
+     * Ein belegter Durchlauf. Lässt er sich nicht ent- oder wieder verschlüsseln, geht er so an den Lauf, wie er
      * gespeichert ist, und trägt das Zeichen `unread`: Die Engine arbeitet nie damit, sondern lädt ihn vor
      * dem ersten Schritt neu. Scheitert das wieder, laufen die übrigen weiter. Speichern lässt er sich nicht.
      *
@@ -748,7 +748,11 @@ readonly class DatabaseWorkflowRepository implements
     private function claimed(array $row): WorkflowInstance
     {
         try {
-            return $this->hydrate($row);
+            $instance = $this->hydrate($row);
+            // Probe: Ohne Verschlüsseln liesse sich kein Ergebnis speichern, und die Aktion liefe jedes Mal neu.
+            $this->sealedContext($instance);
+
+            return $instance;
         } catch (ContentCipherException) {
             return $this->hydrate($row, sealed: true);
         }

@@ -219,7 +219,15 @@ class WorkflowEngine implements WorkflowStarterInterface
     public function advance(WorkflowInstance $instance, ?WorkflowDefinition $def = null): void
     {
         if ($instance->unread) {
-            $instance = $this->load($instance->id); // wirft, wenn er weiterhin nicht lesbar ist
+            // Wirft, wenn er sich weiterhin nicht lesen oder nicht speichern lässt.
+            $instance = $this->exclusively($instance->id, function () use ($instance): WorkflowInstance {
+                $saved = $this->load($instance->id);
+                if (!$saved->isFinished()) {
+                    $this->repo->saveInstance($saved);
+                }
+
+                return $saved;
+            });
         }
         if ($instance->isFinished() || $this->notYetDue($instance)) {
             return;

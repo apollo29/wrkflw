@@ -17,6 +17,9 @@ final class FlakyContentCipher implements ContentCipherInterface
 
     public int $calls = 0;
 
+    /** Lesen geht, Verschlüsseln nicht, etwa weil dem Dienst ein Recht fehlt */
+    public bool $readOnly = false;
+
     private readonly SodiumContentCipher $cipher;
 
     public function __construct()
@@ -27,6 +30,9 @@ final class FlakyContentCipher implements ContentCipherInterface
     public function seal(#[\SensitiveParameter] string $plaintext, ContentPurpose $purpose): string
     {
         $this->count();
+        if ($this->readOnly) {
+            throw new \RuntimeException('Kein Recht zum Verschlüsseln.');
+        }
 
         return $this->cipher->seal($plaintext, $purpose);
     }

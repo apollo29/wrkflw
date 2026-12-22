@@ -90,8 +90,13 @@ final class WorkflowRunner
                 } catch (\Throwable $e) {
                     $errors++;
                     $message = DatabaseFailure::messageOf($e);
-                    $this->repo->logHistory($instance->id, HistoryKind::Error, $instance->currentStep, ['message' => $message]);
                     $this->logger->error('workflow.advance_failed', ['instanceId' => $instance->id, 'step' => $instance->currentStep, 'error' => $message]);
+                    try {
+                        $this->repo->logHistory($instance->id, HistoryKind::Error, $instance->currentStep, ['message' => $message]);
+                    } catch (\Throwable $failure) {
+                        // Der Fehler steht im Log; die übrigen Durchläufe gehen vor.
+                        $this->logger->error('workflow.history_failed', ['instanceId' => $instance->id, 'error' => DatabaseFailure::messageOf($failure)]);
+                    }
                 }
             }
             // Unlesbare belegen den Lauf nur: gleich weiter, sonst kämen bei vielen die gesunden nie dran.

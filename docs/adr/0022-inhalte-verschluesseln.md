@@ -34,6 +34,8 @@ Ein einziger unlesbarer Durchlauf dürfte nicht alle anderen aufhalten. Er wird 
 ihn vor dem ersten Schritt neu. Gelingt das, etwa nach einem kurzen Ausfall des Schlüsseldiensts, läuft er normal
 weiter; sonst entsteht dabei der Fehler für das Log. In den Verlauf kommt er nicht: Der Eintrag wäre mit dem falschen Schlüssel verschlüsselt und machte den
 Verlauf nach der Korrektur unlesbar. Speichern lehnt die Ablage bei ihm ab.
+Dasselbe gilt, wenn sich nichts verschlüsseln lässt: Kein Ergebnis liesse sich speichern, und die Aktion liefe bei jedem
+Lauf nochmals. Beim Belegen verschlüsselt die Ablage den Kontext darum zur Probe.
 
 Ein unlesbarer Inhalt gilt nie als Fehlschlag der Aktion, auch wenn er erst in ihr auffällt. Er verbraucht keinen
 Versuch und führt nicht zu `failed`. Nach Ablauf der Lease versucht es der Lauf erneut, mit dem richtigen Schlüssel

@@ -420,6 +420,60 @@ final class ContentCipherTest extends IntegrationTestCase
         self::assertGreaterThan(10, $finished);
     }
 
+    /** Lässt sich nichts verschlüsseln, liesse sich kein Ergebnis speichern: Die Aktion liefe bei jedem Lauf nochmals. */
+    public function testNoActionRunsWhileNothingCanBeSealed(): void
+    {
+        foreach ([ClaimStrategy::for($this->connection()), ClaimStrategy::CompareAndSet] as $strategy) {
+            $this->connection()->table('wf_instance')->delete();
+            $cipher = new FlakyContentCipher();
+            $runs = new \ArrayObject();
+            $h = $this->engine($cipher, static function () use ($runs): void {
+                $runs->append(true);
+            });
+            $h->workflows->save(DefinitionParser::fromArray(['id' => 'mail', 'startStep' => 'mail', 'steps' => [
+                'mail' => ['action' => 'send_email', 'transitions' => [['to' => 'ende']]],
+                'ende' => [],
+            ]]), DefinitionStatus::Active);
+            $h->workflows->saveInstance(new WorkflowInstance(self::ID, 'mail', 1, 'mail', InstanceStatus::Running, ['a' => 'b']));
+            $repo = new DatabaseWorkflowRepository($this->connection(), $h->clock, $strategy, cipher: $cipher);
+            $runner = new WorkflowRunner($h->engine, $repo, new InMemoryTriggerLock(), $h->clock);
+
+            $cipher->readOnly = true;
+            for ($i = 0; $i < 5; ++$i) {
+                $h->clock->advance('+1 hour');
+                self::assertSame(1, $runner->tick()->errors);
+            }
+            self::assertCount(0, $runs);
+
+            $cipher->readOnly = false;
+            $h->clock->advance('+1 hour');
+            $runner->tick();
+            self::assertCount(1, $runs);
+            self::assertSame(InstanceStatus::Completed, $h->workflows->findInstance(self::ID)?->status);
+        }
+    }
+
+    /** Lässt sich ein Fehler nicht in den Verlauf schreiben, arbeitet der Lauf die übrigen trotzdem ab. */
+    public function testAFailureToLogAnErrorDoesNotStopTheRun(): void
+    {
+        $cipher = new FlakyContentCipher();
+        $h = $this->engine($cipher);
+        $h->workflows->save(DefinitionParser::fromArray(self::timer()), DefinitionStatus::Active);
+        // Diese Definition gibt es nicht; das Weiterschalten scheitert.
+        $h->workflows->saveInstance(new WorkflowInstance(self::ID, 'fehlt', 1, 'a', InstanceStatus::WaitingTimer, [], new \DateTimeImmutable('2026-10-01')));
+        $fine = $h->engine->start('timer')->id;
+        $h->clock->advance('+2 days');
+        $logger = new ArrayLogger();
+        $cipher->calls = 0;
+        $cipher->failAt = 1;
+
+        $stats = (new WorkflowRunner($h->engine, $h->workflows, new InMemoryTriggerLock(), $h->clock, $logger))->tick();
+
+        self::assertSame([1, 1], [$stats->woken, $stats->errors]);
+        self::assertSame('workflow.advance_failed', $logger->records[0]['message']);
+        self::assertSame(InstanceStatus::Completed, $h->workflows->findInstance($fine)?->status);
+    }
+
     /** Ist der Durchlauf angelegt, bleibt die Sperre des Triggers: sonst entstünde bei jedem Lauf ein weiterer. */
     public function testATriggerDoesNotStartAgainWhenTheInstanceExists(): void
     {
