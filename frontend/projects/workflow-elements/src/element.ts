@@ -153,14 +153,22 @@ export abstract class WfElement extends LitElement {
     this.dispatchEvent(new CustomEvent<T>(name, { detail, bubbles: true, composed: true }));
   }
 
-  /** Zeitpunkt oder nur der Tag in der Sprache der Seite. */
-  protected dateTime(iso: string | null, timeStyle: 'short' | undefined = 'short'): string {
+  /** Zeitpunkt in der Sprache der Seite. */
+  protected dateTime(iso: string | null): string {
+    return this.#format(iso, { dateStyle: 'medium', timeStyle: 'short' });
+  }
+
+  /** Nur der Tag. */
+  protected day(iso: string): string {
+    return this.#format(iso, { dateStyle: 'medium' });
+  }
+
+  #format(iso: string | null, format: Intl.DateTimeFormatOptions): string {
     const date = iso === null ? null : new Date(iso);
     if (date === null || Number.isNaN(date.getTime())) {
       return iso ?? '';
     }
     const language = this.closest('[lang]')?.getAttribute('lang') || document.documentElement.lang;
-    const format: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle };
     try {
       return new Intl.DateTimeFormat(language || 'de-CH', format).format(date);
     } catch {

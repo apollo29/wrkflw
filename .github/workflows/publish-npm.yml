@@ -94,6 +94,9 @@ jobs:
             frontend/dist/workflow-elements/*.tgz
             frontend/dist/workflow-elements/wf-elements.js
             frontend/dist/workflow-elements/wf-elements.js.sha256
+            frontend/dist/workflow-elements/wf-templates.js
+            frontend/dist/workflow-elements/wf-templates.js.sha256
+            frontend/dist/workflow-elements/THIRD-PARTY-LICENSES.txt
           body: |
             Angular-Client der Workflow-Engine — `@apollo29/workflow-client@${{ env.CLIENT_VERSION }}`
             (veröffentlicht in GitHub Packages).
@@ -111,5 +114,6 @@ jobs:
 
             ## Ohne Framework
             `wf-elements.js` ist das fertige ESM-Bundle der Web Components
-            (`@apollo29/workflow-elements`), auch ohne Token herunterzuladen. Prüfen mit
-            `sha256sum -c wf-elements.js.sha256`.
+            (`@apollo29/workflow-elements`), auch ohne Token herunterzuladen; `wf-templates.js`
+            enthält `<wf-templates>` mit dem HTML-Editor. Prüfen mit
+            `sha256sum -c wf-elements.js.sha256 wf-templates.js.sha256`.

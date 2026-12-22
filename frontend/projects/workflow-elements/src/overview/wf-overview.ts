@@ -12,6 +12,7 @@ import { WfApiError, type WfOverviewApi } from '../api';
 import { ConfirmController } from '../confirm';
 import { WfElement } from '../element';
 import { baseStyles, listStyles } from '../styles';
+import { fillUrl } from '../urls';
 import { overviewStyles } from './styles';
 
 type Filter = 'all' | DefinitionStatus;
@@ -288,7 +289,7 @@ export class WfOverview extends WfElement {
         : this.t('overview.runs', { running: d.runningInstances, total: d.totalInstances });
     const meta = this.t('overview.steps.meta', {
       n: d.structure?.steps.length ?? 0,
-      date: this.dateTime(d.updatedAt, undefined),
+      date: this.day(d.updatedAt),
     });
     return html`<li part="item" data-workflow=${d.id}>
       <div
@@ -301,7 +302,9 @@ export class WfOverview extends WfElement {
         <div class="name">
           ${
             this.editorUrl
-              ? html`<a class="open" part="link" href=${fill(this.editorUrl, d.id)}>${d.name}</a>`
+              ? html`<a class="open" part="link" href=${fillUrl(this.editorUrl, d.id)}
+                  >${d.name}</a
+                >`
               : html`<strong part="name">${d.name}</strong>`
           }
           <span class="hint" part="hint">${d.id}</span>
@@ -359,7 +362,7 @@ export class WfOverview extends WfElement {
           <span>
             <span class="pill" part="pill">v${version}</span>
             ${this.#versionRuns(v)} ·
-            ${this.t('overview.version.changed', { date: this.dateTime(v.updatedAt, undefined) })}
+            ${this.t('overview.version.changed', { date: this.day(v.updatedAt) })}
           </span>
           <span class="actions" part="actions">
             ${
@@ -367,7 +370,7 @@ export class WfOverview extends WfElement {
                 ? html`<a
                     class="open"
                     part="link"
-                    href=${fill(this.versionUrl, d.id, version)}
+                    href=${fillUrl(this.versionUrl, d.id, version)}
                     aria-label=${`${this.t('overview.version.view')}: ${d.name} v${version}`}
                     >${this.t('overview.version.view')}</a
                   >`
@@ -424,10 +427,4 @@ export class WfOverview extends WfElement {
       )}
     </svg>`;
   }
-}
-
-function fill(url: string, id: string, version?: number): string {
-  return url
-    .replaceAll('{id}', () => encodeURIComponent(id))
-    .replaceAll('{version}', String(version ?? ''));
 }

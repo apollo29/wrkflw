@@ -95,6 +95,7 @@ describe('<wf-overview>', () => {
     expect(text()).toContain('1 laufend · 4 gesamt');
     expect(text()).toContain('5 laufend auf v2');
     expect(text()).toContain('keine Durchläufe');
+    expect(text()).toMatch(/2 Schritte · geändert \d{1,2}\.\S* ?\S* ?2026(?!,)/);
     expect(text()).toContain('2 Workflows.');
     expect($('svg').getAttribute('aria-label')).toBe('2 Schritte, keine Verzweigung');
     expect(el.renderRoot.querySelectorAll('rect')).toHaveLength(2);
