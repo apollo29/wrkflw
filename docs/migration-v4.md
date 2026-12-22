@@ -560,9 +560,35 @@ mit den Interceptors der Host-App. Das Paket der
 Web Components kommt als Abhängigkeit in derselben Version mit, aus derselben Registry. Es bringt
 `lit` für seine Typen mit; im Browser läuft das Lit im Bundle.
 
-**Entfallene Exporte:** `PLACEHOLDER_NAME`, `TEMPLATE_ID_PATTERN`, `editorContent`, `safeHref` und `safeImageSrc`.
-Es waren Hilfen des HTML-Editors und der Vorlagen, Ersatz gibt es keinen. **Erweiterte Typen:** `InstanceStatus` kennt neu
-`'rejected'`, `StepType` neu `'approval'`; ein `Record` oder `switch` darüber braucht die neuen Fälle.
+**Erweiterte Typen:** `InstanceStatus` kennt neu `'rejected'`, `StepType` neu `'approval'`; ein `Record` oder `switch`
+darüber braucht die neuen Fälle.
+
+**Entfallene Exporte.** Es waren interne Hilfen des HTML-Editors und der Vorlagen:
+
+| Export | Ersatz |
+| --- | --- |
+| `safeHref`, `safeImageSrc` | eigene Prüfung, siehe unten |
+| `PLACEHOLDER_NAME` | eigene Kopie: `/^[\w.]+$/` |
+| `TEMPLATE_ID_PATTERN` | eigene Kopie, neu höchstens 64 Zeichen: `/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/`. Der Server prüft die Länge selbst (422) |
+| `editorContent` | keiner nötig; nur für einen eigenen TipTap-Editor mit `EmailButton` eine eigene Kopie aus 3.7.0 |
+
+**`safeHref` und `safeImageSrc` nicht ersatzlos streichen:** Sonst landen Adressen wie `javascript:` ungeprüft in
+der Seite. Eine Liste erlaubter Adressen verwenden, keine Liste verbotener, und bei `null` keinen Link und kein Bild
+setzen. Diese Kopien verhalten sich wie in 3.7.0:
+
+```ts
+export function safeHref(raw: string): string | null {
+  const href = raw.trim();
+  return /^(https?:\/\/|mailto:|\{\{[\w.]+\}\})/i.test(href) ? href : null;
+}
+
+export function safeImageSrc(raw: string): string | null {
+  const src = raw.trim();
+  return /^(https:\/\/|\/(?!\/)|\{\{[\w.]+\}\})/i.test(src) ? src : null;
+}
+```
+
+Beide lassen Platzhalter wie `{{link}}` durch. Wer sie selbst einsetzt, prüft das Ergebnis danach nochmals.
 
 Was die Host-App prüfen muss, wenn sie `<wf-workflow-runner>` verwendet:
 

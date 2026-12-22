@@ -1,19 +1,19 @@
-# CLAUDE.md — Workflow Engine v3
+# CLAUDE.md — Workflow Engine
 
 Dauerhafte Konventionen für dieses Repo. Kein Ausführungsplan (der steht in `PLAN.md`).
 Claude liest diese Datei zu Beginn jeder Session.
 
 ## Wo dieser Code lebt (IMPORTANT)
 
-v3 ist ein **Neubau** von Engine und Client und entsteht **hier, im Branch `v3`** von
-`apollo29/wrkflw` — eigenständig, mit Demo-App und eigener CI. Die Coach-Admin
-(`fclaenggasse/coach-admin`, git subtree unter `packages/wrkflw/`) bleibt bis zum Release
-auf 2.x und stellt erst danach um.
+Engine, Client und Web Components leben **hier**, in `apollo29/wrkflw`, eigenständig, mit Demo-App und
+eigener CI. Je Hauptversion ein Branch: `v4` (4.x, aktuell), `v3` (3.x, der Neubau) und `main` (2.x). Die
+Coach-Admin (`fclaenggasse/coach-admin`, git subtree unter `packages/wrkflw/`) ist noch auf 2.x.
 
 - Fachliche Grundlage: `docs/wrkflw-anforderungen.md` in coach-admin (F-, Q-, E-Nummern).
 - Visuelle Vorgabe: Design-Canvas «wrkflw Editor» (Link in `PLAN.md`).
 - Code aus `main` (2.x) wird gezielt übernommen: `git show main:<pfad>`, dann anpassen.
-- Releases nur über Tags `vX.Y.Z` (Engine) und `client-vX.Y.Z` (npm-Client).
+- Releases nur über Tags `vX.Y.Z` (Engine samt Laravel-Integration, Composer) und `client-vX.Y.Z` (npm: Client
+  und Web Components in derselben Version).
 
 ## Was das Projekt ist
 
@@ -25,10 +25,12 @@ Arbeitsspeicher oder eigene der Host-App).
 
 ## Stack
 
-- PHP ≥ 8.4, Slim 4, Symfony ExpressionLanguage 7.4, Symfony HttpClient 7.4, libsodium
+- PHP ≥ 8.4, Symfony ExpressionLanguage und HttpClient 7.4 oder 8, libsodium
+- Adapter: Slim 4 (freiwillig, ADR 16), Laravel ≥ 13 (ADR 20)
 - MariaDB ≥ 10.6 / MySQL ≥ 8.4 / SQLite (Definitionen & Kontext als JSON), Zugriff über
   den Query- und Schema-Builder von `illuminate/database`, nie über Roh-SQL (ADR 17)
-- Angular 22, zoneless, standalone Components, Signals; TipTap 3 für den HTML-Editor
+- Web Components mit Lit 3 (ADR 19); Angular ≥ 22.2 als Rahmen, zoneless, standalone Components, Signals;
+  TipTap 3 für den HTML-Editor
 - Eigenes CSS mit Custom Properties `--wfb-*` und 12er-Raster (Container Queries), kein CSS-Framework
 - Hintergrund: Cron + DB-Polling, **keine** Message-Queue
 
@@ -94,7 +96,7 @@ Arbeitsspeicher oder eigene der Host-App).
 ## Projektlayout
 
 ```
-backend/   src/{Contracts,Definition,Instance,Engine,Approval,Action,Model,Persistence,Rest,Security,Trigger,Api,Form,Http,Exception}
+backend/   src/{Contracts,Definition,Instance,Engine,Approval,Action,Model,Persistence,Rest,Security,Trigger,Api,Form,Http,Privacy,Publication,Exception}
            bin/  tests/{Unit,Integration,Support,Fixtures}
 laravel/   src/  config/  database/migrations/  tests/      Laravel-Integration
 frontend/  projects/workflow-client/  projects/workflow-elements/  projects/demo/  e2e/
