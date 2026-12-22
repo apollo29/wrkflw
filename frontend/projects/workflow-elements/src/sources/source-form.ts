@@ -119,6 +119,11 @@ export abstract class SourceForm<D extends object = object, R = unknown> {
     return this.key(this.draft) !== this.#savedKey;
   }
 
+  /** Auch, was {@link dirty} nicht mitzählt: neue Zugangsdaten vor «Übernehmen». */
+  get entered(): boolean {
+    return this.dirty;
+  }
+
   get locked(): boolean {
     return this.usage?.some((g) => g.ids.length > 0) ?? false;
   }

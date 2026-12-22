@@ -52,6 +52,10 @@ export class ConnectionForm extends SourceForm<ConnectionDraft, Connection> {
     return JSON.stringify(d.id !== '' && d.id === this.id ? { ...d, ...NO_SECRET } : d);
   }
 
+  override get entered(): boolean {
+    return this.dirty || enteredSecret(this.draft) !== '';
+  }
+
   protected draftOf(saved: Connection): ConnectionDraft {
     return connectionDraft(saved);
   }

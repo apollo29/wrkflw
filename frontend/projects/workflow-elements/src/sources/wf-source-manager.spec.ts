@@ -1015,4 +1015,116 @@ describe('<wf-source-manager>', () => {
     await click('dialog [data-confirm]');
     expect(input('connection-id').value).toBe('offen');
   });
+
+  it('schliesst eine offene Rückfrage zum Löschen, wenn die API wechselt', async () => {
+    const api = fakeApi();
+    await mount(api, open('offen'));
+    $<HTMLButtonElement>('[data-delete]').click();
+    await settle();
+    expect($('dialog')).not.toBeNull();
+    el.config = { api: fakeApi() };
+    await settle();
+    expect($('dialog')).toBeNull();
+    expect(api.deleteConnection).not.toHaveBeenCalled();
+  });
+
+  it('zeigt späte Listen und Meldungen nicht beim inzwischen offenen Bereich', async () => {
+    const api = fakeApi();
+    await mount(api, open('offen'));
+    let fail!: (e: unknown) => void;
+    api.deleteConnection.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    await click('[data-delete]');
+    await click('dialog [data-confirm]');
+    let late!: () => void;
+    const lists = api.connections.getMockImplementation()!;
+    api.connections.mockImplementationOnce(
+      (...args) => new Promise((resolve) => (late = () => resolve(lists(...args)))),
+    );
+    void el.refresh();
+    await settle();
+    await click('[data-area=triggers]');
+    late();
+    fail(new WfApiError(403, 'forbidden'));
+    await settle();
+    expect($('[role=alert]')).toBeNull();
+    expect($('[data-source="offene"]')).not.toBeNull();
+    expect($('[data-source="antrag-api"]')).toBeNull();
+  });
+
+  it('räumt die Fehler der Zeilen weg, wenn eine Zeile entfällt', async () => {
+    await mount(fakeApi(), { area: 'endpoints' });
+    await click('[data-new]');
+    await click('#response-add');
+    await click('#response-add');
+    await type('response-0-name', 'falscher name');
+    await type('response-1-name', 'gut');
+    await type('response-1-path', 'data.gut');
+    await save();
+    expect(input('response-0-name').getAttribute('aria-invalid')).toBe('true');
+    await click('[data-row="0"] .remove');
+    expect(input('response-0-name').value).toBe('gut');
+    expect(input('response-0-name').getAttribute('aria-invalid')).not.toBe('true');
+
+    await click('[data-area=models]');
+    await click('dialog [data-confirm]');
+    await click('[data-new]');
+    await click('#field-add');
+    await type('field-0-name', 'falscher name');
+    await type('field-1-name', 'gut');
+    await save();
+    expect(input('field-0-name').getAttribute('aria-invalid')).toBe('true');
+    await click('[data-fields] .row .remove');
+    expect(input('field-0-name').value).toBe('gut');
+    expect(input('field-0-name').getAttribute('aria-invalid')).not.toBe('true');
+  });
+
+  it('folgt dem Host, der während des Speicherns eines neuen Eintrags wechselt', async () => {
+    const api = fakeApi();
+    await mount(api);
+    await click('[data-new]');
+    await type('connection-id', 'neu');
+    await type('connection-name', 'Neu');
+    await type('connection-url', 'https://neu.example.org');
+    let saved!: (c: Connection) => void;
+    api.createConnection.mockReturnValueOnce(new Promise((resolve) => (saved = resolve)));
+    await save();
+    events.length = 0;
+    el.sourceId = 'antrag-api';
+    await settle();
+    saved({ ...OFFEN, id: 'neu' });
+    await settle();
+    expect(el.sourceId).toBe('antrag-api');
+    expect(input('connection-id').value).toBe('antrag-api');
+    expect(events).toEqual([]);
+  });
+
+  it('Zugangsdaten: nach «Übernehmen» leer, einmal gesendet, Passwort verdeckt', async () => {
+    const api = fakeApi();
+    await mount(api, open('antrag-api'));
+    let replaced!: (r: { secretStored: boolean }) => void;
+    api.replaceSecret.mockReturnValueOnce(
+      new Promise((resolve) => (replaced = resolve as typeof replaced)),
+    );
+    await click('[data-replace]');
+    await type('connection-secret', SECRET);
+    await click('[data-replace-apply]');
+    await click('[data-replace-apply]');
+    expect(api.replaceSecret).toHaveBeenCalledTimes(1);
+    replaced({ secretStored: true });
+    await settle();
+    await click('[data-replace]');
+    expect(input('connection-secret').value).toBe('');
+
+    // Auch wenn nur Zugangsdaten offen waren, sagt das Element, dass sie weg sind.
+    await type('connection-secret', SECRET);
+    el.config = { api: fakeApi() };
+    await settle();
+    expect(text($('[data-discarded]'))).toContain('verworfen');
+    expect(visible()).not.toContain(SECRET);
+
+    await click('[data-new]');
+    await type('connection-auth', 'basic');
+    expect(input('connection-password').type).toBe('password');
+    expect(input('connection-password').autocomplete).toBe('new-password');
+  });
 });
