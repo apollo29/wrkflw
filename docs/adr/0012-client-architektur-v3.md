@@ -1,6 +1,6 @@
 # 12. Client-Architektur v3
 
-Status: akzeptiert (2026-11-05, Neubau 3.0 Phase 12)
+Status: akzeptiert (2026-11-05, Neubau 3.0 Phase 12); für 4.x ergänzt durch [ADR 19](0019-client-architektur-v4.md)
 
 ## Kontext
 

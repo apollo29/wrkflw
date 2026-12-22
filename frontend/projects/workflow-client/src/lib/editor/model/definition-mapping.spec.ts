@@ -10,6 +10,8 @@ import {
   removeStep,
   toDefinition,
 } from './definition-mapping';
+import { renameStep, setDelay, setKind, updateStep } from './operations';
+import contract from '../../../../../../../docs/schema/step-ui.v1.json';
 
 describe('definition-mapping', () => {
   describe('compileCondition', () => {
@@ -1252,6 +1254,233 @@ describe('definition-mapping', () => {
           ),
         ),
       ).toEqual(['S:a', 'S:b']);
+    });
+  });
+
+  /**
+   * #45: Der Editor zeigt Rolle, Frist und «heikel» noch nicht. Verlieren darf er sie
+   * trotzdem nicht: ohne `role` lässt sich der Ablauf nicht mehr speichern, ohne
+   * `sensitive` gäbe die API den Wert danach aus.
+   */
+  describe('Freigaben und heikle Felder (ADR 18)', () => {
+    const spesen = {
+      id: 'spesen',
+      name: 'Spesen',
+      startStep: 'formular',
+      steps: {
+        formular: {
+          type: 'interactive',
+          ui: {
+            title: 'Spesen',
+            description: '',
+            fields: [
+              { name: 'betrag', label: 'Betrag', type: 'number', required: true },
+              { name: 'iban', label: 'IBAN', type: 'text', sensitive: true },
+              { name: 'anzeige', label: 'Anzeige', type: 'display', sensitive: true },
+              { name: 'art', label: 'Art', type: 'text', options: { r: 'Reise' } },
+            ],
+          },
+          transitions: [{ to: 'freigabe', event: 'einreichen', label: 'Einreichen' }],
+        },
+        freigabe: {
+          type: 'approval',
+          role: 'leitung',
+          dueDays: 7,
+          ui: {
+            title: 'Freigabe Leitung',
+            description: 'Bitte prüfen',
+            template: 'hinweis',
+            public: true,
+            showSensitive: ['iban'],
+          },
+          transitions: [{ to: 'sofort' }],
+        },
+        sofort: {
+          type: 'approval',
+          role: 'finanzen',
+          dueDays: 0,
+          transitions: [{ to: 'ende' }],
+        },
+        ende: { type: 'automatic', transitions: [] },
+      },
+    };
+
+    it('bleiben beim Laden und Speichern unverändert', () => {
+      expect(toDefinition(fromDefinition(spesen))).toEqual(spesen);
+    });
+
+    it('überstehen Umbenennen und Ändern anderer Angaben', () => {
+      let model = renameStep(fromDefinition(spesen), 'freigabe', 'freigabe_1');
+      model = updateStep(model, 'formular', (s) => ({
+        ...s,
+        fields: s.fields.map((f) => ({ ...f, label: `${f.label}!` })),
+      }));
+      const steps = toDefinition(model)['steps'] as typeof spesen.steps &
+        Record<string, Record<string, unknown>>;
+      expect(steps['freigabe_1']).toEqual(spesen.steps.freigabe);
+      expect(steps.formular.ui.fields[1]).toEqual({
+        name: 'iban',
+        label: 'IBAN!',
+        type: 'text',
+        sensitive: true,
+      });
+    });
+
+    it('schreibt Rolle und Frist nur an Freigaben, «heikel» nur bei genau true', () => {
+      const model = fromDefinition({
+        id: 'x',
+        startStep: 'a',
+        steps: {
+          a: {
+            type: 'interactive',
+            role: 'leitung',
+            dueDays: 3,
+            ui: { fields: [{ name: 'f', label: 'F', type: 'text', sensitive: 'ja' }] },
+            transitions: [],
+          },
+        },
+      });
+      const step = (toDefinition(model)['steps'] as Record<string, Record<string, unknown>>)['a'];
+      expect(step).not.toHaveProperty('role');
+      expect(step).not.toHaveProperty('dueDays');
+      expect((step['ui'] as { fields: unknown[] }).fields[0]).not.toHaveProperty('sensitive');
+    });
+
+    it('fallen weg, wenn der Schritt eine andere Art bekommt', () => {
+      const model = setKind(fromDefinition(spesen), 'freigabe', 'timer');
+      const step = (toDefinition(model)['steps'] as Record<string, Record<string, unknown>>)[
+        'freigabe'
+      ];
+      expect(step['type']).toBe('timer');
+      expect(step).not.toHaveProperty('role');
+      expect(step).not.toHaveProperty('dueDays');
+    });
+
+    /** Kommt im Vertrag etwas dazu, muss der Editor es erhalten (docs/schritt-ui.md). */
+    it('erhalten jede Angabe des Vertrags der Schritt-UI', () => {
+      const active = (props: object): string[] =>
+        Object.entries(props)
+          .filter(([, spec]) => (spec as { deprecated?: boolean }).deprecated !== true)
+          .map(([name]) => name)
+          .sort();
+      const example = contract.examples[0];
+      const fieldKeys = [...new Set(example.fields.flatMap((f) => Object.keys(f)))].sort();
+      expect(Object.keys(example).sort()).toEqual(active(contract.properties));
+      expect(fieldKeys).toEqual(active(contract.$defs.field.properties));
+
+      const definition = {
+        id: 'x',
+        name: 'x',
+        startStep: 'a',
+        steps: { a: { type: 'interactive', ui: example, transitions: [] } },
+      };
+      expect(toDefinition(fromDefinition(definition))).toEqual(definition);
+    });
+  });
+
+  /** #45: Was der Editor nicht kennt, zeigt er nicht. Verlieren darf er es trotzdem nicht. */
+  describe('Rundlauf unbekannter Angaben', () => {
+    const fremd = {
+      id: 'fremd',
+      name: 'Fremd',
+      startStep: 'formular',
+      'x-host': { farbe: 'blau' },
+      inputs: [{ name: 'a', label: 'A', required: true, beispiel: '1', 'x-art': 'zahl' }],
+      steps: {
+        formular: {
+          type: 'interactive',
+          'x-notiz': ['eins', 2, null],
+          ui: {
+            title: 'Formular',
+            description: '',
+            layout: { spalten: 2 },
+            fields: [
+              { name: 'f', label: 'F', type: 'text', placeholder: 'z. B. 5', 'x-breite': 6 },
+            ],
+          },
+          transitions: [{ to: 'warten', event: 'submit', 'x-stil': 'primaer' }],
+        },
+        warten: {
+          type: 'timer',
+          until: "context['termin']",
+          ui: { title: 'Bis zum Termin', symbol: 'uhr' },
+          transitions: [{ to: 'frei' }],
+        },
+        frei: {
+          type: 'approval',
+          role: 'leitung',
+          'x-notiz': 'n',
+          ui: { back: true, symbol: 'haken' },
+          transitions: [{ to: 'ende' }],
+        },
+        ende: {
+          type: 'automatic',
+          ui: { fields: [{ name: 'iban', label: 'IBAN', type: 'text', sensitive: true }] },
+          transitions: [],
+        },
+      },
+    };
+
+    const stepOf = (model: EditorModel, name: string): Record<string, unknown> =>
+      (toDefinition(model)['steps'] as Record<string, Record<string, unknown>>)[name];
+
+    it('bleiben auf jeder Ebene unverändert', () => {
+      expect(toDefinition(fromDefinition(fremd))).toEqual(fremd);
+    });
+
+    it('überstehen Umbenennen und Ändern anderer Angaben', () => {
+      let model = renameStep(fromDefinition(fremd), 'warten', 'pause');
+      model = updateStep(model, 'pause', (s) => ({ ...s, title: 'Pause' }));
+      expect(stepOf(model, 'pause')).toEqual({
+        ...fremd.steps.warten,
+        ui: { title: 'Pause', symbol: 'uhr' },
+      });
+    });
+
+    it('überschreiben nie, was der Editor selbst schreibt', () => {
+      const model = fromDefinition(fremd);
+      model.steps[0].extra = { type: 'timer' };
+      expect(stepOf(model, 'formular')['type']).toBe('interactive');
+    });
+
+    it('die Version vergibt der Server, alte 2.x-Schlüssel kommen nicht zurück', () => {
+      const out = toDefinition(
+        fromDefinition({
+          id: 'x',
+          version: 7,
+          startStep: 'a',
+          steps: {
+            a: {
+              type: 'interactive',
+              ui: { events: ['submit'], eventLabels: { submit: 'Los' }, templateId: 't' },
+              transitions: [{ to: 'a', event: 'submit' }],
+            },
+          },
+        }),
+      );
+      expect(out).not.toHaveProperty('version');
+      const ui = (out['steps'] as Record<string, Record<string, unknown>>)['a']['ui'];
+      expect(ui).toEqual({ title: '', description: '', fields: [], template: 't' });
+    });
+
+    it('`until` gilt nur am Timer und fällt beim Wechsel der Art weg', () => {
+      const model = setKind(fromDefinition(fremd), 'warten', 'automatic');
+      expect(stepOf(model, 'warten')).not.toHaveProperty('until');
+      expect(stepOf(setKind(model, 'warten', 'timer'), 'warten')).not.toHaveProperty('until');
+    });
+
+    it('eine neu gesetzte Dauer ersetzt `until`, das in der Engine sonst vorginge', () => {
+      const model = updateStep(fromDefinition(fremd), 'warten', (s) => setDelay(s, 7200));
+      const step = stepOf(model, 'warten');
+      expect(step['delaySeconds']).toBe(7200);
+      expect(step).not.toHaveProperty('until');
+    });
+
+    it('Felder eines Formulars bleiben nach dem Wechsel zu «Automatisch» nicht zurück', () => {
+      let model = setKind(fromDefinition(fremd), 'formular', 'automatic');
+      expect(stepOf(model, 'formular')['ui']).toEqual({ layout: { spalten: 2 } });
+      model = setKind(setKind(fromDefinition(fremd), 'ende', 'interactive'), 'ende', 'automatic');
+      expect(stepOf(model, 'ende')).not.toHaveProperty('ui');
     });
   });
 });

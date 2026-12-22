@@ -158,7 +158,8 @@ Ein Doppelklick (gleiche Person, gleicher Entscheid) liefert den aktuellen Stand
 | `POST /approvals/{id}/approve`, `…/reject` | `{ "comment": "…" }`, optional |
 
 `GET /capabilities` meldet `approvals`; `GET /instances/{id}/current-step` nennt an einem
-Freigabeschritt die offene Freigabe. Vertrag: [`openapi.yaml`](openapi.yaml).
+Freigabeschritt die offene Freigabe. Vertrag: [`openapi.yaml`](openapi.yaml), für
+Oberflächen [`schritt-ui.md`](schritt-ui.md).
 
 - Die Liste enthält auch Freigaben, die man wegen des Vier-Augen-Prinzips nicht entscheiden
   darf; den Grund nennt die Detailansicht.
@@ -188,5 +189,7 @@ Freigaben mit `openFor($roles)` finden (älteste Frist zuerst, `isOverdue($now)`
   einen eingereicht hat, gibt aber auch im anderen nicht frei.
 - Wird ein verknüpfter Ablauf abgelehnt, geht der übergeordnete weiter; er erkennt es an
   `subWorkflow.status == "rejected"`.
-- Die Oberfläche (Editor, «Meine Freigaben») folgt mit #45. Bis dahin Abläufe mit Freigaben
-  nicht im Editor speichern: Er kennt `role`, `dueDays` und `sensitive` noch nicht.
+- Die Oberfläche (Freigabe-Detail, «Meine Freigaben») folgt mit #45. Der Editor erhält `role`,
+  `dueDays` und `sensitive` beim Speichern, zeigt sie aber noch nicht: Eine Freigabe erscheint dort
+  als «Automatisch». Wer dort eine andere Art wählt, verliert Rolle und Frist. Ändern lassen
+  sie sich im JSON.

@@ -52,6 +52,8 @@ check "echt: Frontend allein löst die Abnahme aus" echt=true backend=false fron
     EVENT=pull_request DRAFT=false CHANGED=$'frontend/projects/demo/a.ts'
 check "openapi.yaml ist keine Doku: Backend und Frontend" scope=full backend=true frontend=true echt=true -- \
     EVENT=pull_request DRAFT=false CHANGED=$'docs/openapi.yaml'
+check "docs/schema/ ist keine Doku: Backend und Frontend" scope=full backend=true frontend=true echt=true -- \
+    EVENT=pull_request DRAFT=false CHANGED=$'docs/schema/step-ui.v1.json'
 check "openapi.yaml plus Doku: kein docs-Scope" scope=full -- \
     EVENT=pull_request DRAFT=false CHANGED=$'docs/adr/x.md\ndocs/openapi.yaml'
 check "Doku-PR: echt aus" scope=docs echt=false -- \

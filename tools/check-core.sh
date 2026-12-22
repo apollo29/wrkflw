@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Kern ohne Slim (#42, ADR 16): Der Kern installiert und testet sich ohne slim/* und ohne
-# PSR-7. Arbeitet auf einer Kopie von backend/ (samt vendor/), entfernt dort slim/* und
-# prüft dann:
+# PSR-7. Arbeitet auf einer Kopie von backend/ (samt vendor/) und docs/schema/ (Vertrag der
+# Schritt-UI, von Tests gelesen), entfernt dort slim/* und prüft dann:
 #   1. das veröffentlichte Paket (composer.json im Wurzelverzeichnis) verlangt kein slim/*;
 #   2. nach dem Entfernen ist weder slim/* noch psr/http-* installiert;
 #   3. ausserhalb des HTTP-Adapters nutzt kein Code Slim oder PSR-7;
@@ -30,9 +30,11 @@ echo "composer.json verlangt kein slim/* und kein PSR-7.\n";
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
+mkdir -p "$WORK/backend" "$WORK/docs"
+cp -R docs/schema "$WORK/docs/schema"
 tar -C backend --exclude=./.phpstan.cache --exclude=./.phpunit.cache --exclude=./.phpstan-core.cache \
-    --exclude=./.phpunit-core.cache -cf - . | tar -C "$WORK" -xf -
-cd "$WORK"
+    --exclude=./.phpunit-core.cache -cf - . | tar -C "$WORK/backend" -xf -
+cd "$WORK/backend"
 
 echo "== Kern ohne Slim: slim/* entfernen =="
 composer remove --dev slim/slim slim/psr7 --no-interaction --no-progress --no-audit

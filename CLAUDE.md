@@ -94,6 +94,6 @@ backend/   src/{Contracts,Definition,Instance,Engine,Approval,Action,Model,Persi
            bin/  tests/{Unit,Integration,Support,Fixtures}
 frontend/  projects/workflow-client/  projects/demo/  e2e/
 docker/    docker-compose.yml
-docs/      adr/  migration-v3.md  migration-v4.md  freigaben.md  branch-protection.md  crontab.example  (ab Phase 5: openapi.yaml)
+docs/      adr/  schema/  schritt-ui.md  migration-v3.md  migration-v4.md  freigaben.md  branch-protection.md  crontab.example  openapi.yaml
 tools/     ci-scope.sh  check-local.sh  check-core.sh        tests/  ci-scope-test.sh
 ```

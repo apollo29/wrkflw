@@ -1,0 +1,245 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:apollo29:wrkflw:step-ui:1",
+  "$comment": "Vertrag 1.0. Regeln zu Versionen und Bedeutung: docs/schritt-ui.md. Ändern heisst: Eigenschaft ergänzen (1.x) oder neue Datei step-ui.v2.json.",
+  "title": "wrkflw Schritt-UI 1.0",
+  "description": "Wurzel: das Objekt `ui` eines Schritts in der Definition. Unter $defs: was eine Oberfläche von der Engine bekommt und ihr schickt. Unbekannte Eigenschaften sind erlaubt; Oberflächen übergehen sie.",
+  "type": "object",
+  "properties": {
+    "title": { "type": "string", "description": "Überschrift; fehlt sie, zeigt die Oberfläche den Namen des Schritts. An einer Freigabe der Titel in «Meine Freigaben»." },
+    "description": { "type": "string", "description": "Erklärung unter der Überschrift, reiner Text." },
+    "fields": { "type": "array", "items": { "$ref": "#/$defs/field" }, "description": "Felder in Anzeigereihenfolge; nur an interaktiven Schritten." },
+    "template": { "type": "string", "description": "ID einer Seitenvorlage (Typ `page`), die über den Feldern steht." },
+    "back": { "type": "boolean", "description": "`true` erlaubt «Zurück» (F-56). An einer Freigabe ohne Wirkung." },
+    "public": { "type": "boolean", "description": "Ob der Schritt auf der öffentlichen Seite der Host-App erscheint; fehlt die Angabe, entscheidet sie die Host-App." },
+    "showSensitive": { "type": "array", "items": { "type": "string" }, "description": "Kontext-Schlüssel, die eine öffentliche Seite der Host-App an diesem Schritt zeigen darf. Die Engine wertet das nicht aus; Werte von Feldern mit `sensitive` hebt es nicht auf." },
+    "templateId": { "type": "string", "deprecated": true, "description": "2.x, ersetzt durch `template`." },
+    "events": { "type": "array", "deprecated": true, "description": "2.x. Die Knöpfe ergeben sich aus den Übergängen mit `event`." },
+    "eventLabels": { "type": "object", "additionalProperties": { "type": "string" }, "deprecated": true, "description": "2.x, ersetzt durch `label` am Übergang." }
+  },
+  "examples": [
+    {
+      "title": "Spesen erfassen",
+      "description": "Bitte vollständig ausfüllen.",
+      "template": "spesen-hinweis",
+      "back": true,
+      "public": true,
+      "showSensitive": ["iban"],
+      "fields": [
+        { "name": "hinweis", "label": "Budget", "type": "display" },
+        { "name": "betrag", "label": "Betrag", "type": "text", "required": true },
+        { "name": "art", "label": "Art", "type": "text", "options": { "reise": "Reise", "material": "Material" } },
+        { "name": "iban", "label": "IBAN", "type": "text", "sensitive": true },
+        { "name": "beleg", "label": "Beleg", "type": "file", "handler": "beleg_pdf", "required": true },
+        { "name": "bestaetigt", "label": "Angaben stimmen", "type": "boolean", "required": true }
+      ]
+    }
+  ],
+  "$defs": {
+    "knownFieldType": {
+      "type": "string",
+      "enum": ["text", "boolean", "file", "display"],
+      "description": "Arten, die jede Oberfläche kennt. Jede andere Art stellt sie als `text` dar."
+    },
+    "field": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "pattern": "^(?!__)", "description": "Schlüssel im Kontext. Namen mit `__` gehören der Engine; sie übergeht solche Felder." },
+        "label": { "type": "string", "description": "Beschriftung; fehlt sie, gilt `name`." },
+        "type": { "type": "string", "default": "text", "anyOf": [{ "$ref": "#/$defs/knownFieldType" }, { "type": "string" }] },
+        "required": { "type": "boolean", "description": "Pflichtfeld (ADR 15), nur bei genau `true`. Die Engine prüft; die Oberfläche kennzeichnet. An `display` ohne Wirkung." },
+        "sensitive": { "type": "boolean", "description": "Heikles Feld (ADR 18), nur bei genau `true`. Die API gibt den Wert nicht aus, ausser im offenen Formular, das ihn abfragt." },
+        "handler": { "type": "string", "description": "Nur `file`: Prüfung der Host-App für die hochgeladene Datei." },
+        "options": {
+          "description": "Beschriftungen zu Werten: Wert → Text oder eine Liste.",
+          "oneOf": [
+            { "type": "object", "additionalProperties": { "type": "string" } },
+            {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  { "type": ["string", "number"] },
+                  { "type": "object", "required": ["value"], "properties": { "value": { "type": ["string", "number", "boolean"] }, "label": { "type": "string" } } }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "instanceStatus": {
+      "type": "string",
+      "enum": ["running", "waiting_event", "waiting_timer", "completed", "failed", "cancelled", "rejected"]
+    },
+    "stepType": { "type": "string", "enum": ["automatic", "interactive", "timer", "approval"] },
+    "event": {
+      "type": "object",
+      "description": "Ein Knopf des Schritts, aus den Übergängen mit `event`.",
+      "required": ["event", "label"],
+      "properties": {
+        "event": { "type": "string", "minLength": 1 },
+        "label": { "type": "string", "minLength": 1, "description": "Beschriftung; ohne `label` am Übergang der Name des Ereignisses." }
+      }
+    },
+    "currentStep": {
+      "type": "object",
+      "description": "Aktueller Schritt eines Durchlaufs (`GET /instances/{id}/current-step`).",
+      "required": ["instanceId", "status", "step", "type", "interactive", "finished", "ui", "events", "canGoBack", "context"],
+      "properties": {
+        "instanceId": { "type": "string" },
+        "status": { "$ref": "#/$defs/instanceStatus" },
+        "step": { "type": "string" },
+        "type": { "$ref": "#/$defs/stepType" },
+        "interactive": { "type": "boolean" },
+        "finished": { "type": "boolean" },
+        "ui": { "$ref": "#" },
+        "events": { "type": "array", "items": { "$ref": "#/$defs/event" }, "description": "Knöpfe in Anzeigereihenfolge; je Ereignis einer." },
+        "canGoBack": { "type": "boolean" },
+        "context": { "type": "object", "description": "Ohne interne Schlüssel und ohne Felder mit `sensitive: true` (auch in `subWorkflow.context`), ausser den Eingabefeldern des offenen Formulars." },
+        "approval": { "$ref": "#/$defs/stepApproval" }
+      }
+    },
+    "stepApproval": {
+      "type": "object",
+      "description": "Die offene Freigabe; nur an einem Schritt der Art `approval`, solange er wartet.",
+      "required": ["id", "role", "level", "dueAt"],
+      "properties": {
+        "id": { "type": "integer" },
+        "role": { "type": "string" },
+        "level": { "type": "integer", "minimum": 1 },
+        "dueAt": { "type": ["string", "null"], "format": "date-time" }
+      }
+    },
+    "eventRequest": {
+      "type": "object",
+      "description": "Ein Knopfdruck (`POST /instances/{id}/events`), dazu der Header `Idempotency-Key`.",
+      "required": ["event"],
+      "properties": {
+        "event": { "type": "string", "minLength": 1 },
+        "payload": { "type": "object", "description": "Feldname → Wert. `boolean` als `true`/`false`, `file` als Wert der Host-App, sonst Text. Nicht angebotene Felder verwirft die Engine (ADR 6)." }
+      }
+    },
+    "inputRejected": {
+      "type": "object",
+      "description": "Abgelehnte Eingabe (422 `input_rejected`): der Schritt bleibt, die Meldungen gehören ans Feld (ADR 13, ADR 15).",
+      "required": ["error"],
+      "properties": {
+        "error": {
+          "type": "object",
+          "required": ["code", "message", "details"],
+          "properties": {
+            "code": { "const": "input_rejected" },
+            "message": { "type": "string" },
+            "details": {
+              "type": "object",
+              "required": ["fields"],
+              "properties": {
+                "fields": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": "string" }, "minItems": 1 } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "approvalItem": {
+      "type": "object",
+      "description": "Eine Zeile in «Meine Freigaben» (`GET /approvals`).",
+      "required": ["id", "instanceId", "definitionId", "definitionName", "step", "title", "role", "level", "subjectType", "subjectId", "requestedAt", "dueAt", "overdue"],
+      "properties": {
+        "id": { "type": "integer" },
+        "instanceId": { "type": "string" },
+        "definitionId": { "type": "string" },
+        "definitionName": { "type": "string" },
+        "step": { "type": "string" },
+        "title": { "type": "string", "description": "`ui.title` des Schritts, sonst sein Name." },
+        "role": { "type": "string" },
+        "level": { "type": "integer", "minimum": 1, "description": "Stufe, ab 1." },
+        "subjectType": { "type": ["string", "null"] },
+        "subjectId": { "type": ["string", "null"] },
+        "requestedAt": { "type": "string", "format": "date-time" },
+        "dueAt": { "type": ["string", "null"], "format": "date-time" },
+        "overdue": { "type": "boolean" }
+      }
+    },
+    "approvalList": {
+      "type": "object",
+      "required": ["approvals", "total"],
+      "properties": {
+        "approvals": { "type": "array", "items": { "$ref": "#/$defs/approvalItem" } },
+        "total": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "approvalDecision": {
+      "type": "object",
+      "required": ["state", "decidedAt", "decidedBy", "comment"],
+      "properties": {
+        "state": { "type": "string", "enum": ["open", "approved", "rejected", "skipped"] },
+        "decidedAt": { "type": ["string", "null"], "format": "date-time" },
+        "decidedBy": {
+          "type": ["object", "null"],
+          "required": ["id", "name"],
+          "properties": { "id": { "type": "string" }, "name": { "type": "string" } }
+        },
+        "comment": { "type": ["string", "null"] }
+      }
+    },
+    "submittedField": {
+      "type": "object",
+      "description": "Eine eingereichte Angabe. Entweder `value` oder `hidden`, nie beides.",
+      "required": ["name", "step", "label", "type"],
+      "properties": {
+        "name": { "type": "string" },
+        "step": { "type": "string" },
+        "label": { "type": "string" },
+        "type": { "type": "string" },
+        "options": { "$ref": "#/$defs/field/properties/options" },
+        "value": { "description": "Beliebiger Wert; `null`, wenn nichts eingegeben wurde." },
+        "hidden": { "const": true, "description": "Feld mit `sensitive: true`: ausgefüllt oder nicht, der Wert bleibt verborgen." }
+      },
+      "oneOf": [{ "required": ["value"] }, { "required": ["hidden"] }]
+    },
+    "approval": {
+      "description": "Freigabe mit allem, was es zum Entscheiden braucht (`GET /approvals/{id}`).",
+      "allOf": [
+        { "$ref": "#/$defs/approvalItem" },
+        { "$ref": "#/$defs/approvalDecision" },
+        {
+          "type": "object",
+          "required": ["instanceStatus", "canDecide", "blockedReason", "fields", "previous"],
+          "properties": {
+            "instanceStatus": { "$ref": "#/$defs/instanceStatus" },
+            "canDecide": { "type": "boolean", "description": "Ob die anfragende Person jetzt entscheiden darf. Die Engine prüft beim Entscheid erneut." },
+            "blockedReason": { "enum": ["role", "submitter", "other_level", "not_open", null] },
+            "fields": { "type": "array", "items": { "$ref": "#/$defs/submittedField" }, "description": "In der Reihenfolge der Formulare." },
+            "previous": {
+              "type": "array",
+              "description": "Frühere Entscheide in diesem Durchlauf.",
+              "items": {
+                "allOf": [
+                  {
+                    "type": "object",
+                    "required": ["id", "step", "title", "role", "level"],
+                    "properties": {
+                      "id": { "type": "integer" },
+                      "step": { "type": "string" },
+                      "title": { "type": "string" },
+                      "role": { "type": "string" },
+                      "level": { "type": "integer", "minimum": 1 }
+                    }
+                  },
+                  { "$ref": "#/$defs/approvalDecision" }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "decisionRequest": {
+      "type": "object",
+      "description": "Entscheid (`POST /approvals/{id}/approve` und `/reject`).",
+      "properties": { "comment": { "type": ["string", "null"], "maxLength": 2000 } }
+    }
+  }
+}

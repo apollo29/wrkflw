@@ -43,15 +43,15 @@ emit() {
     printf 'scope=%s\nbackend=%s\nfrontend=%s\ntests=%s\necht=%s\nprojects=%s\nmatrix=%s\n' "$1" "$2" "$3" "$4" "$echt" "${6:-}" "$5"
 }
 
-# Nur Doku: alles unter docs/ oder *.md im Wurzelverzeichnis, ausser dem API-Vertrag
-# docs/openapi.yaml. Eine leere Liste gilt nicht als Doku (im Zweifel prüfen).
+# Nur Doku: alles unter docs/ oder *.md im Wurzelverzeichnis, ausser den Verträgen
+# docs/openapi.yaml und docs/schema/ (Schritt-UI). Eine leere Liste gilt nicht als Doku (im Zweifel prüfen).
 only_docs() {
     [ -n "$CHANGED" ] || return 1
     local f
     while IFS= read -r f; do
         [ -n "$f" ] || continue
         case "$f" in
-            docs/openapi.yaml) return 1 ;;
+            docs/openapi.yaml | docs/schema/*) return 1 ;;
             docs/*) ;;
             */*) return 1 ;;
             *.md) ;;
@@ -69,9 +69,10 @@ touches() {
 pr_flags() {
     BACKEND=false
     FRONTEND=false
-    # docs/openapi.yaml ist der Vertrag zwischen Backend und Frontend: betrifft beide.
-    touches '^(backend/|composer\.|\.github/|tools/|tests/|scripts/|docs/openapi\.yaml$)' && BACKEND=true
-    touches '^(frontend/|\.github/|docs/openapi\.yaml$)' && FRONTEND=true
+    # docs/openapi.yaml und docs/schema/ sind die Verträge zwischen Backend und Frontend:
+    # sie betreffen beide.
+    touches '^(backend/|composer\.|\.github/|tools/|tests/|scripts/|docs/openapi\.yaml$|docs/schema/)' && BACKEND=true
+    touches '^(frontend/|\.github/|docs/openapi\.yaml$|docs/schema/)' && FRONTEND=true
     return 0
 }
 

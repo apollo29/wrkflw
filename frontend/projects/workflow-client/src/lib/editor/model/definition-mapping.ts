@@ -8,6 +8,9 @@ import type { StepType } from '../../api/models';
 
 export type ConditionOp = '==' | '!=' | '>' | '<' | '>=' | '<=';
 
+/** Unbekannte Angaben eines Objekts, unverändert aus der Definition. */
+export type Extra = Readonly<Record<string, unknown>>;
+
 export interface EditorCondition {
   field: string;
   op: ConditionOp;
@@ -41,6 +44,8 @@ export interface EditorTransition {
    * Nur geschrieben, wenn `true`.
    */
   skipRequired?: boolean;
+  /** Angaben, die der Editor nicht kennt; er reicht sie unverändert durch (#45). */
+  extra?: Extra;
 }
 
 export interface EditorField {
@@ -60,6 +65,15 @@ export interface EditorField {
    * Anzeigefeld nie.
    */
   required?: boolean;
+  /**
+   * Heikles Feld (ADR 18): die API gibt den Wert nicht aus. Bleibt an jeder Feldart
+   * erhalten, auch an einem Anzeigefeld: die Engine verbirgt nach dem Namen.
+   */
+  sensitive?: boolean;
+  /** Beschriftungen zu Werten (Vertrag der Schritt-UI); der Editor reicht sie nur durch. */
+  options?: unknown;
+  /** Angaben, die der Editor nicht kennt; er reicht sie unverändert durch (#45). */
+  extra?: Extra;
 }
 
 export interface EditorStep {
@@ -109,6 +123,21 @@ export interface EditorStep {
    * Aktion läuft; `null` = bei jedem.
    */
   actionOn: string[] | null;
+  /** Nur Freigabe (ADR 18): wer diese Rolle hat, entscheidet. */
+  role?: string;
+  /** Nur Freigabe: Frist in Tagen ab der Anfrage; `0` ist gültig. */
+  dueDays?: number;
+  /** Nur Timer: Ausdruck für den Zeitpunkt; geht in der Engine `delaySeconds` vor. */
+  until?: string;
+  /**
+   * Hintergrundschritt, der sein `ui` schon mitbrachte. Dann schreibt der Editor es auch
+   * ohne `public` zurück; mit den Feldern hängt daran, was als heikel gilt (ADR 18).
+   */
+  keepUi?: boolean;
+  /** Wie {@link extra}, aber aus `ui`. */
+  uiExtra?: Extra;
+  /** Angaben, die der Editor nicht kennt; er reicht sie unverändert durch (#45). */
+  extra?: Extra;
   transitions: EditorTransition[];
 }
 
@@ -125,6 +154,8 @@ export interface EditorInput {
   required: boolean;
   /** Beispielwert, rein erklärend. */
   beispiel: string;
+  /** Angaben, die der Editor nicht kennt; er reicht sie unverändert durch (#45). */
+  extra?: Extra;
 }
 
 export interface EditorModel {
@@ -134,12 +165,65 @@ export interface EditorModel {
   /** Leer = nicht deklariert; dann prüft die Engine beim Start nichts. */
   inputs: EditorInput[];
   steps: EditorStep[];
+  /** Angaben, die der Editor nicht kennt; er reicht sie unverändert durch (#45). */
+  extra?: Extra;
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {};
+}
+
+/**
+ * Schlüssel, die der Editor selbst liest und schreibt oder bewusst weglässt. Alles andere
+ * gilt als unbekannt und geht über `extra` unverändert durch.
+ */
+const KNOWN = {
+  // `version` vergibt der Server beim Speichern.
+  definition: ['id', 'name', 'startStep', 'inputs', 'steps', 'version'],
+  input: ['name', 'label', 'required', 'beispiel'],
+  step: [
+    'type',
+    'action',
+    'config',
+    'actionOn',
+    'ui',
+    'delaySeconds',
+    'until',
+    'role',
+    'dueDays',
+    'transitions',
+  ],
+  // `events`, `eventLabels` und `templateId` sind 2.x: gelesen oder überholt, nie geschrieben.
+  ui: [
+    'title',
+    'description',
+    'fields',
+    'template',
+    'templateId',
+    'back',
+    'public',
+    'showSensitive',
+    'events',
+    'eventLabels',
+  ],
+  field: ['name', 'label', 'type', 'handler', 'required', 'sensitive', 'options'],
+  transition: ['to', 'event', 'when', 'label', 'skipRequired'],
+} as const;
+
+/** Die unbekannten Angaben von `raw`; `undefined`, wenn es keine gibt. */
+function unknownKeys(raw: Record<string, unknown>, known: readonly string[]): Extra | undefined {
+  const rest = Object.entries(raw).filter(([key]) => !known.includes(key));
+  return rest.length > 0 ? Object.fromEntries(rest) : undefined;
+}
+
+/** Hängt unbekannte Angaben an; was der Editor selbst schreibt, geht vor. */
+function withExtra(
+  out: Record<string, unknown>,
+  extra: Extra | undefined,
+): Record<string, unknown> {
+  return extra === undefined ? out : { ...out, ...extra, ...out };
 }
 
 function asArray(value: unknown): unknown[] {
@@ -230,6 +314,7 @@ function transitionFromJson(
   const condition = assistantCondition(when);
   const eventValue = entry['event'];
   const event = typeof eventValue === 'string' ? eventValue : null;
+  const extra = unknownKeys(entry, KNOWN.transition);
   return {
     to: asString(entry['to']),
     event,
@@ -240,6 +325,7 @@ function transitionFromJson(
     // (`ui.eventLabels`). Die alte Stelle gilt als Rückfall.
     label: asString(entry['label']) || (event !== null ? asString(labels[event]) : ''),
     ...(entry['skipRequired'] === true && event !== null ? { skipRequired: true } : {}),
+    ...(extra ? { extra } : {}),
   };
 }
 
@@ -249,6 +335,12 @@ function stepFromJson(name: string, raw: Record<string, unknown>): EditorStep {
   const delay = raw['delaySeconds'];
   const action = raw['action'];
   const actionOn = raw['actionOn'];
+  const role = raw['role'];
+  const dueDays = raw['dueDays'];
+  const until = raw['until'];
+  const extra = unknownKeys(raw, KNOWN.step);
+  const uiExtra = unknownKeys(ui, KNOWN.ui);
+  const background = type === 'automatic' || type === 'timer';
 
   return {
     name,
@@ -275,6 +367,16 @@ function stepFromJson(name: string, raw: Record<string, unknown>): EditorStep {
       if (field['required'] === true && type !== 'display') {
         out.required = true;
       }
+      if (field['sensitive'] === true) {
+        out.sensitive = true;
+      }
+      if (field['options'] !== undefined) {
+        out.options = field['options'];
+      }
+      const fieldExtra = unknownKeys(field, KNOWN.field);
+      if (fieldExtra) {
+        out.extra = fieldExtra;
+      }
       return out;
     }),
     pageTemplateId: asString(ui['template']) || asString(ui['templateId']),
@@ -285,6 +387,12 @@ function stepFromJson(name: string, raw: Record<string, unknown>): EditorStep {
     actionOn: Array.isArray(actionOn)
       ? actionOn.filter((e): e is string => typeof e === 'string')
       : null,
+    ...(type === 'approval' && typeof role === 'string' ? { role } : {}),
+    ...(type === 'approval' && typeof dueDays === 'number' ? { dueDays } : {}),
+    ...(type === 'timer' && typeof until === 'string' ? { until } : {}),
+    ...(background && Object.keys(ui).length > 0 ? { keepUi: true } : {}),
+    ...(uiExtra ? { uiExtra } : {}),
+    ...(extra ? { extra } : {}),
     transitions: asArray(raw['transitions']).map((t) =>
       transitionFromJson(asRecord(t), asRecord(ui['eventLabels'])),
     ),
@@ -294,18 +402,22 @@ function stepFromJson(name: string, raw: Record<string, unknown>): EditorStep {
 /** Definition-JSON -> editierbares Editor-Modell. */
 export function fromDefinition(json: Record<string, unknown>): EditorModel {
   const id = asString(json['id']);
+  const extra = unknownKeys(json, KNOWN.definition);
   return {
     id,
     name: asString(json['name'], id),
     startStep: asString(json['startStep']),
+    ...(extra ? { extra } : {}),
     inputs: asArray(json['inputs']).map((i) => {
       const roh = asRecord(i);
       const name = asString(roh['name']);
+      const inputExtra = unknownKeys(roh, KNOWN.input);
       return {
         name,
         label: asString(roh['label'], name),
         required: roh['required'] === true,
         beispiel: asString(roh['beispiel']),
+        ...(inputExtra ? { extra: inputExtra } : {}),
       };
     }),
     steps: Object.entries(asRecord(json['steps'])).map(([name, s]) =>
@@ -334,7 +446,7 @@ function transitionToJson(t: EditorTransition, mitEreignis: boolean): Record<str
   if (mitEreignis && t.skipRequired === true && t.event !== null && t.event !== '') {
     out['skipRequired'] = true;
   }
-  return out;
+  return withExtra(out, t.extra);
 }
 
 /**
@@ -354,11 +466,31 @@ function fieldToJson(field: EditorField): Record<string, unknown> {
   if (field.required === true && field.type !== 'display') {
     out['required'] = true;
   }
-  return out;
+  if (field.sensitive === true) {
+    out['sensitive'] = true;
+  }
+  if (field.options !== undefined) {
+    out['options'] = field.options;
+  }
+  return withExtra(out, field.extra);
+}
+
+/** `ui` einer Freigabe oder eines Hintergrundschritts: nur, was gesetzt ist. */
+function sparseUi(step: EditorStep): Record<string, unknown> {
+  return {
+    ...(step.title !== '' ? { title: step.title } : {}),
+    ...(step.description !== '' ? { description: step.description } : {}),
+    ...(step.fields.length > 0 ? { fields: step.fields.map(fieldToJson) } : {}),
+    ...(step.pageTemplateId !== '' ? { template: step.pageTemplateId } : {}),
+    ...(step.backAllowed ? { back: true } : {}),
+    ...(step.publicVisible !== null ? { public: step.publicVisible } : {}),
+    ...(step.sensitiveKeys.length > 0 ? { showSensitive: [...step.sensitiveKeys] } : {}),
+  };
 }
 
 function stepToJson(step: EditorStep): Record<string, unknown> {
   const out: Record<string, unknown> = { type: step.type };
+  let ui: Record<string, unknown> = {};
 
   // Aktionen gehören an automatische Schritte, und an interaktive mit eigener Karte
   // (Bestätigungscode, ADR 13): dort läuft die Aktion beim Knopfdruck.
@@ -372,9 +504,17 @@ function stepToJson(step: EditorStep): Record<string, unknown> {
     }
   }
 
-  if (step.type === 'interactive') {
+  if (step.type === 'approval') {
+    if (step.role !== undefined) {
+      out['role'] = step.role;
+    }
+    if (step.dueDays !== undefined) {
+      out['dueDays'] = step.dueDays;
+    }
+    ui = sparseUi(step);
+  } else if (step.type === 'interactive') {
     // `ui.events` schreibt v3 nicht mehr: die Engine leitet die Knöpfe aus den Übergängen ab.
-    const ui: Record<string, unknown> = {
+    ui = {
       title: step.title,
       description: step.description,
       fields: step.fields.map(fieldToJson),
@@ -393,12 +533,13 @@ function stepToJson(step: EditorStep): Record<string, unknown> {
     if (step.sensitiveKeys.length > 0) {
       ui['showSensitive'] = [...step.sensitiveKeys];
     }
-    out['ui'] = ui;
+  } else if (step.keepUi === true) {
+    ui = sparseUi(step);
   } else if (step.publicVisible !== null) {
     // Ein automatischer oder Timer-Schritt hat sonst gar kein `ui`. Wer ihn
     // sichtbar schaltet («Deine Anmeldung wird geprüft»), braucht trotzdem
     // eines — sonst wäre die Einstellung nach dem Speichern wieder weg.
-    const ui: Record<string, unknown> = { public: step.publicVisible };
+    ui = { public: step.publicVisible };
     // Und eine Überschrift, sonst steht in der Checkliste der technische
     // Schrittname. Beschreibung und Seitenvorlage kommen dazu, weil auch ein
     // Hintergrundschritt stehen bleiben kann — der Schritt, der auf einen
@@ -418,11 +559,19 @@ function stepToJson(step: EditorStep): Record<string, unknown> {
     if (step.sensitiveKeys.length > 0) {
       ui['showSensitive'] = [...step.sensitiveKeys];
     }
+  }
+  ui = withExtra(ui, step.uiExtra);
+  if (Object.keys(ui).length > 0) {
     out['ui'] = ui;
   }
 
-  if (step.type === 'timer' && step.delaySeconds !== null) {
-    out['delaySeconds'] = step.delaySeconds;
+  if (step.type === 'timer') {
+    if (step.delaySeconds !== null) {
+      out['delaySeconds'] = step.delaySeconds;
+    }
+    if (step.until !== undefined) {
+      out['until'] = step.until;
+    }
   }
 
   // Ereignisse gehören an interaktive Schritte und nur dorthin.
@@ -441,7 +590,7 @@ function stepToJson(step: EditorStep): Record<string, unknown> {
   out['transitions'] = step.transitions.map((t) =>
     transitionToJson(t, step.type === 'interactive'),
   );
-  return out;
+  return withExtra(out, step.extra);
 }
 
 /** Editor-Modell -> Definition-JSON (identisch zu dem, was die API erwartet). */
@@ -463,17 +612,22 @@ export function toDefinition(model: EditorModel): Record<string, unknown> {
   // um ein leeres Feld reicher.
   const inputs = model.inputs
     .filter((i) => i.name.trim() !== '')
-    .map((i) => ({
-      name: i.name.trim(),
-      label: i.label.trim() || i.name.trim(),
-      required: i.required,
-      beispiel: i.beispiel.trim(),
-    }));
+    .map((i) =>
+      withExtra(
+        {
+          name: i.name.trim(),
+          label: i.label.trim() || i.name.trim(),
+          required: i.required,
+          beispiel: i.beispiel.trim(),
+        },
+        i.extra,
+      ),
+    );
   if (inputs.length > 0) {
     out['inputs'] = inputs;
   }
 
-  return out;
+  return withExtra(out, model.extra);
 }
 
 /**

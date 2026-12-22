@@ -190,8 +190,12 @@ export function setKind(model: EditorModel, name: string, kind: StepKind): Edito
       return step;
     }
     const fresh = newStep(step.name, kind);
+    // Rolle und Frist gehören zur Freigabe (ADR 18), `until` zum Timer: sie gehen nicht mit.
+    const { role: _role, dueDays: _dueDays, until: _until, keepUi, ...rest } = step;
     return {
-      ...step,
+      ...rest,
+      // Aus einem Formular wird kein Hintergrundschritt mit unsichtbaren Feldern.
+      ...(keepUi === true && fresh.type !== 'interactive' ? { keepUi } : {}),
       type: fresh.type,
       action: fresh.action,
       config: {},
@@ -200,6 +204,12 @@ export function setKind(model: EditorModel, name: string, kind: StepKind): Edito
       delaySeconds: fresh.type === 'timer' ? (step.delaySeconds ?? fresh.delaySeconds) : null,
     };
   });
+}
+
+/** Dauer eines Timers setzen; ersetzt `until`, das in der Engine sonst vorginge. */
+export function setDelay(step: EditorStep, delaySeconds: number): EditorStep {
+  const { until: _until, ...rest } = step;
+  return { ...rest, delaySeconds };
 }
 
 export function updateStep(

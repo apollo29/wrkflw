@@ -1,0 +1,152 @@
+# Vertrag der Schritt-UI
+
+Was eine Oberfläche über einen Schritt weiss, was sie anzeigt und was sie der Engine schickt.
+Der Vertrag gilt für den mitgelieferten Client und für eigene Oberflächen einer Host-App.
+
+- Schema: [`schema/step-ui.v1.json`](schema/step-ui.v1.json), Version **1.0** (JSON Schema 2020-12)
+- Hintergründe: [ADR 19](adr/0019-client-architektur-v4.md)
+
+## `ui` in der Definition
+
+Die Wurzel des Schemas ist das Objekt `ui` eines Schritts:
+
+```json
+{
+  "title": "Spesen erfassen",
+  "description": "Bitte vollständig ausfüllen.",
+  "fields": [
+    { "name": "betrag", "label": "Betrag", "type": "text", "required": true },
+    { "name": "iban", "label": "IBAN", "type": "text", "sensitive": true },
+    { "name": "beleg", "label": "Beleg", "type": "file", "handler": "beleg_pdf" },
+    { "name": "bestaetigt", "label": "Angaben stimmen", "type": "boolean", "required": true }
+  ]
+}
+```
+
+| Angabe | Bedeutung |
+| --- | --- |
+| `title` | Überschrift, sonst der Name des Schritts; an einer Freigabe der Titel in «Meine Freigaben» |
+| `description` | Erklärung, reiner Text |
+| `fields` | Felder in Anzeigereihenfolge, nur an interaktiven Schritten |
+| `template` | ID einer Seitenvorlage über den Feldern |
+| `back` | `true` erlaubt «Zurück» |
+| `public`, `showSensitive` | Angaben für die öffentliche Seite der Host-App; die Engine reicht sie nur durch |
+
+`templateId`, `events` und `eventLabels` stammen aus 2.x. Neue Definitionen verwenden `template`
+und `label` am Übergang.
+
+### Felder
+
+| Angabe | Bedeutung |
+| --- | --- |
+| `name` | Pflicht. Schlüssel im Kontext; Namen mit `__` gehören der Engine |
+| `label` | Beschriftung, sonst `name` |
+| `type` | siehe unten, Standard `text` |
+| `required` | Pflichtfeld ([ADR 15](adr/0015-pflichtfelder.md)) |
+| `sensitive` | heikles Feld ([ADR 18](adr/0018-freigaben.md)): die API gibt den Wert nicht aus |
+| `handler` | nur `file`: Prüfung der Host-App |
+| `options` | Beschriftungen zu Werten: `{"reise": "Reise"}` oder `[{"value": "reise", "label": "Reise"}]` |
+
+`required` und `sensitive` gelten nur bei genau `true`; der Text `"true"` zählt nicht.
+
+| `type` | Darstellung | Wert im Ereignis |
+| --- | --- | --- |
+| `text` | Eingabefeld | Text |
+| `boolean` | Kästchen | `true` oder `false` |
+| `file` | Datei-Auswahl | Wert, den der Upload der Host-App liefert |
+| `display` | Wert aus dem Kontext, ohne Eingabe | nichts |
+| jede andere Art | wie `text` | Text |
+
+Eine Auswahlliste gibt es in 1.0 nicht: `options` beschriftet nur Werte, etwa in der Freigabe.
+
+## Anzeigen und absenden
+
+`GET /instances/{id}/current-step` liefert den aktuellen Schritt (`#/$defs/currentStep`):
+
+| Lage | Anzeige |
+| --- | --- |
+| `finished` | Ende; `status` sagt, wie (`completed`, `failed`, `cancelled`, `rejected`) |
+| `interactive` und `status: waiting_event` | Formular aus `ui`, ein Knopf je Eintrag in `events`, «Zurück» bei `canGoBack` |
+| `type: approval` und `status: waiting_event` | wartet auf eine Freigabe; `approval` nennt ID, Rolle, Stufe und Frist |
+| `status: running` | läuft im Hintergrund, nach kurzer Zeit neu abfragen |
+| sonst | wartet auf Zeit oder einen verknüpften Ablauf |
+
+Felder füllt die Oberfläche aus `context` vor. Heikle Werte stehen dort nur, solange genau
+dieses Formular offen ist.
+
+Ein Knopfdruck ist `POST /instances/{id}/events` mit `#/$defs/eventRequest`:
+
+```json
+{ "event": "einreichen", "payload": { "betrag": "120", "iban": "CH93…", "bestaetigt": true } }
+```
+
+- Der Header `Idempotency-Key` ist je Knopfdruck neu und bleibt bei einer Wiederholung nach einem
+  Netzfehler gleich. Ein Doppelklick wirkt so einmal.
+- 422 `input_rejected` (`#/$defs/inputRejected`) nennt Meldungen je Feld. Der Schritt bleibt offen,
+  die Meldung gehört an das Feld, auch an Kästchen und Datei-Felder.
+- Die Oberfläche kennzeichnet Pflichtfelder, geprüft wird in der Engine.
+
+## Freigaben
+
+An einem Schritt der Art `approval` gibt es keine Knöpfe aus `events`; entschieden wird über die
+Freigabe ([`freigaben.md`](freigaben.md)).
+
+| Was | Route | Schema |
+| --- | --- | --- |
+| Meine Freigaben | `GET /approvals` | `#/$defs/approvalList` |
+| Detail | `GET /approvals/{id}` | `#/$defs/approval` |
+| Entscheid | `POST /approvals/{id}/approve`, `…/reject` | `#/$defs/decisionRequest` |
+
+- `fields` enthält die eingereichten Angaben mit Beschriftung. Ein Eintrag hat entweder `value`
+  oder `hidden: true`. Bei `hidden` zeigt die Oberfläche, dass ein Wert verborgen ist; ob das Feld
+  ausgefüllt wurde, sagt die API nicht.
+- Entscheiden bietet die Oberfläche nur bei `canDecide` an. Sonst erklärt sie `blockedReason`:
+
+  | `blockedReason` | Grund |
+  | --- | --- |
+  | `submitter` | selbst eingereicht |
+  | `other_level` | schon eine andere Stufe entschieden |
+  | `role` | Rolle fehlt (nur Admins sehen die Freigabe trotzdem) |
+  | `not_open` | schon entschieden, abgebrochen oder neu angefragt |
+
+- `previous` sind frühere Entscheide mit Person, Zeit und Kommentar.
+- Der Kommentar ist freiwillig und höchstens 2000 Zeichen lang.
+
+## Regeln für Oberflächen
+
+1. **Unbekanntes übergehen.** Neue Angaben kommen in 1.x dazu; eine Oberfläche darf daran nicht
+   scheitern.
+2. **Beim Speichern nichts verlieren.** Wer Definitionen bearbeitet, erhält jede Angabe, auch
+   unbekannte und solche, die er nicht anzeigt: Ohne `sensitive` gäbe die API den Wert aus. Der
+   mitgelieferte Editor reicht Unbekanntes unverändert durch. Eigene Angaben gehören in `ui`
+   (auch an die Felder darin) oder `config`: An anderen Stellen verwirft sie die Engine beim
+   Speichern.
+3. **Alles escapen.** Titel, Beschriftungen und Werte sind Text, nie HTML. Eine Seitenvorlage ist
+   HTML: Werte darin escapen, das Ergebnis bereinigen.
+4. **Nachsichtig lesen.** Die Engine prüft `ui` beim Speichern nicht gegen das Schema; alte
+   Definitionen können abweichen. Einträge ohne gültigen Namen weglassen, fehlende Texte ersetzen.
+
+## Versionen
+
+Der Vertrag hat eine eigene Version, unabhängig von Engine und Client.
+
+| Änderung | Version |
+| --- | --- |
+| neue freiwillige Angabe, neue bekannte Feldart | 1.x, gleiche Datei |
+| Angabe entfernt, umbenannt oder mit anderer Bedeutung, neue Pflicht für Oberflächen | neue Datei `step-ui.v2.json`, nur mit einer neuen Hauptversion der Engine |
+
+Neue Werte in `status`, `type` eines Schritts oder `blockedReason` können ebenfalls in 1.x
+dazukommen; eine Oberfläche zeigt für unbekannte einen allgemeinen Text.
+
+In PHP prüfen (`opis/json-schema` bringt die Engine mit):
+
+```php
+$validator = new Opis\JsonSchema\Validator();
+$validator->resolver()->registerFile(
+    'urn:apollo29:wrkflw:step-ui:1',
+    'vendor/apollo29/workflow-engine/docs/schema/step-ui.v1.json',
+);
+$result = $validator->validate($ui, 'urn:apollo29:wrkflw:step-ui:1');   // $ui als Objekt, nicht als Array
+```
+
+Ein Teil des Vertrags: `'urn:apollo29:wrkflw:step-ui:1#/$defs/currentStep'`.

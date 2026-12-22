@@ -14,7 +14,7 @@ import { WfIcon } from '../../ui/icon';
 import { WfPill } from '../../ui/pill';
 import { PAIRED_KINDS, SWITCHABLE_KINDS, stepKindInfo, StepKind } from '../../ui/step-kinds';
 import { EditorField, EditorStep } from '../model/definition-mapping';
-import { KIND_ACTIONS, stepKind } from '../model/operations';
+import { KIND_ACTIONS, setDelay, stepKind } from '../model/operations';
 import { EditorStore } from '../state/editor-store';
 import { WfActionFields } from './action-fields';
 import { WfApiCallForm } from './api-call-form';
@@ -620,9 +620,11 @@ export class WfStepDetail {
   }
 
   protected setTimer(amount: number, unit: TimeUnit): void {
-    this.patch({
-      delaySeconds: Math.max(0, Math.round(Number.isFinite(amount) ? amount : 0)) * unit,
-    });
+    const step = this.step();
+    if (step) {
+      const seconds = Math.max(0, Math.round(Number.isFinite(amount) ? amount : 0)) * unit;
+      this.store.updateStep(step.name, (s) => setDelay(s, seconds));
+    }
   }
 
   /** «+ Feld» legt `feld` / «Feld» / Text an (E-23). */

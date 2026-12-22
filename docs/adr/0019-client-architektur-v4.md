@@ -1,0 +1,137 @@
+# 19. Client-Architektur 4.x: Web Components, Vertrag der Schritt-UI
+
+Status: akzeptiert (2026-12-21, 4.0, #45). Ergänzt ADR 12 und löst dessen Punkte «Angular ≥ 22»
+und «Eine API-Schicht» ab, sobald die Angular-Wrapper stehen (Teil 5, siehe unten).
+
+## Kontext
+
+Der Client 3.x ist eine Angular-Library (ADR 12). Für 4.0 soll wrkflw auch in Hosts mit Blade,
+Hotwire (Turbo, Stimulus) und Lit laufen (#47). Solche Hosts müssten heute die
+Angular-Laufzeit mitliefern oder die Oberfläche nachbauen. Öffentliche Formulare (Links für
+Personen ohne Konto) sollen zudem ohne JavaScript funktionieren. Angular-Hosts dürfen dabei
+nichts verlieren: `@apollo29/workflow-client` behält seine API.
+
+Dazu kommen die Freigaben (ADR 18), für die es noch keine Oberfläche gibt.
+
+## Entscheid
+
+### Web Components mit Lit als gemeinsame Basis
+
+Neues Paket `@apollo29/workflow-elements` (`frontend/projects/workflow-elements`) mit Custom
+Elements auf Lit 3:
+
+| Element | Inhalt | Teil |
+| --- | --- | --- |
+| `<wf-runner>` | Durchlauf für Endnutzer | 2 |
+| `<wf-approvals>`, `<wf-approval>` | «Meine Freigaben», Freigabe mit Entscheid-Dialog | 3 |
+| `<wf-overview>`, `<wf-templates>` | Übersicht, Vorlagen | 3 |
+| `<wf-editor>` | Editor | 4 |
+
+| Variante | Für | Gegen |
+| --- | --- | --- |
+| **A. Lit** (gewählt) | Läuft ohne Framework und in Angular; kleine Laufzeit; escapt Texte von sich aus; der erste Host nutzt Lit schon | Der Client wird Stück für Stück neu geschrieben |
+| B. Angular Elements | Bestehender Code bleibt | Jeder Host lädt die Angular-Laufzeit; genau das soll wegfallen |
+| C. Custom Elements ohne Bibliothek | Keine Abhängigkeit | Eigene Lösung für Rendern, Escapen und Aktualisieren |
+| D. Zwei Oberflächen (Angular und Blade) | Jede passt genau | Doppelte Pflege, sie laufen auseinander |
+
+Kein Tag-Name ist ein Selektor des Angular-Clients (dort `wf-workflow-runner`,
+`wf-workflow-overview`, `wf-template-manager`, `wf-workflow-editor`). Beide lassen sich
+deshalb auf einer Seite verwenden.
+
+### Drei Schichten
+
+1. **Kern** ohne DOM und ohne Lit: Typen, API-Zugriff, Nachrichtenkatalog, Regeln wie
+   `runner-model.ts` oder `definition-mapping.ts`. Der bestehende Code dieser Art ist schon frei
+   von Angular und zieht hierher um; bis dahin bleibt er, wo er ist.
+2. **Elemente** auf Lit.
+3. **Angular-Wrapper** in `@apollo29/workflow-client`: gleiche Selektoren, Eingaben, Ausgaben,
+   `provideWorkflowAdmin()` und Routen wie heute. Sie reichen einen API-Zugriff über den
+   `HttpClient` hinein, damit Interceptors der Host-App weiter gelten.
+
+Bis Teil 5 laufen die Angular-Komponenten unverändert; die Demo bleibt nach jedem Teil lauffähig.
+
+### Auslieferung
+
+- Fertiges ESM-Bundle, Lit inbegriffen, einbindbar über `<script type="module">` oder eine
+  Import-Map; dazu das npm-Paket. Ein Host baut nichts. Das Bundle hängt samt
+  SHA-256-Prüfsumme auch am GitHub-Release, weil GitHub Packages selbst zum Lesen ein Token verlangt.
+- Der Editor (TipTap) ist ein eigener Einstieg; wer nur den Runner braucht, lädt ihn nicht.
+- Engine, Elemente und Angular-Client tragen dieselbe Hauptversion.
+
+### Einbinden
+
+- **Attribute** für Einfaches (`api-base`, `instance-id`), **Properties und eine
+  Konfigurationsfunktion** für Funktionen des Hosts (Header, Upload, Texte). CSRF-Token und
+  Anmeldung kommen aus einer Funktion, damit sie nach einer Turbo-Navigation nicht veralten. Sie
+  gehen wie in ADR 12 nur an `api-base`.
+- **Ereignisse** als `CustomEvent` mit Präfix `wf-`, `bubbles` und `composed`, damit Stimulus
+  sie weiter aussen empfangen kann.
+- **Turbo:** `connectedCallback` startet, `disconnectedCallback` beendet Abfragen, Timer und
+  Listener über einen `AbortController`. Beides darf mehrfach laufen. Der Inhalt steht im Shadow
+  DOM; eine Seite aus dem Turbo-Cache enthält nur das leere Tag und lädt neu.
+
+### Gestaltung
+
+- Shadow DOM, offen. Von aussen gelten nur Custom Properties `--wfb-*` und `::part`. Teile sind
+  Teil der API: umbenennen heisst neue Hauptversion.
+- Keine festen Farben und keine eigene Schrift: Schrift und Textfarbe erbt das Element, ohne
+  Token gelten die Systemfarben des Browsers (`Canvas`, `ButtonFace`, …).
+- Spalten über Container Queries wie in ADR 12, nutzbar ab 320 px Breite.
+- Stile über `adoptedStyleSheets`, damit eine strenge Content-Security-Policy keine Ausnahme braucht.
+
+### Sicherheit
+
+- Texte aus Definitionen, Kontext und Eingaben gehen nur als Text in Templates.
+- Einzige Stelle mit HTML ist die Seitenvorlage (`ui.template`). Angular bereinigt sie heute
+  selbst, Lit nicht. Platzhalterwerte werden escapt, danach geht das Ergebnis durch DOMPurify.
+  Ein Test lässt `unsafeHTML` an keiner anderen Stelle zu.
+- Heikle Felder zeigt die Oberfläche als verborgen. Den Wert bekommt sie gar nicht erst (ADR 18).
+
+### Formulare ohne JavaScript
+
+Ein Renderer in PHP (`WorkflowEngine\Form`, Teil 2) baut aus einem Schritt ein gewöhnliches
+HTML-Formular, mit Vorlagen, die der Host überschreiben kann.
+
+- Alle Werte werden escapt.
+- Das CSRF-Feld liefert der Host über eine Schnittstelle; ohne sie erzeugt der Renderer kein
+  Formular. So geht der Schutz nicht vergessen.
+- Eingaben nimmt nur die Engine an, mit denselben Prüfungen wie über die API (ADR 6, 13, 15).
+  Meldungen erscheinen am Feld.
+- Er kennt weder Slim noch Laravel (ADR 16). Die Blade-Anbindung kommt mit #46.
+
+### Vertrag der Schritt-UI
+
+`docs/schema/step-ui.v1.json` (JSON Schema 2020-12) beschreibt, was in `ui` steht und was eine
+Oberfläche von der Engine bekommt: aktueller Schritt, Ereignisse, abgelehnte Eingaben, Freigaben
+und Entscheid. Bedeutung und Regeln: [`docs/schritt-ui.md`](../schritt-ui.md).
+
+- **Eine Quelle:** `openapi.yaml` verweist darauf, statt die Formen zu wiederholen.
+- **Eigene Version**, unabhängig von der Engine. Ergänzungen erhöhen die zweite Stelle, ein Bruch
+  ergibt `step-ui.v2.json` und braucht eine neue Hauptversion der Engine.
+- **Geprüft:** Ein Test in PHP hält die Antworten der Anwendungsschicht dagegen, ein Test im Client
+  prüft, dass der Editor jede Angabe erhält.
+- **Der Editor verliert nichts:** Angaben, die er nicht kennt, reicht er auf jeder Ebene unverändert
+  durch; ein Rundlauf-Test hält das fest. `<wf-editor>` (Teil 4) übernimmt Regel und Test.
+  Bewusst weggelassen werden nur überholte 2.x-Schlüssel und Angaben, die zur Art des Schritts
+  nicht passen. Die Engine selbst behält Unbekanntes bisher nur in `ui` und `config`.
+- **Die Engine lehnt nichts deswegen ab:** `ui` bleibt offen (F-50). Das Schema beim Speichern
+  durchzusetzen, bräche bestehende Definitionen.
+
+Verworfen: die Version in jeder Antwort mitzugeben. Oberflächen übergehen Unbekanntes, und ein
+Bruch fällt ohnehin mit einer Hauptversion zusammen.
+
+### Umsetzung in Teilen
+
+Die Aufteilung folgt #45, je ein PR nach dem anderen: (1) dieser ADR, Vertrag und Fix im Editor,
+(2) Paket, Runner und PHP-Renderer, (3) Freigaben, Übersicht und Vorlagen, (4) Editor,
+(5) Angular-Wrapper und Demo ohne Framework, mit axe-Prüfung auf beiden. Tests der Elemente
+laufen im bestehenden Frontend-Job, ohne neuen CI-Job (#53).
+
+## Folgen
+
+- Zwischen Teil 2 und 5 gibt es Runner, Übersicht und Vorlagen doppelt. Fehler dort sind an
+  beiden Stellen zu beheben.
+- Datenquellen, Veröffentlichungen, Instanzliste und Rahmen (`wf-admin-shell`) bleiben in 4.0
+  Angular; #45 nennt sie nicht. Hosts ohne Angular haben dafür nur die API.
+- Neue Abhängigkeiten im Client: `lit` und `dompurify`, fest versioniert und im Bundle enthalten.
+- Wer eine eigene Oberfläche baut, hat mit dem Vertrag eine feste Grundlage.

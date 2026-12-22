@@ -7,6 +7,7 @@ import {
   renderTemplate,
   runnerState,
 } from './runner-model';
+import contract from '../../../../../../docs/schema/step-ui.v1.json';
 
 const step = (patch: Partial<CurrentStep>): CurrentStep => ({
   instanceId: 'i',
@@ -23,6 +24,14 @@ const step = (patch: Partial<CurrentStep>): CurrentStep => ({
 });
 
 describe('runner-model', () => {
+  it('kennt die Feldarten des Vertrags, jede andere ist Text (docs/schritt-ui.md)', () => {
+    const typeOf = (type: string) => parseStepUi({ fields: [{ name: 'a', type }] }).fields[0].type;
+    for (const type of contract.$defs.knownFieldType.enum) {
+      expect(typeOf(type)).toBe(type);
+    }
+    expect(typeOf('number')).toBe('text');
+  });
+
   it('parses the step ui robustly (F-50)', () => {
     expect(
       parseStepUi({

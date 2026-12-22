@@ -35,4 +35,19 @@ final class OpenApiTest extends TestCase
         sort($documented);
         self::assertSame($routes, $documented);
     }
+
+    /** Verweise auf den Vertrag der Schritt-UI (ADR 19) führen zu einem vorhandenen Eintrag. */
+    public function testReferencesIntoTheStepUiContractExist(): void
+    {
+        $docs = dirname(__DIR__, 4) . '/docs/';
+        $schema = json_decode((string) file_get_contents($docs . 'schema/step-ui.v1.json'), true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($schema);
+        self::assertIsArray($schema['$defs']);
+
+        preg_match_all('~schema/step-ui\.v1\.json#/\$defs/(\w+)~', (string) file_get_contents($docs . 'openapi.yaml'), $m);
+        self::assertContains('currentStep', $m[1]);
+        foreach ($m[1] as $name) {
+            self::assertArrayHasKey($name, $schema['$defs']);
+        }
+    }
 }
