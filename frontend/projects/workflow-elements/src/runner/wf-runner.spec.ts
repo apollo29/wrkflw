@@ -43,7 +43,7 @@ function fakeApi(...steps: CurrentStep[]) {
       Promise.resolve((last = steps.shift() ?? last)),
     ),
     sendEvent: vi.fn<WfRunnerApi['sendEvent']>(() => Promise.resolve({})),
-    back: vi.fn<WfRunnerApi['back']>(() => Promise.resolve({})),
+    back: vi.fn<WfRunnerApi['back']>((id) => Promise.resolve({ id })),
     template: vi.fn<WfRunnerApi['template']>(() => Promise.resolve({ body: '<p>Hallo</p>' })),
   };
 }
@@ -268,6 +268,22 @@ describe('<wf-runner>', () => {
     await settle();
     expect(api.currentStep.mock.lastCall?.[0]).toBe('i-2');
     expect(field('bemerkung').value).toBe('');
+  });
+
+  it('folgt mit «Zurück» aus einem Unter-Ablauf in den Eltern-Ablauf', async () => {
+    const parent = { ...STEP, instanceId: 'eltern', step: 'frage', ui: { title: 'Frage' } };
+    const api = fakeApi({ ...STEP, canGoBack: true }, parent);
+    api.back.mockResolvedValueOnce({ id: 'eltern' });
+    await mount(api);
+    $('.back').focus();
+    $('.back').click();
+    await settle();
+    await settle();
+    expect(api.back.mock.calls[0]).toEqual(['i-1', expect.stringMatching(/.{8,}/)]);
+    expect(el.getAttribute('instance-id')).toBe('eltern');
+    expect(api.currentStep.mock.lastCall?.[0]).toBe('eltern');
+    expect($('h2').textContent).toBe('Frage');
+    expect((el.renderRoot as ShadowRoot).activeElement).toBe($('h2'));
   });
 
   it('wartet auf Einstellungen, die erst nach dem Einhängen kommen', async () => {

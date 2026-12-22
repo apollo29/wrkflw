@@ -91,6 +91,8 @@ export class WfRunner extends LitElement {
   #pending: { instanceId: string; step: string; event: string; key: string } | null = null;
   /** Nach einer Handlung im Element wandert der Fokus auf den neuen Schritt, sonst nie. */
   #moveFocus = false;
+  /** «Zurück» wechselt gleich in den Eltern-Ablauf. */
+  #following = false;
 
   constructor() {
     super();
@@ -130,6 +132,8 @@ export class WfRunner extends LitElement {
       (changed.has('instanceId') || changed.has('apiBase') || changed.has('config'))
     ) {
       this.#start();
+      this.#moveFocus = this.#following;
+      this.#following = false;
     }
   }
 
@@ -305,7 +309,16 @@ export class WfRunner extends LitElement {
   async #back(): Promise<void> {
     const session = this.#session;
     if (session !== null && this.#step?.canGoBack && !this.#busy) {
-      await this.#act(session, 'back:', () => session.api.back(session.instanceId));
+      await this.#act(session, 'back:', async () => {
+        const { id } = await session.api.back(session.instanceId, newEventKey());
+        if (id !== session.instanceId && this.instanceId === session.instanceId) {
+          // Aus einem Unter-Ablauf in den Eltern-Ablauf. Als Attribut, damit auch eine Kopie
+          // der Seite im Turbo-Cache den richtigen Durchlauf zeigt.
+          this.#following = true;
+          this.setAttribute('instance-id', id);
+          await this.updateComplete;
+        }
+      });
     }
   }
 
@@ -328,7 +341,7 @@ export class WfRunner extends LitElement {
       return;
     }
     if (this.#session !== session) {
-      // Inzwischen umgehängt: die neue Anzeige kann noch den alten Schritt geladen haben.
+      // Inzwischen umgehängt oder im Eltern-Ablauf: Der Stand kann noch der alte sein.
       void this.refresh();
       return;
     }

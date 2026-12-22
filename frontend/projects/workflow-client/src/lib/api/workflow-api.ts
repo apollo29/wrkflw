@@ -93,8 +93,15 @@ export class WorkflowApi {
         undefined,
         idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {},
       ),
-    back: (id: string): Observable<InstanceBrief> =>
-      this.send('POST', apiPath('instances', id, 'back')),
+    /** Die Antwort kann den Eltern-Ablauf nennen: Dort geht es dann weiter. */
+    back: (id: string, idempotencyKey?: string): Observable<InstanceBrief> =>
+      this.send(
+        'POST',
+        apiPath('instances', id, 'back'),
+        undefined,
+        undefined,
+        idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {},
+      ),
     cancel: (id: string): Observable<InstanceBrief> =>
       this.send('POST', apiPath('instances', id, 'cancel')),
     history: (id: string): Observable<{ instanceId: string; history: HistoryEntry[] }> =>

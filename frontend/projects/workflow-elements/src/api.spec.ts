@@ -35,7 +35,7 @@ describe('fetchApi', () => {
   it('übersetzt Fehler in WfApiError', async () => {
     const api = fetchApi('/api', {});
     const failure = (): Promise<WfApiError> =>
-      api.back('i').then(
+      api.back('i', 'k').then(
         () => Promise.reject(new Error('kein Fehler')),
         (e: WfApiError) => e,
       );

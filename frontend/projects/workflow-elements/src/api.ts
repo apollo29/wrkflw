@@ -14,7 +14,8 @@ export interface WfRunnerApi {
     payload: JsonObject,
     idempotencyKey: string,
   ): Promise<unknown>;
-  back(instanceId: string): Promise<unknown>;
+  /** Die Antwort nennt den Durchlauf, der weitergeht; das kann der Eltern-Ablauf sein. */
+  back(instanceId: string, idempotencyKey: string): Promise<{ readonly id: string }>;
   template(id: string, signal: AbortSignal): Promise<{ readonly body: string }>;
 }
 
@@ -111,7 +112,8 @@ export function fetchApi(
         body: { event, payload },
         headers: { 'Idempotency-Key': key },
       }),
-    back: (id) => send('POST', path('instances', id, 'back')),
+    back: (id, key) =>
+      send('POST', path('instances', id, 'back'), { headers: { 'Idempotency-Key': key } }),
     template: (id, signal) => send('GET', path('templates', id), { signal }),
   };
 }
