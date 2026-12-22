@@ -411,7 +411,9 @@ Server-Rendering. Dazu:
 - **Bedienung:** Status und Schritt-Art sind Auswahlfelder. «Speichern» bleibt auch bei Fehlern bedienbar und
   nennt dann den Grund. «Rückgängig» nach dem Löschen steht im Editor statt als Meldung am Rand
   (`WfToastService`). Aus der JSON-Ansicht führt «Visuell» zurück; der eigene Knopf dafür entfällt.
-  Schritte wählt man per Tastatur mit Tab und Eingabetaste statt mit Pfeiltasten.
+  Schritte wählt man per Tastatur mit Tab und Eingabetaste statt mit Pfeiltasten. Der Knopf «+ Schritt» in der
+  Seitenspalte entfällt; Schritte kommen über die Karten «Schritt hinzufügen» dazu.
+- **Texte ohne Wirkung:** `editor.steps.add`, `editor.json.apply` und `editor.side.label`.
 - **«Speichern und verlassen»** bei einem neuen Workflow führt jetzt ans Ziel statt auf seine eigene Seite.
 - **Veraltet:** `EditorStore` und `WfHtmlEditor` (`<wf-html-editor>`) bleiben in 4.0 exportiert, sind aber
   `@deprecated` und entfallen in 5.0. Der Editor nutzt sie nicht mehr. **Ein eigener Editor mit `EditorStore`

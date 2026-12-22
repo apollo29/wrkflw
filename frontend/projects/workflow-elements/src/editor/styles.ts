@@ -282,6 +282,7 @@ export const editorStyles = css`
 
   /* Ablauf-Vorschau; die Höhe einer Spur gehört zu den Kurven (flow-geometry.ts). */
   .frame {
+    position: relative; /* hält .sr-only darin fest, sonst wird die Seite so breit wie der Ablauf */
     display: grid;
     justify-items: start;
     gap: var(--wfb-space-3, 0.75rem);

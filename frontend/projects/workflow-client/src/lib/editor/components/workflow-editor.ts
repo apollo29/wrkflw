@@ -76,8 +76,8 @@ export class WfWorkflowEditor implements WfUnsavedChanges {
   }
 
   /** Der neue Workflow bekommt seine eigene Adresse (E-07), ausser die Person verlässt ihn gerade. */
-  protected onSaved({ definitionId, created }: WfDefinitionEventDetail): void {
-    if (created && this.router.currentNavigation() === null) {
+  protected onSaved({ definitionId }: WfDefinitionEventDetail): void {
+    if (definitionId !== this.id() && this.router.currentNavigation() === null) {
       void this.router.navigate(['..', definitionId], {
         relativeTo: this.route,
         replaceUrl: true,
