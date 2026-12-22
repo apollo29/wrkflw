@@ -161,6 +161,11 @@ export class WfTemplates extends WfElement {
 
   // ------------------------------------------------------------ Lebenszyklus
 
+  protected override forget(): void {
+    this.#list = null;
+    this.#notice = null;
+  }
+
   protected override start(): void {
     this.stop();
     this.#listError = null;

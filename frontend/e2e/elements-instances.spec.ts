@@ -1,34 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { AxeBuilder } from '@axe-core/playwright';
 import { expect, Page, test } from '@playwright/test';
+import { BUNDLE, expectFits, HOST, misfits, serveAdmin, Theme, violations } from './admin-page';
 import { expectAbortOnTurbo, turboRestore } from './turbo';
 
-/**
- * Durchläufe auf einer Seite ohne Framework (#76), wie `elements-admin.spec.ts`: fertiges Bundle,
- * strenge Content-Security-Policy samt Trusted Types, API und Seite liefert der Test selbst.
- */
-const HOST = 'http://localhost:4997';
-const read = (path: string): string => readFileSync(join(__dirname, '..', path), 'utf8');
-const BUNDLE = read('dist/workflow-elements/wf-admin.js');
-const TOKENS = read('projects/workflow-client/src/lib/styles/tokens.css');
-const APP = `
-  import { configureWorkflowElements } from '/wf-admin.js';
-  configureWorkflowElements({ apiBase: '/api', headers: () => ({ 'X-CSRF-TOKEN': 'geheim' }) });
-  window.events = [];
-  document.addEventListener('wf-instances-change', (e) => window.events.push(e.detail));`;
-const CSP =
-  "default-src 'none'; script-src 'self'; style-src 'nonce-test'; connect-src 'self'; " +
-  "require-trusted-types-for 'script'; trusted-types lit-html";
-
-type Theme = 'hell' | 'dunkel';
-const pageHtml = (body: string, theme: Theme): string => `<!doctype html><html lang="de"><head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Host</title>
-  <style nonce="test">${TOKENS}
-    body { margin: 0; padding: 8px; background: var(--wfb-bg); color: var(--wfb-text); }</style>
-  <script type="module" src="/app.js"></script></head>
-  <body class="wf" data-theme="${theme}"><main><h1>Host</h1>${body}</main></body></html>`;
-
+/** Durchläufe auf einer Seite ohne Framework (#76). */
 const LONG = 'Donaudampfschifffahrtsgesellschaftskapitän'.repeat(3);
 
 async function serve(
@@ -36,10 +10,7 @@ async function serve(
   body = '<wf-instances instance-url="/durchlauf/{id}"></wf-instances>',
   theme: Theme = 'hell',
 ) {
-  const errors: string[] = [];
   const cancelled: string[] = [];
-  page.on('console', (m) => void (m.type() === 'error' && errors.push(m.text())));
-  page.on('pageerror', (e) => errors.push(e.message));
   const list = Array.from({ length: 60 }, (_, n) => ({
     id: `i-${n}`,
     definitionId: 'antrag',
@@ -54,22 +25,8 @@ async function serve(
     createdAt: '2026-10-30T10:00:00Z',
     updatedAt: '2026-10-31T08:12:00Z',
   }));
-  await page.route(`${HOST}/**`, (route) => {
-    const request = route.request();
-    const url = new URL(request.url());
+  const errors = await serveAdmin(page, body, theme, (route, _, url) => {
     const path = url.pathname;
-    if (path === '/wf-admin.js' || path === '/app.js') {
-      const code = path === '/app.js' ? APP : BUNDLE;
-      return route.fulfill({ contentType: 'text/javascript', body: code });
-    }
-    if (!path.startsWith('/api/')) {
-      return route.fulfill({
-        contentType: 'text/html',
-        headers: { 'Content-Security-Policy': CSP },
-        body: pageHtml(path === '/' ? body : `<p>${path}</p>`, theme),
-      });
-    }
-    expect(request.headers()['x-csrf-token']).toBe('geheim');
     if (path === '/api/workflows') {
       const steps = [{ name: 'pruefen', kind: 'interactive', transitions: [] }];
       return route.fulfill({
@@ -107,42 +64,8 @@ async function serve(
     list.find((i) => i.id === id)!.status = 'cancelled';
     return route.fulfill({ json: { id, status: 'cancelled', currentStep: 'pruefen' } });
   });
-  await page.goto(`${HOST}/`);
   await expect(page.locator('[data-instance="i-0"]')).toBeVisible();
   return { errors, cancelled };
-}
-
-/**
- * Was über den Fensterrand ragt, und Ziele unter 44 px. Die Breite der Seite allein genügt nicht: Das
- * Element ist ein Container (`container-type`), der Überstand ist dann abgeschnitten statt scrollbar.
- */
-async function misfits(page: Page): Promise<string[]> {
-  return page.locator('wf-instances').evaluate((el) => {
-    const out: string[] = [];
-    const over = document.documentElement.scrollWidth - window.innerWidth;
-    if (over > 0) {
-      out.push(`Seite ${over} px zu breit`);
-    }
-    const content = document.createRange();
-    content.selectNodeContents(el.shadowRoot!);
-    const right = Math.max(...Array.from(content.getClientRects(), (r) => r.right));
-    if (right > window.innerWidth) {
-      out.push(`Inhalt bis ${right} px`);
-    }
-    for (const target of el.shadowRoot!.querySelectorAll('a, button')) {
-      if (target.getBoundingClientRect().height < 44) {
-        out.push(target.textContent!.trim());
-      }
-    }
-    return out;
-  });
-}
-
-async function violations(page: Page): Promise<string[]> {
-  const result = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
-  return result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(' | ')}`);
 }
 
 const history = (page: Page, id: string) => page.locator(`[data-instance="${id}"] [data-history]`);
@@ -225,15 +148,22 @@ test.describe('Durchläufe ohne Framework', () => {
         await serve(page, undefined, theme);
         await history(page, 'i-1').click();
         await expect(page.locator('.history li')).toHaveCount(2);
-        expect(await misfits(page)).toEqual([]);
-        // Gegenprobe: Die Messung sieht auch einen Inhalt weit unterhalb des Fensters.
-        await page.locator('wf-instances').evaluate((el) => {
-          const wide = document.createElement('p');
-          wide.style.width = '3000px';
-          el.shadowRoot!.append(wide);
-        });
-        expect(await misfits(page)).toHaveLength(1);
-        await page.locator('wf-instances').evaluate((el) => el.shadowRoot!.lastChild!.remove());
+        await expectFits(page, 'wf-instances');
+        // Schmal ein Block je Zeile mit Beschriftung, breit eine Tabelle mit Kopfzeile.
+        const table = width === 1280;
+        await expect(page.locator('thead')).toBeVisible({ visible: table });
+        await expect(page.locator('.col').first()).toBeVisible({ visible: !table });
+        // ID und Fehlertext stehen auf eigener Zeile, bündig mit dem Wert darüber.
+        const row = page.locator('[data-instance="i-1"]');
+        for (const [above, below] of [
+          ['[part=name]', '[part=hint]'],
+          ['[part=pill]', '[part=error]'],
+        ]) {
+          const a = (await row.locator(above).first().boundingBox())!;
+          const b = (await row.locator(below).first().boundingBox())!;
+          expect(b.y).toBeGreaterThanOrEqual(a.y + a.height - 1);
+          expect(Math.abs(b.x - a.x)).toBeLessThan(2);
+        }
         expect(await violations(page)).toEqual([]);
 
         // Fehler und offene Rückfrage.
@@ -247,7 +177,7 @@ test.describe('Durchläufe ohne Framework', () => {
         await cancel.click();
         await expect(dialog).toBeVisible();
         expect(await violations(page)).toEqual([]);
-        expect(await misfits(page)).toEqual([]);
+        expect(await misfits(page, 'wf-instances')).toEqual([]);
       });
     }
   }

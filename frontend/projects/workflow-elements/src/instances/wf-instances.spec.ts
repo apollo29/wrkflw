@@ -300,10 +300,17 @@ describe('<wf-instances>', () => {
   });
 
   it('bricht erst nach der Rückfrage ab und zeigt danach den neuen Stand', async () => {
-    const api = fakeApi([instance('1'), instance('2', 'completed')]);
+    const finished = (['completed', 'failed', 'cancelled', 'rejected'] as const).map((status) =>
+      instance(status, status),
+    );
+    const api = fakeApi([instance('1'), ...finished]);
     await mount(api);
-    await click('[data-instance="2"] [data-history]');
-    expect(all('[data-cancel-instance]')).toHaveLength(0);
+    for (const { id } of finished) {
+      await click(`[data-instance="${id}"] [data-history]`);
+      expect(all('.history')).toHaveLength(1);
+      expect(all('[data-cancel-instance]')).toHaveLength(0);
+    }
+    api.instanceHistory.mockClear();
     await click('[data-instance="1"] [data-history]');
     await click('[data-cancel-instance]');
     expect(text($('dialog'))).toContain('Der Durchlauf A-1 wird beendet');
@@ -316,7 +323,7 @@ describe('<wf-instances>', () => {
     expect(text($('[data-instance="1"] .pill'))).toBe('Abgebrochen');
     expect(all('[data-cancel-instance]')).toHaveLength(0);
     // Der offene Verlauf ist auch neu.
-    expect(api.instanceHistory).toHaveBeenCalledTimes(3);
+    expect(api.instanceHistory).toHaveBeenCalledTimes(2);
   });
 
   it('gibt den Knopf nach einem Fehler beim Abbrechen frei; «Erneut versuchen» fragt nicht nochmals', async () => {
@@ -345,6 +352,23 @@ describe('<wf-instances>', () => {
     await click('[data-confirm]');
     expect(text($('[role=alert]'))).toContain('Der Durchlauf ist bereits beendet.');
     expect(text($('.pill'))).toBe('Abgeschlossen');
+    // Nochmals abbrechen hülfe nicht; «Aktualisieren» räumt die Meldung weg.
+    expect(all('[role=alert] button')).toHaveLength(0);
+    await click('[data-refresh]');
+    expect(all('[role=alert]')).toHaveLength(0);
+  });
+
+  it('zeigt nach einem Wechsel der API nichts mehr von der vorigen', async () => {
+    const api = fakeApi([instance('1')]);
+    await mount(api);
+    await click('[data-history]');
+    api.instances.mockRejectedValue(new WfApiError(403, 'forbidden'));
+    el.setAttribute('api-base', '/andere');
+    await settle();
+    expect(text($('[role=alert]'))).toContain('Dafür fehlt das Recht.');
+    expect(rows()).toEqual([]);
+    expect(all('.history')).toHaveLength(0);
+    expect(text()).not.toContain('Durchläufe, davon');
   });
 
   it('refresh() behält Filter und offenen Verlauf', async () => {

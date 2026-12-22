@@ -43,6 +43,9 @@ export abstract class WfElement extends LitElement {
   /** Beendet Abfragen und Timer. */
   protected abstract stop(): void;
 
+  /** Verwirft Geladenes: Es stammt von einer anderen API (`api-base` geändert). */
+  protected forget(): void {}
+
   /** Ist schon etwas geladen? Dann ändert eine spätere Einstellung nur Texte. */
   protected abstract get loaded(): boolean;
 
@@ -72,6 +75,9 @@ export abstract class WfElement extends LitElement {
   }
 
   protected override willUpdate(changed: PropertyValues): void {
+    if (changed.has('apiBase')) {
+      this.forget();
+    }
     if (this.isConnected && this.restartsOn(changed)) {
       this.start();
     }
@@ -137,15 +143,20 @@ export abstract class WfElement extends LitElement {
   /** Fehler mit «Erneut versuchen», über dem Inhalt. */
   protected renderBanner(
     error: string | null,
-    retry: () => unknown,
+    /** `null`, wenn ein neuer Versuch nichts ändern kann. */
+    retry: (() => unknown) | null,
   ): TemplateResult | typeof nothing {
     return error === null
       ? nothing
       : html`<div class="banner" part="banner" role="alert">
           <span>${this.t('runner.error', { message: error })}</span>
-          <button type="button" part="button" @click=${() => void retry()}>
-            ${this.t('runner.retry')}
-          </button>
+          ${
+            retry === null
+              ? nothing
+              : html`<button type="button" part="button" @click=${() => void retry()}>
+                  ${this.t('runner.retry')}
+                </button>`
+          }
         </div>`;
   }
 

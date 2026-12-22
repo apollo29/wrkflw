@@ -7,6 +7,7 @@ import { WfApiError, type WfEditorApi } from '../api';
 import { ConfirmController } from '../confirm';
 import { WfElement } from '../element';
 import { MESSAGES_ELEMENTS_DE } from '../messages.de';
+import { formStyles } from '../form/styles';
 import { baseStyles, listStyles } from '../styles';
 import { UnsavedController } from '../unsaved';
 import { renderFlow } from './flow';
@@ -53,7 +54,7 @@ export interface WfDefinitionEventDetail {
  * @fires wf-definition-saved - gespeichert, {@link WfDefinitionEventDetail}
  */
 export class WfEditor extends WfElement {
-  static override readonly styles = [baseStyles, listStyles, editorStyles];
+  static override readonly styles = [baseStyles, listStyles, formStyles, editorStyles];
 
   static override readonly properties = {
     definitionId: { attribute: 'definition-id', reflect: true },

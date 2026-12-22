@@ -1,4 +1,4 @@
-import { expect, Page } from '@playwright/test';
+import { expect, Page, Request, Route } from '@playwright/test';
 
 /** Turbo legt eine Kopie des <body> ab und setzt sie bei «Zurück» wieder ein. */
 export async function turboRestore(page: Page): Promise<void> {
@@ -18,14 +18,18 @@ export async function expectAbortOnTurbo(
   url: string | RegExp,
   load: () => Promise<unknown>,
 ): Promise<void> {
-  await page.route(url, () => undefined, { times: 1 });
+  // Das Element kann von sich aus gerade neu laden; eine Anfrage löst dann die andere ab.
+  const pending = new Set<Request>();
+  const hold = (route: Route): void => void pending.add(route.request());
+  const failed = (request: Request): void => void pending.delete(request);
+  page.on('requestfailed', failed);
+  await page.route(url, hold);
   const started = page.waitForRequest(url);
   await load();
-  const request = await started;
-  const aborted = page.waitForEvent('requestfailed', {
-    predicate: (r) => r === request,
-    timeout: 5000,
-  });
+  await started;
+  await expect.poll(() => pending.size).toBe(1);
+  await page.unroute(url, hold); // Was das neue Element lädt, kommt an.
   await turboRestore(page);
-  expect((await aborted).failure()?.errorText).toContain('ERR_ABORTED');
+  await expect.poll(() => pending.size).toBe(0);
+  page.off('requestfailed', failed);
 }

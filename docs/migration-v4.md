@@ -483,8 +483,8 @@ gelten eigenes CSS, eigene Tests und Server-Rendering ebenso. Dazu:
   entfallen; `data-workflow`, `data-version` und `data-template` bleiben.
 - **Trusted Types:** TipTap kommt dazu, und beide Bundles laden auf derselben Seite:
   `trusted-types angular lit-html dompurify wrkflw-html ProseMirrorClipboard 'allow-duplicates'`. Das
-  gilt auch für den Editor; die Instanzen allein brauchen davon nur `angular lit-html`. Datenquellen und
-  Veröffentlichungen sind nicht geprüft.
+  gilt auch für den Editor; die Instanzen und Veröffentlichungen allein brauchen davon nur
+  `angular lit-html`. Die Datenquellen sind nicht geprüft.
 
   Das kostet Schutz: Mit `'allow-duplicates'` kann jedes Skript der Seite eine weitere Policy unter einem
   erlaubten Namen anlegen, die Namensliste hält dann kaum noch etwas auf. `wrkflw-html` und
@@ -541,6 +541,17 @@ Server-Rendering. `?status=…` in der Adresse bleibt. Dazu:
   stehen dort mit «Erneut versuchen».
 - **Anzeige:** Daten folgen der Einstellung `locale` und nennen immer das Jahr. Schmal steht jede Zeile als
   Block mit Beschriftung da, statt seitlich zu scrollen.
+
+Für die **Veröffentlichungen** (`<wf-publications>`) gilt dasselbe für CSS, Tests, Rückfragen und
+Server-Rendering. `?name=…` in der Adresse, `hasUnsavedChanges()` und `save()` bleiben. Dazu:
+
+- **Eigenes CSS:** Die Klassen `.wf-g12` und `.wf-ds` am Host-Element und `.wf-ds__*` darin entfallen.
+  Stattdessen Tokens `--wfb-*` oder `wf-publication-manager::part(…)`.
+- **Eigene Tests:** `data-testid="pub-…"` entfällt. Neu sind `data-publication`, `data-new`, `data-save`,
+  `data-delete`, `data-copy`, `data-input`, `data-writes`, `data-example` und `data-unavailable`.
+- **Meldungen:** «Adresse kopiert.» steht im Element statt als Meldung am Rand (`WfToastService`).
+- **Wechsel der Adresse** bei offenen Änderungen, etwa mit «Zurück», fragt jetzt nach.
+- **Texte:** neu `publications.newTitle`; eigene vollständige Kataloge ergänzen ihn.
 
 Neu für **Freigaben**, ohne Folgen für bestehende Hosts: `workflowApprovalRoutes`, `<wf-my-approvals>`,
 `<wf-approval-detail>`, `WorkflowApi.approvals` und die Einstellungen `fileUrl` und `fileOrigins`

@@ -2,6 +2,7 @@ import type {
   ActionInfo,
   ApiEndpointInfo,
   ApiErrorBody,
+  Capabilities,
   CurrentStep,
   DefinitionSummary,
   DefinitionVersion,
@@ -10,6 +11,8 @@ import type {
   InstanceStatus,
   JsonObject,
   ModelInfo,
+  Publication,
+  PublicationInput,
   SavedDefinition,
   SaveDefinitionRequest,
   Template,
@@ -115,9 +118,32 @@ export interface WfInstancesApi extends Pick<WfOverviewApi, 'definitions'> {
   cancelInstance(id: string): Promise<unknown>;
 }
 
+/** Was die Veröffentlichungen brauchen; Antworten wie in `docs/openapi.yaml`. */
+export interface WfPublicationsApi extends Pick<
+  WfTemplatesApi,
+  'definitions' | 'definitionVersion'
+> {
+  /** Welche Teile die Host-App eingeschaltet hat. */
+  capabilities(signal: AbortSignal): Promise<Capabilities>;
+  publications(signal: AbortSignal): Promise<{ readonly publications: readonly Publication[] }>;
+  publication(name: string, signal: AbortSignal): Promise<Publication>;
+  /** 409 `exists`, wenn es den Namen schon gibt. */
+  createPublication(publication: PublicationInput): Promise<Publication>;
+  /** Der Name bleibt fest. */
+  updatePublication(name: string, publication: PublicationInput): Promise<Publication>;
+  deletePublication(name: string): Promise<unknown>;
+}
+
 /** Zugang zur API für alle Elemente. */
 export interface WfElementsApi
-  extends WfRunnerApi, WfApprovalApi, WfOverviewApi, WfTemplatesApi, WfEditorApi, WfInstancesApi {}
+  extends
+    WfRunnerApi,
+    WfApprovalApi,
+    WfOverviewApi,
+    WfTemplatesApi,
+    WfEditorApi,
+    WfInstancesApi,
+    WfPublicationsApi {}
 
 /**
  * Ein Fehler der Engine-API (ADR 11). `code` ist `network`, wenn der Server nicht
@@ -189,10 +215,11 @@ export function fetchApi(
   const base = apiBase.trim().replace(/\/+$/, '');
 
   async function send<T>(
-    method: 'GET' | 'POST' | 'DELETE',
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     url: string,
     init: { body?: JsonObject; headers?: Record<string, string>; signal?: AbortSignal } = {},
   ): Promise<T> {
+    const hasBody = method === 'POST' || method === 'PUT';
     const own = (await config.headers?.()) ?? {};
     let response: Response;
     try {
@@ -200,14 +227,14 @@ export function fetchApi(
         method,
         headers: {
           Accept: 'application/json',
-          ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}),
+          ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
           ...own,
           ...init.headers,
         },
         credentials: config.credentials ?? 'same-origin',
         // Eine Umleitung trüge die Header des Hosts sonst an eine andere Adresse.
         redirect: 'manual',
-        ...(method === 'POST' ? { body: JSON.stringify(init.body ?? {}) } : {}),
+        ...(hasBody ? { body: JSON.stringify(init.body ?? {}) } : {}),
         ...(init.signal ? { signal: init.signal } : {}),
       });
     } catch (error) {
@@ -262,5 +289,12 @@ export function fetchApi(
       ),
     instanceHistory: (id, signal) => send('GET', path('instances', id, 'history'), { signal }),
     cancelInstance: (id) => send('POST', path('instances', id, 'cancel')),
+    capabilities: (signal) => send('GET', '/capabilities', { signal }),
+    publications: (signal) => send('GET', '/publications', { signal }),
+    publication: (name, signal) => send('GET', path('publications', name), { signal }),
+    createPublication: (body) => send('POST', '/publications', { body: { ...body } }),
+    updatePublication: (name, body) =>
+      send('PUT', path('publications', name), { body: { ...body } }),
+    deletePublication: (name) => send('DELETE', path('publications', name)),
   };
 }
