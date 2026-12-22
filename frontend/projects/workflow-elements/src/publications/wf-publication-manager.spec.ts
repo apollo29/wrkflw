@@ -320,6 +320,17 @@ describe('<wf-publication-manager>', () => {
     expect($('[data-writes]')).not.toBeNull();
   });
 
+  it('zeigt nach einem Wechsel der API nichts mehr von der vorigen', async () => {
+    const api = fakeApi();
+    await mount(api, 'anmeldung');
+    api.capabilities.mockRejectedValue(new WfApiError(403, 'forbidden'));
+    el.setAttribute('api-base', '/andere');
+    await settle();
+    expect(text($('[role=alert]'))).toContain('Dafür fehlt das Recht.');
+    expect($('[data-publication]')).toBeNull();
+    expect($('form')).toBeNull();
+  });
+
   it('löscht nach der Rückfrage', async () => {
     const api = fakeApi();
     await mount(api, 'anmeldung');

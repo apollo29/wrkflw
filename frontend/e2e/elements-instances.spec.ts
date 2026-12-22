@@ -149,6 +149,21 @@ test.describe('Durchläufe ohne Framework', () => {
         await history(page, 'i-1').click();
         await expect(page.locator('.history li')).toHaveCount(2);
         await expectFits(page, 'wf-instances');
+        // Schmal ein Block je Zeile mit Beschriftung, breit eine Tabelle mit Kopfzeile.
+        const table = width === 1280;
+        await expect(page.locator('thead')).toBeVisible({ visible: table });
+        await expect(page.locator('.col').first()).toBeVisible({ visible: !table });
+        // ID und Fehlertext stehen auf eigener Zeile, bündig mit dem Wert darüber.
+        const row = page.locator('[data-instance="i-1"]');
+        for (const [above, below] of [
+          ['[part=name]', '[part=hint]'],
+          ['[part=pill]', '[part=error]'],
+        ]) {
+          const a = (await row.locator(above).first().boundingBox())!;
+          const b = (await row.locator(below).first().boundingBox())!;
+          expect(b.y).toBeGreaterThanOrEqual(a.y + a.height - 1);
+          expect(Math.abs(b.x - a.x)).toBeLessThan(2);
+        }
         expect(await violations(page)).toEqual([]);
 
         // Fehler und offene Rückfrage.

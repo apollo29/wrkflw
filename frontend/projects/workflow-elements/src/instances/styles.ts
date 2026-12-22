@@ -114,8 +114,8 @@ export const instancesStyles = css`
   td {
     border-block-start: 1px solid var(--wfb-border, ButtonBorder);
   }
-  td > .hint,
-  td > .error {
+  .labelled .hint,
+  .labelled .error {
     display: block;
   }
   .col {

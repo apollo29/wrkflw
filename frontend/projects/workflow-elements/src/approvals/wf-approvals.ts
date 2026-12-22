@@ -77,6 +77,12 @@ export class WfApprovals extends WfElement {
     this.requestUpdate();
   }
 
+  protected override forget(): void {
+    this.#list = null;
+    this.#offset = 0;
+    this.#open = null;
+  }
+
   protected override start(): void {
     this.stop();
     this.#error = null;

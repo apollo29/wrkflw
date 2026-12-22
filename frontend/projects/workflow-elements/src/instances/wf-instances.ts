@@ -88,7 +88,7 @@ export class WfInstances extends WfElement {
   /** Farbe je `ablauf|schritt`. */
   #colors: ReadonlyMap<string, string> = new Map();
   #loadError: { readonly text: string; readonly append: boolean } | null = null;
-  #cancelError: { readonly text: string; readonly id: string } | null = null;
+  #cancelError: { readonly text: string; readonly retry: string | null } | null = null;
   #notice: string | null = null;
   readonly #cancelling = new Set<string>();
 
@@ -108,11 +108,20 @@ export class WfInstances extends WfElement {
 
   /** Holt die Liste neu, ab dem Anfang; ein offener Verlauf bleibt offen. */
   async refresh(): Promise<void> {
+    this.#cancelError = null;
     void this.#loadColors();
     await this.#loadPage(false);
   }
 
   // ------------------------------------------------------------ Lebenszyklus
+
+  protected override forget(): void {
+    this.#list = null;
+    this.#hasMore = false;
+    this.#counts = null;
+    this.#open = null;
+    this.#colors = new Map();
+  }
 
   protected override start(): void {
     this.stop();
@@ -305,7 +314,11 @@ export class WfInstances extends WfElement {
       if (error === null) {
         this.#notice = this.t('instances.cancelled');
       } else {
-        this.#cancelError = { text: this.errorText(error), id };
+        // Bei 409 ist der Durchlauf schon beendet; nochmals abbrechen hilft nicht.
+        this.#cancelError = {
+          text: this.errorText(error),
+          retry: error.status === 409 ? null : id,
+        };
       }
       this.requestUpdate();
     }
@@ -325,9 +338,13 @@ export class WfInstances extends WfElement {
     const loading = this.#load !== null;
     const loadError = this.#loadError;
     const cancelError = this.#cancelError;
+    const retry = cancelError?.retry ?? null;
     return html`
       ${this.renderBanner(loadError?.text ?? null, () => this.#loadPage(loadError?.append ?? false))}
-      ${this.renderBanner(cancelError?.text ?? null, () => this.#cancel(cancelError?.id ?? ''))}
+      ${this.renderBanner(
+        cancelError?.text ?? null,
+        retry === null ? null : () => this.#cancel(retry),
+      )}
       ${this.#notice === null ? nothing : html`<p part="notice" role="status">${this.#notice}</p>`}
       <section
         class="card"

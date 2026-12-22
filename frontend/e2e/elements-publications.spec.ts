@@ -169,6 +169,13 @@ test.describe('Veröffentlichungen ohne Framework', () => {
         await serve(page, LONG_NAME, theme);
         await expect(page.locator('[data-writes]')).toBeVisible();
         await expectFits(page, MANAGER);
+        // Schmal steht das Formular unter der Liste und hat eine Spalte, sonst daneben.
+        const x = async (selector: string) => (await page.locator(selector).boundingBox())!.x;
+        const beside = width === 1280;
+        expect((await x('form')) > (await x('[data-new]')) + 50).toBe(beside);
+        expect((await x('#publication-workflow')) > (await x('#publication-name')) + 50).toBe(
+          beside,
+        );
         expect(await violations(page)).toEqual([]);
 
         // Fehler am Feld und offene Rückfrage.

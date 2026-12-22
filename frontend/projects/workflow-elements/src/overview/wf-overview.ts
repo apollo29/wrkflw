@@ -93,6 +93,12 @@ export class WfOverview extends WfElement {
     this.requestUpdate();
   }
 
+  protected override forget(): void {
+    this.#all = null;
+    this.#open.clear();
+    this.#notice = null;
+  }
+
   protected override start(): void {
     this.stop();
     this.#error = null;
