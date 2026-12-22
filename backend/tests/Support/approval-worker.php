@@ -7,13 +7,14 @@ declare(strict_types=1);
  * ein anderer Prozess, je Freigabe zu einem gemeinsamen Zeitpunkt, und gibt je Freigabe das
  * Ergebnis (`ok` oder den Namen der Ausnahme) als JSON aus.
  *
- * Aufruf: php approval-worker.php <approve|reject|cancel|event|submit|forget|erase|back|continue|advance>[-im-host][-ohne-freigaben] <Person> <Startzeitpunkt (microtime)> <id,id,…>
- * Ausser bei `approve` und `reject` sind es IDs von Durchläufen. `submit` reicht als diese Person ein, `forget` entfernt sie. `erase` leert das Subjekt des Durchlaufs. Statt der Person steht bei `event` das
+ * Aufruf: php approval-worker.php <approve|reject|cancel|event|submit|forget|erase|move|back|continue|advance>[-im-host][-ohne-freigaben] <Person> <Startzeitpunkt (microtime)> <id,id,…>
+ * Ausser bei `approve` und `reject` sind es IDs von Durchläufen. `submit` reicht als diese Person ein, `forget` entfernt sie. `erase` leert das Subjekt des Durchlaufs, `move` hängt es um und setzt dabei die Person vor seine ID. Statt der Person steht bei `event` das
  * Ereignis und bei `back` der Schlüssel; `back` nennt Durchlauf und Schritt, an dem es weitergeht.
  * Mit `-im-host` ruft der Prozess die Engine in einer eigenen Transaktion auf, wie es ein Host tun darf.
  * Verbindung aus WF_DB_DSN / WF_DB_USER / WF_DB_PASS; mit WF_TEST_SEALED=1 verschlüsselt die Ablage (ADR 22), mit WF_TEST_SLOW dauert jede Mail so viele Millisekunden.
  */
 
+use WorkflowEngine\Instance\SubjectMover;
 use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Persistence\DatabaseConnection;
 use WorkflowEngine\Privacy\ActorEraser;
@@ -59,6 +60,13 @@ $erase = static function (string $id) use ($harness): WorkflowInstance {
     return $instance;
 };
 
+$move = static function (string $id) use ($harness, $person): WorkflowInstance {
+    $instance = $harness->workflows->findInstance($id) ?? throw new LogicException('Durchlauf fehlt.');
+    (new SubjectMover($harness->workflows))->move($instance->subjectType, (string) $instance->subjectId, $instance->subjectType, $person . $instance->subjectId);
+
+    return $instance;
+};
+
 $out = [];
 foreach ($ids as $index => $id) {
     while (microtime(true) < $start + $index * 0.02) {
@@ -73,6 +81,7 @@ foreach ($ids as $index => $id) {
             'submit' => $engine->handleEvent($id, 'weiter', [], null, new Actor($person, $person)),
             'forget' => $forget($id),
             'erase' => $erase($id),
+            'move' => $move($id),
             'cancel' => $engine->cancel($id),
             'continue' => $engine->continueStart($id),
             'advance' => $advance($claimed[$index] ?? throw new LogicException('Durchlauf fehlt.')),

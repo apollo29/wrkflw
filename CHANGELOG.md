@@ -43,6 +43,9 @@ Wird 4.1.0.
 - **Alle Inhalte eines Subjekts löschen (#104, ADR 23):** `SubjectEraser::erase()`, in Laravel `wrkflw:erase-subject`, leert alle
   Durchläufe zu einem Subjekt und bricht laufende ab, auch in einer Transaktion der App. Eigene Ablagen brauchen dafür
   `SubjectEraserInterface`, `SubjectInstancesInterface` und `SubjectApprovalsInterface`. Einzelheiten: [`docs/betrieb.md`](docs/betrieb.md).
+- **Durchläufe auf ein anderes Subjekt umhängen (#105, ADR 24):** `SubjectMover::move()`, in Laravel `wrkflw:move-subject`,
+  etwa wenn die App doppelte Datensätze zusammenführt. Laufende gehen normal weiter. Eigene Ablagen brauchen dafür
+  `SubjectMoverInterface`. Einzelheiten: [`docs/betrieb.md`](docs/betrieb.md).
 
 ### Geändert
 

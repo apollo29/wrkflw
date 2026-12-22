@@ -553,6 +553,15 @@ php artisan wrkflw:erase-subject person 17 --related                # nur IDs ve
 Im Code: `app(\WorkflowEngine\Privacy\SubjectEraser::class)->erase('person', '17', 'Löschbegehren')`, auch in einer
 Transaktion der App. Was gelöscht wird und was bleibt: [Daten und Betrieb](betrieb.md#alle-inhalte-eines-subjekts-löschen).
 
+## Durchläufe auf ein anderes Subjekt umhängen
+
+```bash
+php artisan wrkflw:move-subject person 17 person 42   # alter Typ und alte ID, dann neuer Typ und neue ID
+```
+
+Im Code: `app(\WorkflowEngine\Instance\SubjectMover::class)->move('person', '17', 'person', '42')`, auch in einer Transaktion
+der App. Was die App selbst umhängt: [Daten und Betrieb](betrieb.md#durchläufe-auf-ein-anderes-subjekt-umhängen).
+
 ## Bisher selbst verdrahtet?
 
 Mit der Anmeldung kommen Migrationen, Scheduler und die Routen unter `/wrkflw/api` dazu. Entweder umstellen: gleiches Präfix setzen, eigene
