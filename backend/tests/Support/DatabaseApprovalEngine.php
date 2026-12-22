@@ -10,6 +10,7 @@ use WorkflowEngine\Action\SubWorkflowAction;
 use WorkflowEngine\Approval\ApprovalGate;
 use WorkflowEngine\Contracts\ActionInterface;
 use WorkflowEngine\Contracts\ActionResult;
+use WorkflowEngine\Contracts\ApprovalListenerInterface;
 use WorkflowEngine\Definition\Step;
 use WorkflowEngine\Engine\PlaceholderRenderer;
 use WorkflowEngine\Engine\SymfonyExpressionEvaluator;
@@ -32,7 +33,10 @@ final readonly class DatabaseApprovalEngine
 
     public FrozenClock $clock;
 
-    public function __construct(Connection $db, bool $withApprovals = true)
+    /**
+     * @param (\Closure(): void)|null $duringAction läuft in jeder Aktion `send_email`
+     */
+    public function __construct(Connection $db, bool $withApprovals = true, ?\Closure $duringAction = null, ?ApprovalListenerInterface $listener = null)
     {
         $this->clock = new FrozenClock('2026-10-31 09:00:00');
         $this->workflows = new DatabaseWorkflowRepository($db, $this->clock);
@@ -40,9 +44,18 @@ final readonly class DatabaseApprovalEngine
         $this->audit = new DatabaseDataSourceStore($db, $this->clock);
         $approvers = new FakeApprovers(['lea' => ['leitung'], 'leo' => ['leitung'], 'fin' => ['finanzen']]);
         $actions = new ActionRegistry();
-        $actions->register('send_email', new class () implements ActionInterface {
+        $actions->register('send_email', new readonly class ($duringAction) implements ActionInterface {
+            /** @param (\Closure(): void)|null $during */
+            public function __construct(private ?\Closure $during)
+            {
+            }
+
             public function execute(WorkflowInstance $instance, Step $step): ActionResult
             {
+                if ($this->during !== null) {
+                    ($this->during)();
+                }
+
                 return ActionResult::of();
             }
         });
@@ -54,7 +67,7 @@ final readonly class DatabaseApprovalEngine
             $actions,
             new SymfonyExpressionEvaluator($this->clock),
             $this->clock,
-            approvals: $withApprovals ? new ApprovalGate($this->approvals, $approvers, $this->audit) : null,
+            approvals: $withApprovals ? new ApprovalGate($this->approvals, $approvers, $this->audit, $listener) : null,
         );
     }
 

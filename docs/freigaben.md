@@ -132,6 +132,8 @@ final class LaravelApprovers implements ApproverResolverInterface
 - Als eingereicht gilt, was über ein Ereignis kommt. Wer Werte nur beim Start mitgibt
   (`context`), zählt nicht als Einreicher und darf freigeben, wenn jemand anders das Formular
   absendet.
+- Entfernt der Host eine Person ([ADR 21](adr/0021-person-entfernen.md)), steht an ihren Freigaben ein Pseudonym
+  (`erased:…`), das auch `isSamePerson()` bekommt. Mit einem neuen Konto erkennt die Engine sie nicht wieder.
 - Ob es eine Rolle gibt, kann die Engine nicht wissen. Eine eigene `StepRuleInterface` kann
   das beim Speichern der Definition prüfen.
 

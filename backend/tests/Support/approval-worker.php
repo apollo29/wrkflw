@@ -7,8 +7,8 @@ declare(strict_types=1);
  * ein anderer Prozess, je Freigabe zu einem gemeinsamen Zeitpunkt, und gibt je Freigabe das
  * Ergebnis (`ok` oder den Namen der Ausnahme) als JSON aus.
  *
- * Aufruf: php approval-worker.php <approve|reject|cancel|event|back|continue|advance>[-im-host][-ohne-freigaben] <Person> <Startzeitpunkt (microtime)> <id,id,…>
- * Ausser bei `approve` und `reject` sind es IDs von Durchläufen. Statt der Person steht bei `event` das
+ * Aufruf: php approval-worker.php <approve|reject|cancel|event|submit|forget|back|continue|advance>[-im-host][-ohne-freigaben] <Person> <Startzeitpunkt (microtime)> <id,id,…>
+ * Ausser bei `approve` und `reject` sind es IDs von Durchläufen. `submit` reicht als diese Person ein, `forget` entfernt sie. Statt der Person steht bei `event` das
  * Ereignis und bei `back` der Schlüssel; `back` nennt Durchlauf und Schritt, an dem es weitergeht.
  * Mit `-im-host` ruft der Prozess die Engine in einer eigenen Transaktion auf, wie es ein Host tun darf.
  * Verbindung aus WF_DB_DSN / WF_DB_USER / WF_DB_PASS.
@@ -16,6 +16,7 @@ declare(strict_types=1);
 
 use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Persistence\DatabaseConnection;
+use WorkflowEngine\Privacy\ActorEraser;
 use WorkflowEngine\Rest\Actor;
 use WorkflowEngine\Tests\Support\DatabaseApprovalEngine;
 
@@ -42,6 +43,12 @@ $advance = static function (WorkflowInstance $instance) use ($engine): WorkflowI
     return $instance;
 };
 
+$forget = static function (string $id) use ($harness, $person): WorkflowInstance {
+    (new ActorEraser($harness->workflows, $harness->approvals, $harness->audit))->forget($person);
+
+    return $harness->workflows->findInstance($id) ?? throw new LogicException('Durchlauf fehlt.');
+};
+
 $out = [];
 foreach ($ids as $index => $id) {
     while (microtime(true) < $start + $index * 0.02) {
@@ -53,6 +60,8 @@ foreach ($ids as $index => $id) {
             'reject' => $engine->reject((int) $id, new Actor($person, $person)),
             'back' => $engine->goBack($id, $person),
             'event' => $engine->handleEvent($id, $person),
+            'submit' => $engine->handleEvent($id, 'weiter', [], null, new Actor($person, $person)),
+            'forget' => $forget($id),
             'cancel' => $engine->cancel($id),
             'continue' => $engine->continueStart($id),
             'advance' => $advance($claimed[$index] ?? throw new LogicException('Durchlauf fehlt.')),

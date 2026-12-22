@@ -85,6 +85,7 @@ Sie lässt nur die startende Person an den Durchlauf. Eine eigene Regel brauchen
 - **Start durch eigenen Code, Trigger oder einen Ablauf, der nicht wartet:** Der Durchlauf gehört niemandem.
   Eigener Code nennt die Person beim Start. Ein Unter-Ablauf, auf den der Ablauf wartet, zählt zum obersten.
 - **Durchläufe aus 3.x:** Wer sie gestartet hat, ist nicht bekannt.
+- **Gelöschte Personen:** Ihre Durchläufe gehören niemandem mehr ([Personen löschen](#personen-löschen)).
 - **Verwaltung:** Sie sieht Liste, Verlauf und Angaben ohne heikle Werte, aber kein fremdes offenes Formular.
 - **Öffentliche Links:** Die API verlangt eine Anmeldung. Ein Formular ohne Anmeldung baut die App als eigene
   Route mit [`StepForms`](formulare-ohne-javascript.md).
@@ -276,6 +277,44 @@ $this->app->scoped(SecretStoreInterface::class, fn () => new SodiumSecretStore(c
 ```
 
 `SodiumSecretStore::fromEnvironment()` taugt hier nicht: Mit `config:cache` liest Laravel `.env` nicht mehr.
+
+## Personen löschen
+
+Die Engine speichert, wer einen Durchlauf gestartet, etwas eingereicht oder entschieden hat. Löscht oder
+anonymisiert die App ein Konto, entfernt sie die Person auch hier ([ADR 21](adr/0021-person-entfernen.md)):
+
+```bash
+php artisan wrkflw:forget user:7                    # ID wie in `actor`, bei UserActor `user:` und der Schlüssel
+php artisan wrkflw:forget user:7 --clear-comments   # auch ihre Kommentare an Freigaben leeren
+```
+
+```php
+$report = app(\WorkflowEngine\Privacy\ActorEraser::class)->forget('user:7');   // Anzahl je Ort
+```
+
+1. **Zuerst das Konto sperren.** Ein Absenden, das gerade läuft, kann die ID sonst neu eintragen. Im Zweifel den
+   Aufruf nach ein paar Minuten wiederholen; er findet dann nur noch Neues.
+2. **Aufbewahrungspflicht beachten.** Auch an getroffenen Freigaben steht danach «Gelöschte Person». Wer den
+   Namen als Nachweis braucht, ruft `forget` erst nach Ablauf der Frist auf.
+3. **Über Kommentare sofort entscheiden.** Später lässt sich nicht mehr sagen, welche von dieser Person waren.
+   Der Bericht nennt ihre Anzahl.
+
+Wo die Person stand:
+
+| Ort | Danach |
+| --- | --- |
+| `wf_instance`, Kontext `__startedBy` | entfällt: Der Durchlauf gehört niemandem und ist ohne eigene Regel gesperrt |
+| `wf_instance`, Kontext `__submittedBy` | Pseudonym `erased:…` |
+| `wf_approval` und `wf_audit`, ID und Name | Pseudonym und «Gelöschte Person» |
+| `wf_history`, ID bei Entscheiden | Pseudonym |
+
+**Das muss die App selbst entfernen**, denn nur sie kennt die Bedeutung: Eingaben in Formularen, den Bezug
+(`subjectId`), Namen in Kommentaren und Fehlermeldungen, weitere IDs derselben Person (je ID ein Aufruf), wartende
+und gescheiterte Mails in der Queue. Mandanten brauchen je einen Aufruf mit `--prefix` oder `--connection`.
+
+Bei vielen Durchläufen den Aufruf in einen Job legen und nicht in eine Transaktion der App: Sie hielte alle
+Sperren bis zum Commit. Ersetzt die App eine Ablage durch eine eigene, muss diese `ActorEraserInterface`
+erfüllen; sonst bricht der Aufruf ab, bevor sich etwas ändert.
 
 ## Bisher selbst verdrahtet?
 
