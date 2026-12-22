@@ -38,8 +38,7 @@ Verhalten, das sich ändert:
 - `wf_instance.updated_at` wird von der Engine gesetzt statt von der Datenbank
   (`ON UPDATE` entfällt); die Lease für hängende Durchläufe beruht darauf.
 
-Hinweis: Die Migrationen nutzen `ADD COLUMN IF NOT EXISTS` / `ADD INDEX IF NOT EXISTS`
-und setzen deshalb MariaDB ≥ 10.6 voraus (wie die 2.x-Migrationen).
+Hinweis: Die Migrationen laufen unter MariaDB ≥ 10.6 und MySQL 8 (MySQL ab 3.7.0).
 
 ## 2. Hintergrundlauf
 
@@ -164,8 +163,8 @@ Das Paket liegt in GitHub Packages:
 
 ## 7. Coach-Admin Schritt für Schritt
 
-1. **Engine:** Den Subtree `packages/wrkflw/` auf den Tag `v3.1.0` ziehen
-   (`git subtree pull --prefix packages/wrkflw https://github.com/apollo29/wrkflw v3.1.0 --squash`).
+1. **Engine:** Den Subtree `packages/wrkflw/` auf den Tag `v3.7.0` ziehen
+   (`git subtree pull --prefix packages/wrkflw https://github.com/apollo29/wrkflw v3.7.0 --squash`).
 2. **Schlüssel:** `WF_SECRET_KEY` in der Umgebung setzen (Kapitel 4). Ohne Schlüssel
    starten die Datenquellen nicht; der Rest läuft.
 3. **Datenbank:** Sicherung ziehen, dann `php packages/wrkflw/backend/bin/migrate.php`
@@ -186,7 +185,7 @@ Das Paket liegt in GitHub Packages:
    - Vorlage für beides: `backend/demo/services.php`.
 6. **Cron:** unverändert jede Minute `bin/run-workflows.php` (Kapitel 2); er weckt Timer
    und prüft nun auch die Trigger der Datenquellen.
-7. **Client:** Paket `@apollo29/workflow-client@3.1.0` installieren und einbinden
+7. **Client:** Paket `@apollo29/workflow-client@3.7.0` installieren und einbinden
    (Kapitel 6).
    - Die Admin-Seite wird zu einer Route mit `workflowAdminRoutes`.
    - Den Runner auf `<wf-workflow-runner>` umstellen.

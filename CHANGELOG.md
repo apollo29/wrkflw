@@ -9,7 +9,39 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 
 ## [Unreleased]
 
-Symfony 8 / Laravel 13 (#41).
+## [3.7.0] – 2026-12-22
+
+Zwei Sicherheitskorrekturen, Symfony 8 / Laravel 13 (#41) und Migrationen unter MySQL 8.
+Keine Änderung an Ports oder an der Form der HTTP-API.
+
+### Sicherheit
+
+Beide Fehler stecken in allen Versionen von 3.0.0 bis 3.6.0. **Engine und Client aktualisieren**,
+jede Korrektur steckt nur in einem der beiden Pakete.
+
+- **Client, HTML-Editor, Baustein «Button» (#63):** Eine gespeicherte oder eingefügte Adresse mit
+  `javascript:` lief beim Klick im Editor in der Seite der Host-App, wenn deren
+  Content-Security-Policy es zuliess oder keine da war. Solche Adressen werden jetzt zu `#`.
+  Erlaubt sind `http:`, `https:`, `mailto:`, `tel:`, `sms:`, relative Adressen und Platzhalter.
+  - **Betroffen:** Host-Apps mit dem Vorlagen-Editor des Clients, deren Vorlagen mehrere Personen
+    bearbeiten oder fremdes HTML übernehmen.
+  - **Vor dem Update prüfen:** Auch `ftp:`, `callto:`, `webcal:` und `host:port` ohne `https://`
+    werden in Buttons zu `#`, sobald eine Vorlage gespeichert wird. Gespeicherte Vorlagen ändert
+    das Update selbst nicht. Verdächtige Vorlagen findet diese grobe Suche (ohne verschleierte
+    Schreibweisen):
+
+    ```sql
+    SELECT id, name FROM wf_template WHERE LOWER(body) LIKE '%javascript:%';
+    ```
+
+- **`api/index.php`, Zugriff (#75):** War der Resolver aus der Bootstrap-Datei ungültig (etwa ein
+  Klassenname oder `null`), galt still `WF_API_KEY` oder `WF_API_OPEN`; mit `WF_API_OPEN=1` war
+  die API ohne Anmeldung offen. Jetzt antwortet jede Anfrage mit 500 `configuration`.
+  - **Betroffen:** nur Host-Apps, die `backend/api/index.php` als Einstieg nutzen und dort ein
+    Array zurückgeben. Wer `ApiFactory::create()` oder `mount()` selbst aufruft, ist nicht betroffen.
+  - **Vor dem Update prüfen:** Gibt die Bootstrap-Datei ein Array zurück, muss es genau
+    `[ApiServices, AccessResolver]` sein. Wer `[$services]` oder `[$services, null]` zurückgibt
+    und sich auf den Rückfall verlässt, gibt künftig nur `$services` zurück.
 
 ### Neu
 
@@ -17,42 +49,59 @@ Symfony 8 / Laravel 13 (#41).
   `^7.4 || ^8.0` geöffnet; die Engine lässt sich damit in Laravel-13-Apps (Symfony 8)
   installieren. Die Sandbox des `SymfonyExpressionEvaluator` (keine eingebauten Funktionen,
   kein `constant()`) ist unverändert und wird jetzt auch durch `check()` abgesichert.
-- **CI:** Backend-Matrix PHP 8.4/8.5 × Symfony 7.4 (`--prefer-lowest`) / 8.x (aktuell).
-- **CI:** Job «Laravel 13» (Scope `full`): frisches `laravel/laravel ^13`, Engine per
-  path-Repository, Smoke-Test.
-- **CI, Budget (#49):** Scope-Entscheid je Ereignis (`docs`/`fast`/`full`/`packages`/`skip`,
-  `tools/ci-scope.sh` mit Test `tests/ci-scope-test.sh`), einziger Pflicht-Check «CI passed»,
-  `concurrency`, `timeout-minutes`, kurze Artefakt-Aufbewahrung, nächtlicher Lauf, Trigger
-  auch für `v3`/`v*`-Branches. Lokale Prüfung: `tools/check-local.sh`;
-  Branch-Schutz-Empfehlung in `docs/branch-protection.md`.
 
 ### Behoben
 
-- **`api/index.php`, Zugriff:** Gibt die Bootstrap-Datei ein Array zurück, muss es genau
-  `[ApiServices, AccessResolver]` sein, sonst antwortet jede Anfrage mit 500 `configuration`. Bisher galt
-  bei einem ungültigen Resolver still `WF_API_KEY` oder `WF_API_OPEN`, mit `WF_API_OPEN=1` war die API
-  also ohne Anmeldung offen. **Vor dem Update prüfen:** Wer `[$services]` oder `[$services, null]`
-  zurückgibt und sich auf den Rückfall verlässt, gibt künftig nur `$services` zurück.
-- **Client, HTML-Editor, Baustein «Button»:** Eine gespeicherte oder eingefügte Adresse mit
-  `javascript:` wird zu `#`; bisher lief sie beim Klick im Editor, wenn die
-  Content-Security-Policy der Host-App es zuliess. Erlaubt sind `http:`, `https:`, `mailto:`,
-  `tel:`, `sms:`, relative Adressen und Platzhalter; auch `ftp:`, `callto:`, `webcal:` und
-  `host:port` ohne `https://` werden zu `#`. Ein Button bleibt beim nächsten Öffnen ein Button
-  statt eines einfachen Links.
-- **Client, HTML-Editor, Baustein «2 Spalten»:** Bleibt beim nächsten Öffnen zweispaltig, statt
-  zur gewöhnlichen Tabelle mit Rahmen zu werden.
+- **Client, HTML-Editor:** Ein Button bleibt beim nächsten Öffnen ein Button statt eines
+  einfachen Links, der Baustein «2 Spalten» bleibt zweispaltig, statt zur Tabelle mit Rahmen zu
+  werden. Bereits umgewandelte Vorlagen stellt das nicht wieder her.
 - **Migrationen laufen auch unter MySQL 8.** `001_wf_template_type.sql`,
   `002_wf_definition_status.sql` und `3.0.0-001-v3.sql` nutzten `ADD COLUMN IF NOT EXISTS`
   bzw. `ADD INDEX IF NOT EXISTS`, das nur MariaDB kennt (MySQL 8.4: SQLSTATE 42000/1064). Die
   SQL-Dateien enthalten nun einfaches `ADD COLUMN`/`ADD INDEX`; der `SchemaMigrator` prüft
   vorher über `information_schema`, ob Spalte bzw. Index schon da ist, und überspringt die
-  Anweisung dann. Wiederholbar bleiben sie damit wie bisher.
+  Anweisung dann. **Wer die SQL-Dateien von Hand einspielt**, muss vorhandene Spalten und
+  Indizes selbst auslassen; `php bin/migrate.php` erledigt das.
 
-### Geändert
+Von 3.6.0 her ist keine Migration nötig.
 
-- **CI:** Job `backend` läuft in der vollen Matrix zusätzlich gegen MySQL 8.4 (PHP 8.4,
-  Symfony 8); Service-Image per Matrix (`db`), `MARIADB_ROOT_PASSWORD` und `MYSQL_ROOT_PASSWORD` gesetzt, Warteschleife per PDO statt
-  `healthcheck.sh` (gibt es nur im MariaDB-Image).
+### Intern
+
+- CI: Matrix PHP 8.4/8.5 × Symfony 7.4/8 gegen MariaDB, dazu MySQL 8.4, Installationstest mit
+  Laravel 13, sparsamere Läufe (#49, `docs/branch-protection.md`, `tools/check-local.sh`).
+
+### Bekannte Fehler in 3.x, behoben in 4.0
+
+3.x sperrt einen Durchlauf nicht, während er bearbeitet wird. Die Korrekturen gibt es nur in 4.0.
+
+- **Verlorener Abbruch (#62):** `cancel()` meldet Erfolg, der Ablauf läuft aber weiter, wenn
+  gleichzeitig sein Unter-Ablauf endet oder abgebrochen wird oder gerade eine Aktion läuft.
+  Folgende automatische Schritte laufen dann samt Aktionen (etwa Mails) ab.
+  - **Vorbeugen:** Nur den obersten Eltern-Ablauf abbrechen (der Unter-Ablauf wird mit
+    abgebrochen), nie beide gleichzeitig, und möglichst erst, wenn keine Aktion und kein
+    Ereignis in Arbeit ist. Das verkleinert das Risiko, schliesst es aber nicht aus.
+  - **Erkennen:** Abgebrochene Durchläufe, die trotzdem einen anderen Status haben:
+
+    ```sql
+    SELECT DISTINCT i.id, i.status FROM wf_instance i
+      JOIN wf_history h ON h.instance_id = i.id AND h.kind = 'cancelled'
+     WHERE i.status <> 'cancelled';
+    ```
+
+  - **Danach:** Läuft oder wartet der Durchlauf noch, nochmals abbrechen. Ist er `completed` oder
+    `failed`, geht das nicht mehr; dann die ausgelösten Aktionen von Hand prüfen.
+- **Unter-Ablauf endet sehr früh (#66):** Beendet ihn ein zweiter Prozess, bevor der
+  Eltern-Ablauf auf ihn wartet, wartet dieser dauerhaft.
+  - **Erkennen** (ein Treffer, der nach einer Minute noch da ist):
+
+    ```sql
+    SELECT p.id AS eltern_id, c.id AS kind_id, c.status FROM wf_instance p
+      JOIN wf_instance c ON c.id = JSON_UNQUOTE(JSON_EXTRACT(p.context, '$.__awaitWorkflow'))
+     WHERE p.status = 'waiting_event' AND c.status IN ('completed', 'failed', 'cancelled');
+    ```
+
+  - **Umgehung:** Den Eltern-Ablauf abbrechen und neu starten. Das Ergebnis des Unter-Ablaufs
+    geht dabei nicht automatisch an den neuen Durchlauf, und frühere Aktionen laufen erneut.
 
 ## [3.6.0] – 2026-12-04
 
