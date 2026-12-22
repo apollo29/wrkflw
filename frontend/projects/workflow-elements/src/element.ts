@@ -33,6 +33,8 @@ export abstract class WfElement extends LitElement {
   /** Woher das Geladene stammt; `null`, solange es keinen Zugang gab. */
   #origin: { readonly api: unknown; readonly base: string | undefined } | null = null;
   #discarded = false;
+  /** {@link entered} vor dem Neustart; der vergisst Zugangsdaten schon beim Beenden. */
+  #hadInput = false;
 
   constructor() {
     super();
@@ -51,9 +53,14 @@ export abstract class WfElement extends LitElement {
     return false;
   }
 
+  /** Steht etwas im Element, das {@link forget} verwirft? Mehr als {@link dirty}: auch Zugangsdaten. */
+  protected get entered(): boolean {
+    return this.dirty;
+  }
+
   /**
    * Verwirft Geladenes und offene Eingaben: Sie gehören zu einer anderen API ({@link connect}) und dürfen
-   * nie an die neue gehen.
+   * nie an die neue gehen. Eine offene Rückfrage gilt ebenfalls nicht mehr.
    */
   protected forget(): void {}
 
@@ -87,7 +94,9 @@ export abstract class WfElement extends LitElement {
 
   protected override willUpdate(changed: PropertyValues): void {
     if (this.isConnected && this.restartsOn(changed)) {
+      this.#hadInput = this.entered;
       this.start();
+      this.#hadInput = false;
     }
   }
 
@@ -109,7 +118,7 @@ export abstract class WfElement extends LitElement {
     const before = this.#origin;
     this.#origin = { api, base };
     if (before !== null && (before.api !== api || before.base !== base)) {
-      this.#discarded ||= this.dirty;
+      this.#discarded ||= this.#hadInput || this.entered;
       this.forget();
       this.requestUpdate();
     }

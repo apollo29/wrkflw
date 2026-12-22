@@ -247,9 +247,12 @@ Ungespeicherte Änderungen schützt es wie `<wf-templates>`.
 <wf-source-manager api-base="/api/wrkflw" area="connections" source-id="kurs-api"></wf-source-manager>
 ```
 
-Datenquellen: Verbindungen zu fremden Diensten samt Test, Endpunkte für den Schritt «API-Aufruf», dazu
-Verwendung und Protokoll je Eintrag. Solange etwas einen Eintrag verwendet, ist Löschen gesperrt.
-Datenmodelle und Trigger folgen; bis dahin nennt die Verwendung Modelle ohne Link.
+Datenquellen: Verbindungen zu fremden Diensten samt Test, Datenmodelle darüber, Endpunkte für den Schritt
+«API-Aufruf» und Trigger, die Abläufe starten; dazu Verwendung und Protokoll je Eintrag. Solange etwas einen
+Eintrag verwendet, ist Löschen gesperrt, ebenso das Entfernen eines verwendeten Feldes.
+
+«Beispiel abrufen» lädt einen Datensatz mit der noch ungespeicherten Beschreibung. Die Daten stehen nur als Text
+im Element und sind beim Wechsel des Eintrags weg. «Jetzt prüfen» zählt Treffer und startet nichts.
 
 **Zugangsdaten** zeigt das Element nie. Die API nennt nur, ob welche hinterlegt sind (`secretStored`).
 Eingegebene gehen einmal an die API, beim Anlegen oder über «Ersetzen». Danach sind sie auch aus dem Feld
@@ -263,7 +266,7 @@ das Element, was fehlt; es fragt dafür `GET /capabilities`.
 
 | | |
 | --- | --- |
-| Attribute | `api-base`, `area` (`connections`, `endpoints`; leer = `connections`), `source-id` (ID oder Name, leer = nur die Liste); das Element führt beide nach |
+| Attribute | `api-base`, `area` (`connections`, `models`, `endpoints`, `triggers`; leer = `connections`), `source-id` (ID oder Name, leer = nur die Liste); das Element führt beide nach |
 | Property | `dirty`: Es gibt ungespeicherte Änderungen |
 | Methoden | `save(): Promise<boolean>`; `refresh()`, offene Eingaben bleiben |
 | Ereignis | `wf-source-change`; `detail`: `{area, sourceId}`, `sourceId` ist `null` ohne Auswahl und beim Anlegen |

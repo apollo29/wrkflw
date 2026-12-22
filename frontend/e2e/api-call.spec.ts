@@ -6,34 +6,36 @@ test.describe('API-Aufruf mit JSON Schema (ADR 14)', () => {
     page,
   }) => {
     await page.goto('/admin/datenquellen?bereich=endpunkte');
-    await expect(page.locator('[data-item="kontakt_anlegen"]')).toBeVisible();
+    await expect(page.locator('[data-source="kontakt_anlegen"]')).toBeVisible();
 
-    await page.getByTestId('ds-new').click();
-    await page.getByTestId('endpoint-name').fill('notiz_anlegen');
-    await page.getByTestId('endpoint-label').fill('Notiz anlegen');
-    await page.getByTestId('endpoint-connection').selectOption('demo-crm');
-    await page.getByTestId('endpoint-path').fill('/kunden/{kundeId}/notizen');
+    await page.locator('[data-new]').click();
+    await page.locator('#endpoint-name').fill('notiz_anlegen');
+    await page.locator('#endpoint-label').fill('Notiz anlegen');
+    await page.locator('#endpoint-connection').selectOption('demo-crm');
+    await page.locator('#endpoint-path').fill('/kunden/{kundeId}/notizen');
     await expect(page.getByText('Pfad-Parameter: kundeId')).toBeVisible();
 
-    await page.getByTestId('endpoint-schema').fill('{"type": "array"}');
-    await page.getByTestId('ds-save').click();
+    await page.locator('#endpoint-schema').fill('{"type": "array"}');
+    await page.locator('[data-save]').click();
     await expect(
       page.getByText('Die Wurzel des Schemas muss ein Objekt mit «type: object» sein.'),
     ).toBeVisible();
 
     await page
-      .getByTestId('endpoint-schema')
+      .locator('#endpoint-schema')
       .fill('{"type":"object","required":["text"],"properties":{"text":{"type":"string"}}}');
-    await page.getByTestId('endpoint-response-add').click();
-    await page.locator('[data-response="0"] input').first().fill('id');
-    await page.locator('[data-response="0"] input').nth(1).fill('data.id');
-    await page.getByTestId('ds-save').click();
-    await expect(page.getByTestId('ds-message')).toContainText('Gespeichert: notiz_anlegen.');
+    await page.locator('#response-add').click();
+    await page.locator('[data-row="0"] input').first().fill('id');
+    await page.locator('[data-row="0"] input').nth(1).fill('data.id');
+    await page.locator('[data-save]').click();
+    await expect(page.locator('[part=notice], [part=banner]')).toContainText(
+      'Gespeichert: notiz_anlegen.',
+    );
     await expect(page).toHaveURL(/id=notiz_anlegen/);
 
     await page.goto('/admin/datenquellen?bereich=verbindungen&id=demo-crm');
-    await expect(page.getByTestId('ds-usage')).toContainText('notiz_anlegen');
-    await expect(page.getByTestId('ds-delete')).toBeDisabled();
+    await expect(page.locator('[data-usage]')).toContainText('notiz_anlegen');
+    await expect(page.locator('[data-delete]')).toBeDisabled();
   });
 
   test('Schritt «API-Aufruf»: Felder zuordnen, Pflicht prüfen, Vorschau ohne leere Teile', async ({

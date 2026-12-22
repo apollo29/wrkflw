@@ -85,6 +85,18 @@ describe('elementsConfig', () => {
       requestSchema: null,
       responseFields: [],
     };
+    const model = { name: 'm', label: 'M', connection: 'a', operations: {}, fields: [] };
+    const trigger = {
+      id: 't',
+      name: 'T',
+      model: 'm',
+      conditions: [],
+      definitionId: 'a',
+      inputs: {},
+      intervalMinutes: 5,
+      lockDays: 1,
+      active: false,
+    };
     const calls: [Promise<unknown>, string, string][] = [
       [api.definitions!(signal), 'GET', '/api/workflows'],
       [api.versions!('a b', signal), 'GET', '/api/workflows/a%20b/versions'],
@@ -130,6 +142,19 @@ describe('elementsConfig', () => {
       [api.createEndpoint!(endpoint), 'POST', '/api/data-sources/endpoints'],
       [api.updateEndpoint!('k', endpoint), 'PUT', '/api/data-sources/endpoints/k'],
       [api.deleteEndpoint!('k'), 'DELETE', '/api/data-sources/endpoints/k'],
+      [api.restModels!(signal), 'GET', '/api/data-sources/models'],
+      [api.restModel!('m', signal), 'GET', '/api/data-sources/models/m'],
+      [api.createModel!(model), 'POST', '/api/data-sources/models'],
+      [api.updateModel!('m', model), 'PUT', '/api/data-sources/models/m'],
+      [api.deleteModel!('m'), 'DELETE', '/api/data-sources/models/m'],
+      [api.modelUsage!('m', signal), 'GET', '/api/data-sources/models/m/usage'],
+      [api.sampleModel!(model, '1', signal), 'POST', '/api/data-sources/models/sample'],
+      [api.triggers!(signal), 'GET', '/api/data-sources/triggers'],
+      [api.trigger!('t', signal), 'GET', '/api/data-sources/triggers/t'],
+      [api.createTrigger!(trigger), 'POST', '/api/data-sources/triggers'],
+      [api.updateTrigger!('t', trigger), 'PUT', '/api/data-sources/triggers/t'],
+      [api.deleteTrigger!('t'), 'DELETE', '/api/data-sources/triggers/t'],
+      [api.checkTrigger!('t'), 'POST', '/api/data-sources/triggers/t/check-now'],
       [
         api.sourceAudit!('connection', 'a', 5, signal),
         'GET',

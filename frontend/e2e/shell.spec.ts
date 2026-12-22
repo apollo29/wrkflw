@@ -34,7 +34,7 @@ test.describe('Shell der Admin-Oberfläche', () => {
     await expect(page).toHaveURL(/\/admin\/instanzen$/);
   });
 
-  test('Trusted Types: Übersicht, Instanzen, Veröffentlichungen, Vorlagen und Editor brauchen nur die Policies aus dem Leitfaden', async ({
+  test('Trusted Types: Übersicht, Instanzen, Veröffentlichungen, Datenquellen, Vorlagen und Editor brauchen nur die Policies aus dem Leitfaden', async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -65,6 +65,13 @@ test.describe('Shell der Admin-Oberfläche', () => {
     await page.getByRole('button', { name: '+ Veröffentlichung' }).click();
     await page.getByRole('combobox', { name: 'Workflow' }).selectOption('antrag-pruefung');
     await expect(page.locator('wf-publication-manager .inputs')).toBeVisible();
+    await page.getByRole('link', { name: 'Datenquellen' }).click();
+    await page.getByRole('button', { name: 'Verwerfen' }).click();
+    await page.locator('[data-source="antrag-api"]').click();
+    await page.locator('[data-usage]').getByRole('button', { name: 'antrag' }).click();
+    await page.locator('#sample-id').fill('A-1024');
+    await page.keyboard.press('Enter');
+    await page.locator('[data-path="data.archiviert"]').click();
     await page.getByRole('link', { name: 'Vorlagen' }).click();
     await page.getByRole('button', { name: 'Verwerfen' }).click();
     await page.locator('[data-template="antrag-ok"]').click();
@@ -89,13 +96,16 @@ test.describe('Shell der Admin-Oberfläche', () => {
     expect(errors).toEqual([]);
   });
 
-  test('Übersicht, Instanzen, Vorlagen und Editor sind barrierefrei (WCAG 2.1 AA)', async ({
+  test('Übersicht, Instanzen, Vorlagen, Datenquellen und Editor sind barrierefrei (WCAG 2.1 AA)', async ({
     page,
   }) => {
     for (const [url, ready] of [
       ['/admin', '[data-workflow]'],
       ['/admin/instanzen', '[data-instance]'],
       ['/admin/vorlagen?id=antrag-ok', '.usage a'],
+      ['/admin/datenquellen?id=antrag-api', '[data-usage] button'],
+      ['/admin/datenquellen?bereich=modelle&id=antrag', '[data-usage] button'],
+      ['/admin/datenquellen?bereich=trigger&id=offene-antraege', '#input-0'],
       ['/admin/workflows/antrag-pruefung', '#step-name'],
     ] as const) {
       await page.goto(url);

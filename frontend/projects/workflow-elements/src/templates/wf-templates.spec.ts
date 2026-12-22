@@ -558,4 +558,16 @@ describe('<wf-templates>', () => {
     expect($('[data-discarded]')).toBeNull();
     expect($('[data-template]')).toBeNull();
   });
+
+  it('schliesst eine offene Rückfrage zum Löschen, wenn die API wechselt', async () => {
+    const api = fakeApi();
+    await mount(api, { 'template-id': 'info' });
+    $<HTMLButtonElement>('[data-delete]').click();
+    await settle();
+    expect($('dialog')).not.toBeNull();
+    el.config = { api: fakeApi() };
+    await settle();
+    expect($('dialog')).toBeNull();
+    expect(api.deleteTemplate).not.toHaveBeenCalled();
+  });
 });

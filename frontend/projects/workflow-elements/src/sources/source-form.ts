@@ -1,12 +1,25 @@
 import { html, nothing, type TemplateResult } from 'lit';
-import type { AuditEntry, Connection } from '../../../workflow-client/src/lib/api/models';
+import type {
+  AuditEntry,
+  Connection,
+  DefinitionSummary,
+  ModelInfo,
+} from '../../../workflow-client/src/lib/api/models';
 import { auditText } from '../../../workflow-client/src/lib/data-sources/audit-text';
 import type { FormErrors } from '../../../workflow-client/src/lib/data-sources/data-source-forms';
 import { WfApiError, type WfDataSourcesApi } from '../api';
 import type { Fields, Html, Translate } from '../form/fields';
 
 /** Bereiche, wie sie `area` und das Ereignis nennen. */
-export type SourceArea = 'connections' | 'endpoints';
+export type SourceArea = 'connections' | 'models' | 'endpoints' | 'triggers';
+
+/** Was die Auswahlfelder anbieten; je Bereich nur, was er braucht. */
+export interface SourceLists {
+  readonly connections?: readonly Connection[];
+  /** Alle Datenmodelle, auch die der Host-App. */
+  readonly models?: readonly ModelInfo[];
+  readonly workflows?: readonly DefinitionSummary[];
+}
 
 /** Was ein Formular vom Element braucht. */
 export interface SourceHost {
@@ -14,7 +27,7 @@ export interface SourceHost {
   readonly api: WfDataSourcesApi | null;
   readonly t: Translate;
   readonly fields: Fields;
-  readonly connections: readonly Connection[];
+  readonly lists: SourceLists;
   update(): void;
   /** Zeigt etwas an, solange dieses Formular offen ist. */
   notify(form: SourceForm, notice: { readonly ok: boolean; readonly text: string } | null): void;
@@ -96,11 +109,19 @@ export abstract class SourceForm<D extends object = object, R = unknown> {
     return Promise.resolve(null);
   }
 
+  /** Die Listen oder der Entwurf haben sich geändert; holt nach, was davon abhängt. */
+  follow(): void {}
+
   /** Vergisst eingegebene Zugangsdaten. */
   protected forgetSecrets(): void {}
 
   get dirty(): boolean {
     return this.key(this.draft) !== this.#savedKey;
+  }
+
+  /** Auch, was {@link dirty} nicht mitzählt: neue Zugangsdaten vor «Übernehmen». */
+  get entered(): boolean {
+    return this.dirty;
   }
 
   get locked(): boolean {
@@ -150,6 +171,7 @@ export abstract class SourceForm<D extends object = object, R = unknown> {
   patch(change: Partial<D>): void {
     this.draft = { ...this.draft, ...change };
     this.host.notify(this, null);
+    this.follow();
   }
 
   /** `false`, wenn es nicht geklappt hat. */
