@@ -634,22 +634,30 @@ export class EditorStore {
     }
   }
 
-  /** Verwirft den gespeicherten Entwurf; die Antwort ist die Fassung darunter. */
-  async discard(): Promise<DefinitionVersion | null> {
+  /**
+   * Verwirft den gespeicherten Entwurf und liefert die Fassung darunter. `gone`: Er war schon weg,
+   * etwa weil die Antwort eines ersten Versuchs verloren ging.
+   */
+  async discard(): Promise<{ readonly below: DefinitionVersion; readonly gone: boolean } | null> {
+    const api = this.#api;
     const id = this.savedId;
-    if (!this.discardable || this.saving || id === null) {
+    if (!this.discardable || this.saving || api?.discardDraft === undefined || id === null) {
       return null;
     }
     this.saving = true;
     this.message = null;
     this.changed();
     try {
-      return (await this.#api?.discardDraft?.(id, this.#revision ?? '')) ?? null;
+      return { below: await api.discardDraft(id, this.#revision ?? ''), gone: false };
     } catch (e) {
       const error = WfApiError.from(e);
-      return this.#fail(
-        error.code === 'stale' ? this.t('editor.discard.stale') : this.errorText(error),
-      );
+      if (error.code !== 'stale') {
+        return this.#fail(this.errorText(error));
+      }
+      const latest = await api.definition(id, new AbortController().signal).catch(() => null);
+      return latest !== null && latest.version < (this.version ?? 0)
+        ? { below: latest, gone: true }
+        : this.#fail(this.t('editor.discard.stale'));
     } finally {
       this.saving = false;
       this.changed();

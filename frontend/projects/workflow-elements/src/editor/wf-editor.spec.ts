@@ -418,6 +418,22 @@ describe('<wf-editor>', () => {
       expect(discarded).toEqual([]);
     });
 
+    it('sagt nach einer verlorenen Antwort, dass der Entwurf schon weg ist', async () => {
+      await open();
+      discardDraft.mockRejectedValueOnce(new WfApiError(409, 'stale'));
+      api.definition.mockResolvedValueOnce(
+        draft({ version: 3, status: 'active', discardable: false }) as never,
+      );
+      await click('[data-discard]');
+      await click('dialog [data-confirm]');
+      await settle();
+      expect($('.message [role=status]').textContent).toContain(
+        'Entwurf v4 ist schon verworfen. Offen ist jetzt v3.',
+      );
+      expect($('h2').textContent).toContain('v3');
+      expect(discarded).toEqual([{ definitionId: 'alles', version: 3, status: 'active' }]);
+    });
+
     it('steht nur da, wo Engine und Anbindung es können', async () => {
       await open({ discardable: false });
       expect(button()).toBeNull();

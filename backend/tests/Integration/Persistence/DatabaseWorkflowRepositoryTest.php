@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace WorkflowEngine\Tests\Integration\Persistence;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use WorkflowEngine\Action\ActionRegistry;
+use WorkflowEngine\Contracts\ContentCipherInterface;
 use WorkflowEngine\Definition\DefinitionParser;
 use WorkflowEngine\Definition\DefinitionRevision;
 use WorkflowEngine\Definition\DefinitionStatus;
@@ -24,6 +26,7 @@ use WorkflowEngine\Persistence\SchemaMigrator;
 use WorkflowEngine\Tests\Support\ArrayLogger;
 use WorkflowEngine\Tests\Support\FrozenClock;
 use WorkflowEngine\Tests\Support\IntegrationTestCase;
+use WorkflowEngine\Tests\Support\SodiumContentCipher;
 
 final class DatabaseWorkflowRepositoryTest extends IntegrationTestCase
 {
@@ -316,25 +319,31 @@ final class DatabaseWorkflowRepositoryTest extends IntegrationTestCase
     }
 
     /** Die Nummer wird neu vergeben: Nichts aus der Zeit davor darf darauf zeigen. */
-    public function testNothingRefersToTheNumberOfADiscardedDraft(): void
+    #[TestWith([null])]
+    #[TestWith([new SodiumContentCipher()])]
+    public function testNothingRefersToTheNumberOfADiscardedDraft(?ContentCipherInterface $cipher): void
     {
+        $this->repo = new DatabaseWorkflowRepository($this->connection(), $this->clock, cipher: $cipher);
         $engine = new WorkflowEngine($this->repo, new ActionRegistry(), new SymfonyExpressionEvaluator($this->clock), $this->clock);
         $this->repo->save(self::def(), DefinitionStatus::Active);
-        $runs = [$engine->start('antrag', [])];
+        $runs = [$engine->start('antrag', ['name' => 'Muster'])];
         $this->repo->save(self::def('fertig'), DefinitionStatus::Draft);
-        $runs[] = $engine->start('antrag', []);
+        $runs[] = $engine->start('antrag', ['name' => 'Muster']);
         self::assertNull($this->repo->discardDraft('antrag', $this->revision()));
-        $runs[] = $engine->start('antrag', []);
+        $runs[] = $engine->start('antrag', ['name' => 'Muster']);
         self::assertSame(0, $this->connection()->table('wf_instance')->where('definition_ver', '<>', 1)->count());
+
+        $raw = $this->connection()->table('wf_instance')->pluck('context')->implode(' ');
+        self::assertSame($cipher === null, str_contains($raw, 'Muster'));
 
         self::assertSame(2, $this->repo->save(self::def('neu'), DefinitionStatus::Active)->version);
         foreach ($runs as $run) {
             // Verlauf und Herkunft geschriebener Daten nennen die Version des Durchlaufs.
             $saved = $this->repo->findInstance($run->id);
-            self::assertSame(1, $saved?->definitionVersion);
+            self::assertSame([1, 'Muster'], [$saved?->definitionVersion, $saved?->context['name'] ?? null]);
             self::assertSame('ende', $engine->handleEvent($run->id, 'submit', [])->currentStep);
         }
-        self::assertSame(2, $engine->start('antrag', [])->definitionVersion);
+        self::assertSame(2, $engine->start('antrag', ['name' => 'Muster'])->definitionVersion);
     }
 
     public function testOnlyAnUnusedDraftAboveAnotherVersionIsDiscarded(): void

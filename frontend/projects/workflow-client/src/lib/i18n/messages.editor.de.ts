@@ -362,6 +362,7 @@ export const MESSAGES_EDITOR_DE = {
   'editor.discard.text.off':
     'Der Entwurf und alles, was noch nicht gespeichert ist, gehen verloren. Der Workflow bleibt ausgeschaltet.',
   'editor.discard.done': 'Entwurf v{version} verworfen. Offen ist jetzt v{current}.',
+  'editor.discard.gone': 'Entwurf v{version} ist schon verworfen. Offen ist jetzt v{current}.',
   'editor.discard.stale':
     'Nicht verworfen: Jemand hat den Workflow inzwischen geändert. Seine Fassung zeigt die Seite nach dem Neuladen.',
   'editor.catalogs.failed':

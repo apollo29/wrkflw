@@ -170,17 +170,21 @@ export class WfEditor extends WfElement {
       confirm: this.t('editor.discard'),
       cancel: this.t('action.cancel'),
     });
-    const below = ok && this.#store === store ? await store.discard() : null;
-    if (below === null) {
+    const discarded = ok && this.#store === store ? await store.discard() : null;
+    if (discarded === null) {
       return;
     }
+    const { below, gone } = discarded;
     if (this.#store === store) {
       const next = this.#create(below);
       this.#open(next);
       await this.updateComplete; // Vorgelesen wird nur, was in einen bestehenden Bereich kommt.
       next.message = {
         ok: true,
-        text: this.t('editor.discard.done', { version: version ?? '', current: below.version }),
+        text: this.t(gone ? 'editor.discard.gone' : 'editor.discard.done', {
+          version: version ?? '',
+          current: below.version,
+        }),
       };
       this.requestUpdate();
       this.moveFocus('h2');
