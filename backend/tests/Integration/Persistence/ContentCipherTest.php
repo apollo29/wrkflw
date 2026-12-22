@@ -11,6 +11,7 @@ use WorkflowEngine\Contracts\PermanentFailureInterface;
 use WorkflowEngine\Contracts\TriggerInterface;
 use WorkflowEngine\Definition\DefinitionParser;
 use WorkflowEngine\Definition\DefinitionStatus;
+use WorkflowEngine\Definition\WorkflowDefinition;
 use WorkflowEngine\Engine\WorkflowRunner;
 use WorkflowEngine\Exception\ContentCipherException;
 use WorkflowEngine\Exception\InputRejectedException;
@@ -18,6 +19,7 @@ use WorkflowEngine\Instance\HistoryEntry;
 use WorkflowEngine\Instance\HistoryKind;
 use WorkflowEngine\Instance\InstanceFilter;
 use WorkflowEngine\Instance\InstanceStatus;
+use WorkflowEngine\Instance\InstanceSummary;
 use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Persistence\ClaimStrategy;
 use WorkflowEngine\Persistence\DatabasePublicationRepository;
@@ -500,6 +502,62 @@ final class ContentCipherTest extends IntegrationTestCase
             $runner->tick();
         }
         self::assertSame(1, $this->connection()->table('wf_instance')->count());
+    }
+
+    /**
+     * Entwurf neben der aktiven Version (#108): Auch verschlüsselt nehmen Start, Trigger und Unter-Ablauf die
+     * aktive Version, und ein laufender Durchlauf bleibt auf seiner, selbst wenn der Ablauf ausgeschaltet wird.
+     */
+    public function testSealedInstancesKeepTheActiveVersionBesideADraft(): void
+    {
+        /** @var \ArrayObject<int, array{int, string, mixed}> $seen */
+        $seen = new \ArrayObject();
+        $h = $this->engine(new SodiumContentCipher(), static function (WorkflowInstance $instance) use ($seen): void {
+            $seen->append([$instance->definitionVersion, $instance->currentStep, $instance->context['name'] ?? null]);
+        });
+        $definition = static fn (string $step): WorkflowDefinition => DefinitionParser::fromArray([
+            'id' => 'mail', 'startStep' => 'warten', 'steps' => [
+                'warten' => ['type' => 'timer', 'delaySeconds' => 86_400, 'transitions' => [['to' => $step]]],
+                $step => ['action' => 'send_email', 'transitions' => [['to' => 'ende']]],
+                'ende' => [],
+            ],
+        ]);
+        $h->workflows->save($definition('alt'), DefinitionStatus::Active);
+        $h->workflows->save($definition('neu'), DefinitionStatus::Draft);
+        $h->workflows->save(DefinitionParser::fromArray(['id' => 'eltern', 'startStep' => 'kind', 'steps' => [
+            'kind' => [
+                'action' => 'start_workflow',
+                'config' => ['workflowId' => 'mail', 'waitForCompletion' => true, 'inputs' => ['name' => '{{name}}']],
+                'transitions' => [['to' => 'ende']],
+            ],
+            'ende' => [],
+        ]]), DefinitionStatus::Active);
+        $runner = new WorkflowRunner($h->engine, $h->workflows, new InMemoryTriggerLock(), $h->clock);
+        $runner->addTrigger(new readonly class () implements TriggerInterface {
+            public function poll(): array
+            {
+                return [new TriggerStart('mail', ['name' => 'GEHEIM-trigger'], 'person', '7')];
+            }
+        }, 'einmal', 864_000);
+
+        $h->engine->start('mail', ['name' => 'GEHEIM-start']);
+        $h->engine->start('eltern', ['name' => 'GEHEIM-eltern']);
+        self::assertSame(1, $runner->tick()->started);
+        self::assertSame([1, 1, 1], array_map(
+            static fn (InstanceSummary $i): int => $i->definitionVersion,
+            $h->workflows->listInstances(new InstanceFilter(definitionId: 'mail')),
+        ));
+        self::assertSame([], $this->tablesWith('GEHEIM'));
+
+        $h->workflows->save($definition('neu'), DefinitionStatus::Inactive);
+        $h->clock->advance('+2 days');
+        $runner->tick();
+
+        $actual = $seen->getArrayCopy();
+        sort($actual);
+        self::assertSame([[1, 'alt', 'GEHEIM-eltern'], [1, 'alt', 'GEHEIM-start'], [1, 'alt', 'GEHEIM-trigger']], $actual);
+        self::assertSame([], $this->tablesWith('GEHEIM'));
+        self::assertCount(4, $h->workflows->listInstances(new InstanceFilter(status: InstanceStatus::Completed)));
     }
 
     /** Ein Inhalt gilt nur an seiner Stelle: in einem anderen Durchlauf, Feld oder Eintrag fällt er auf. */

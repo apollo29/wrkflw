@@ -7,16 +7,17 @@ declare(strict_types=1);
  * ein anderer Prozess, je Freigabe zu einem gemeinsamen Zeitpunkt, und gibt je Freigabe das
  * Ergebnis (`ok` oder den Namen der Ausnahme) als JSON aus.
  *
- * Aufruf: php approval-worker.php <approve|reject|cancel|event|submit|forget|back|continue|advance>[-im-host][-ohne-freigaben] <Person> <Startzeitpunkt (microtime)> <id,id,…>
- * Ausser bei `approve` und `reject` sind es IDs von Durchläufen. `submit` reicht als diese Person ein, `forget` entfernt sie. Statt der Person steht bei `event` das
+ * Aufruf: php approval-worker.php <approve|reject|cancel|event|submit|forget|erase|back|continue|advance>[-im-host][-ohne-freigaben] <Person> <Startzeitpunkt (microtime)> <id,id,…>
+ * Ausser bei `approve` und `reject` sind es IDs von Durchläufen. `submit` reicht als diese Person ein, `forget` entfernt sie. `erase` leert das Subjekt des Durchlaufs. Statt der Person steht bei `event` das
  * Ereignis und bei `back` der Schlüssel; `back` nennt Durchlauf und Schritt, an dem es weitergeht.
  * Mit `-im-host` ruft der Prozess die Engine in einer eigenen Transaktion auf, wie es ein Host tun darf.
- * Verbindung aus WF_DB_DSN / WF_DB_USER / WF_DB_PASS; mit WF_TEST_SEALED=1 verschlüsselt die Ablage (ADR 22).
+ * Verbindung aus WF_DB_DSN / WF_DB_USER / WF_DB_PASS; mit WF_TEST_SEALED=1 verschlüsselt die Ablage (ADR 22), mit WF_TEST_SLOW dauert jede Mail so viele Millisekunden.
  */
 
 use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Persistence\DatabaseConnection;
 use WorkflowEngine\Privacy\ActorEraser;
+use WorkflowEngine\Privacy\SubjectEraser;
 use WorkflowEngine\Rest\Actor;
 use WorkflowEngine\Tests\Support\DatabaseApprovalEngine;
 use WorkflowEngine\Tests\Support\SodiumContentCipher;
@@ -33,7 +34,8 @@ $env = static fn (string $name, string $default): string => is_string($v = geten
 
 $db = DatabaseConnection::fromDsn($env('WF_DB_DSN', ''), $env('WF_DB_USER', 'root'), $env('WF_DB_PASS', ''));
 $db->getPdo();
-$harness = new DatabaseApprovalEngine($db, $withApprovals, cipher: $env('WF_TEST_SEALED', '') === '1' ? new SodiumContentCipher() : null);
+$slow = (int) $env('WF_TEST_SLOW', '0') * 1000;
+$harness = new DatabaseApprovalEngine($db, $withApprovals, static fn () => usleep($slow), cipher: $env('WF_TEST_SEALED', '') === '1' ? new SodiumContentCipher() : null);
 $engine = $harness->engine;
 // Wie der Hintergrundlauf: Er hat die Durchläufe schon vor dem Weiterschalten gelesen.
 $claimed = $decision === 'advance' ? array_map($harness->workflows->findInstance(...), $ids) : [];
@@ -50,6 +52,13 @@ $forget = static function (string $id) use ($harness, $person): WorkflowInstance
     return $harness->workflows->findInstance($id) ?? throw new LogicException('Durchlauf fehlt.');
 };
 
+$erase = static function (string $id) use ($harness): WorkflowInstance {
+    $instance = $harness->workflows->findInstance($id) ?? throw new LogicException('Durchlauf fehlt.');
+    (new SubjectEraser($harness->workflows, $harness->approvals, $harness->audit))->erase($instance->subjectType, (string) $instance->subjectId, 'gelöscht');
+
+    return $instance;
+};
+
 $out = [];
 foreach ($ids as $index => $id) {
     while (microtime(true) < $start + $index * 0.02) {
@@ -63,6 +72,7 @@ foreach ($ids as $index => $id) {
             'event' => $engine->handleEvent($id, $person),
             'submit' => $engine->handleEvent($id, 'weiter', [], null, new Actor($person, $person)),
             'forget' => $forget($id),
+            'erase' => $erase($id),
             'cancel' => $engine->cancel($id),
             'continue' => $engine->continueStart($id),
             'advance' => $advance($claimed[$index] ?? throw new LogicException('Durchlauf fehlt.')),
