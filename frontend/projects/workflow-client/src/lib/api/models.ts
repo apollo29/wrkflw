@@ -289,6 +289,14 @@ export interface TemplateSummary {
 export interface Template extends TemplateSummary {
   readonly subject: string;
   readonly body: string;
+  /** Kennzeichen des Stands (ab Engine 4.0), nur zum Zurückschicken. */
+  readonly revision?: string;
+}
+
+/** Zum Speichern. Ohne `create` und `revision` ersetzt es eine bestehende Vorlage ohne Rückfrage. */
+export interface TemplateInput extends Omit<Template, 'id'> {
+  /** Nur neu anlegen; gibt es die ID schon, antwortet die API mit 409 `exists`. */
+  readonly create?: boolean;
 }
 
 export interface Usage {

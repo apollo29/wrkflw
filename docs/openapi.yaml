@@ -396,6 +396,11 @@ paths:
     post:
       tags: [Vorlagen]
       summary: Vorlage speichern
+      description: |
+        Ohne `create` und `revision` ersetzt die Anfrage eine bestehende Vorlage ohne Rückfrage.
+        `create: true` legt nur neu an. Mit `revision` aus der gelesenen Vorlage gilt die Anfrage nur,
+        solange niemand sonst sie geändert oder gelöscht hat. Beides zusammen ergibt 422. Steht der
+        gewünschte Inhalt schon genau so da, gilt die Anfrage als erfolgreich; Wiederholen ist gefahrlos.
       parameters: [{ $ref: '#/components/parameters/ResourceId' }]
       requestBody:
         content:
@@ -407,8 +412,11 @@ paths:
                 type: { $ref: '#/components/schemas/TemplateType' }
                 subject: { type: string }
                 body: { type: string }
+                create: { type: boolean, default: false, description: Nur neu anlegen (seit 4.0) }
+                revision: { type: [string, 'null'], description: Erwarteter Stand (seit 4.0) }
       responses:
         '201': { description: Gespeichert, content: { application/json: { schema: { $ref: '#/components/schemas/Template' } } } }
+        '409': { description: '`exists` (ID vergeben, mit `create`) oder `stale` (geändert oder gelöscht, mit `revision`)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { $ref: '#/components/responses/Error' }
     delete:
       tags: [Vorlagen]
@@ -956,6 +964,7 @@ components:
         type: { $ref: '#/components/schemas/TemplateType' }
         subject: { type: string }
         body: { type: string }
+        revision: { type: string, readOnly: true, description: 'Kennzeichen des Stands, nur zum Zurückschicken (seit 4.0)' }
     Usage:
       type: object
       properties:

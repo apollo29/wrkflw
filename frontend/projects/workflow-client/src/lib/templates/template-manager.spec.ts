@@ -13,6 +13,7 @@ const TEMPLATE = {
   type: 'email',
   subject: 'Antrag {{antrag_id}}',
   body: '<p>Hallo {{name}}</p>',
+  revision: 'r1',
 };
 
 const DEFINITION = {
@@ -156,7 +157,13 @@ describe('WfTemplateManager', () => {
     await settle(harness);
     const req = http.expectOne('/api/templates/neu');
     expect(req.request.method).toBe('POST');
-    expect(req.request.body).toMatchObject({ name: 'Neue Vorlage', type: 'email', subject: '' });
+    expect(req.request.body).toEqual({
+      name: 'Neue Vorlage',
+      type: 'email',
+      subject: '',
+      body: '',
+      create: true,
+    });
     req.flush(
       { id: 'neu', name: 'Neue Vorlage', type: 'email', subject: '', body: '' },
       { status: 201, statusText: 'Created' },
@@ -200,6 +207,61 @@ describe('WfTemplateManager', () => {
     );
     await settle(harness);
     expect(el.textContent).toContain('ID schon vergeben.');
+  });
+
+  it('does not replace an existing template when creating one', async () => {
+    const { harness, el } = await setup('/vorlagen', []);
+    q<HTMLButtonElement>(el, 'templates-new')!.click();
+    await settle(harness);
+    type(q<HTMLInputElement>(el, 'templates-id')!, 'antrag-ok');
+    q<HTMLButtonElement>(el, 'templates-save')!.click();
+    await settle(harness);
+    http
+      .expectOne('/api/templates/antrag-ok')
+      .flush(
+        { error: { code: 'exists', message: 'Gibt es.' } },
+        { status: 409, statusText: 'Conflict' },
+      );
+    await settle(harness);
+    expect(el.textContent).toContain('Diese ID gibt es schon.');
+  });
+
+  it('asks before overwriting what someone else changed', async () => {
+    const { harness, el } = await setup('/vorlagen?id=antrag-ok');
+    await openTemplate(harness);
+    const save = async () => {
+      q<HTMLButtonElement>(el, 'templates-save')!.click();
+      await settle(harness);
+      return http.expectOne('/api/templates/antrag-ok');
+    };
+    const stale = {
+      error: { code: 'stale', message: 'Die Vorlage wurde inzwischen geändert oder gelöscht.' },
+    };
+    type(q<HTMLInputElement>(el, 'templates-name')!, 'Meine');
+    confirm.mockResolvedValueOnce(false);
+    let req = await save();
+    expect(req.request.body).toMatchObject({ name: 'Meine', revision: 'r1' });
+    req.flush(stale, { status: 409, statusText: 'Conflict' });
+    await settle(harness);
+    expect(confirm.mock.calls[0]?.[0].text).toContain('ersetzt deine Fassung die andere');
+    expect(q<HTMLInputElement>(el, 'templates-name')!.value).toBe('Meine');
+    expect(q(el, 'templates-message')?.textContent).toContain('inzwischen geändert');
+
+    req = await save();
+    req.flush(stale, { status: 409, statusText: 'Conflict' });
+    await settle(harness);
+    req = http.expectOne('/api/templates/antrag-ok');
+    expect(req.request.body).not.toHaveProperty('revision');
+    req.flush({ ...TEMPLATE, name: 'Meine', revision: 'r3' });
+    await settle(harness);
+    http.expectOne((r) => r.url === '/api/templates').flush({ templates: [] });
+    await settle(harness);
+    req = await save();
+    expect(req.request.body).toMatchObject({ revision: 'r3' });
+    req.flush({ ...TEMPLATE, name: 'Meine', revision: 'r3' });
+    await settle(harness);
+    http.expectOne((r) => r.url === '/api/templates').flush({ templates: [] });
+    await settle(harness);
   });
 
   it('asks before deleting, names the usage and shows a 409 reason', async () => {

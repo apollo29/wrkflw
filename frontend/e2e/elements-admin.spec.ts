@@ -66,9 +66,9 @@ async function serve(
     ],
   ]);
   page.on('console', (m) => {
-    // 404 sagt hier nur, dass eine neue ID frei ist; der Browser meldet es selbst. Blockierte
-    // Skripte im Rahmen der Vorschau stammen vom Trace von Playwright, der in der CI läuft.
-    if (m.type() === 'error' && !/404|Blocked script execution in 'about:srcdoc'/.test(m.text())) {
+    // 409 meldet der Browser selbst; hier ist nur die ID vergeben. Blockierte Skripte im Rahmen der
+    // Vorschau stammen vom Trace von Playwright, der in der CI läuft.
+    if (m.type() === 'error' && !/409|Blocked script execution in 'about:srcdoc'/.test(m.text())) {
       errors.push(m.text());
     }
   });
@@ -163,7 +163,16 @@ async function serve(
       });
     }
     if (method === 'POST') {
-      templates.set(id, { id, ...(request.postDataJSON() as Omit<Stored, 'id'>) });
+      const { create, ...sent } = request.postDataJSON() as Omit<Stored, 'id'> & {
+        create?: boolean;
+      };
+      if (create && templates.has(id)) {
+        return route.fulfill({
+          status: 409,
+          json: { error: { code: 'exists', message: 'Gibt es.' } },
+        });
+      }
+      templates.set(id, { id, ...sent });
     } else if (method === 'DELETE') {
       templates.delete(id);
       return route.fulfill({ status: 204 });

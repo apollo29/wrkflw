@@ -65,6 +65,64 @@ final class CatalogAndTemplateApiTest extends TestCase
         self::assertSame(422, $this->api->send('POST', '/templates/a%20b', ['body' => 'x'])->getStatusCode());
     }
 
+    public function testCreateNeverReplacesAnExistingTemplate(): void
+    {
+        $new = ['name' => 'Eingang', 'body' => 'A', 'create' => true];
+        self::assertSame(201, $this->api->send('POST', '/templates/eingang', $new)->getStatusCode());
+
+        $taken = $this->api->send('POST', '/templates/eingang', ['body' => 'B'] + $new);
+        self::assertSame(409, $taken->getStatusCode());
+        self::assertSame('exists', ApiHarness::at($taken, 'error.code'));
+        self::assertSame('A', ApiHarness::at($this->api->send('GET', '/templates/eingang'), 'body'));
+    }
+
+    /** Nach einer verlorenen Antwort schickt der Client dasselbe nochmals. */
+    public function testRepeatingTheSameRequestSucceeds(): void
+    {
+        $new = ['name' => 'Eingang', 'body' => 'A', 'create' => true];
+        $first = $this->api->send('POST', '/templates/eingang', $new);
+        self::assertSame(ApiHarness::json($first), ApiHarness::json($this->api->send('POST', '/templates/eingang', $new)));
+
+        $change = ['name' => 'Eingang', 'body' => 'B', 'revision' => ApiHarness::at($first, 'revision')];
+        self::assertSame(201, $this->api->send('POST', '/templates/eingang', $change)->getStatusCode());
+        self::assertSame(201, $this->api->send('POST', '/templates/eingang', $change)->getStatusCode());
+    }
+
+    public function testARevisionGuardsAgainstOverwritingSomeoneElse(): void
+    {
+        $first = $this->api->send('POST', '/templates/eingang', ['body' => 'A']);
+        $revision = ApiHarness::at($first, 'revision');
+        self::assertIsString($revision);
+        self::assertSame($revision, ApiHarness::at($this->api->send('GET', '/templates/eingang'), 'revision'));
+
+        $second = $this->api->send('POST', '/templates/eingang', ['body' => 'B', 'revision' => $revision]);
+        self::assertSame(201, $second->getStatusCode());
+        self::assertNotSame($revision, ApiHarness::at($second, 'revision'));
+
+        $stale = $this->api->send('POST', '/templates/eingang', ['body' => 'C', 'revision' => $revision]);
+        self::assertSame(409, $stale->getStatusCode());
+        self::assertSame('stale', ApiHarness::at($stale, 'error.code'));
+        self::assertSame('B', ApiHarness::at($this->api->send('GET', '/templates/eingang'), 'body'));
+
+        // Ohne Stand gilt wie bisher: Die letzte Speicherung gewinnt.
+        self::assertSame(201, $this->api->send('POST', '/templates/eingang', ['body' => 'C'])->getStatusCode());
+
+        $this->api->send('DELETE', '/templates/eingang');
+        $gone = $this->api->send('POST', '/templates/eingang', ['body' => 'D', 'revision' => $revision]);
+        self::assertSame('stale', ApiHarness::at($gone, 'error.code'), 'inzwischen gelöscht');
+        self::assertSame(404, $this->api->send('GET', '/templates/eingang')->getStatusCode());
+    }
+
+    /** Ein Tippfehler im Typ darf die Prüfung nicht still abschalten. */
+    public function testMalformedGuardsAreRejected(): void
+    {
+        foreach ([['create' => 'ja'], ['create' => 1], ['revision' => 5], ['revision' => ''], ['create' => true, 'revision' => 'x']] as $guard) {
+            self::assertSame(422, $this->api->send('POST', '/templates/eingang', $guard + ['body' => 'x'])->getStatusCode());
+        }
+        self::assertSame(404, $this->api->send('GET', '/templates/eingang')->getStatusCode());
+        self::assertSame(201, $this->api->send('POST', '/templates/eingang', ['create' => false, 'revision' => null, 'body' => 'x'])->getStatusCode());
+    }
+
     public function testDeleteIsBlockedWhileUsed(): void
     {
         $this->api->send('POST', '/templates/eingang', ['subject' => 'Danke', 'body' => 'x']);

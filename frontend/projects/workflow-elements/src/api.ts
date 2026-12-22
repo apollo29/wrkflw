@@ -6,6 +6,7 @@ import type {
   InstanceStatus,
   JsonObject,
   Template,
+  TemplateInput,
   TemplateSummary,
   TemplateType,
   Usage,
@@ -58,7 +59,8 @@ export interface WfTemplatesApi extends Pick<WfOverviewApi, 'definitions'> {
   ): Promise<{ readonly templates: readonly TemplateSummary[] }>;
   /** Die ganze Vorlage; der Runner begnügt sich mit {@link WfRunnerApi.template}. */
   loadTemplate(id: string, signal: AbortSignal): Promise<Template>;
-  saveTemplate(id: string, template: Omit<Template, 'id'>): Promise<Template>;
+  /** 409 `exists` bzw. `stale` mit `create` bzw. `revision`, wie in `docs/openapi.yaml`. */
+  saveTemplate(id: string, template: TemplateInput): Promise<Template>;
   deleteTemplate(id: string): Promise<unknown>;
   templateUsage(id: string, signal: AbortSignal): Promise<{ readonly usage: readonly Usage[] }>;
   definitionVersion(

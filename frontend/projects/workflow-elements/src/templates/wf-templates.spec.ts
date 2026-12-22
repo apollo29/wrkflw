@@ -28,9 +28,17 @@ const OK: Template = {
   subject: 'Hallo {{name}} & {{x}}',
   body: '<p style="text-align: right">Text</p>',
 };
-const PAGE: Template = { id: 'info', name: 'Info', type: 'page', subject: '', body: '<p>Info</p>' };
+const PAGE: Template = {
+  id: 'info',
+  name: 'Info',
+  type: 'page',
+  subject: '',
+  body: '<p>Info</p>',
+  revision: 'r1',
+};
 
 function fakeApi() {
+  let revisions = 1;
   const store = new Map([OK, PAGE].map((t) => [t.id, t]));
   return {
     store,
@@ -41,9 +49,17 @@ function fakeApi() {
       const t = store.get(id);
       return t ? Promise.resolve(t) : Promise.reject(new WfApiError(404, 'not_found'));
     }),
-    saveTemplate: vi.fn<WfElementsApi['saveTemplate']>((id, t) => {
-      store.set(id, { id, ...t });
-      return Promise.resolve({ id, ...t });
+    saveTemplate: vi.fn<WfElementsApi['saveTemplate']>((id, { create, revision, ...t }) => {
+      const stored = store.get(id);
+      if (create && stored) {
+        return Promise.reject(new WfApiError(409, 'exists', 'Gibt es.'));
+      }
+      if (revision !== undefined && revision !== stored?.revision) {
+        return Promise.reject(new WfApiError(409, 'stale', 'Inzwischen geändert.'));
+      }
+      const saved = { id, ...t, revision: `r${++revisions}` };
+      store.set(id, saved);
+      return Promise.resolve(saved);
     }),
     deleteTemplate: vi.fn<WfElementsApi['deleteTemplate']>((id) => {
       store.delete(id);
@@ -216,6 +232,7 @@ describe('<wf-templates>', () => {
       type: 'page',
       subject: '',
       body: '<p>Neu</p>',
+      revision: 'r1',
     });
     expect($('[part=notice]').textContent).toBe('Gespeichert: info.');
     expect(el.dirty).toBe(false);
@@ -235,33 +252,50 @@ describe('<wf-templates>', () => {
     type('#template-id', 'info');
     await save();
     expect($('#id-error').textContent).toBe('Diese ID gibt es schon.');
-    expect(api.saveTemplate).not.toHaveBeenCalled();
+    expect(api.store.get('info')).toEqual(PAGE);
     type('#template-id', 'neu');
     await save();
-    expect(api.saveTemplate).toHaveBeenCalledTimes(1);
     expect(api.store.get('neu')).toMatchObject({ name: 'neu', type: 'email' });
     expect(events.at(-1)).toEqual({ templateId: 'neu', type: 'email' });
     expect($('[data-template="neu"]').getAttribute('aria-current')).toBe('true');
     expect($<HTMLInputElement>('#template-id').readOnly).toBe(true);
   });
 
-  it('prüft die ID nicht als frei, wenn die Prüfung scheitert', async () => {
+  it('überschreibt eine fremde Änderung erst nach Rückfrage', async () => {
     const api = fakeApi();
-    await mount(api);
-    $('[data-new]').click();
-    await settle();
-    type('#template-id', 'neu');
-    api.loadTemplate.mockRejectedValueOnce(new WfApiError(0, 'network'));
+    await mount(api, { 'template-id': 'info' });
+    type('#template-name', 'Eins');
     await save();
-    expect(api.saveTemplate).not.toHaveBeenCalled();
-    expect($('[role=alert]').textContent).toContain('nicht erreichbar');
+    type('#template-name', 'Zwei');
+    await save();
+    expect($('[part=notice]').textContent).toBe('Gespeichert: info.');
+
+    api.store.set('info', { ...PAGE, name: 'Fremd', revision: 'fremd' });
+    type('#template-name', 'Drei');
+    await save();
+    expect($('dialog').textContent).toContain('Trotzdem speichern');
+    $('[data-cancel]').click();
+    await settle();
+    expect(api.store.get('info')!.name).toBe('Fremd');
+    expect($<HTMLInputElement>('#template-name').value).toBe('Drei');
+    expect(el.dirty).toBe(true);
+    expect($('[role=alert]').textContent).toBe('Inzwischen geändert.');
+
+    await save();
+    $('[data-confirm]').click();
+    await settle();
+    expect(api.store.get('info')!.name).toBe('Drei');
+    expect(el.dirty).toBe(false);
+    type('#template-name', 'Vier');
+    await save();
+    expect(api.store.get('info')!.name).toBe('Vier');
   });
 
   it('behält, was während des Speicherns dazukam', async () => {
     const api = fakeApi();
     let done!: () => void;
     api.saveTemplate.mockImplementationOnce(
-      (id, t) => new Promise((resolve) => (done = () => resolve({ id, ...t }))),
+      (id, { create: _, ...t }) => new Promise((resolve) => (done = () => resolve({ id, ...t }))),
     );
     await mount(api, { 'template-id': 'info' });
     type('#template-name', 'Eins');

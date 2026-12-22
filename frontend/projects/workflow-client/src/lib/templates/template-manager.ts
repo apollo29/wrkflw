@@ -251,6 +251,8 @@ export class WfTemplateManager implements WfUnsavedChanges {
   protected readonly templates = signal<readonly TemplateSummary[]>([]);
   protected readonly draft = signal<Draft>(EMPTY);
   private readonly saved = signal<Draft | null>(null);
+  /** Stand der gelesenen Vorlage; die API lehnt damit ein Überschreiben fremder Änderungen ab. */
+  private revision: string | undefined;
   protected readonly editing = signal(false);
   protected readonly isNew = signal(false);
   protected readonly busy = signal(false);
@@ -326,6 +328,7 @@ export class WfTemplateManager implements WfUnsavedChanges {
       const draft = { id: t.id, name: t.name, subject: t.subject, body: t.body };
       this.draft.set(draft);
       this.saved.set(draft);
+      this.revision = t.revision;
       this.isNew.set(false);
       this.editing.set(true);
       void this.loadUsage(t.id);
@@ -446,7 +449,12 @@ export class WfTemplateManager implements WfUnsavedChanges {
     });
   }
 
-  async save(): Promise<boolean> {
+  save(): Promise<boolean> {
+    return this.store(false);
+  }
+
+  /** `overwrite`: auch wenn jemand die Vorlage inzwischen geändert hat. */
+  private async store(overwrite: boolean): Promise<boolean> {
     const d = this.draft();
     const id = d.id.trim();
     if (id === '') {
@@ -465,11 +473,17 @@ export class WfTemplateManager implements WfUnsavedChanges {
           type: this.type(),
           subject: this.type() === 'email' ? d.subject : '',
           body: d.body,
+          ...(this.isNew()
+            ? { create: true }
+            : !overwrite && this.revision !== undefined
+              ? { revision: this.revision }
+              : {}),
         }),
       );
       const draft = { id: saved.id, name: saved.name, subject: saved.subject, body: saved.body };
       this.draft.set(draft);
       this.saved.set(draft);
+      this.revision = saved.revision;
       const wasNew = this.isNew();
       this.isNew.set(false);
       await this.loadList(this.type());
@@ -487,13 +501,30 @@ export class WfTemplateManager implements WfUnsavedChanges {
       const field = e.fieldErrors()['id']?.[0];
       if (field) {
         this.idError.set(field);
+      } else if (e.code === 'exists') {
+        this.idError.set(this.i18n.t('templates.idTaken'));
       } else {
         this.message.set({ tone: 'error', text: this.errorText(e) });
       }
-      return false;
+      if (e.code !== 'stale') {
+        return false;
+      }
     } finally {
       this.busy.set(false);
     }
+    return (await this.confirmOverwrite()) && this.store(true);
+  }
+
+  private confirmOverwrite(): Promise<boolean> {
+    return this.dialogs.confirm({
+      title: this.i18n.t('templates.stale.title'),
+      text: this.i18n.t('templates.stale.text'),
+      cancelValue: false,
+      actions: [
+        { value: false, label: this.i18n.t('action.cancel') },
+        { value: true, label: this.i18n.t('templates.stale.overwrite'), variant: 'danger' },
+      ],
+    });
   }
 
   /** Löschen mit Rückfrage, die die Anzahl Verwendungen nennt (E-43). */

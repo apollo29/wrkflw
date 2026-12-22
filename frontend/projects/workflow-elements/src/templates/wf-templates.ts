@@ -44,6 +44,8 @@ interface UsageRow extends Usage {
 interface Edit {
   readonly type: TemplateType;
   isNew: boolean;
+  /** Stand auf dem Server; damit überschreibt Speichern keine fremde Änderung. */
+  revision: string | undefined;
   saved: Draft;
   draft: Draft;
   idError: string | null;
@@ -246,6 +248,7 @@ export class WfTemplates extends WfElement {
       ? {
           type,
           isNew,
+          revision: undefined,
           saved: EMPTY,
           draft: EMPTY,
           idError: null,
@@ -292,13 +295,14 @@ export class WfTemplates extends WfElement {
       return;
     }
     try {
-      const { type, ...draft } = await api.loadTemplate(id, load.signal);
+      const { type, revision, ...draft } = await api.loadTemplate(id, load.signal);
       if (load.signal.aborted) {
         return;
       }
       const edit: Edit = {
         type,
         isNew: false,
+        revision,
         saved: draft,
         draft,
         idError: null,
@@ -387,7 +391,12 @@ export class WfTemplates extends WfElement {
   }
 
   /** Speichert die offene Vorlage; `false`, wenn es nicht geklappt hat. */
-  async save(): Promise<boolean> {
+  save(): Promise<boolean> {
+    return this.#save(false);
+  }
+
+  /** `overwrite`: auch wenn jemand die Vorlage inzwischen geändert hat. */
+  async #save(overwrite: boolean): Promise<boolean> {
     const api = this.#api;
     const edit = this.#edit;
     if (api === null || edit === null || this.#saving !== null) {
@@ -403,18 +412,24 @@ export class WfTemplates extends WfElement {
     this.#notice = null;
     this.requestUpdate();
     try {
-      if (edit.isNew && (await this.#exists(api, id))) {
-        this.#rejectId(edit, this.t('templates.idTaken'));
-        return false;
-      }
-      const { type: _, ...saved } = await api.saveTemplate(id, {
+      const {
+        type: _,
+        revision,
+        ...saved
+      } = await api.saveTemplate(id, {
         name: sent.name.trim() || id,
         type: edit.type,
         subject: edit.type === 'email' ? sent.subject : '',
         body: sent.body,
+        ...(edit.isNew
+          ? { create: true }
+          : !overwrite && edit.revision !== undefined
+            ? { revision: edit.revision }
+            : {}),
       });
       const wasNew = edit.isNew;
       edit.isNew = false;
+      edit.revision = revision;
       edit.saved = saved;
       // Was inzwischen dazukam, bleibt stehen und gilt als ungespeichert.
       edit.draft = edit.draft === sent ? saved : { ...edit.draft, id: saved.id };
@@ -433,27 +448,25 @@ export class WfTemplates extends WfElement {
       const field = error.fields['id']?.[0];
       if (field !== undefined) {
         this.#rejectId(edit, field);
+      } else if (error.code === 'exists') {
+        this.#rejectId(edit, this.t('templates.idTaken'));
       } else if (this.#edit === edit) {
         this.#notice = { ok: false, text: this.errorText(error) };
       }
-      return false;
+      if (error.code !== 'stale' || this.#edit !== edit) {
+        return false;
+      }
     } finally {
       this.#saving = null;
       this.requestUpdate();
     }
-  }
-
-  /** Speichern ersetzt ohne Rückfrage; eine neue Vorlage darf keine bestehende treffen. */
-  async #exists(api: WfTemplatesApi, id: string): Promise<boolean> {
-    try {
-      await api.loadTemplate(id, new AbortController().signal);
-      return true;
-    } catch (error) {
-      if (WfApiError.from(error).status === 404) {
-        return false;
-      }
-      throw error;
-    }
+    const ok = await this.#confirm.ask({
+      title: this.t('templates.stale.title'),
+      text: this.t('templates.stale.text'),
+      confirm: this.t('templates.stale.overwrite'),
+      cancel: this.t('action.cancel'),
+    });
+    return ok && this.#edit === edit && this.#save(true);
   }
 
   #rejectId(edit: Edit, reason: string): void {

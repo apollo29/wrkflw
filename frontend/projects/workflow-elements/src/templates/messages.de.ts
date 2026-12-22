@@ -5,5 +5,4 @@ export const MESSAGES_TEMPLATES = {
   ...MESSAGES_TEMPLATES_DE,
   'templates.none': 'Wähle eine Vorlage oder lege mit «+ Vorlage» eine neue an.',
   'templates.newTitle': 'Neue Vorlage',
-  'templates.idTaken': 'Diese ID gibt es schon.',
 } as const;

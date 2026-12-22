@@ -31,6 +31,7 @@ import type {
   SavedDefinition,
   StartRequest,
   Template,
+  TemplateInput,
   TemplateSummary,
   TemplateType,
   Trigger,
@@ -138,7 +139,7 @@ export class WorkflowApi {
     list: (type?: TemplateType): Observable<{ templates: TemplateSummary[] }> =>
       this.send('GET', '/templates', undefined, { type }),
     get: (id: string): Observable<Template> => this.send('GET', apiPath('templates', id)),
-    save: (id: string, body: Omit<Template, 'id'>): Observable<Template> =>
+    save: (id: string, body: TemplateInput): Observable<Template> =>
       this.send('POST', apiPath('templates', id), body),
     delete: (id: string): Observable<void> => this.send('DELETE', apiPath('templates', id)),
     usage: (id: string): Observable<{ templateId: string; usage: Usage[] }> =>

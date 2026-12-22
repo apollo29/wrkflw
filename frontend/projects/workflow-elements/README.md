@@ -140,6 +140,9 @@ Ungespeicherte Änderungen schützt eine Rückfrage beim Wechsel der Vorlage, be
 und bei einem Turbo-Besuch. Den Zurück-Knopf des Browsers kann Turbo nicht aufhalten. Andere Router
 fragen vorher `dirty` ab.
 
+Hat jemand anders die Vorlage inzwischen geändert, fragt das Element, bevor es sie ersetzt. Eine neue
+Vorlage überschreibt nie eine bestehende.
+
 Bilder zeigt der Browser nur, wenn die Content-Security-Policy ihre Adressen erlaubt (`img-src`).
 Aus der Zwischenablage eingefügte Inline-Stile verwirft der Browser unter einer strengen Policy.
 

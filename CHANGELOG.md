@@ -41,6 +41,9 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 - **REST-API (#50):** `POST /workflows/{def}/instances` entfernt Schlüssel mit `__` aus
   `context`; sie gehören der Engine.
 
+- **Eigene Ablage der Vorlagen (#45):** `TemplateRepositoryInterface` verlangt `createTemplate()` und
+  `replaceTemplate()` (Migrationsleitfaden Kapitel 6).
+
 ### Neu
 
 - **Freigaben (#50, ADR 18):** Schrittart `approval` mit Rolle und Frist, in höchstens zwei
@@ -94,6 +97,10 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   Bilder mit `javascript:` oder `data:` entfallen beim Lesen.
 - **Vorlagen (#45):** Lädt die Verwendung nicht, steht das da, auch in der Rückfrage beim Löschen;
   bisher hiess es «von keinem Workflow verwendet».
+- **Vorlagen, gleichzeitig bearbeitet (#45):** `POST /templates/{id}` kennt `create` (409 `exists`
+  bei vergebener ID) und `revision` (409 `stale`, wenn jemand die Vorlage geändert oder gelöscht hat);
+  ohne beides bleibt es beim Ersetzen. `<wf-templates>` und der Angular-Client überschreiben damit
+  nichts mehr ungefragt. Dieselbe Anfrage zu wiederholen ist gefahrlos.
 - **Doku (#45):** Migrationsleitfaden Kapitel 5 zur festen Bedeutung von `options`.
 - **«Zurück» (#45):** `goBack()` und `POST /instances/{id}/back` nehmen einen Idempotenz-Schlüssel;
   ein Doppelklick geht nur einen Schritt zurück, auch bei gleichzeitigen Anfragen, und beide Runner

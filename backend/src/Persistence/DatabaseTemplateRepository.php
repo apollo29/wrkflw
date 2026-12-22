@@ -6,6 +6,7 @@ namespace WorkflowEngine\Persistence;
 
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use WorkflowEngine\Contracts\Template;
 use WorkflowEngine\Contracts\TemplateRepositoryInterface;
 use WorkflowEngine\Contracts\TemplateType;
@@ -39,21 +40,58 @@ readonly class DatabaseTemplateRepository implements TemplateRepositoryInterface
     public function saveTemplate(Template $template): void
     {
         $this->table('wf_template')->upsert(
-            [[
-                'id' => $template->id,
-                'name' => $template->name,
-                'type' => $template->type->value,
-                'subject' => $template->subject,
-                'body' => $template->body,
-            ]],
+            [self::row($template)],
             ['id'],
             ['name', 'type', 'subject', 'body'],
         );
     }
 
+    public function createTemplate(Template $template): bool
+    {
+        try {
+            // Nicht `insertOrIgnore()`: Das verschluckte unter MySQL auch andere Fehler.
+            return $this->table('wf_template')->insert(self::row($template));
+        } catch (UniqueConstraintViolationException) {
+            return false;
+        }
+    }
+
+    public function replaceTemplate(Template $template, string $revision): bool
+    {
+        $id = $this->table('wf_template')->where('id', $template->id)->value('id');
+        if ($id === null) {
+            return false;
+        }
+
+        return $this->db->transaction(function () use ($template, $revision, $id): bool {
+            // Schreiben statt `lockForUpdate()`, wie bei {@see LocksInstances}.
+            $this->table('wf_template')->where('id', $id)->update(['id' => $id]);
+            if ($this->findTemplate($template->id)?->revision() !== $revision) {
+                return false;
+            }
+            $this->table('wf_template')->where('id', $id)->update(array_diff_key(self::row($template), ['id' => true]));
+
+            return true;
+        }, 3);
+    }
+
     public function deleteTemplate(string $id): void
     {
         $this->table('wf_template')->where('id', $id)->delete();
+    }
+
+    /**
+     * @return array{id: string, name: string, type: string, subject: string, body: string}
+     */
+    private static function row(Template $template): array
+    {
+        return [
+            'id' => $template->id,
+            'name' => $template->name,
+            'type' => $template->type->value,
+            'subject' => $template->subject,
+            'body' => $template->body,
+        ];
     }
 
     /**

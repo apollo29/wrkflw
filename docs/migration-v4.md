@@ -4,7 +4,7 @@ Dieser Leitfaden beschreibt, was eine Host-App beim Umstieg auf Engine `v4.0.0` 
 und was unverändert bleibt. 4.0 bündelt die Teil-Issues aus #47 (Paketschnitt, Ablage über
 einen Query-Builder, Migrationen, Laravel-Integration, Web Components, Freigaben), damit
 Hosts nur einmal migrieren. Die Kapitel kommen mit den Teil-Issues dazu; dieser Stand
-enthält Kapitel 1 (#42), 2 (#43), 3 (#44) und 4 (#50).
+enthält Kapitel 1 (#42), 2 (#43), 3 (#44), 4 (#50), 5 und 6 (#45).
 
 ## 1. Kern ohne Slim, REST-API als Adapter (#42, ADR 16)
 
@@ -304,3 +304,17 @@ hat.
   darum vor dem Umstieg nach `options` durchsuchen.
 
 Regel und Beispiele: [`schritt-ui.md`](schritt-ui.md).
+
+## 6. Vorlagen: neu anlegen und veralteter Stand (#45)
+
+Die REST-API bleibt für bestehende Aufrufe gleich: `POST /templates/{id}` ersetzt ohne Rückfrage.
+Neu und freiwillig sind `create: true` (nur neu anlegen, sonst 409 `exists`) und `revision` aus der
+gelesenen Vorlage (sonst 409 `stale`). Beide Oberflächen nutzen es.
+
+**Nur mit eigener Ablage:** Wer `TemplateRepositoryInterface` selbst umsetzt, ergänzt zwei Methoden.
+Beide müssen in einem Zug prüfen und schreiben, sonst gewinnt bei gleichzeitigen Anfragen doch die
+letzte:
+
+- `createTemplate(Template $template): bool`, etwa über den Primärschlüssel
+- `replaceTemplate(Template $template, string $revision): bool`, in einer Transaktion mit gesperrter
+  Zeile gegen `Template::revision()` verglichen

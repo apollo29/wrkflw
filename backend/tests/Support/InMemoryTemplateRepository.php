@@ -31,6 +31,26 @@ final class InMemoryTemplateRepository implements TemplateRepositoryInterface
         $this->templates[$template->id] = $template;
     }
 
+    public function createTemplate(Template $template): bool
+    {
+        if (isset($this->templates[$template->id])) {
+            return false;
+        }
+        $this->templates[$template->id] = $template;
+
+        return true;
+    }
+
+    public function replaceTemplate(Template $template, string $revision): bool
+    {
+        if ($this->findTemplate($template->id)?->revision() !== $revision) {
+            return false;
+        }
+        $this->templates[$template->id] = $template;
+
+        return true;
+    }
+
     public function deleteTemplate(string $id): void
     {
         unset($this->templates[$id]);
