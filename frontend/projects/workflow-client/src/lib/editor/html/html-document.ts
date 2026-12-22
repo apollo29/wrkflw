@@ -67,7 +67,13 @@ function contentOf(html: string, schema: Schema): JSONContent {
   const body = parseHtml(html);
   // Die Ausrichtung liest TipTap aus `style`.
   applyStyles(body);
-  return SchemaParser.fromSchema(schema).parse(body).toJSON() as JSONContent;
+  const doc = SchemaParser.fromSchema(schema).parse(body).toJSON() as JSONContent;
+  // Zum Weiterschreiben hängt TipTap einen leeren Absatz an, aber erst beim ersten Fokus. Das gälte
+  // als Änderung, und ein Klick auf einen Knopf liefe ins Leere.
+  if (doc.content?.at(-1)?.type !== 'paragraph') {
+    doc.content = [...(doc.content ?? []), { type: 'paragraph' }];
+  }
+  return doc;
 }
 
 export interface HtmlEditorOptions {

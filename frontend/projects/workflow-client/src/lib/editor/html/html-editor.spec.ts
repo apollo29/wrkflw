@@ -9,7 +9,7 @@ import {
   placeholderMatches,
   previewHtml,
 } from './email-extensions';
-import { safeHref, safeImageSrc } from './html-document';
+import { createHtmlEditor, safeHref, safeImageSrc, setHtml } from './html-document';
 import { WfHtmlEditor } from './html-editor';
 
 // jsdom misst nichts; ProseMirror fragt beim Scrollen zur Auswahl nach Rechtecken.
@@ -27,6 +27,8 @@ const emptyRect = (): DOMRect =>
     bottom: 0,
     toJSON: () => ({}),
   }) as DOMRect;
+// jsdom kennt es nicht; `pasteHTML` erzeugt eines.
+globalThis.ClipboardEvent ??= class extends Event {} as unknown as typeof ClipboardEvent;
 for (const proto of [
   Range.prototype,
   Text.prototype as unknown as Range,
@@ -97,6 +99,90 @@ describe('Inline-Stile unter einer strengen Content-Security-Policy', () => {
     expect(result).not.toContain('data-wf-style');
     expect(body.querySelector('p')!.style.textAlign).toBe('right');
     expect(body.querySelector('[data-wf-style]')).toBeNull();
+  });
+});
+
+describe('Baustein «Button»', () => {
+  const button = (href: string): string => `<a data-email-button href="${href}">Los</a>`;
+
+  function editorWith(html: string) {
+    const element = document.body.appendChild(document.createElement('div'));
+    let saved = '';
+    const editor = createHtmlEditor({
+      element,
+      html,
+      onUpdate: (value) => (saved = value),
+      onSelectionUpdate: () => undefined,
+    });
+    onTestFinished(() => {
+      editor.destroy();
+      element.remove();
+    });
+    const href = () => element.querySelector('a[data-email-button]')?.getAttribute('href');
+    return { editor, element, href, saved: () => saved };
+  }
+
+  it.each([
+    'javascript:alert(1)',
+    ' JaVaScRiPt:alert(1)',
+    'java&#10;script:alert(1)',
+    '&#1;javascript:alert(1)',
+    'vbscript:x',
+    'data:text/html,x',
+  ])('übernimmt %j weder beim Laden noch beim Einfügen oder Speichern', (address) => {
+    const loaded = editorWith(button(address));
+    expect(loaded.href()).toBe('#');
+    loaded.editor.commands.insertContentAt(0, '<p>Neu</p>');
+    expect(loaded.saved()).toContain('data-email-button');
+    expect(loaded.saved()).not.toMatch(/script:|data:text/i);
+
+    const pasted = editorWith('<p>Text</p>');
+    pasted.editor.view.pasteHTML(button(address));
+    expect(pasted.href()).toBe('#');
+    expect(pasted.saved()).not.toMatch(/script:|data:text/i);
+
+    // Auch wer den Knopf als JSON einfügt, umgeht die Prüfung nicht.
+    pasted.editor.commands.insertContent({
+      type: 'emailButton',
+      attrs: { label: 'x', href: 'javascript:alert(1)' },
+    });
+    expect(pasted.saved()).not.toContain('script:');
+  });
+
+  it.each([
+    'https://example.org/a?b=1',
+    'mailto:a@b.ch',
+    'tel:+41441234567',
+    '/antrag',
+    '{{link}}',
+    '#',
+  ])('bleibt mit %j beim nächsten Öffnen ein Button', (address) => {
+    const first = editorWith('<p>Text</p>');
+    first.editor.commands.insertContent({
+      type: 'emailButton',
+      attrs: { label: 'Los', href: address },
+    });
+    expect(first.saved()).toContain(`href="${address}"`);
+
+    const second = editorWith('');
+    setHtml(second.editor, first.saved());
+    expect(second.href()).toBe(address);
+    second.editor.commands.insertContentAt(0, '<p>Neu</p>');
+    expect(second.saved()).toContain('data-email-button');
+    expect(second.saved()).toContain(`href="${address}"`);
+  });
+
+  it('gilt am Ende des Inhalts nicht schon beim Fokus als geändert', () => {
+    const { editor, saved } = editorWith(button('https://example.org'));
+    editor.view.dispatch(editor.state.tr.setMeta('focus', true));
+    expect(saved()).toBe('');
+  });
+
+  it('folgt im Editor keinem Klick', () => {
+    const { element } = editorWith(button('https://example.org'));
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    element.querySelector('a[data-email-button]')!.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
   });
 });
 

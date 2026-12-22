@@ -47,6 +47,7 @@ interface Stored {
 async function serve(
   page: Page,
   body: string,
+  policy = CSP,
 ): Promise<{ errors: string[]; templates: Map<string, Stored>; deleted: string[] }> {
   const errors: string[] = [];
   const deleted: string[] = [];
@@ -82,7 +83,7 @@ async function serve(
     if (!path.startsWith('/api/')) {
       return route.fulfill({
         contentType: 'text/html',
-        headers: { 'Content-Security-Policy': CSP },
+        headers: policy === '' ? {} : { 'Content-Security-Policy': policy },
         body: path === '/' ? html(body) : html(`<p>${path}</p>`),
       });
     }
@@ -298,6 +299,35 @@ test.describe('Vorlagen ohne Framework', () => {
     await expect(page).toHaveTitle('Host');
     // Den eingeschleusten Handler blockiert der Browser und meldet es.
     expect(errors.filter((e) => !e.startsWith('Executing inline event handler'))).toEqual([]);
+  });
+
+  test('Button mit javascript: läuft auch ohne Policy nicht, ein guter bleibt erhalten', async ({
+    page,
+  }) => {
+    const { errors, templates } = await serve(page, '', '');
+    const button = (href: string, text: string): string =>
+      `<a data-email-button href="${href}">${text}</a>`;
+    templates.get('antrag-ok')!.body =
+      '<p>Text</p>' +
+      button("javascript:document.title='kaputt'", 'Böse') +
+      button('https://example.org/', 'Gut');
+    await page.evaluate(() => {
+      document.body.innerHTML = '<wf-templates template-id="antrag-ok"></wf-templates>';
+    });
+    const content = page.getByRole('textbox', { name: 'Inhalt' });
+    await content.getByText('Böse').click();
+    await content.getByText('Gut').click();
+    await expect(page).toHaveTitle('Host');
+    await expect(page).toHaveURL(`${HOST}/`);
+
+    await content.getByText('Text').click();
+    await page.keyboard.type('Neu ');
+    await page.getByRole('button', { name: 'Speichern' }).click();
+    await expect(page.getByText('Gespeichert: antrag-ok.')).toBeVisible();
+    const saved = templates.get('antrag-ok')!.body;
+    expect(saved).not.toContain('javascript:');
+    expect(saved).toMatch(/<a (?=[^>]*data-email-button)(?=[^>]*href="https:\/\/example\.org\/")/);
+    expect(errors).toEqual([]);
   });
 
   test('neu anlegen, ungespeichert wechseln, löschen', async ({ page }) => {

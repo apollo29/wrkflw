@@ -88,6 +88,9 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   Content-Security-Policy. Neue Einstellung `uploadImage`, Ereignis `wf-template-change`.
 - **HTML-Editor (#45):** Die Ausrichtung geht im Angular-Client unter strenger
   Content-Security-Policy beim Laden nicht mehr verloren.
+- **HTML-Editor, Baustein «Button» (#45):** Eine gespeicherte oder eingefügte Adresse mit
+  `javascript:` wird zu `#`; bisher lief sie beim Klick im Editor, wenn die Policy des Hosts es
+  zuliess. Ein Button bleibt beim nächsten Öffnen ein Button statt eines einfachen Links.
 - **Doku (#45):** Migrationsleitfaden Kapitel 5 zur festen Bedeutung von `options`.
 - **«Zurück» (#45):** `goBack()` und `POST /instances/{id}/back` nehmen einen Idempotenz-Schlüssel;
   ein Doppelklick geht nur einen Schritt zurück, auch bei gleichzeitigen Anfragen, und beide Runner
