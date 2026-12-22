@@ -453,6 +453,19 @@ Wer `DefinitionRepositoryInterface` selbst umsetzt, ergänzt ebenso
 verglichen mit `DefinitionRevision::of()` der neuesten Version; mit `null` darf es den Ablauf noch
 nicht geben.
 
+### Adressen in E-Mails
+
+Beim Versand ersetzt die Engine nicht erlaubte Adressen durch `#`. Das gilt für `send_email` und `otp_request`, für Vorlagen
+und für Inhalte direkt im Schritt, auch wenn die Adresse aus einem Platzhalter kommt. Gespeichertes ändert sich nicht.
+
+- **Links erlauben** `http`, `https`, `ftp`, `ftps`, `mailto`, `tel`, `callto`, `sms`, `cid`, `xmpp` und Adressen ohne Schema.
+- **Bilder erlauben** `http`, `https`, `cid`, eingebettete Bilder (`data:image/…`) und Adressen ohne Schema.
+- **Vor dem Umstieg prüfen:** Links auf Apps, etwa `msteams:` oder `whatsapp:`, und `host:port` ohne `https://` werden zu `#`.
+  Dafür die `https`-Adresse des Dienstes nehmen.
+
+Der HTML-Editor wendet dieselbe Regel im Quelltext-Modus an. Die eigene Mail-Klasse (`MailerInterface`) bekommt den
+geprüften Text; schreibt sie selbst HTML dazu, prüft sie es selbst.
+
 ## 7. Angular-Client auf Web Components (#45, ADR 19)
 
 `@apollo29/workflow-client` zeigt die Oberfläche über `@apollo29/workflow-elements` an: Runner, Freigaben und

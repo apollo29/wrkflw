@@ -80,6 +80,34 @@ final class SendEmailActionTest extends TestCase
         self::assertSame('<p>Hallo &lt;script&gt;x&lt;/script&gt; &amp; Co</p>', $this->mailer->sent[0]->body);
     }
 
+    public function testDangerousAddressesNeverReachTheMail(): void
+    {
+        $button = '<a data-email-button href="%s">x</a>';
+        $this->templates->saveTemplate(new Template('t', 'Vorlage', TemplateType::Email, 'B', sprintf($button, 'javascript:x()')));
+
+        $this->send(['to' => 'x@example.org', 'templateId' => 't']);
+        $this->send(['to' => 'x@example.org', 'body' => sprintf($button, 'java&#10;script:x()')]);
+
+        self::assertSame(sprintf($button, '#'), $this->mailer->sent[0]->body);
+        self::assertSame(sprintf($button, '#'), $this->mailer->sent[1]->body);
+    }
+
+    public function testAnAddressFromAPlaceholderIsCheckedAfterRendering(): void
+    {
+        $send = function (string $link): string {
+            $instance = new WorkflowInstance('i', 'w', 1, 's', InstanceStatus::Running, ['link' => $link]);
+            $this->action->execute($instance, new Step('s', StepType::Automatic, 'send_email', [
+                'to' => 'x@example.org',
+                'body' => '<a href="{{link}}">x</a>',
+            ]));
+
+            return $this->mailer->last()->body;
+        };
+
+        self::assertSame('<a href="#">x</a>', $send('javascript:x()'));
+        self::assertSame('<a href="https://example.org/?a=1&amp;b=2">x</a>', $send('https://example.org/?a=1&b=2'));
+    }
+
     public function testATemplateOverridesSubjectAndBody(): void
     {
         $this->templates->saveTemplate(new Template('t', 'Vorlage', TemplateType::Email, 'Für {{name}}', 'Inhalt'));

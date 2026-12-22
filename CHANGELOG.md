@@ -228,6 +228,7 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 - **Release (#45):** Ein neuer Lauf überspringt bereits veröffentlichte npm-Pakete. Das Paket der
   Web Components enthält die Lizenztexte der mitgelieferten Bibliotheken.
 - **Release:** Scheitert der Vergleich der Versionen, bricht der Lauf ab, statt das Release als «Latest» zu markieren.
+  Ein Vorab-Tag wie `v4.0.0-rc1` wird ein Prerelease und nie «Latest»; auf npm bekommt er das Dist-Tag `next`.
 - **Doku (#45):** ADR 19 (Client-Architektur 4.x: Web Components mit Lit, Angular-Wrapper,
   Formulare ohne JavaScript).
 
@@ -267,6 +268,10 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 
 ### Behoben
 
+- **E-Mails, gefährliche Adressen (#97):** Beim Versand ersetzt die Engine Adressen mit `javascript:` und anderen nicht
+  erlaubten Schemas durch `#`, auch in bestehenden Vorlagen, in Inhalten am Schritt und aus Platzhaltern. Im
+  Quelltext-Modus des HTML-Editors gilt dieselbe Prüfung; bisher speicherte er sie ungeprüft. Erlaubte Schemas:
+  Leitfaden, Kapitel 6.
 - **`api/index.php` (#45):** Eine Bootstrap-Datei darf auch `WorkflowEngine\Http\AccessResolverInterface` liefern.
   Bisher galt nur der veraltete Name aus `Contracts`; der neue wurde übergangen. Liefert die Datei ein Array, muss
   es genau `[ApiServices, Resolver]` sein, sonst antwortet jede Anfrage mit 500 `configuration`. Bisher galt bei

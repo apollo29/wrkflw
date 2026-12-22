@@ -201,7 +201,7 @@ final readonly class OtpRequestAction implements ActionInterface, ConfigurableAc
         $this->mailer->send(new EmailMessage(
             to: $to,
             subject: $this->renderer->render($subject, $context),
-            body: $this->renderer->render($body, $context, html: true),
+            body: EmailAddresses::check($this->renderer->render($body, $context, html: true)),
         ));
     }
 

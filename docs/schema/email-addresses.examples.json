@@ -1,0 +1,222 @@
+[
+  {
+    "name": "javascript: im Button",
+    "html": "<a data-email-button href=\"javascript:alert(1)\">x</a>",
+    "expected": "<a data-email-button href=\"#\">x</a>"
+  },
+  {
+    "name": "Grossschreibung",
+    "html": "<a data-email-button href=\"JaVaScRiPt:alert(1)\">x</a>",
+    "expected": "<a data-email-button href=\"#\">x</a>"
+  },
+  {
+    "name": "Leerzeichen davor",
+    "html": "<a data-email-button href=\"  javascript:alert(1)\">x</a>",
+    "expected": "<a data-email-button href=\"#\">x</a>"
+  },
+  {
+    "name": "Tabulator im Wort",
+    "html": "<a data-email-button href=\"java\tscript:alert(1)\">x</a>",
+    "expected": "<a data-email-button href=\"#\">x</a>"
+  },
+  {
+    "name": "Zeilenumbruch im Wort",
+    "html": "<a data-email-button href=\"java\nscript:alert(1)\">x</a>",
+    "expected": "<a data-email-button href=\"#\">x</a>"
+  },
+  {
+    "name": "Steuerzeichen davor",
+    "html": "<a data-email-button href=\"\u0001javascript:alert(1)\">x</a>",
+    "expected": "<a data-email-button href=\"#\">x</a>"
+  },
+  {
+    "name": "Entity dezimal",
+    "html": "<a data-email-button href=\"javascript&#58;alert(1)\">x</a>",
+    "expected": "<a data-email-button href=\"#\">x</a>"
+  },
+  {
+    "name": "Entity ohne Semikolon",
+    "html": "<a data-email-button href=\"javascript&#58alert(1)\">x</a>",
+    "expected": "<a data-email-button href=\"#\">x</a>"
+  },
+  {
+    "name": "Entity hexadezimal",
+    "html": "<a data-email-button href=\"&#x6A;avascript&#X3a;alert(1)\">x</a>",
+    "expected": "<a data-email-button href=\"#\">x</a>"
+  },
+  {
+    "name": "Entity mit Nullen",
+    "html": "<a data-email-button href=\"&#0000106avascript:alert(1)\">x</a>",
+    "expected": "<a data-email-button href=\"#\">x</a>"
+  },
+  {
+    "name": "Entity mit Namen",
+    "html": "<a data-email-button href=\"java&Tab;script&colon;alert(1)\">x</a>",
+    "expected": "<a data-email-button href=\"#\">x</a>"
+  },
+  {
+    "name": "Zeilenumbruch mit Namen",
+    "html": "<a data-email-button href=\"java&NewLine;script:alert(1)\">x</a>",
+    "expected": "<a data-email-button href=\"#\">x</a>"
+  },
+  {
+    "name": "Steuerzeichen als Entity",
+    "html": "<a data-email-button href=\"&#1;javascript:alert(1)\">x</a>",
+    "expected": "<a data-email-button href=\"#\">x</a>"
+  },
+  {
+    "name": "vbscript:",
+    "html": "<a data-email-button href=\"vbscript:x\">x</a>",
+    "expected": "<a data-email-button href=\"#\">x</a>"
+  },
+  {
+    "name": "data:",
+    "html": "<a data-email-button href=\"data:text/html,x\">x</a>",
+    "expected": "<a data-email-button href=\"#\">x</a>"
+  },
+  {
+    "name": "unbekanntes Schema",
+    "html": "<a data-email-button href=\"blob:x\">x</a>",
+    "expected": "<a data-email-button href=\"#\">x</a>"
+  },
+  {
+    "name": "Rechnername ohne https://",
+    "html": "<a data-email-button href=\"example.org:8080/x\">x</a>",
+    "expected": "<a data-email-button href=\"#\">x</a>"
+  },
+  {
+    "name": "gewöhnlicher Link",
+    "html": "<p><a class=\"x\" href=\"javascript:x()\">a</a></p>",
+    "expected": "<p><a class=\"x\" href=\"#\">a</a></p>"
+  },
+  {
+    "name": "einfache Anführungszeichen, Leerzeichen um das Gleichheitszeichen",
+    "html": "<a HREF = 'javascript:x()' title=\"t\">a</a>",
+    "expected": "<a HREF = '#' title=\"t\">a</a>"
+  },
+  {
+    "name": "ohne Anführungszeichen",
+    "html": "<a href=javascript:x() title=t>a</a>",
+    "expected": "<a href=# title=t>a</a>"
+  },
+  {
+    "name": "Attribute ohne Abstand",
+    "html": "<a title=\"t\"href=\"javascript:x()\">a</a>",
+    "expected": "<a title=\"t\"href=\"#\">a</a>"
+  },
+  {
+    "name": "Schrägstrich als Trenner",
+    "html": "<a/href=\"javascript:x()\">a</a>",
+    "expected": "<a/href=\"#\">a</a>"
+  },
+  {
+    "name": "Attribut, das ein anderes vortäuscht",
+    "html": "<a title=' href=\"' href=\"javascript:x()\">a</a>",
+    "expected": "<a title=' href=\"' href=\"#\">a</a>"
+  },
+  {
+    "name": "grösser als im Attribut",
+    "html": "<a title=\">\" href=\"javascript:x()\">a</a>",
+    "expected": "<a title=\">\" href=\"#\">a</a>"
+  },
+  {
+    "name": "nach einem Kommentar mit Anführungszeichen",
+    "html": "<!-- <a title=\" --><a href=\"javascript:x()\">a</a>",
+    "expected": "<!-- <a title=\" --><a href=\"#\">a</a>"
+  },
+  {
+    "name": "SVG und Formular",
+    "html": "<svg><a xlink:href=\"javascript:x()\">a</a></svg><form action=\"javascript:x()\"><button formaction=\"javascript:y()\">b</button></form>",
+    "expected": "<svg><a xlink:href=\"#\">a</a></svg><form action=\"#\"><button formaction=\"#\">b</button></form>"
+  },
+  {
+    "name": "Bild",
+    "html": "<img src=\"javascript:x()\" alt=\"b\">",
+    "expected": "<img src=\"#\" alt=\"b\">"
+  },
+  {
+    "name": "nur das zweite von zwei",
+    "html": "<a data-email-button href=\"https://a.example/\">x</a><a data-email-button href=\"javascript:x()\">x</a>",
+    "expected": "<a data-email-button href=\"https://a.example/\">x</a><a data-email-button href=\"#\">x</a>"
+  },
+  {
+    "name": "https mit Abfrage",
+    "html": "<a data-email-button href=\"https://example.org/a?b=1&amp;c=2:3#d\">x</a>",
+    "expected": "<a data-email-button href=\"https://example.org/a?b=1&amp;c=2:3#d\">x</a>"
+  },
+  {
+    "name": "http",
+    "html": "<a data-email-button href=\"HTTP://example.org\">x</a>",
+    "expected": "<a data-email-button href=\"HTTP://example.org\">x</a>"
+  },
+  {
+    "name": "mailto",
+    "html": "<a data-email-button href=\"mailto:info@example.org?subject=A:B\">x</a>",
+    "expected": "<a data-email-button href=\"mailto:info@example.org?subject=A:B\">x</a>"
+  },
+  {
+    "name": "tel",
+    "html": "<a data-email-button href=\"tel:+41311234567\">x</a>",
+    "expected": "<a data-email-button href=\"tel:+41311234567\">x</a>"
+  },
+  {
+    "name": "sms",
+    "html": "<a data-email-button href=\"sms:+41791234567\">x</a>",
+    "expected": "<a data-email-button href=\"sms:+41791234567\">x</a>"
+  },
+  {
+    "name": "ftp",
+    "html": "<a data-email-button href=\"ftp://example.org/a\">x</a>",
+    "expected": "<a data-email-button href=\"ftp://example.org/a\">x</a>"
+  },
+  {
+    "name": "Platzhalter",
+    "html": "<a data-email-button href=\"{{link}}\">x</a>",
+    "expected": "<a data-email-button href=\"{{link}}\">x</a>"
+  },
+  {
+    "name": "Platzhalter mit Doppelpunkt danach",
+    "html": "<a data-email-button href=\"{{basis}}:8080/x\">x</a>",
+    "expected": "<a data-email-button href=\"{{basis}}:8080/x\">x</a>"
+  },
+  {
+    "name": "relativ",
+    "html": "<a data-email-button href=\"/antrag/1:2\">x</a>",
+    "expected": "<a data-email-button href=\"/antrag/1:2\">x</a>"
+  },
+  {
+    "name": "Anker",
+    "html": "<a data-email-button href=\"#a:b\">x</a>",
+    "expected": "<a data-email-button href=\"#a:b\">x</a>"
+  },
+  {
+    "name": "relativ mit Abfrage",
+    "html": "<a data-email-button href=\"?zeit=10:30\">x</a>",
+    "expected": "<a data-email-button href=\"?zeit=10:30\">x</a>"
+  },
+  {
+    "name": "leer",
+    "html": "<a data-email-button href=\"\">x</a>",
+    "expected": "<a data-email-button href=\"\">x</a>"
+  },
+  {
+    "name": "eingebettetes Bild",
+    "html": "<img src=\"data:image/png;base64,AAAA\"><img src=\"cid:logo\"><img src=\"https://example.org/a.png\">",
+    "expected": "<img src=\"data:image/png;base64,AAAA\"><img src=\"cid:logo\"><img src=\"https://example.org/a.png\">"
+  },
+  {
+    "name": "übriges HTML bleibt Zeichen für Zeichen",
+    "html": "<!-- Notiz -->\n<TABLE style='color:red'><tr><td nowrap>a &amp; b: href</td></tr></TABLE><br/><p>1 < 2",
+    "expected": "<!-- Notiz -->\n<TABLE style='color:red'><tr><td nowrap>a &amp; b: href</td></tr></TABLE><br/><p>1 < 2"
+  },
+  {
+    "name": "offenes Anführungszeichen beim Tippen",
+    "html": "<a href=\"javascript:x",
+    "expected": "<a href=\"javascript:x"
+  },
+  {
+    "name": "data-href ist keine Adresse",
+    "html": "<p data-href=\"javascript:x\">a</p>",
+    "expected": "<p data-href=\"javascript:x\">a</p>"
+  }
+]

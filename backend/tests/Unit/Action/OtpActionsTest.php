@@ -391,13 +391,13 @@ final class OtpActionsTest extends TestCase
 
     public function testATemplateCanCarryTheCode(): void
     {
-        $this->h->templates->saveTemplate(new Template('otp-mail', 'Code', TemplateType::Email, 'Ihr Code für {{name}}', '<p>Code: {{otpCode}}</p>'));
+        $this->h->templates->saveTemplate(new Template('otp-mail', 'Code', TemplateType::Email, 'Ihr Code für {{name}}', '<p>Code: {{otpCode}}</p><a href="javascript:x()">x</a>'));
         $id = $this->start(['templateId' => 'otp-mail']);
 
         $this->request($id, '4711');
 
         self::assertStringStartsWith('Ihr Code', $this->h->mailer->last()->subject);
-        self::assertStringContainsString('<p>Code: ' . $this->sentCode() . '</p>', $this->h->mailer->last()->body);
+        self::assertStringContainsString('<p>Code: ' . $this->sentCode() . '</p><a href="#">x</a>', $this->h->mailer->last()->body);
     }
 
     public function testVerifyNeedsARequestInTheSameFlow(): void
