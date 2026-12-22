@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test('Demo startet und zeigt die Client-Version', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByText('wrkflw Demo')).toBeVisible();
-  await expect(page.getByTestId('client-version')).toHaveText(/^3\./);
+  await expect(page.getByTestId('client-version')).toHaveText(/^4\./);
 });
 
 test('keine waagrechte Scrollleiste', async ({ page }) => {
