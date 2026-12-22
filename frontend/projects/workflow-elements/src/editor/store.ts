@@ -159,6 +159,8 @@ export class EditorStore {
   #catalogs = EMPTY_CATALOGS;
   #api: WfEditorApi | null = null;
   #serverErrors: readonly ValidationError[] = [];
+  /** Stand, zu dem {@link #serverErrors} gehört. */
+  #checked: EditorModel | null = null;
   #snapshot: string;
   #timer: ReturnType<typeof setTimeout> | undefined;
   /** Was nur die Anzeige betrifft, etwa ein geöffneter, noch leerer «eigener Wert». */
@@ -482,6 +484,7 @@ export class EditorStore {
         ({ errors }) => {
           if (this.model === model) {
             this.#serverErrors = errors;
+            this.#checked = model;
             this.changed();
           }
         },
@@ -517,7 +520,13 @@ export class EditorStore {
     if (id === '') {
       return this.#fail(this.t('editor.message.idMissing'));
     }
-    if (view === 'visual' && status === 'active' && this.errors.length > 0) {
+    // Ein Ergebnis zu einem früheren Stand zählt nicht; dann entscheidet der Server.
+    const known = this.#issues(
+      model,
+      this.catalogs,
+      this.#checked === model ? this.#serverErrors : [],
+    );
+    if (view === 'visual' && status === 'active' && known.some((i) => i.severity === 'error')) {
       return this.#fail(this.t('editor.issues.activeBlocked'));
     }
 
@@ -557,6 +566,7 @@ export class EditorStore {
       this.#revision = saved.revision;
       if (this.model.steps === model.steps || view === 'json') {
         this.#serverErrors = saved.validation;
+        this.#checked = this.model;
       }
       this.message = {
         ok: true,
@@ -587,6 +597,7 @@ export class EditorStore {
       }
       if (this.model === model) {
         this.#serverErrors = error.errors;
+        this.#checked = model;
       }
       return this.#fail(error.errors.map((x) => x.message).join('; '));
     } finally {

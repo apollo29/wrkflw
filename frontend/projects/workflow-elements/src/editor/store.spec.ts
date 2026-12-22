@@ -209,6 +209,20 @@ describe('EditorStore', () => {
     expect(await store.save()).not.toBeNull();
   });
 
+  it('weist nicht wegen eines Prüfergebnisses ab, das einen früheren Stand betrifft', async () => {
+    const store = open();
+    const error = { code: 'x', step: 'a', message: 'Nein', transition: null };
+    api.validateDefinition.mockResolvedValueOnce({ valid: false, errors: [error] } as never);
+    store.update((m) => ({ ...m, name: 'falsch' }));
+    await vi.advanceTimersByTimeAsync(VALIDATE_DEBOUNCE_MS);
+    expect(await store.save()).toBeNull();
+    expect(api.saveDefinition).not.toHaveBeenCalled();
+
+    // Behoben und gleich gespeichert, noch bevor die nächste Prüfung läuft; jetzt entscheidet der Server.
+    store.update((m) => ({ ...m, name: 'richtig' }));
+    expect(await store.save()).toMatchObject({ version: 4 });
+  });
+
   it('zeigt den Prüfbericht einer Ablehnung am Schritt', async () => {
     api.saveDefinition.mockRejectedValue(
       new WfApiError(422, 'invalid_definition', '', {}, [
