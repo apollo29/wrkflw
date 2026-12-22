@@ -68,6 +68,7 @@ final readonly class SubWorkflowAction implements ActionInterface, ConfigurableA
 
         $childContext = $this->mapInputs($step, $instance->publicContext());
         $childContext[ContextKeys::SUB_DEPTH] = $depth + 1;
+        $childContext[ContextKeys::STARTED_FROM] = $instance->id;
         if ($instance->submitters() !== []) {
             // Wer die übernommenen Angaben eingereicht hat, gibt auch im Kind nicht frei (ADR 18).
             $childContext[ContextKeys::SUBMITTED_BY] = $instance->submitters();

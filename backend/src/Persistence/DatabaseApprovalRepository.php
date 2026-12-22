@@ -15,12 +15,15 @@ use WorkflowEngine\Contracts\ActorEraserInterface;
 use WorkflowEngine\Contracts\ApprovalRepositoryInterface;
 use WorkflowEngine\Contracts\ContentCipherInterface;
 use WorkflowEngine\Contracts\ContentPurpose;
+use WorkflowEngine\Contracts\SubjectEraserInterface;
 use WorkflowEngine\Engine\SystemClock;
 use WorkflowEngine\Exception\ContentCipherException;
 use WorkflowEngine\Exception\WorkflowException;
 use WorkflowEngine\Persistence\Schema\TableNames;
 use WorkflowEngine\Privacy\ActorErasure;
 use WorkflowEngine\Privacy\ErasureReport;
+use WorkflowEngine\Privacy\InstanceErasure;
+use WorkflowEngine\Privacy\SubjectErasureReport;
 use WorkflowEngine\Rest\Actor;
 
 /**
@@ -29,7 +32,7 @@ use WorkflowEngine\Rest\Actor;
  * Braucht **dieselbe** `Connection` wie {@see DatabaseWorkflowRepository} und dasselbe
  * Tabellen-Präfix (die Ablage des Protokolls ebenso): {@see exclusively()} hält deren Schreibzugriffe in einer Transaktion.
  */
-final readonly class DatabaseApprovalRepository implements ApprovalRepositoryInterface, ActorEraserInterface
+final readonly class DatabaseApprovalRepository implements ApprovalRepositoryInterface, ActorEraserInterface, SubjectEraserInterface
 {
     use ErasesActors;
     use LocksInstances;
@@ -93,6 +96,18 @@ final readonly class DatabaseApprovalRepository implements ApprovalRepositoryInt
             }
 
             return $report;
+        });
+    }
+
+    public function eraseInstance(InstanceErasure $erasure): SubjectErasureReport
+    {
+        return $this->withoutValues(function () use ($erasure): SubjectErasureReport {
+            $mine = fn (): Builder => $this->approvals()->where('instance_id', $erasure->instanceId);
+
+            return new SubjectErasureReport(
+                approvals: $mine()->where('state', ApprovalState::Open->value)->update(['state' => ApprovalState::Skipped->value]),
+                comments: $mine()->whereNotNull('comment')->update(['comment' => null]),
+            );
         });
     }
 

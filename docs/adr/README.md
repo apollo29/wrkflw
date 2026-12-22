@@ -27,3 +27,4 @@ ADR 1–7 stammen aus 2.x und gelten weiter, soweit ein späterer ADR sie nicht 
 | 20 | [Laravel-Integration im Engine-Paket](0020-laravel-integration.md) |
 | 21 | [Eine Person aus der Engine entfernen](0021-person-entfernen.md) |
 | 22 | [Inhalte der Durchläufe verschlüsselt ablegen](0022-inhalte-verschluesseln.md) |
+| 23 | [Alle Inhalte eines Subjekts löschen](0023-inhalte-eines-subjekts-loeschen.md) |

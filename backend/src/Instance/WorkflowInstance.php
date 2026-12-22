@@ -14,6 +14,8 @@ final class WorkflowInstance
     /** @var list<string> in diesem Aufruf dazugekommene Einreichende, noch nicht gespeichert */
     private array $newSubmitters = [];
 
+    private bool $stored = false;
+
     /**
      * @param array<string, mixed> $context
      * @param bool                 $unread  Der Inhalt liess sich nicht entschlüsseln (ADR 22). `context` ist dann
@@ -38,6 +40,31 @@ final class WorkflowInstance
     public function isFinished(): bool
     {
         return $this->status->isFinished();
+    }
+
+    /** Seine Inhalte wurden über das Subjekt gelöscht (ADR 23); er läuft nie mehr weiter. */
+    public function isErased(): bool
+    {
+        return isset($this->context[ContextKeys::ERASED]);
+    }
+
+    /**
+     * Gibt es ihn in der Ablage schon? Dann legt ein späteres Speichern ihn nicht neu an, wenn er
+     * unterdessen gelöscht wurde.
+     *
+     * @internal
+     */
+    public function isStored(): bool
+    {
+        return $this->stored;
+    }
+
+    /** @internal für die Ablage, nach dem Anlegen und beim Laden */
+    public function markStored(): self
+    {
+        $this->stored = true;
+
+        return $this;
     }
 
     /**

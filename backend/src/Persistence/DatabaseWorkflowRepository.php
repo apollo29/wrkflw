@@ -17,6 +17,7 @@ use WorkflowEngine\Contracts\InstanceLockInterface;
 use WorkflowEngine\Contracts\InstanceQueryInterface;
 use WorkflowEngine\Contracts\InstanceQueueInterface;
 use WorkflowEngine\Contracts\ModelUsageQueryInterface;
+use WorkflowEngine\Contracts\SubjectInstancesInterface;
 use WorkflowEngine\Contracts\TemplateUsage;
 use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
 use WorkflowEngine\Definition\DefinitionParser;
@@ -61,9 +62,11 @@ readonly class DatabaseWorkflowRepository implements
     InstanceQueueInterface,
     InstanceLockInterface,
     ModelUsageQueryInterface,
-    ActorEraserInterface
+    ActorEraserInterface,
+    SubjectInstancesInterface
 {
     use ErasesActors;
+    use ErasesSubjects;
     use LocksInstances;
 
     private const string FORMAT = 'Y-m-d H:i:s';
@@ -91,6 +94,9 @@ readonly class DatabaseWorkflowRepository implements
         ContextKeys::SUBMITTED_BY,
         ContextKeys::PARENT_LINK,
         ContextKeys::AWAIT_WORKFLOW,
+        ContextKeys::STARTED_FROM,
+        ContextKeys::SUB_WORKFLOW_DONE,
+        ContextKeys::ERASED,
     ];
 
     /** Dasselbe im Verlauf. */
@@ -444,25 +450,35 @@ readonly class DatabaseWorkflowRepository implements
             throw ContentCipherException::wouldOverwrite("Durchlauf {$instance->id}");
         }
         $now = $this->now();
-        $this->instances()->upsert(
-            [[
-                'id' => $instance->id,
-                'definition_id' => $instance->definitionId,
-                'definition_ver' => $instance->definitionVersion,
-                'current_step' => $instance->currentStep,
-                'status' => $instance->status->value,
-                'context' => $this->sealedContext($instance),
-                'wake_at' => $instance->wakeAt === null ? null : $this->format($instance->wakeAt),
-                'attempts' => $instance->attempts,
-                'subject_type' => $instance->subjectType,
-                'subject_id' => $instance->subjectId,
-                'last_error' => $this->sealedError($instance),
-                'created_at' => $now,
-                'updated_at' => $now,
-            ]],
-            ['id'],
-            ['current_step', 'status', 'context', 'wake_at', 'attempts', 'last_error', 'updated_at'],
-        );
+        $values = [
+            'current_step' => $instance->currentStep,
+            'status' => $instance->status->value,
+            'context' => $this->sealedContext($instance),
+            'wake_at' => $instance->wakeAt === null ? null : $this->format($instance->wakeAt),
+            'attempts' => $instance->attempts,
+            'last_error' => $this->sealedError($instance),
+            'updated_at' => $now,
+        ];
+        if (!$instance->isStored()) {
+            try {
+                $this->instances()->insert($values + [
+                    'id' => $instance->id,
+                    'definition_id' => $instance->definitionId,
+                    'definition_ver' => $instance->definitionVersion,
+                    'subject_type' => $instance->subjectType,
+                    'subject_id' => $instance->subjectId,
+                    'created_at' => $now,
+                ]);
+                $instance->markStored();
+
+                return;
+            } catch (UniqueConstraintViolationException) {
+                // Von der Host-App selbst gebaut, obwohl es ihn schon gibt.
+            }
+        }
+        // Nur ändern, nie neu anlegen: Ist die Zeile gelöscht oder geleert (ADR 23), bringt ein alter Stand nichts zurück.
+        $this->instances()->where('id', $instance->id)->whereNull('context->' . ContextKeys::ERASED)->update($values);
+        $instance->markStored();
     }
 
     public function findInstance(string $id): ?WorkflowInstance
@@ -478,13 +494,23 @@ readonly class DatabaseWorkflowRepository implements
 
     public function logHistory(string $instanceId, HistoryKind $kind, ?string $step, array $detail = []): void
     {
-        $this->table('wf_history')->insert([
-            'instance_id' => $instanceId,
-            'kind' => $kind->value,
-            'step' => $step,
-            'detail' => $this->content->json($detail, self::SEARCHABLE_DETAIL, self::purpose('detail', $instanceId)),
-            'created_at' => $this->now(),
-        ]);
+        $this->exclusively($instanceId, function () use ($instanceId, $kind, $step, $detail): void {
+            // Unter der Sperre: Ein gelöschter Durchlauf bekommt keinen Eintrag mehr, ein geleerter keinen Inhalt.
+            $row = $this->one($this->instances()->where('id', $instanceId)->lockForUpdate(), ['id', 'context->' . ContextKeys::ERASED . ' as erased']);
+            if ($row === null) {
+                return;
+            }
+            if (isset($row['erased'])) {
+                $detail = self::keptDetail($detail);
+            }
+            $this->table('wf_history')->insert([
+                'instance_id' => $instanceId,
+                'kind' => $kind->value,
+                'step' => $step,
+                'detail' => $this->content->json($detail, self::SEARCHABLE_DETAIL, self::purpose('detail', $instanceId)),
+                'created_at' => $this->now(),
+            ]);
+        });
     }
 
     public function findHistory(string $instanceId): array
@@ -880,7 +906,7 @@ readonly class DatabaseWorkflowRepository implements
      */
     private function hydrate(array $row, bool $sealed = false): WorkflowInstance
     {
-        return new WorkflowInstance(
+        $instance = new WorkflowInstance(
             id: Rows::str($row, 'id'),
             definitionId: Rows::str($row, 'definition_id'),
             definitionVersion: Rows::int($row, 'definition_ver'),
@@ -894,6 +920,8 @@ readonly class DatabaseWorkflowRepository implements
             attempts: Rows::int($row, 'attempts'),
             unread: $sealed,
         );
+
+        return $instance->markStored();
     }
 
     /**

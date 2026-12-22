@@ -27,6 +27,12 @@ interface WorkflowRepositoryInterface
      */
     public function findDefinition(string $id, ?int $version = null): WorkflowDefinition;
 
+    /**
+     * Ein Durchlauf, den es schon gab ({@see WorkflowInstance::isStored()}), darf hier nicht neu entstehen,
+     * wenn seine Zeile unterdessen gelöscht wurde. Auf einen geleerten ({@see WorkflowInstance::isErased()})
+     * speichert die Ablage nichts mehr (ADR 23). Beides gilt für Ablagen, die {@see SubjectInstancesInterface}
+     * erfüllen; sie rufen dazu `markStored()` auf.
+     */
     public function saveInstance(WorkflowInstance $instance): void;
 
     public function findInstance(string $id): ?WorkflowInstance;

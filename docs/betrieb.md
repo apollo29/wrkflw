@@ -106,7 +106,7 @@ wie er ist: Er wird nicht `failed` und verbraucht keine Versuche. Der Hintergrun
 Was unterdessen gespeichert wurde, ist mit dem falschen Schlüssel verschlüsselt: neue Durchläufe und alte, noch
 lesbare, die weiterliefen. Er muss danach zum Lesen weiter angegeben sein (`APP_PREVIOUS_KEYS`).
 
-`forget` funktioniert auch ohne passenden Schlüssel. Nur mit `--clear-comments` bricht es ab und nennt den Eintrag,
+`erase-subject` löscht auch, was sich nicht mehr entschlüsseln lässt. `forget` funktioniert auch ohne passenden Schlüssel. Nur mit `--clear-comments` bricht es ab und nennt den Eintrag,
 bevor sich etwas ändert.
 
 Fällt der Dienst erst aus, nachdem `start()` den Durchlauf angelegt hat, wirft `start()` zwar, aber der
@@ -119,3 +119,46 @@ Ergebnis übergibt, wartet der Eltern-Ablauf weiter, ohne dass ihn jemand weckt.
 
 Dasselbe wie bei einem falschen Schlüssel passiert, wenn die Verschlüsselung wieder ausgeschaltet wird:
 Verschlüsselte Durchläufe lassen sich dann nicht mehr lesen.
+
+## Alle Inhalte eines Subjekts löschen
+
+Löscht die App ein Subjekt, etwa eine Person oder einen Vertrag, löscht sie hier mit einem Aufruf alles, was seine
+Durchläufe enthalten ([ADR 23](adr/0023-inhalte-eines-subjekts-loeschen.md)):
+
+```php
+use WorkflowEngine\Privacy\SubjectEraser;
+
+// Dieselben Ablagen wie für die Engine; in Laravel app(SubjectEraser::class)
+$eraser = new SubjectEraser($workflowRepository, $approvalRepository, $auditLog);
+$report = $eraser->erase('person', '17', 'Löschbegehren');   // nur Anzahlen
+$ids = $eraser->related('person', '17');                     // siehe «Andere Subjekte»
+```
+
+In Laravel auch `php artisan wrkflw:erase-subject person 17 --reason=Löschbegehren`.
+
+| | Danach |
+| --- | --- |
+| Eingaben, Fehlertexte, Kommentare zu Freigaben samt Kopie im Protokoll | gelöscht |
+| Verlauf | bleibt mit Art, Schritt, Zeit und technischen Angaben, ohne Feldnamen und Meldungen |
+| Laufende Durchläufe, auch Unter-Abläufe | «abgebrochen», mit dem Grund im Verlauf; offene Freigaben geschlossen |
+| Beendete Durchläufe | Status und Zeiten unverändert |
+| Bezug, Definition, Version, IDs handelnder Personen | bleiben; Personen entfernt `forget` |
+
+1. **Zuerst neue Starts verhindern**, auch durch Trigger. Der Aufruf lässt sich beliebig wiederholen.
+2. **Der Grund bleibt lesbar.** Er darf keine Angaben zur Person enthalten.
+3. **In einer Transaktion der App** gilt beides zusammen oder nichts. Die Sperren halten dann bis zum Commit; bei einem
+   Deadlock wiederholt die App ihre Transaktion.
+
+Aktionen laufen keine, und Mails gehen keine hinaus. Eine Aktion, die in diesem Moment schon läuft, lässt sich nicht
+zurückholen; ihr Ergebnis wird aber nicht gespeichert.
+
+**Andere Subjekte.** Ein Eltern- oder Unter-Ablauf mit einem anderen Bezug kann Kopien der Eingaben enthalten. Er behält
+seinen Inhalt. Der Bericht nennt die Anzahl (`related`), `related()` die IDs, vor und nach dem Löschen; die App entscheidet.
+Wartete ein geleerter Durchlauf auf einen solchen Unter-Ablauf, ist dieser abgebrochen. Wartet umgekehrt ein solcher
+Eltern-Ablauf, geht er mit dem nächsten Hintergrundlauf nach Ablauf der Lease weiter, wie nach einem abgebrochenen
+Unter-Ablauf. Bei Unter-Abläufen aus der Zeit vor 4.1, auf die niemand wartete, kennt die Engine nur den letzten.
+
+**Nicht betroffen** sind wartende und gescheiterte Mails in der Queue, das Log, Sicherungen und die Tabellen der App.
+
+**Eigene Ablagen** müssen `SubjectEraserInterface` erfüllen, jene der Durchläufe `SubjectInstancesInterface`. Sonst bricht der
+Aufruf ab, bevor sich etwas ändert.

@@ -37,9 +37,13 @@ Wird 4.1.0.
   Migration braucht es dafür nicht. Einschalten verschlüsselt nichts nachträglich: Alte, beendete Durchläufe und alte
   Verlaufszeilen bleiben im Klartext. Vor dem Einschalten [`docs/betrieb.md`](docs/betrieb.md) lesen, auch zum
   Wechsel des Schlüssels.
+- **Alle Inhalte eines Subjekts löschen (#104, ADR 23):** `SubjectEraser::erase()`, in Laravel `wrkflw:erase-subject`, leert alle
+  Durchläufe zu einem Subjekt und bricht laufende ab, auch in einer Transaktion der App. Eigene Ablagen brauchen dafür
+  `SubjectEraserInterface` und `SubjectInstancesInterface`. Einzelheiten: [`docs/betrieb.md`](docs/betrieb.md).
 
 ### Geändert
 
+- **Gelöschte Durchläufe (#104):** Löscht die App eine Zeile in `wf_instance`, legt ein laufender Schritt sie nicht wieder an.
 - **Entwurf (#108):** Er überschreibt nur noch einen Entwurf, nie eine aktive oder inaktive Version. «Inaktiv» schaltet
   den Ablauf weiterhin ganz aus.
 - **Versionen entfernen:** Die Version, die über Starts bestimmt, bleibt erhalten (`deleteBlockedBy: current`,
@@ -51,6 +55,8 @@ Wird 4.1.0.
 
 ### Behoben
 
+- **Unter-Abläufe:** Bricht der Lauf ab, nachdem der Eltern-Ablauf das Ergebnis übernommen hat, startet er keinen zweiten
+  Unter-Ablauf mehr.
 - **Hintergrundlauf:** Lässt sich ein Fehler nicht in den Verlauf schreiben, bricht der Lauf nicht mehr ab. Es steht als
   `workflow.history_failed` im Log, und die übrigen Durchläufe gehen weiter.
 

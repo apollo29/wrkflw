@@ -535,13 +535,23 @@ Wo die Person stand:
 | `wf_approval` und `wf_audit`, ID und Name | Pseudonym und «Gelöschte Person» |
 | `wf_history`, ID bei Entscheiden | Pseudonym |
 
-**Das muss die App selbst entfernen**, denn nur sie kennt die Bedeutung: Eingaben in Formularen, den Bezug
+**Das muss die App selbst entfernen**, denn nur sie kennt die Bedeutung: Eingaben in Formularen (siehe nächster Abschnitt), den Bezug
 (`subjectId`), Namen in Kommentaren und Fehlermeldungen, weitere IDs derselben Person (je ID ein Aufruf), wartende
 und gescheiterte Mails in der Queue. Mandanten brauchen je einen Aufruf mit `--prefix` oder `--connection`.
 
 Bei vielen Durchläufen den Aufruf in einen Job legen und nicht in eine Transaktion der App: Sie hielte alle
 Sperren bis zum Commit. Ersetzt die App eine Ablage durch eine eigene, muss diese `ActorEraserInterface`
 erfüllen; sonst bricht der Aufruf ab, bevor sich etwas ändert.
+
+## Alle Inhalte eines Subjekts löschen
+
+```bash
+php artisan wrkflw:erase-subject person 17 --reason=Löschbegehren   # Typ und ID wie beim Start
+php artisan wrkflw:erase-subject person 17 --related                # nur IDs verwandter Durchläufe, löscht nichts
+```
+
+Im Code: `app(\WorkflowEngine\Privacy\SubjectEraser::class)->erase('person', '17', 'Löschbegehren')`, auch in einer
+Transaktion der App. Was gelöscht wird und was bleibt: [Daten und Betrieb](betrieb.md#alle-inhalte-eines-subjekts-löschen).
 
 ## Bisher selbst verdrahtet?
 

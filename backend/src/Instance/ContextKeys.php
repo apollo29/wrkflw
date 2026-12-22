@@ -36,6 +36,18 @@ final class ContextKeys
     /** Angelegt, aber noch nicht gelaufen; wer den Durchlauf startet, entfernt den Eintrag (#46). */
     public const string START_PENDING = '__startPending';
 
+    /** Durchlauf, dessen Aktion diesen gestartet hat, auch wenn er nicht wartet (ADR 23). */
+    public const string STARTED_FROM = '__startedFrom';
+
+    /**
+     * Der Unter-Ablauf ist zu Ende: Der Eltern-Ablauf geht vom selben Schritt weiter, ohne die Aktion zu
+     * wiederholen. Eine Liste mit `id`, `definitionId`, `status` steht für ein Ergebnis ohne Inhalt.
+     */
+    public const string SUB_WORKFLOW_DONE = '__subWorkflowDone';
+
+    /** Die Inhalte wurden über das Subjekt gelöscht (ADR 23); nennt die bekannten Unter-Abläufe. */
+    public const string ERASED = '__erased';
+
     private function __construct()
     {
     }
