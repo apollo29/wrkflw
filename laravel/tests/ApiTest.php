@@ -118,7 +118,7 @@ final class ApiTest extends TestCase
         $this->define('antrag', self::FORM);
         $this->raw('/workflows/antrag/instances', '{')->assertUnauthorized();
 
-        $this->actingAs(new Person(7, 'Alex'));
+        $this->actingAs(Person::of(7, 'Alex'));
         $this->raw('/workflows/antrag/instances', '{')->assertForbidden();
         $this->raw('/templates/info', '{')->assertForbidden();
         $this->raw('/instances/fehlt/events', '{')->assertNotFound();
