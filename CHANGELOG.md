@@ -9,6 +9,20 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 
 ## [Unreleased]
 
+## [3.7.1] – 2026-12-22
+
+### Geändert
+
+- **Bestätigungscode:** Ein Fehler beim Versand steht neu im Log (`workflow.otp_mail_failed`) statt im Verlauf; das Log
+  überwachen. Dazu `OtpRequestAction` als letztes Argument einen `logger` mitgeben,
+  ohne ihn geht der Eintrag ins Fehlerprotokoll von PHP.
+
+### Behoben
+
+- **`otp_request` (ADR 13):** Fehler beim Versand behandelt die Engine einheitlich; Hosts mit diesem Schritt sollen bald aktualisieren.
+- **Release:** Ein Client 3.x übernimmt auf npm `latest` nicht mehr von 4.x; er bekommt `latest-3`. Ein Vorab-Tag wird ein
+  Prerelease und nie «Latest». Scheitert der Vergleich der Versionen, bricht der Lauf ab.
+
 ## [3.7.0] – 2026-12-22
 
 Zwei Sicherheitskorrekturen, Symfony 8 / Laravel 13 (#41) und Migrationen unter MySQL 8.

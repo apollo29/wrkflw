@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 #
 # Hilfsmittel rund um Versionen und CHANGELOG.md. Wird von den Workflows
-# `auto-release.yml` und `release.yml` benutzt — und laesst sich von Hand
+# `auto-release.yml`, `release.yml` und `publish-npm.yml` benutzt — und laesst sich von Hand
 # aufrufen, um zu sehen, was die CI tun wuerde.
 #
 #   version.sh notes <version>    Der CHANGELOG-Abschnitt dieser Version
 #   version.sh aus-changelog      Oberste benannte Version im CHANGELOG (ohne v)
 #   version.sh naechste <bump>    Letzter erreichbarer v-Tag + bump (major|minor|patch)
 #   version.sh ist-neueste <ver>  true, wenn kein v-Tag hoeher ist (sonst false)
+#   version.sh ist-vorab <ver>    true fuer alles ausser X.Y.Z, z. B. 4.0.0-rc1
+#   version.sh npm-tag <ver>      Dist-Tag des Clients: latest, latest-1, next, next-1
 #   version.sh unreleased-leer    Exit 0, wenn [Unreleased] keinen Inhalt hat
 #
 # Warum ein Skript und nicht alles im YAML: so laesst es sich ausprobieren,
@@ -51,13 +53,18 @@ versionen() {
     | sort -rV
 }
 
-naechste() {
-  local bump="$1" alle letzter neu major minor patch
-  # Ohne Historie waere kein Tag «erreichbar», und es kaeme still 0.1.0 heraus.
+# Ein flacher Klon kennt nicht alle Tags.
+volle_historie() {
   if [ "$(git -C "$ROOT" rev-parse --is-shallow-repository)" = "true" ]; then
     echo "Flacher Klon: zuerst 'git fetch --unshallow --tags'." >&2
     exit 1
   fi
+}
+
+naechste() {
+  local bump="$1" alle letzter neu major minor patch
+  # Ohne Historie waere kein Tag «erreichbar», und es kaeme still 0.1.0 heraus.
+  volle_historie
 
   # Nur Tags, die vom aktuellen Stand aus erreichbar sind: `main` (2.x) und
   # `v3` (3.x) liegen im selben Repository und zaehlen getrennt weiter.
@@ -88,13 +95,34 @@ naechste() {
   echo "$neu"
 }
 
+ist_vorab() {
+  if [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo false; else echo true; fi
+}
+
 # Darf das Release dieser Version GitHubs «Latest» werden? Verglichen wird mit
 # ALLEN v-Tags, auch denen anderer Branches: ein Patch auf 2.x nach 3.x soll
 # nicht als neuester Stand erscheinen.
 ist_neueste() {
-  local hoechste
-  hoechste="$( { versionen; echo "$1"; } | sort -rV)"
+  local alle hoechste
+  # Eine Vorabversion ist nie «Latest», auch wenn nichts Hoeheres da ist.
+  if [ "$(ist_vorab "$1")" = true ]; then echo false; return; fi
+  # Eigene Zuweisung: Scheitert `git tag`, bricht `set -e` hier ab. Sonst kaeme «true» heraus.
+  alle="$(versionen)"
+  hoechste="$(printf '%s\n' "$alle" "$1" | sort -rV)"
   if [ "${hoechste%%$'\n'*}" = "$1" ]; then echo true; else echo false; fi
+}
+
+# Unter welchem Dist-Tag der Client auf npm erscheint. Ohne Angabe setzt `npm publish`
+# immer `latest`, auch fuer einen Patch auf 1.x nach 4.0. Darum bekommt nur die hoechste
+# Version aller Linien `latest`, eine aeltere Linie `latest-1`. Vorabversionen: `next`, `next-1`.
+npm_tag() {
+  local basis="${1%%-*}" name=latest alle hoechste
+  if [ "$(ist_vorab "$basis")" = true ]; then echo "Keine Version: $1" >&2; exit 2; fi
+  if [ "$(ist_vorab "$1")" = true ]; then name=next; fi
+  volle_historie
+  alle="$(git -C "$ROOT" tag --list 'client-v[0-9]*')"
+  hoechste="$({ sed -nE 's/^client-v([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' <<<"$alle"; echo "$basis"; } | sort -rV)"
+  if [ "${hoechste%%$'\n'*}" = "$basis" ]; then echo "$name"; else echo "$name-${basis%%.*}"; fi
 }
 
 case "${1:-}" in
@@ -102,6 +130,8 @@ case "${1:-}" in
   aus-changelog)  aus_changelog ;;
   naechste)       naechste "${2:?Bump fehlt}" ;;
   unreleased-leer) unreleased_leer ;;
+  ist-vorab)      ist_vorab "${2:?Version fehlt}" ;;
+  npm-tag)        npm_tag "${2:?Version fehlt}" ;;
   ist-neueste)    ist_neueste "${2:?Version fehlt}" ;;
-  *) sed -n '3,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '3,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

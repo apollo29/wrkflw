@@ -5,15 +5,21 @@ declare(strict_types=1);
 namespace WorkflowEngine\Tests\Unit\Action;
 
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use WorkflowEngine\Action\OtpRequestAction;
 use WorkflowEngine\Action\OtpVerifyAction;
+use WorkflowEngine\Contracts\EmailMessage;
+use WorkflowEngine\Contracts\MailerInterface;
 use WorkflowEngine\Contracts\OtpThrottleInterface;
 use WorkflowEngine\Contracts\Template;
 use WorkflowEngine\Contracts\TemplateType;
+use WorkflowEngine\Exception\ActionFailedException;
 use WorkflowEngine\Exception\InputRejectedException;
 use WorkflowEngine\Instance\HistoryEntry;
 use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Model\DataModel;
+use WorkflowEngine\Tests\Support\ArrayLogger;
 use WorkflowEngine\Tests\Support\EngineHarness;
 
 /**
@@ -420,5 +426,119 @@ final class OtpActionsTest extends TestCase
     {
         $this->expectExceptionMessageMatches('/gibtsnicht/');
         $this->start(['emailField' => 'gibtsnicht']);
+    }
+
+    /** Fehler beim Versand: einheitlich behandelt, nur im Log (ADR 13, Nachtrag 3.7.1). */
+    public function testAFailingMailerIsOnlyLogged(): void
+    {
+        $logger = new ArrayLogger();
+        $this->registerRequest(logger: $logger);
+        $this->h->mailer->failNext(1);
+        $id = $this->start();
+
+        $this->assertSameOutcomeAsWithoutMail($this->request($id, '4711'));
+
+        self::assertSame(0, $this->mailsSent());
+        self::assertSame([[
+            'level' => 'error',
+            'message' => 'workflow.otp_mail_failed',
+            'context' => ['definition' => 'otp', 'instanceId' => $id, 'step' => 'anfordern', 'template' => null, 'error' => \RuntimeException::class],
+        ]], $logger->records);
+        self::assertCount(1, $this->rejection($id, '000000'));
+    }
+
+    public function testAnErrorOfTheMailerIsLoggedWithoutItsText(): void
+    {
+        $mailer = new class () implements MailerInterface {
+            public function send(EmailMessage $message): void
+            {
+                throw new \TypeError('an ina@example.org');
+            }
+        };
+        $logger = new ArrayLogger();
+        $this->registerRequest(mailer: $mailer, logger: $logger);
+
+        $this->assertSameOutcomeAsWithoutMail($this->request($this->start(), '4711'));
+
+        self::assertSame(['workflow.otp_mail_failed'], array_column($logger->records, 'message'));
+        self::assertStringNotContainsString('ina@example.org', (string) json_encode($logger->records));
+    }
+
+    public function testAFailingThrottleIsOnlyLogged(): void
+    {
+        $throttle = new class () implements OtpThrottleInterface {
+            public function acquire(string $identifierKey, string $recipientKey, \DateTimeImmutable $now, int $resendSeconds, int $perHour): bool
+            {
+                throw new \RuntimeException('Tabelle fehlt');
+            }
+        };
+        $logger = new ArrayLogger();
+        $this->registerRequest(throttle: $throttle, logger: $logger);
+
+        $this->assertSameOutcomeAsWithoutMail($this->request($this->start(), '4711'));
+
+        self::assertSame(0, $this->mailsSent());
+        self::assertSame(['workflow.otp_mail_failed'], array_column($logger->records, 'message'));
+    }
+
+    /** Eine fehlende Vorlage ist ein Fehler der Einrichtung. Er trifft alle Kennungen gleich. */
+    public function testAMissingTemplateFailsForEveryIdentifier(): void
+    {
+        foreach (['4711', '9999', ''] as $identifier) {
+            $id = $this->start(['templateId' => 'gibtsnicht']);
+            try {
+                $this->request($id, $identifier);
+                self::fail("Kennung «{$identifier}» hätte scheitern müssen.");
+            } catch (ActionFailedException $e) {
+                self::assertStringContainsString('gibtsnicht', (string) $e->getPrevious()?->getMessage());
+            }
+        }
+        self::assertSame(0, $this->mailsSent());
+    }
+
+    /** Ohne eigenes Log darf der Fehler nicht spurlos verschwinden. */
+    public function testWithoutALoggerTheFailureGoesToThePhpErrorLog(): void
+    {
+        $file = (string) tempnam(sys_get_temp_dir(), 'wf');
+        $previous = ini_set('error_log', $file);
+        try {
+            $this->registerRequest();
+            $this->h->mailer->failNext(1);
+            $this->request($this->start(), '4711');
+            $log = (string) file_get_contents($file);
+        } finally {
+            ini_set('error_log', (string) $previous);
+            unlink($file);
+        }
+
+        self::assertStringContainsString('workflow.otp_mail_failed', $log);
+        self::assertStringNotContainsString('4711', $log);
+        self::assertStringNotContainsString('ina@example.org', $log);
+    }
+
+    private function assertSameOutcomeAsWithoutMail(WorkflowInstance $known): void
+    {
+        $unknown = $this->request($this->start(), '9999');
+
+        self::assertSame('pruefen', $known->currentStep);
+        self::assertSame($unknown->currentStep, $known->currentStep);
+        self::assertSame($unknown->status, $known->status);
+        self::assertSame(array_keys($unknown->context), array_keys($known->context));
+        self::assertSame(
+            $this->h->repo->historyKinds($unknown->id),
+            $this->h->repo->historyKinds($known->id),
+        );
+    }
+
+    private function registerRequest(?MailerInterface $mailer = null, ?OtpThrottleInterface $throttle = null, LoggerInterface $logger = new NullLogger()): void
+    {
+        $this->h->actions->register('otp_request', new OtpRequestAction(
+            $this->h->data,
+            $mailer ?? $this->h->mailer,
+            $this->h->templates,
+            clock: $this->h->clock,
+            throttle: $throttle,
+            logger: $logger,
+        ));
     }
 }

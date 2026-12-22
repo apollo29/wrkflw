@@ -163,8 +163,8 @@ Das Paket liegt in GitHub Packages:
 
 ## 7. Coach-Admin Schritt für Schritt
 
-1. **Engine:** Den Subtree `packages/wrkflw/` auf den Tag `v3.7.0` ziehen
-   (`git subtree pull --prefix packages/wrkflw https://github.com/apollo29/wrkflw v3.7.0 --squash`).
+1. **Engine:** Den Subtree `packages/wrkflw/` auf den Tag `v3.7.1` ziehen
+   (`git subtree pull --prefix packages/wrkflw https://github.com/apollo29/wrkflw v3.7.1 --squash`).
 2. **Schlüssel:** `WF_SECRET_KEY` in der Umgebung setzen (Kapitel 4). Ohne Schlüssel
    starten die Datenquellen nicht; der Rest läuft.
 3. **Datenbank:** Sicherung ziehen, dann `php packages/wrkflw/backend/bin/migrate.php`
@@ -185,7 +185,7 @@ Das Paket liegt in GitHub Packages:
    - Vorlage für beides: `backend/demo/services.php`.
 6. **Cron:** unverändert jede Minute `bin/run-workflows.php` (Kapitel 2); er weckt Timer
    und prüft nun auch die Trigger der Datenquellen.
-7. **Client:** Paket `@apollo29/workflow-client@3.7.0` installieren und einbinden
+7. **Client:** Paket `@apollo29/workflow-client@3.7.1` installieren und einbinden
    (Kapitel 6).
    - Die Admin-Seite wird zu einer Route mit `workflowAdminRoutes`.
    - Den Runner auf `<wf-workflow-runner>` umstellen.

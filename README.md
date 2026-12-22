@@ -5,7 +5,7 @@ Angular-Client. Abläufe werden als Daten beschrieben und ohne Programmierung in
 visuellen Editor gepflegt; die Engine führt sie aus, auch über Wochen, und hält fest,
 was passiert ist. Hintergrundausführung über Cron + DB-Polling.
 
-> **Status:** 3.7.0 (Tags `vX.Y.Z` und `client-vX.Y.Z` auf Branch `v3`). Die Version 2.x
+> **Status:** 3.7.1 (Tags `vX.Y.Z` und `client-vX.Y.Z` auf Branch `v3`). Die Version 2.x
 > bleibt auf `main`, bis die Coach-Admin umgestellt hat ([Migration](docs/migration-v3.md)).
 
 ## Pakete
