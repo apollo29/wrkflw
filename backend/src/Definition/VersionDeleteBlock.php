@@ -8,6 +8,8 @@ namespace WorkflowEngine\Definition;
 enum VersionDeleteBlock: string
 {
     case Latest = 'latest';
+    /** Die neueste Version, die kein Entwurf ist: Sie bestimmt, ob und womit Durchläufe starten (seit 4.1). */
+    case Current = 'current';
     case Referenced = 'referenced';
     case NotFound = 'not_found';
 
@@ -15,6 +17,7 @@ enum VersionDeleteBlock: string
     {
         return match ($this) {
             self::Latest => 'Die neueste Version bleibt immer erhalten.',
+            self::Current => 'Diese Version bestimmt, ob neue Durchläufe starten, und lässt sich darum nicht entfernen.',
             self::Referenced => 'Ein Durchlauf verweist noch darauf.',
             self::NotFound => 'Diese Version gibt es nicht.',
         };

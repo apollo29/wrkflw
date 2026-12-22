@@ -333,7 +333,7 @@ function validate(definition: Record<string, unknown>): ValidationError[] {
   return errors;
 }
 
-function structure(definition: Record<string, unknown>): unknown {
+function structure(definition: Record<string, unknown>) {
   const steps = (definition['steps'] ?? {}) as Record<string, Record<string, unknown>>;
   const kind = (s: Record<string, unknown>): string => {
     if (s['type'] === 'interactive' && s['action'] === 'otp_request') return 'otp-request';
@@ -395,11 +395,20 @@ function versionView(id: string, list: StoredVersion[], v: StoredVersion) {
     version: v.version,
     status: v.status,
     readOnly: v !== list.at(-1),
+    activeVersion: activeOf(list)?.version ?? null,
     updatedAt: v.updatedAt,
     revision: versionRevision(v),
     definition: v.definition,
   };
 }
+
+/** Die neueste Version, die kein Entwurf ist, bestimmt über Starts (wie die Engine, ADR 3). */
+const governingOf = (list: StoredVersion[]): StoredVersion | undefined =>
+  [...list].reverse().find((v) => v.status !== 'draft');
+const activeOf = (list: StoredVersion[]): StoredVersion | undefined => {
+  const version = governingOf(list);
+  return version?.status === 'active' ? version : undefined;
+};
 
 const versionRevision = (v: StoredVersion): string =>
   JSON.stringify([v.version, v.status, v.definition]);
@@ -527,6 +536,7 @@ function workflows(
     return ok({
       definitions: Object.entries(defs).map(([id, list]) => {
         const latest = list.at(-1)!;
+        const active = activeOf(list);
         const counts = runs(db, id);
         return {
           id,
@@ -543,6 +553,8 @@ function workflows(
             .filter((v) => v.running > 0)
             .reverse(),
           structure: structure(latest.definition),
+          activeVersion: active?.version ?? null,
+          activeInputs: active ? structure(active.definition).inputs : null,
         };
       }),
     });
@@ -552,8 +564,8 @@ function workflows(
   const list = defs[id];
 
   if (req.method === 'POST' && path[2] === 'instances' && list) {
-    const latest = list.at(-1)!;
-    if (latest.status !== 'active') {
+    const latest = activeOf(list);
+    if (!latest) {
       return fail(
         404,
         'not_found',
@@ -617,7 +629,11 @@ function workflows(
       return fail(409, 'stale', 'Der Workflow wurde inzwischen geändert oder gelöscht.');
     }
     let saved: StoredVersion;
-    if (latest && status !== 'active' && runs(db, id, latest.version).total === 0) {
+    if (
+      latest &&
+      (status === 'inactive' || (status === 'draft' && latest.status === 'draft')) &&
+      runs(db, id, latest.version).total === 0
+    ) {
       saved = { ...latest, status, definition, updatedAt: now() };
       versions[versions.length - 1] = saved;
     } else {
@@ -639,6 +655,7 @@ function workflows(
         status,
         newVersion: saved.version !== latest?.version,
         revision: versionRevision(saved),
+        activeVersion: activeOf(versions)?.version ?? null,
         validation: errors,
       },
       201,
@@ -664,8 +681,15 @@ function workflows(
           updatedAt: v.updatedAt,
           runningInstances: counts.running,
           totalInstances: counts.total,
-          deletable: i > 0 && counts.total === 0,
-          deleteBlockedBy: i === 0 ? 'latest' : counts.total > 0 ? 'referenced' : null,
+          deletable: i > 0 && v !== governingOf(list) && counts.total === 0,
+          deleteBlockedBy:
+            i === 0
+              ? 'latest'
+              : v === governingOf(list)
+                ? 'current'
+                : counts.total > 0
+                  ? 'referenced'
+                  : null,
         };
       }),
     });
@@ -677,6 +701,12 @@ function workflows(
     if (req.method === 'DELETE') {
       if (v === list.at(-1))
         return fail(409, 'not_deletable', 'Die neueste Version bleibt immer erhalten.');
+      if (v === governingOf(list))
+        return fail(
+          409,
+          'not_deletable',
+          'Diese Version bestimmt, ob neue Durchläufe starten, und lässt sich darum nicht entfernen.',
+        );
       if (runs(db, id, v.version).total > 0)
         return fail(409, 'not_deletable', 'Ein Durchlauf verweist noch darauf.');
       defs[id] = list.filter((x) => x !== v);

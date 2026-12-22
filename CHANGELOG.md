@@ -7,6 +7,32 @@ HTTP-API ist eine neue Hauptversion (Q-10).
 
 Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 
+## [Unreleased]
+
+### Was zu tun ist
+
+1. **Alle:** Den Hintergrundlauf (Cron) anhalten, aktualisieren, sofort `bin/migrate.php` ausführen (in Laravel
+   `php artisan migrate`), dann den Hintergrundlauf wieder starten. Abläufe, die bisher ein neuerer Entwurf
+   ausgeschaltet hat, bleiben so aus; ohne die Migration liefen sie wieder an.
+2. **Danach die Übersicht ansehen:** Solche Abläufe stehen neu auf «Inaktiv» statt «Entwurf». Wer sie in Betrieb
+   haben will, speichert sie mit «Aktiv».
+
+### Neu
+
+- **Entwurf neben der aktiven Version (#108, ADR 3):** Starts nehmen die aktive Version, auch wenn es einen neueren
+  Entwurf gibt, ebenso Trigger, `start_workflow` und veröffentlichte Adressen. Der Editor öffnet den Entwurf und
+  nennt die aktive Version; die Übersicht zeigt beide.
+- **REST-API:** `activeVersion` bei den Definitionen, `activeInputs` in der Liste.
+
+### Geändert
+
+- **Entwurf (#108):** Er überschreibt nur noch einen Entwurf, nie eine aktive oder inaktive Version. «Inaktiv» schaltet
+  den Ablauf weiterhin ganz aus.
+- **Versionen entfernen:** Die Version, die über Starts bestimmt, bleibt erhalten (`deleteBlockedBy: current`,
+  `VersionDeleteBlock::Current`). Ein `match` ohne `default` im Host muss den Fall kennen.
+- **Eigene Ablage der Definitionen:** `findDefinition()` ohne Version und `save()` sollen den Regeln am Port
+  `DefinitionRepositoryInterface` folgen.
+
 ## [4.0.1] – 2026-12-22
 
 ### Geändert

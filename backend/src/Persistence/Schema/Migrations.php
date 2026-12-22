@@ -8,6 +8,7 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\Builder;
 use WorkflowEngine\Persistence\DatabaseConnection;
+use WorkflowEngine\Persistence\Rows;
 
 /**
  * Die Migrationen seit 2.x auf dem Schema-Builder (ADR 17), in der Reihenfolge, in der
@@ -101,6 +102,24 @@ final class Migrations
             // 4.0: Freigaben (ADR 18).
             '4.0.0-001-approval' => static function (Builder $schema, Tables $tables): void {
                 $tables->createIfMissing('wf_approval');
+            },
+            // 4.1: Ein neuerer Entwurf lässt die aktive Version jetzt in Betrieb (ADR 3, #108). Bis 4.0
+            // schaltete er den Ablauf aus; damit nichts von selbst wieder anläuft, wird er «Inaktiv».
+            '4.1.0-001-draft-off' => static function (Builder $schema, Tables $tables): void {
+                $definitions = static fn (): QueryBuilder => $schema->getConnection()->table($tables->name('wf_definition'));
+                $newest = $governing = [];
+                foreach ($definitions()->orderBy('id')->orderBy('version')->get(['id', 'version', 'status']) as $row) {
+                    $row = Rows::of($row);
+                    $newest[Rows::str($row, 'id')] = $row;
+                    if (Rows::str($row, 'status') !== 'draft') {
+                        $governing[Rows::str($row, 'id')] = Rows::str($row, 'status');
+                    }
+                }
+                foreach ($newest as $id => $row) {
+                    if (Rows::str($row, 'status') === 'draft' && ($governing[$id] ?? null) === 'active') {
+                        $definitions()->where('id', (string) $id)->where('version', Rows::int($row, 'version'))->update(['status' => 'inactive']);
+                    }
+                }
             },
         ];
     }

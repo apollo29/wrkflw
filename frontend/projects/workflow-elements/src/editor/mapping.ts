@@ -1,4 +1,5 @@
 import { html, nothing, type TemplateResult } from 'lit';
+import { startInputsOf } from '../../../workflow-client/src/lib/api/active-version';
 import type { EditorStep } from '../../../workflow-client/src/lib/editor/model/definition-mapping';
 import { workflowInputs } from '../../../workflow-client/src/lib/editor/model/local-checks';
 import {
@@ -92,13 +93,13 @@ export function startWorkflow(f: Form, step: EditorStep): TemplateResult {
   const { store, t } = f;
   const { definitions } = store.catalogs;
   const target = asText(step.config['workflowId']);
-  const inputs = definitions.find((d) => d.id === target)?.structure?.inputs ?? [];
+  const inputs = startInputsOf(definitions.find((d) => d.id === target)) ?? [];
   const mapped = workflowInputs(step.config);
   const variables = store.variablesBefore(step);
 
   /** Zuordnungen zu Feldern, die der neue Ablauf nicht kennt, fallen weg (F-39). */
   const setTarget = (id: string): void => {
-    const known = definitions.find((d) => d.id === id)?.structure?.inputs;
+    const known = startInputsOf(definitions.find((d) => d.id === id));
     const kept = Object.entries(mapped).filter(
       ([name]) => id !== '' && (known === undefined || known.some((i) => i.name === name)),
     );

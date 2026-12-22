@@ -1,6 +1,7 @@
 import { html, nothing, svg, type TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
+import { activeVersionOf } from '../../../workflow-client/src/lib/api/active-version';
 import type {
   DefinitionStatus,
   DefinitionStructure,
@@ -178,7 +179,9 @@ export class WfOverview extends WfElement {
     const query = this.#query.trim().toLocaleLowerCase();
     return all.filter(
       (d) =>
-        (this.#filter === 'all' || d.status === this.#filter) &&
+        (this.#filter === 'all' ||
+          d.status === this.#filter ||
+          (this.#filter === 'active' && activeVersionOf(d) !== null)) &&
         [d.name, d.id].some((s) => s.toLocaleLowerCase().includes(query)),
     );
   }
@@ -290,6 +293,8 @@ export class WfOverview extends WfElement {
   #renderItem(d: DefinitionSummary): TemplateResult {
     const open = this.#open.get(d.id);
     const older = `older-${encodeURIComponent(d.id)}`; // Eine ID darf keine Leerzeichen enthalten.
+    const active = activeVersionOf(d);
+    const beside = active === d.version ? null : active;
     const runs =
       d.totalInstances === 0
         ? this.t('overview.runs.none')
@@ -329,6 +334,13 @@ export class WfOverview extends WfElement {
           <span class="pill ${d.status}" part="pill"
             >${this.t(`status.definition.${d.status}`)}</span
           >
+          ${
+            beside === null
+              ? nothing
+              : html`<span class="pill active" part="pill" data-active-version
+                  >${this.t('overview.activeVersion', { version: beside })}</span
+                >`
+          }
         </span>
       </div>
       ${
@@ -368,6 +380,13 @@ export class WfOverview extends WfElement {
         return html`<li part="item" data-version=${version}>
           <span>
             <span class="pill" part="pill">v${version}</span>
+            ${
+              version === activeVersionOf(d)
+                ? html`<span class="pill active" part="pill"
+                    >${this.t('status.definition.active')}</span
+                  >`
+                : nothing
+            }
             ${this.#versionRuns(v)} ·
             ${this.t('overview.version.changed', { date: this.day(v.updatedAt) })}
           </span>
@@ -395,9 +414,11 @@ export class WfOverview extends WfElement {
                   </button>`
                 : html`<span class="hint" part="hint"
                     >${this.t(
-                      v.runningInstances > 0
-                        ? 'overview.version.referencedRunning'
-                        : 'overview.version.referenced',
+                      v.deleteBlockedBy === 'current'
+                        ? `overview.version.current.${v.status === 'active' ? 'active' : 'inactive'}`
+                        : v.runningInstances > 0
+                          ? 'overview.version.referencedRunning'
+                          : 'overview.version.referenced',
                     )}</span
                   >`
             }

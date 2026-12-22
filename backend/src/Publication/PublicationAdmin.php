@@ -7,12 +7,13 @@ namespace WorkflowEngine\Publication;
 use WorkflowEngine\Contracts\DefinitionRepositoryInterface;
 use WorkflowEngine\Contracts\PublicationRepositoryInterface;
 use WorkflowEngine\Definition\DefinitionParser;
+use WorkflowEngine\Definition\VersionSummary;
 use WorkflowEngine\Definition\WorkflowDefinition;
 use WorkflowEngine\Exception\NotFoundException;
 
 /**
- * Prüft und speichert Veröffentlichungen. Gelesen wird die neueste Fassung des Workflows,
- * egal in welchem Status: Ein Entwurf darf schon eine Adresse bekommen. Ob er startbar
+ * Prüft und speichert Veröffentlichungen. Gelesen wird die aktive Version des Workflows, ohne
+ * eine solche die neueste: Auch ein Entwurf darf schon eine Adresse bekommen. Ob er startbar
  * ist, entscheidet erst der Start.
  */
 final readonly class PublicationAdmin
@@ -144,7 +145,9 @@ final readonly class PublicationAdmin
 
     private function definition(string $id): ?WorkflowDefinition
     {
-        $json = $id === '' ? null : $this->definitions->findJson($id);
+        $json = $id === ''
+            ? null
+            : $this->definitions->findJson($id, VersionSummary::active($this->definitions->versions($id))?->version);
 
         return $json === null ? null : DefinitionParser::fromJson($json);
     }

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace WorkflowEngine\Tests\Unit\Publication;
 
 use PHPUnit\Framework\TestCase;
+use WorkflowEngine\Definition\DefinitionParser;
+use WorkflowEngine\Definition\DefinitionStatus;
 use WorkflowEngine\Exception\NotFoundException;
 use WorkflowEngine\Publication\PublicationAdmin;
 use WorkflowEngine\Publication\PublicationValidationException;
@@ -15,13 +17,15 @@ use WorkflowEngine\Tests\Support\InMemoryPublicationRepository;
 /** Regeln beim Speichern einer Veröffentlichung. */
 final class PublicationAdminTest extends TestCase
 {
+    private EngineHarness $h;
+
     private InMemoryPublicationRepository $repo;
 
     private PublicationAdmin $admin;
 
     protected function setUp(): void
     {
-        $h = new EngineHarness();
+        $h = $this->h = new EngineHarness();
         $definition = ApiDefinitions::antrag();
         $definition['inputs'] = [
             ['name' => 'antragId', 'label' => 'Antrag', 'required' => true],
@@ -111,6 +115,18 @@ final class PublicationAdminTest extends TestCase
         self::assertArrayHasKey('inputs', $errors);
         self::assertStringContainsString('antragId', implode(' ', $errors['inputs']));
         $this->admin->save(self::input(['fixedInputs' => ['antragId' => 'A-1'], 'urlInputs' => []]));
+    }
+
+    /** Gestartet wird die aktive Version (#108), ein Entwurf daneben zählt nicht. */
+    public function testInputsAreCheckedAgainstTheActiveVersion(): void
+    {
+        $draft = ['inputs' => [['name' => 'anders', 'label' => 'Anders', 'required' => true]]] + ApiDefinitions::antrag();
+        $this->h->repo->save(DefinitionParser::fromArray($draft), DefinitionStatus::Draft);
+
+        self::assertSame(['antragId'], $this->admin->save(self::input())->urlInputs);
+
+        $this->h->repo->save(DefinitionParser::fromArray($draft), DefinitionStatus::Inactive);
+        self::assertArrayHasKey('urlInputs', $this->errors(self::input()), 'Ohne aktive Version zählt die neueste.');
     }
 
     public function testValidUntilIsADate(): void

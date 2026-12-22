@@ -860,6 +860,21 @@ describe('<wf-source-manager>', () => {
       expect(api.definitionVersion).toHaveBeenLastCalledWith('pruefung', 4, expect.anything());
     });
 
+    it('richtet sich nach der aktiven Version, nicht nach einem neueren Entwurf', async () => {
+      const api = fakeApi();
+      api.definitions.mockResolvedValue({
+        definitions: [
+          { ...WORKFLOWS[0]!, version: 5, status: 'draft', activeVersion: 3 },
+          { ...WORKFLOWS[1]!, version: 2, status: 'draft', activeVersion: null },
+        ],
+      });
+      await mount(api, { area: 'triggers', 'source-id': 'offene' });
+      await settle();
+      expect(api.definitionVersion).toHaveBeenLastCalledWith('pruefung', 3, expect.anything());
+      const options = [...$<HTMLSelectElement>('#trigger-workflow').options].map((o) => o.value);
+      expect(options).toEqual(['', 'pruefung']);
+    });
+
     it('sagt beim Startkontext, wenn die Listen fehlen, und zeigt ihn nach dem neuen Versuch', async () => {
       const api = fakeApi();
       api.definitions.mockRejectedValueOnce(new WfApiError(500, 'internal'));

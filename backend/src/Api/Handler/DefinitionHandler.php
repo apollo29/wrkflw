@@ -54,6 +54,9 @@ final readonly class DefinitionHandler
                 'olderVersions' => $d->olderVersions,
                 'structure' => $d->structure,
                 'olderRunning' => $d->olderRunning,
+                // Eine eigene Ablage der Host-App füllt beide erst, wenn sie die Regel von 4.1 kennt.
+                'activeVersion' => $d->activeVersion ?? ($d->status->isStartable() ? $d->version : null),
+                'activeInputs' => $d->activeInputs ?? ($d->status->isStartable() ? $d->structure['inputs'] ?? null : null),
             ], $this->s->definitions->listDefinitions()),
         ]);
     }
@@ -66,16 +69,17 @@ final readonly class DefinitionHandler
             throw NotFoundException::definition($id);
         }
 
-        return $this->version($id, $versions[0], true);
+        return $this->version($id, $versions[0], $versions);
     }
 
     public function getVersion(ApiRequest $request): ApiResult
     {
         $id = $request->arg('def');
         $number = $request->intArg('version');
-        foreach ($this->s->definitions->versions($id) as $index => $version) {
+        $versions = $this->s->definitions->versions($id);
+        foreach ($versions as $version) {
             if ($version->version === $number) {
-                return $this->version($id, $version, $index === 0);
+                return $this->version($id, $version, $versions);
             }
         }
 
@@ -120,6 +124,7 @@ final readonly class DefinitionHandler
             'status' => $saved->status->value,
             'newVersion' => $saved->newVersion,
             'revision' => DefinitionRevision::of($saved->version, $saved->status, DefinitionRevision::json($definition)),
+            'activeVersion' => self::activeVersion($this->s->definitions->versions($saved->id)),
             'validation' => $report->toArray(),
         ]);
     }
@@ -208,7 +213,18 @@ final readonly class DefinitionHandler
             ?? throw RequestValidationException::field('status', "Unbekannter Status '{$raw}'; erlaubt sind active, inactive und draft.");
     }
 
-    private function version(string $id, VersionSummary $version, bool $latest): ApiResult
+    /**
+     * @param list<VersionSummary> $versions
+     */
+    private static function activeVersion(array $versions): ?int
+    {
+        return VersionSummary::active($versions)?->version;
+    }
+
+    /**
+     * @param non-empty-list<VersionSummary> $versions alle des Ablaufs, neueste zuerst
+     */
+    private function version(string $id, VersionSummary $version, array $versions): ApiResult
     {
         $json = $this->s->definitions->findJson($id, $version->version) ?? throw NotFoundException::definition($id, $version->version);
 
@@ -217,7 +233,8 @@ final readonly class DefinitionHandler
             'version' => $version->version,
             'status' => $version->status->value,
             // Ältere Versionen sind schreibgeschützt (E-65).
-            'readOnly' => !$latest,
+            'readOnly' => $version->version !== $versions[0]->version,
+            'activeVersion' => self::activeVersion($versions),
             'updatedAt' => ApiResult::time($version->updatedAt),
             'revision' => DefinitionRevision::of($version->version, $version->status, $json),
             'definition' => json_decode($json, false, 512, JSON_THROW_ON_ERROR),

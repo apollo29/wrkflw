@@ -146,13 +146,49 @@ final class SchemaMigratorTest extends IntegrationTestCase
         $this->load3x();
         $before = $this->rows();
 
-        self::assertSame(['4.0.0-001-approval'], $this->migrator()->pending());
-        self::assertSame(['4.0.0-001-approval'], $this->migrator()->migrate(), 'nur, was seit 4.0 dazukam');
+        self::assertSame(['4.0.0-001-approval', '4.1.0-001-draft-off'], $this->migrator()->pending());
+        self::assertSame(['4.0.0-001-approval', '4.1.0-001-draft-off'], $this->migrator()->migrate(), 'nur, was seit 4.0 dazukam');
         self::assertSame([], $this->migrator()->migrate());
         self::assertSame(Migrations::names(), $this->migrator()->appliedMigrations());
         self::assertSame($fresh, $this->columns());
         $this->assertRowsKept($before);
         $this->assertRunsContinue();
+    }
+
+    /**
+     * Bis 4.0 schaltete ein neuerer Entwurf den Ablauf aus. Damit nichts von selbst wieder
+     * anläuft, bleibt genau das so (#108).
+     */
+    public function testWorkflowsSwitchedOffByADraftStayOff(): void
+    {
+        $this->connection()->table('wf_schema_version')->where('name', '4.1.0-001-draft-off')->delete();
+        $before = [
+            'entwurf-daneben' => ['active', 'draft'],
+            'mehrere' => ['active', 'draft', 'draft'],
+            'nur-entwurf' => ['draft'],
+            'ausgeschaltet' => ['active', 'inactive', 'draft'],
+            'veröffentlicht' => ['draft', 'active'],
+            'aus' => ['active', 'inactive'],
+        ];
+        foreach ($before as $id => $statuses) {
+            foreach ($statuses as $i => $status) {
+                $this->connection()->table('wf_definition')->insert([
+                    'id' => $id, 'version' => $i + 1, 'name' => $id, 'definition' => '{}', 'status' => $status, 'updated_at' => '2026-01-01 00:00:00',
+                ]);
+            }
+        }
+
+        self::assertSame(['4.1.0-001-draft-off'], $this->migrator()->migrate());
+
+        $after = [];
+        foreach (Rows::all($this->connection()->table('wf_definition')->orderBy('version')->get()) as $row) {
+            $after[Rows::str($row, 'id')][] = Rows::str($row, 'status');
+            self::assertSame('2026-01-01 00:00:00', Rows::str($row, 'updated_at'));
+        }
+        self::assertEquals([
+            'entwurf-daneben' => ['active', 'inactive'],
+            'mehrere' => ['active', 'draft', 'inactive'],
+        ] + $before, $after);
     }
 
     /** Stand 3.0 bis 3.2: Bremse, Veröffentlichungen und Endpunkte fehlen noch. */
@@ -168,7 +204,7 @@ final class SchemaMigratorTest extends IntegrationTestCase
         $before = $this->rows();
 
         self::assertSame(
-            ['3.3.0-001-otp-throttle', '3.3.0-002-publication', '3.4.0-001-otp-requester', '3.4.0-001-rest-endpoint', '4.0.0-001-approval'],
+            ['3.3.0-001-otp-throttle', '3.3.0-002-publication', '3.4.0-001-otp-requester', '3.4.0-001-rest-endpoint', '4.0.0-001-approval', '4.1.0-001-draft-off'],
             $this->migrator()->migrate(),
         );
         self::assertSame($fresh, $this->columns());

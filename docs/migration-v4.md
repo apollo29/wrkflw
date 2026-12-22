@@ -54,7 +54,8 @@ Engine und Client gehören in dasselbe Deployment. Zuerst auf einer Kopie der Da
    composer require apollo29/workflow-engine:^4.0 slim/slim:^4.14 slim/psr7:^1.7
    ```
 
-5. **Datenbank heben.** Von 3.7.0 her erscheint genau eine Zeile, `Angewendet: 4.0.0-001-approval`; ein zweiter
+5. **Datenbank heben.** Von 3.7.0 her erscheint `Angewendet: 4.0.0-001-approval`, ab 4.1 dazu
+   `4.1.0-001-draft-off` (setzt Entwürfe über einer aktiven Version auf «Inaktiv», [ADR 3](adr/0003-definition-versioning.md)); ein zweiter
    Aufruf meldet, dass nichts zu tun ist.
 
    ```bash
