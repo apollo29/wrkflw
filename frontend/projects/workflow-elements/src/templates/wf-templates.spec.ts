@@ -321,6 +321,30 @@ describe('<wf-templates>', () => {
     expect(el.dirty).toBe(true);
   });
 
+  it('wendet eine späte Antwort nie auf die inzwischen offene Vorlage an', async () => {
+    const api = fakeApi();
+    let fail!: () => void;
+    api.saveTemplate.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          fail = () => reject(new WfApiError(409, 'stale', 'Inzwischen geändert.'));
+        }),
+    );
+    await mount(api, { 'template-id': 'info' });
+    type('#template-name', 'Meine');
+    await save();
+    el.templateId = 'antrag-ok';
+    await settle();
+    $('[data-confirm]').click();
+    await settle();
+    expect($<HTMLInputElement>('#template-id').value).toBe('antrag-ok');
+    fail();
+    await settle();
+    expect(el.shadowRoot!.querySelector('dialog')).toBeNull();
+    expect(api.saveTemplate).toHaveBeenCalledTimes(1);
+    expect(api.store.get('antrag-ok')).toEqual(OK);
+  });
+
   it('fragt vor einem Wechsel nach offenen Änderungen, auch wenn der Host wechselt', async () => {
     const api = fakeApi();
     await mount(api, { 'template-id': 'antrag-ok' });

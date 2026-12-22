@@ -41,13 +41,14 @@ for (const proto of [
 @Component({
   imports: [WfHtmlEditor],
   template: `<wf-html-editor
-    label="Inhalt"
+    [label]="label()"
     [(value)]="html"
     [placeholders]="['antrag_id']"
     [sampleValues]="{ antrag_id: 'A-1024' }"
   />`,
 })
 class Host {
+  readonly label = signal('Inhalt');
   readonly html = signal('<p>Hallo {{name}}</p>');
   readonly editor = viewChild.required(WfHtmlEditor);
 }
@@ -197,6 +198,21 @@ describe('Baustein «Button»', () => {
     const click = new MouseEvent('click', { bubbles: true, cancelable: true });
     element.querySelector('a[data-email-button]')!.dispatchEvent(click);
     expect(click.defaultPrevented).toBe(true);
+  });
+});
+
+describe('Beschriftung', () => {
+  it('steht am Eingabefeld selbst, nicht an der Hülle, und wechselt mit', async () => {
+    const { fixture, el } = setup();
+    await fixture.whenStable();
+    const field = el.querySelector('.ProseMirror')!;
+    expect(field.getAttribute('aria-label')).toBe('Inhalt');
+    expect(field.getAttribute('aria-multiline')).toBe('true');
+    fixture.componentInstance.label.set('Seite');
+    await fixture.whenStable();
+    expect(field.getAttribute('aria-label')).toBe('Seite');
+    expect(field.getAttribute('role')).toBe('textbox');
+    expect(el.querySelector('.wf-html__content')!.hasAttribute('aria-label')).toBe(false);
   });
 });
 

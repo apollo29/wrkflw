@@ -1,3 +1,4 @@
+import { AxeBuilder } from '@axe-core/playwright';
 import { expect, Page, test } from '@playwright/test';
 import { existsSync, readFileSync } from 'node:fs';
 import { MAIL_LOG } from '../playwright.echt.config';
@@ -21,6 +22,14 @@ function mails(): { to: string; subject: string; body: string }[] {
         .filter(Boolean)
         .map((line) => JSON.parse(line))
     : [];
+}
+
+/** Keine Verstösse gegen WCAG 2.1 A und AA. */
+async function expectAccessible(page: Page): Promise<void> {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(' | ')}`)).toEqual([]);
 }
 
 test.describe('Echtes Backend (Beispieldaten 9.13)', () => {
@@ -93,39 +102,70 @@ test.describe('Echtes Backend (Beispieldaten 9.13)', () => {
     expect(((await res.json()) as { subject: string }).subject).toBe('Hallo {{antrag_id}}');
   });
 
-  test('Vorlagen: fremde Änderung wird erst nach Rückfrage überschrieben', async ({ page }) => {
+  test('Vorlagen: veralteter Stand – abbrechen, neu laden, überschreiben', async ({ page }) => {
     const url = '/api/templates/echt-stand';
-    const name = async () =>
+    const change = async (name: string) =>
+      expect((await page.request.post(url, { data: { name, type: 'email' } })).ok()).toBe(true);
+    const stored = async () =>
       ((await (await page.request.get(url)).json()) as { name: string }).name;
-    const created = await page.request.post(url, { data: { name: 'Alt', type: 'email' } });
-    expect(created.ok()).toBe(true);
+    const name = page.getByTestId('templates-name');
+    const save = page.getByTestId('templates-save');
+    const stale = page.getByRole('dialog', { name: 'Vorlage inzwischen geändert' });
+
+    await change('Alt');
     await page.goto('/admin/vorlagen?id=echt-stand');
-    await expect(page.getByTestId('templates-name')).toHaveValue('Alt');
-    expect((await page.request.post(url, { data: { name: 'Fremd' } })).ok()).toBe(true);
+    await expect(name).toHaveValue('Alt');
+    await change('Fremd');
 
-    await page.getByTestId('templates-name').fill('Meine');
-    const dialog = page.getByRole('dialog', { name: 'Vorlage inzwischen geändert' });
-    await page.getByTestId('templates-save').click();
-    await dialog.getByRole('button', { name: 'Abbrechen' }).click();
-    await expect(dialog).toHaveCount(0);
-    await expect(page.getByTestId('templates-name')).toHaveValue('Meine');
-    expect(await name()).toBe('Fremd');
+    await name.fill('Meine');
+    await save.click();
+    await expect(stale.getByRole('button', { name: 'Abbrechen' })).toBeFocused();
+    await expectAccessible(page);
+    await page.keyboard.press('Escape');
+    await expect(stale).toHaveCount(0);
+    await expect(name).toHaveValue('Meine');
+    await expect(page.getByTestId('templates-message')).toContainText('inzwischen geändert');
+    await expectAccessible(page);
+    expect(await stored()).toBe('Fremd');
 
-    await page.getByTestId('templates-save').click();
-    await dialog.getByRole('button', { name: 'Trotzdem speichern' }).click();
-    await expect(page.getByTestId('templates-message')).toContainText('Gespeichert: echt-stand.');
-    expect(await name()).toBe('Meine');
-
-    // Der neue Stand gilt: Nochmals speichern fragt nicht. Eine vergebene ID bleibt unberührt.
-    await page.getByTestId('templates-name').fill('Nochmals');
-    await page.getByTestId('templates-save').click();
+    // Nochmals gewählt, lädt die Liste die fremde Fassung.
+    await page.locator('[data-template="echt-stand"]').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Verwerfen' }).click();
+    await expect(name).toHaveValue('Fremd');
+    await name.fill('Danach');
+    await save.click();
     await expect(page.getByTestId('templates-dirty')).toHaveCount(0);
-    expect(await name()).toBe('Nochmals');
+    expect(await stored()).toBe('Danach');
+
+    await change('Fremd 2');
+    await name.fill('Meine 2');
+    await save.click();
+    await stale.getByRole('button', { name: 'Trotzdem speichern' }).click();
+    await expect(page.getByTestId('templates-message')).toContainText('Gespeichert: echt-stand.');
+    expect(await stored()).toBe('Meine 2');
+  });
+
+  test('Vorlagen: eine vergebene ID überschreibt nichts', async ({ page }) => {
+    await page.goto('/admin/vorlagen');
+    // Erst nach dem Laden der Liste angelegt, wie von jemand anderem.
+    await expect(page.locator('[data-template="antrag-ok"]')).toBeVisible();
+    const url = '/api/templates/echt-belegt';
+    const created = await page.request.post(url, { data: { name: 'Fremd', type: 'email' } });
+    expect(created.ok()).toBe(true);
     await page.getByTestId('templates-new').click();
-    await page.getByTestId('templates-id').fill('echt-stand');
+    await page.getByTestId('templates-id').fill('echt-belegt');
+    await page.getByTestId('templates-name').fill('Meine');
     await page.getByTestId('templates-save').click();
     await expect(page.getByText('Diese ID gibt es schon.')).toBeVisible();
-    expect(await name()).toBe('Nochmals');
+    await expectAccessible(page);
+    expect(await (await page.request.get(url)).json()).toMatchObject({ name: 'Fremd' });
+
+    await page.getByTestId('templates-id').fill('echt-frei');
+    await page.getByTestId('templates-save').click();
+    await expect(page.getByTestId('templates-message')).toContainText('Gespeichert: echt-frei.');
+    expect(await (await page.request.get('/api/templates/echt-frei')).json()).toMatchObject({
+      name: 'Meine',
+    });
   });
 
   test('Datenquellen: interne Adresse abgewiesen, Zugangsdaten nie in Antworten', async ({

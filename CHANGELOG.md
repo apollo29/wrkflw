@@ -102,6 +102,8 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   ohne beides bleibt es beim Ersetzen. `<wf-templates>` und der Angular-Client überschreiben damit
   nichts mehr ungefragt. Dieselbe Anfrage zu wiederholen ist gefahrlos.
   Die offene Vorlage in der Liste nochmals zu wählen, lädt ihren aktuellen Stand.
+- **Barrierefreiheit (#45):** Das Inhaltsfeld des HTML-Editors nennt Screenreadern seinen Namen,
+  und `--wfb-text-muted` ist im hellen Thema etwas dunkler (Kontrast mindestens 4,5:1).
 - **Doku (#45):** Migrationsleitfaden Kapitel 5 zur festen Bedeutung von `options`.
 - **«Zurück» (#45):** `goBack()` und `POST /instances/{id}/back` nehmen einen Idempotenz-Schlüssel;
   ein Doppelklick geht nur einen Schritt zurück, auch bei gleichzeitigen Anfragen, und beide Runner
