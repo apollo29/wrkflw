@@ -6,7 +6,8 @@
 #
 #   version.sh notes <version>    Der CHANGELOG-Abschnitt dieser Version
 #   version.sh aus-changelog      Oberste benannte Version im CHANGELOG (ohne v)
-#   version.sh naechste <bump>    Letzter v-Tag + bump (major|minor|patch)
+#   version.sh naechste <bump>    Letzter erreichbarer v-Tag + bump (major|minor|patch)
+#   version.sh ist-neueste <ver>  true, wenn kein v-Tag hoeher ist (sonst false)
 #   version.sh unreleased-leer    Exit 0, wenn [Unreleased] keinen Inhalt hat
 #
 # Warum ein Skript und nicht alles im YAML: so laesst es sich ausprobieren,
@@ -41,10 +42,27 @@ unreleased_leer() {
   [ -z "$inhalt" ]
 }
 
+# Alle Release-Versionen (ohne v), hoechste zuerst. Nur genau vX.Y.Z — ein
+# `v4.0.0-rc1` ist kein Stand, von dem aus weitergezaehlt wird. Zusaetzliche
+# Argumente gehen an `git tag`, z. B. `--merged HEAD`.
+versionen() {
+  git -C "$ROOT" tag --list 'v[0-9]*' "$@" \
+    | sed -nE 's/^v([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' \
+    | sort -rV
+}
+
 naechste() {
-  local bump="$1" letzter major minor patch
-  letzter="$(git -C "$ROOT" tag --list 'v[0-9]*' --sort=-v:refname | head -n1)"
-  letzter="${letzter#v}"
+  local bump="$1" alle letzter neu major minor patch
+  # Ohne Historie waere kein Tag «erreichbar», und es kaeme still 0.1.0 heraus.
+  if [ "$(git -C "$ROOT" rev-parse --is-shallow-repository)" = "true" ]; then
+    echo "Flacher Klon: zuerst 'git fetch --unshallow --tags'." >&2
+    exit 1
+  fi
+
+  # Nur Tags, die vom aktuellen Stand aus erreichbar sind: `main` (2.x) und
+  # `v3` (3.x) liegen im selben Repository und zaehlen getrennt weiter.
+  alle="$(versionen --merged HEAD)"
+  letzter="${alle%%$'\n'*}"
   if [ -z "$letzter" ]; then
     # Noch nie getaggt: bei 0.1.0 anfangen statt bei 0.0.1 — ein Paket, das
     # es schon gibt, ist mehr als ein Patch auf nichts.
@@ -54,11 +72,29 @@ naechste() {
 
   IFS='.' read -r major minor patch <<<"$letzter"
   case "$bump" in
-    major) echo "$((major + 1)).0.0" ;;
-    minor) echo "${major}.$((minor + 1)).0" ;;
-    patch) echo "${major}.${minor}.$((patch + 1))" ;;
+    major) neu="$((major + 1)).0.0" ;;
+    minor) neu="${major}.$((minor + 1)).0" ;;
+    patch) neu="${major}.${minor}.$((patch + 1))" ;;
     *) echo "Unbekannter Bump: $bump (major|minor|patch)" >&2; exit 2 ;;
   esac
+
+  # Die Nummer kann auf einer anderen Linie schon vergeben sein (`major` auf
+  # `main`, solange es v3.0.0 gibt). Hier abbrechen — die CI pusht sonst erst
+  # den CHANGELOG-Commit und scheitert dann am Tag.
+  if git -C "$ROOT" rev-parse -q --verify "refs/tags/v${neu}" >/dev/null; then
+    echo "v${neu} gibt es schon, aber nicht auf diesem Branch." >&2
+    exit 1
+  fi
+  echo "$neu"
+}
+
+# Darf das Release dieser Version GitHubs «Latest» werden? Verglichen wird mit
+# ALLEN v-Tags, auch denen anderer Branches: ein Patch auf 2.x nach 3.x soll
+# nicht als neuester Stand erscheinen.
+ist_neueste() {
+  local hoechste
+  hoechste="$( { versionen; echo "$1"; } | sort -rV)"
+  if [ "${hoechste%%$'\n'*}" = "$1" ]; then echo true; else echo false; fi
 }
 
 case "${1:-}" in
@@ -66,5 +102,6 @@ case "${1:-}" in
   aus-changelog)  aus_changelog ;;
   naechste)       naechste "${2:?Bump fehlt}" ;;
   unreleased-leer) unreleased_leer ;;
-  *) sed -n '3,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  ist-neueste)    ist_neueste "${2:?Version fehlt}" ;;
+  *) sed -n '3,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
