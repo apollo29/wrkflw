@@ -88,11 +88,11 @@ In eigenen Templates: `{{ 'nav.workflows' | wfT }}`, im Code `inject(WfI18n).t(�
 
 `workflowAdminRoutes` enthält den Editor unter `workflows/neu`, `workflows/:id` und
 `workflows/:id/v/:version` (ältere Versionen schreibgeschützt). Er braucht von der API
-`/workflows`, `/workflows/validate`, `/actions`, `/data-models`, `/upload-handlers` und
-`/templates`. Fehlende Kataloge sind kein Fehler: die Auswahl bleibt leer und das Feld
-erklärt es.
+`/workflows`, `/workflows/validate`, `/actions`, `/data-models`, `/upload-handlers`, `/templates` und
+`/api-endpoints`. Fehlt eine Liste, meldet er es und behält gespeicherte Angaben.
 
-Der HTML-Editor für E-Mail-Inhalte (`wf-html-editor`, TipTap 3) wird erst geladen, wenn
+Die Anzeige ist `<wf-editor>` aus `@apollo29/workflow-elements`, gestaltbar wie der Runner (`--wfb-*`,
+`wf-editor::part(…)`). Der HTML-Editor für E-Mail-Inhalte (TipTap 3) wird erst geladen, wenn
 ein solches Feld erscheint. Die Modell-Funktionen (`fromDefinition`, `toDefinition`,
 `renameStep`, `flowSections` …) sind exportiert und ohne Angular nutzbar.
 

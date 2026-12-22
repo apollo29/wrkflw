@@ -29,7 +29,7 @@ npx playwright test -c playwright.echt.config.ts   # echtes Backend (siehe docs/
 | 10 | Nur Bearbeitung, Verlassen fragt nach | `abnahme.spec.ts` › 9.15-10; `editor.spec.ts` › Verlassen mit Änderungen fragt nach |
 | 11 | Vorlagen mit Tabellen, Vorschau, Verwendung | `abnahme.spec.ts` › 9.15-11; `templates.spec.ts`; `echt.spec.ts` › Vorlagen |
 | 12 | Hell und dunkel, 375 px ohne waagrechtes Scrollen | `abnahme.spec.ts` › 9.15-12 (alle Reiter, beide Themen); Projekt `schmal` aller Suiten |
-| 13 | 12er-Raster in drei Stufen | `abnahme.spec.ts` › 9.15-13 (1440, 1000, 375 px); `styles/grid.css` |
+| 13 | 12er-Raster in drei Stufen | `abnahme.spec.ts` › 9.15-13 (1440, 1000, 375 px); `styles/grid.css`, `workflow-elements/src/editor/styles.ts` |
 | 14 | Alle Punkte aus 9.14 | siehe nächste Tabelle |
 
 ## 9.14 Verbesserungen
@@ -53,7 +53,7 @@ npx playwright test -c playwright.echt.config.ts   # echtes Backend (siehe docs/
 | Platzhalter aus den verwendenden Abläufen | `templates.spec.ts` › Verwendung ablesen, Vorschläge nutzen …; `templates/template-manager.spec.ts` |
 | Link, Button, Bild-URL ohne Browser-Dialog | `editor/html/html-editor.spec.ts` |
 | Alles per Tastatur | `editor.spec.ts` › Schrittliste per Tastatur; `shell.spec.ts` › Reiter per Tastatur; `runner.spec.ts` › Tastatur |
-| Hinweistexte stimmen mit dem Verhalten | `editor/components/components.spec.ts` |
+| Hinweistexte stimmen mit dem Verhalten | `workflow-elements/src/editor/wf-editor.spec.ts` |
 
 ## 9.16 Datenquellen
 

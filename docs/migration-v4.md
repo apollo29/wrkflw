@@ -309,8 +309,8 @@ Regel und Beispiele: [`schritt-ui.md`](schritt-ui.md).
 
 Die REST-API bleibt für bestehende Aufrufe gleich: `POST /templates/{id}` und
 `POST /workflows/{id}` ersetzen ohne Rückfrage. Neu und freiwillig sind `create: true` (nur neu anlegen, sonst 409 `exists`) und `revision` aus der
-gelesenen Fassung (sonst 409 `stale`). Bei Vorlagen nutzen es beide Oberflächen, bei Abläufen
-`<wf-editor>`.
+gelesenen Fassung (sonst 409 `stale`). Die Oberflächen nutzen es bei
+Vorlagen und Abläufen.
 
 **Nur mit eigener Ablage:** Wer `TemplateRepositoryInterface` selbst umsetzt, ergänzt zwei Methoden.
 Beide müssen in einem Zug prüfen und schreiben, sonst gewinnt bei gleichzeitigen Anfragen doch die
@@ -328,7 +328,7 @@ nicht geben.
 ## 7. Angular-Client auf Web Components (#45, ADR 19)
 
 `@apollo29/workflow-client` zeigt Teile der Oberfläche über `@apollo29/workflow-elements` an, bisher
-Runner, Übersicht und Vorlagen. Selektoren, Eingaben, Ausgaben, `provideWorkflowAdmin()`, Routen, CSS-Variablen und
+Runner, Übersicht, Vorlagen und Editor. Selektoren, Eingaben, Ausgaben, `provideWorkflowAdmin()`, Routen, CSS-Variablen und
 Exporte bleiben; Anfragen gehen weiter über den `HttpClient` mit den Interceptors der Host-App. Das Paket der
 Web Components kommt als Abhängigkeit in derselben Version mit, aus derselben Registry. Es bringt
 `lit` für seine Typen mit; im Browser läuft das Lit im Bundle.
@@ -366,6 +366,8 @@ Was die Host-App prüfen muss, wenn sie `<wf-workflow-runner>` verwendet:
 
   Die Admin-Routen brauchen mehr, siehe unten.
 
+- **Freigaben:** Wartet ein Durchlauf auf eine Freigabe, fragt der Runner bewusst nicht selbst nach, denn das
+  kann Tage dauern. Die Person drückt «Aktualisieren». Nur laufende Hintergrundschritte verfolgt er selbst.
 - **Bedienung:** Die Eingabetaste sendet das erste Ereignis, wie in einem gewöhnlichen Formular.
 - **Server-Rendering:** Auf dem Server steht nur der Ladetext; der Runner startet im Browser.
 
@@ -377,9 +379,8 @@ gelten eigenes CSS, eigene Tests und Server-Rendering ebenso. Dazu:
 - **Eigene Tests:** `data-testid="overview-…"`, `"templates-…"` und im HTML-Editor der Vorlagen `"html-…"`
   entfallen; `data-workflow`, `data-version` und `data-template` bleiben.
 - **Trusted Types:** TipTap kommt dazu, und beide Bundles laden auf derselben Seite:
-  `trusted-types angular lit-html dompurify wrkflw-html ProseMirrorClipboard 'allow-duplicates'`. Der
-  Angular-Editor läuft damit noch nicht (Angulars `innerHTML`); Instanzen, Datenquellen und
-  Veröffentlichungen sind nicht geprüft.
+  `trusted-types angular lit-html dompurify wrkflw-html ProseMirrorClipboard 'allow-duplicates'`. Das
+  gilt auch für den Editor. Instanzen, Datenquellen und Veröffentlichungen sind nicht geprüft.
 - **Übersicht:** eine Liste statt der Spalten; der Statusfilter ist ein Auswahlfeld. Eine gesperrte ältere
   Version nennt den Grund, statt einen deaktivierten Knopf zu zeigen.
 - **Links:** bleiben echte Adressen und laufen über den Angular-Router, auch mit Basisadresse und
@@ -390,3 +391,26 @@ gelten eigenes CSS, eigene Tests und Server-Rendering ebenso. Dazu:
 - **Rückfragen** innerhalb der Seite stehen im Element, nicht im `WfDialogService`; wer diesen ersetzt, sieht
   dort nur noch die Rückfrage beim Verlassen der Seite. «Abbrechen» ersetzt «Im Editor bleiben».
 - **Texte:** neu `templates.newTitle`; eigene vollständige Kataloge ergänzen ihn.
+
+Für den **Editor** (`<wf-workflow-editor>`) gilt dasselbe für CSS, Tests, Links, Rückfragen und
+Server-Rendering. Dazu:
+
+- **Neu:** Freigaben mit Rolle und Frist, das Kästchen «Heikles Feld» und die Anzeige von `options`. Hat jemand
+  anders den Workflow inzwischen geändert, fragt der Editor, bevor er ihn ersetzt; eine vergebene ID
+  überschreibt er nicht.
+- **Eigenes CSS:** `.wf-ed-*` entfällt bis auf `.wf-ed`, `.wf-ed-row`, `.wf-ed-spacer` und `.wf-ed-divider`.
+  Stattdessen Tokens `--wfb-*` oder `wf-editor::part(…)`.
+- **Eigene Tests:** `data-testid="editor-…"`, `"step-…"`, `"flow-…"` und die übrigen im Editor entfallen; `data-step`
+  und `data-kind` bleiben, `data-kind` steht aber auch an Kacheln und Schrittliste.
+- **Bedienung:** Status und Schritt-Art sind Auswahlfelder. «Speichern» bleibt auch bei Fehlern bedienbar und
+  nennt dann den Grund. «Rückgängig» nach dem Löschen steht im Editor statt als Meldung am Rand
+  (`WfToastService`). Aus der JSON-Ansicht führt «Visuell» zurück; der eigene Knopf dafür entfällt.
+  Schritte wählt man per Tastatur mit Tab und Eingabetaste statt mit Pfeiltasten.
+- **«Speichern und verlassen»** bei einem neuen Workflow führt jetzt ans Ziel statt auf seine eigene Seite.
+- **`EditorStore`, `HtmlEditor` und die Funktionen des Modells** bleiben exportiert, der Editor nutzt `EditorStore`
+  und `HtmlEditor` aber nicht mehr. Ein eigener Editor mit `EditorStore` hat den Schutz vor fremden
+  Änderungen nicht.
+- **Texte:** neu sind `editor.newTitle`, `editor.stale.*`, `editor.message.idTaken`, `editor.message.stale`,
+  `editor.catalogs.failed`, `editor.approval.*`, `editor.order.*`, `editor.fields.sensitive*`,
+  `editor.fields.options*`, `editor.timer.until`, `editor.html.failed` und `step.kind.approval*`; eigene vollständige
+  Kataloge ergänzen sie.

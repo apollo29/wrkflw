@@ -392,9 +392,13 @@ function versionView(id: string, list: StoredVersion[], v: StoredVersion) {
     status: v.status,
     readOnly: v !== list.at(-1),
     updatedAt: v.updatedAt,
+    revision: versionRevision(v),
     definition: v.definition,
   };
 }
+
+const versionRevision = (v: StoredVersion): string =>
+  JSON.stringify([v.version, v.status, v.definition]);
 
 function instances(
   db: Db,
@@ -602,6 +606,12 @@ function workflows(
     }
     const versions = list ?? [];
     const latest = versions.at(-1);
+    if (body['create'] && latest) {
+      return fail(409, 'exists', `Einen Workflow '${id}' gibt es bereits.`);
+    }
+    if (body['revision'] && (!latest || body['revision'] !== versionRevision(latest))) {
+      return fail(409, 'stale', 'Der Workflow wurde inzwischen geändert oder gelöscht.');
+    }
     let saved: StoredVersion;
     if (latest && status !== 'active' && runs(db, id, latest.version).total === 0) {
       saved = { ...latest, status, definition, updatedAt: now() };
@@ -624,6 +634,7 @@ function workflows(
         version: saved.version,
         status,
         newVersion: saved.version !== latest?.version,
+        revision: versionRevision(saved),
         validation: errors,
       },
       201,

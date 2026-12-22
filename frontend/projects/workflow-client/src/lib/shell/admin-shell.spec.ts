@@ -137,7 +137,6 @@ describe('WfAdminShell', () => {
       'wf-workflow-editor',
     );
     expect(editor).not.toBeNull();
-    expect(editor?.querySelector('[data-testid="editor-version"]')?.textContent).toContain('neu');
     expect(TestBed.inject(Router).url).toBe('/admin/workflows/neu');
   });
 });

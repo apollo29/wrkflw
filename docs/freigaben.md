@@ -197,6 +197,3 @@ Freigaben mit `openFor($roles)` finden (älteste Frist zuerst, `isOverdue($now)`
   einen eingereicht hat, gibt aber auch im anderen nicht frei.
 - Wird ein verknüpfter Ablauf abgelehnt, geht der übergeordnete weiter; er erkennt es an
   `subWorkflow.status == "rejected"`.
-- `<wf-editor>` bearbeitet Freigaben und heikle Felder. Der Angular-Editor erhält `role`, `dueDays` und
-  `sensitive` beim Speichern, zeigt sie aber noch nicht: Eine Freigabe erscheint dort als «Automatisch».
-  Wer dort eine andere Art wählt, verliert Rolle und Frist. Ändern lassen sie sich im JSON.

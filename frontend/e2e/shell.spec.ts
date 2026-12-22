@@ -34,7 +34,7 @@ test.describe('Shell der Admin-Oberfläche', () => {
     await expect(page).toHaveURL(/\/admin\/instanzen$/);
   });
 
-  test('Trusted Types: Übersicht und Vorlagen brauchen nur die Policies aus dem Leitfaden', async ({
+  test('Trusted Types: Übersicht, Vorlagen und Editor brauchen nur die Policies aus dem Leitfaden', async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -70,14 +70,22 @@ test.describe('Shell der Admin-Oberfläche', () => {
       el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true }));
     });
     await expect(content.locator('strong', { hasText: 'Eingefügt' })).toBeVisible();
+    await page.getByRole('link', { name: 'Workflows' }).click();
+    await page.getByRole('button', { name: 'Verwerfen' }).click();
+    await page.locator('[data-workflow="antrag-pruefung"] a.open').click();
+    await page.locator('[data-step="bestaetigung"] .open').click();
+    await expect(page.locator('#step-name')).toHaveValue('bestaetigung');
+    await page.locator('[data-view=json]').click();
+    await expect(page.locator('wf-editor #json')).toBeVisible();
     expect(await page.evaluate('window.violations')).toEqual([]);
     expect(errors).toEqual([]);
   });
 
-  test('Übersicht und Vorlagen sind barrierefrei (WCAG 2.1 AA)', async ({ page }) => {
+  test('Übersicht, Vorlagen und Editor sind barrierefrei (WCAG 2.1 AA)', async ({ page }) => {
     for (const [url, ready] of [
       ['/admin', '[data-workflow]'],
       ['/admin/vorlagen?id=antrag-ok', '.usage a'],
+      ['/admin/workflows/antrag-pruefung', '#step-name'],
     ] as const) {
       await page.goto(url);
       await expect(page.locator(ready).first()).toBeVisible();

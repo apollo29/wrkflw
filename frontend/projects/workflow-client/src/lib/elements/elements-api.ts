@@ -1,4 +1,5 @@
 import { inject } from '@angular/core';
+import type { WfEditorApi } from '@apollo29/workflow-elements/editor';
 import type {
   WfElementsConfig,
   WfOverviewApi,
@@ -59,7 +60,7 @@ function request<T>(run: () => Observable<T>, signal?: AbortSignal): Promise<T> 
 export function elementsConfig(): WfElementsConfig {
   const api = inject(WorkflowApi);
   const { uploadFile, uploadImage } = inject(WF_CONFIG, { optional: true }) ?? {};
-  const access: WfRunnerApi & WfOverviewApi & WfTemplatesApi = {
+  const access: WfRunnerApi & WfOverviewApi & WfTemplatesApi & WfEditorApi = {
     currentStep: (id, signal) => request(() => api.instances.currentStep(id), signal),
     sendEvent: (id, event, payload, key) =>
       request(() => api.instances.sendEvent(id, event, payload, key)),
@@ -75,6 +76,13 @@ export function elementsConfig(): WfElementsConfig {
     saveTemplate: (id, template) => request(() => api.templates.save(id, template)),
     deleteTemplate: (id) => request(() => api.templates.delete(id)),
     templateUsage: (id, signal) => request(() => api.templates.usage(id), signal),
+    definition: (id, signal) => request(() => api.definitions.get(id), signal),
+    saveDefinition: (id, body) => request(() => api.definitions.save(id, body)),
+    validateDefinition: (definition) => request(() => api.definitions.validate(definition)),
+    actions: (signal) => request(() => api.catalogs.actions(), signal),
+    dataModels: (writable, signal) => request(() => api.catalogs.dataModels(writable), signal),
+    uploadHandlers: (signal) => request(() => api.catalogs.uploadHandlers(), signal),
+    apiEndpoints: (signal) => request(() => api.catalogs.apiEndpoints(), signal),
   };
   return {
     api: access,
