@@ -82,9 +82,13 @@ DB::transaction(function () use ($antrag, $id) {
     MeldeEreignis::dispatch($id, 'eingereicht', (string) Str::uuid())->beforeCommit();
 });
 
-// im Job: dieselbe eventId bei jeder Wiederholung, das Ereignis wirkt nur einmal
+// im Job: dieselbe eventId bei jeder Wiederholung, der Durchlauf geht nur einmal weiter
 $engine->handleEvent($this->id, $this->event, eventId: $this->eventId);
 ```
+
+Hat der Formularschritt eine Aktion und stirbt der Prozess, während sie läuft, führt die Wiederholung sie
+nochmals aus. Davor schützt die `eventId` nicht; solche Aktionen wiederholbar machen
+([Migrationsleitfaden](migration-v4.md), Kapitel 4).
 
 Als offen zählt nur eine Transaktion auf der Verbindung der Engine. `RefreshDatabase` in Tests stört nicht.
 
