@@ -76,3 +76,24 @@ in Slim-Middleware, sondern in der framework-freien Anwendungsschicht
 (`WorkflowEngine\Api\WorkflowApi`, `ApiError::fromThrowable()`). Der Slim-Adapter
 übersetzt nur noch; `AccessMiddleware`, `RequireAdminMiddleware` und
 `RouteGuardMiddleware` sind entfallen. Siehe ADR 16.
+
+## Nachtrag 4.0 (2026-12-22): Ohne Guard verlangt die Verwaltung das Admin-Recht (#83)
+
+Bisher waren nur Datenquellen und Veröffentlichungen geschützt. Alles andere stand jeder
+angemeldeten Person offen, solange der Host keinen Guard setzte: Abläufe und Vorlagen
+ändern, alle Durchläufe auflisten, fremde abbrechen. Wer den Guard vergass, merkte es nicht.
+
+**Entscheid (Eigentümer):** Ohne Guard ist die Verwaltung gesperrt (403 `forbidden`), ausser
+für Admins. Offen bleibt, was `Routes::WITHOUT_ADMIN` nennt: starten, an einem Durchlauf
+teilnehmen und über Freigaben entscheiden.
+- Die Liste nennt das Erlaubte, nicht das Verbotene. Eine neue Route ist gesperrt, bis sie
+  jemand einträgt; ein Test hält die Liste fest.
+- Eine einzelne Vorlage liefert die API dann nur, wenn es eine Seitenvorlage ist; Vorlagen für
+  Mails ergeben 404 wie eine unbekannte.
+- Der Verlauf eines Durchlaufs bleibt offen; er zeigt Entscheide nur den Berechtigten (ADR 18).
+- Setzt der Host einen Guard, entscheidet er allein, wie bisher. Rollen zwischen «Person»
+  und «Admin» bleiben so möglich. `ApiFactory::create()` nimmt neu auch einen Guard.
+- Die Engine prüft weiterhin nicht, wem ein Durchlauf gehört; das weiss nur der Host.
+
+**Verworfen:** das Admin-Recht zusätzlich zum Guard verlangen. Hosts mit eigenen Rollen
+müssten sonst alle, die Abläufe pflegen, zu vollen Admins machen.

@@ -10,6 +10,12 @@ info:
     Fehler haben immer die Form `{error: {code, message, details?}}`. Bei 500 enthält die
     Meldung nie Einzelheiten. Zugangsdaten von REST-Verbindungen erscheinen in keiner
     Antwort (`secretStored` sagt nur, ob welche hinterlegt sind).
+
+    **Rechte:** Setzt die Host-App keinen Guard, verlangt die Verwaltung das Admin-Recht (sonst 403):
+    Workflows, Vorlagen, Kataloge, die Liste der Durchläufe und das Abbrechen. Ohne Admin-Recht gehen
+    Start, ein einzelner Durchlauf samt Schritt, Ereignis, Zurück und Verlauf, einzelne Seitenvorlagen
+    (Vorlagen für Mails: 404) und die Freigaben. Mit Guard entscheidet er je Route. Datenquellen und Veröffentlichungen verlangen das
+    Admin-Recht immer. Wem ein Durchlauf gehört, prüft die Host-App.
 servers:
   - url: http://localhost:8080
 security:
@@ -73,6 +79,7 @@ paths:
                 properties:
                   instances: { type: array, items: { $ref: '#/components/schemas/InstanceSummary' } }
                   counts: { type: object, additionalProperties: { type: integer } }
+        '403': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
 
   /instances/{id}:
@@ -134,6 +141,7 @@ paths:
       parameters: [{ $ref: '#/components/parameters/InstanceId' }]
       responses:
         '200': { description: Abgebrochen, content: { application/json: { schema: { $ref: '#/components/schemas/InstanceBrief' } } } }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
 
@@ -178,6 +186,7 @@ paths:
                 type: object
                 properties:
                   definitions: { type: array, items: { $ref: '#/components/schemas/DefinitionSummary' } }
+        '403': { $ref: '#/components/responses/Error' }
 
   /workflows/validate:
     post:
@@ -198,6 +207,7 @@ paths:
                 properties:
                   valid: { type: boolean }
                   errors: { type: array, items: { $ref: '#/components/schemas/ValidationError' } }
+        '403': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
 
   /workflows/{def}:
@@ -207,6 +217,7 @@ paths:
       parameters: [{ $ref: '#/components/parameters/DefinitionId' }]
       responses:
         '200': { description: Definition, content: { application/json: { schema: { $ref: '#/components/schemas/DefinitionVersion' } } } }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
     post:
       tags: [Definitionen]
@@ -248,6 +259,7 @@ paths:
                   newVersion: { type: boolean }
                   revision: { type: string, description: 'Kennzeichen des Stands, nur zum Zurückschicken (seit 4.0)' }
                   validation: { type: array, items: { $ref: '#/components/schemas/ValidationError' } }
+        '403': { $ref: '#/components/responses/Error' }
         '409': { description: '`exists` (ID vergeben, mit `create`) oder `stale` (geändert, mit `revision`)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { description: '`invalid_definition` mit `details.errors` oder `validation_error`', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 
@@ -266,6 +278,7 @@ paths:
                 properties:
                   id: { type: string }
                   versions: { type: array, items: { $ref: '#/components/schemas/VersionSummary' } }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
 
   /workflows/{def}/versions/{version}:
@@ -275,6 +288,7 @@ paths:
       parameters: [{ $ref: '#/components/parameters/DefinitionId' }, { $ref: '#/components/parameters/Version' }]
       responses:
         '200': { description: Definition, content: { application/json: { schema: { $ref: '#/components/schemas/DefinitionVersion' } } } }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
     delete:
       tags: [Definitionen]
@@ -282,6 +296,7 @@ paths:
       parameters: [{ $ref: '#/components/parameters/DefinitionId' }, { $ref: '#/components/parameters/Version' }]
       responses:
         '204': { description: Entfernt }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { description: '`not_deletable` (neueste Version oder Durchläufe vorhanden)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 
@@ -305,6 +320,7 @@ paths:
                         key: { type: string }
                         label: { type: string }
                         fields: { type: array, items: { type: object, properties: { name: { type: string }, label: { type: string }, type: { type: string } } } }
+        '403': { $ref: '#/components/responses/Error' }
 
   /data-models:
     get:
@@ -320,6 +336,7 @@ paths:
                 type: object
                 properties:
                   models: { type: array, items: { $ref: '#/components/schemas/ModelInfo' } }
+        '403': { $ref: '#/components/responses/Error' }
 
   /upload-handlers:
     get:
@@ -334,6 +351,7 @@ paths:
                 type: object
                 properties:
                   handlers: { type: array, items: { type: object, properties: { key: { type: string }, label: { type: string }, description: { type: string } } } }
+        '403': { $ref: '#/components/responses/Error' }
 
   /capabilities:
     get:
@@ -355,6 +373,7 @@ paths:
                   apiEndpoints: { type: boolean, description: 'Endpunkte für den Schritt «API-Aufruf» (ADR 14)' }
                   publications: { type: boolean, description: 'Öffentliche Adressen für den Start von Workflows' }
                   approvals: { type: boolean, description: 'Freigaben: Schrittart `approval` und die Pfade unter /approvals (ADR 18)' }
+        '403': { $ref: '#/components/responses/Error' }
 
   /api-endpoints:
     get:
@@ -377,6 +396,7 @@ paths:
                       allOf:
                         - { $ref: '#/components/schemas/RestEndpoint' }
                         - { type: object, properties: { connectionName: { type: string } } }
+        '403': { $ref: '#/components/responses/Error' }
 
   /templates:
     get:
@@ -392,6 +412,7 @@ paths:
                 type: object
                 properties:
                   templates: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string }, type: { $ref: '#/components/schemas/TemplateType' } } } }
+        '403': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
 
   /templates/{id}:
@@ -426,6 +447,7 @@ paths:
                 revision: { type: [string, 'null'], description: Erwarteter Stand (seit 4.0) }
       responses:
         '201': { description: Gespeichert, content: { application/json: { schema: { $ref: '#/components/schemas/Template' } } } }
+        '403': { $ref: '#/components/responses/Error' }
         '409': { description: '`exists` (ID vergeben, mit `create`) oder `stale` (geändert oder gelöscht, mit `revision`)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { $ref: '#/components/responses/Error' }
     delete:
@@ -434,6 +456,7 @@ paths:
       parameters: [{ $ref: '#/components/parameters/ResourceId' }]
       responses:
         '204': { description: Gelöscht }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { description: '`in_use`', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 
@@ -452,6 +475,7 @@ paths:
                 properties:
                   templateId: { type: string }
                   usage: { type: array, items: { $ref: '#/components/schemas/Usage' } }
+        '403': { $ref: '#/components/responses/Error' }
 
   /data-sources/connections:
     get:

@@ -7,6 +7,7 @@ namespace WorkflowEngine\Tests\Unit\Http;
 use PHPUnit\Framework\TestCase;
 use Slim\Psr7\Factory\ResponseFactory;
 use Slim\Psr7\Factory\ServerRequestFactory;
+use WorkflowEngine\Http\ApiFactory;
 use WorkflowEngine\Http\ApiKeyAccessResolver;
 use WorkflowEngine\Http\ErrorMapper;
 use WorkflowEngine\Http\OpenAccessResolver;
@@ -27,11 +28,34 @@ final class AccessAndErrorsTest extends TestCase
         }
     }
 
+    public function testTheAdministrationNeedsTheAdminRight(): void
+    {
+        $api = new ApiHarness();
+
+        foreach (['/workflows', '/instances', '/templates', '/actions'] as $path) {
+            $forbidden = $api->send('GET', $path, null, 'user');
+            self::assertSame(403, $forbidden->getStatusCode(), $path);
+            self::assertSame('forbidden', ApiHarness::at($forbidden, 'error.code'));
+            self::assertSame(200, $api->send('GET', $path)->getStatusCode(), $path);
+        }
+    }
+
+    public function testCreateTakesAGuardToo(): void
+    {
+        $h = new ApiHarness();
+        $app = ApiFactory::create($h->services, $h->access, static fn (string $route): bool => $route === 'GET /workflows');
+        $get = static fn (string $path): int => $app->handle(
+            (new ServerRequestFactory())->createServerRequest('GET', $path)->withHeader('X-Test-User', 'user'),
+        )->getStatusCode();
+
+        self::assertSame(200, $get('/workflows'));
+        self::assertSame(403, $get('/instances'));
+    }
+
     public function testDataSourcesNeedTheAdminRight(): void
     {
         $api = new ApiHarness();
 
-        self::assertSame(200, $api->send('GET', '/workflows', null, 'user')->getStatusCode());
         $forbidden = $api->send('GET', '/data-sources/connections', null, 'user');
         self::assertSame(403, $forbidden->getStatusCode());
         self::assertSame('forbidden', ApiHarness::at($forbidden, 'error.code'));

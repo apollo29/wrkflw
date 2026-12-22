@@ -8,8 +8,43 @@ enthält Kapitel 1 (#42), 2 (#43), 3 (#44), 4 (#50), 5 und 6 (#45).
 
 ## 1. Kern ohne Slim, REST-API als Adapter (#42, ADR 16)
 
-Der Vertrag der REST-API (`docs/openapi.yaml`) bleibt gleich: Routen, Statuscodes,
-Fehlerformat und Antworten. Der Angular-Client braucht keine Änderung.
+Der Vertrag der REST-API (`docs/openapi.yaml`) bleibt gleich: Routen, Fehlerformat und
+Antworten. Neu verlangt die Verwaltung ohne Guard das Admin-Recht (nächster Abschnitt).
+Der Angular-Client braucht keine Änderung.
+
+### Verwaltung nur mit Admin-Recht (#83, ADR 11)
+
+**Betrifft Hosts ohne Guard,** also mit `ApiFactory::create()`, `api/index.php` oder
+`ApiFactory::mount()` ohne letztes Argument. Dort antwortet die API Personen ohne
+Admin-Recht (`Access::$admin`) neu mit 403 `forbidden`, ausser bei diesen Routen
+(`WorkflowEngine\Api\Routes::WITHOUT_ADMIN`):
+
+| Ohne Admin-Recht | Routen |
+| --- | --- |
+| Starten | `POST /workflows/{def}/instances` |
+| Ein Durchlauf | `GET /instances/{id}`, dazu `/current-step`, `/events`, `/back`, `/history` |
+| Vorlage eines Schritts | `GET /templates/{id}`, nur Seitenvorlagen; Vorlagen für Mails ergeben 404 |
+| Freigaben | `/approvals*` (welche, entscheidet die Rolle) |
+
+Was zu tun ist:
+
+- **Alle, die Abläufe pflegen, sind Admins:** nichts. `ApiKeyAccessResolver` und
+  `OpenAccessResolver` geben das Admin-Recht schon.
+- **Eigene Rollen dazwischen:** einen Guard setzen. Er entscheidet dann allein, wie in 3.x;
+  Datenquellen und Veröffentlichungen verlangen das Admin-Recht weiterhin immer.
+  `ApiFactory::create()` nimmt ihn neu als drittes Argument. `api/index.php` kennt keinen
+  Guard; wer einen braucht, schreibt einen eigenen Einstieg mit `ApiFactory::create()`.
+
+```php
+use WorkflowEngine\Api\Access;
+use WorkflowEngine\Api\Routes;
+
+ApiFactory::create($services, $resolver, static fn (string $route, Access $access): bool => $access->admin
+    || in_array($route, [...Routes::WITHOUT_ADMIN, 'GET /workflows', 'GET /instances'], true));
+```
+
+**Nicht abgedeckt, das prüft weiterhin der Host:** wem ein Durchlauf gehört. Mit
+eigenem Guard auch, welche Vorlagen offen sind (der Guard kennt nur die Route). Ein Beispiel steht in `backend/demo/host/index.php`.
 
 ### Slim-Hosts (`ApiFactory::create()` oder `::mount()`)
 
@@ -22,7 +57,7 @@ Fehlerformat und Antworten. Der Angular-Client braucht keine Änderung.
 
    Ohne diese beiden Pakete scheitert das Laden von `WorkflowEngine\Http\ApiFactory`.
    Dasselbe gilt für den Einstieg `backend/api/index.php`.
-2. **Sonst nichts Pflicht.** `ApiFactory::create()`, `ApiFactory::mount()`, Guard,
+2. **Ohne Guard:** den Abschnitt oben beachten. Sonst nichts Pflicht: `ApiFactory::create()`, `ApiFactory::mount()`, Guard,
    `ApiKeyAccessResolver`, `OpenAccessResolver` und die Konstanten `ApiFactory::*_ROUTES`
    bleiben, wie sie sind.
    Ausnahme `backend/api/index.php`: Gibt die Bootstrap-Datei ein Array zurück, muss es genau

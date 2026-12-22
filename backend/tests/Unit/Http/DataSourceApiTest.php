@@ -176,8 +176,8 @@ final class DataSourceApiTest extends TestCase
         self::assertSame(['kontakt_anlegen'], ApiHarness::column($this->api->send('GET', '/data-sources/endpoints'), 'endpoints', 'name'));
         self::assertSame(['kontakt_anlegen'], ApiHarness::at($this->api->send('GET', '/data-sources/connections/antrag-api/usage'), 'endpoints'));
 
-        // Der Editor sieht die Endpunkte ohne Admin-Recht, die Verwaltung nicht.
-        $catalog = $this->api->send('GET', '/api-endpoints', user: 'user');
+        // Der Katalog des Editors nennt die Verbindung, nicht ihre Einstellungen.
+        $catalog = $this->api->send('GET', '/api-endpoints');
         self::assertSame(200, $catalog->getStatusCode());
         self::assertSame(['kontakt_anlegen'], ApiHarness::column($catalog, 'endpoints', 'name'));
         self::assertSame('Antrags-API', ApiHarness::str($catalog, 'endpoints.0.connectionName'));
