@@ -288,3 +288,19 @@ beachten:
 - **Überlappende Einreichungen:** Ist der Schritt unterdessen abgeschlossen, meldet
   `handleEvent()` `InvalidStateException` (409), statt den Durchlauf zurückzusetzen.
 - **`GET /capabilities`** enthält zusätzlich `approvals`.
+
+## 5. Beschriftungen in `options` (#45)
+
+3.x hat `options` an Feldern nicht ausgewertet. 4.0 beschriftet damit Werte, im Runner und in
+Freigaben. Betroffen ist nur, wer `options` selbst in Definitionen geschrieben hat, etwa für eine
+eigene Oberfläche:
+
+- **Ein einfacher Text in einer Liste gehört zum Wert seiner Position.** `["1", "2", "3"]`
+  beschriftet den Wert `1` mit «2». Meinen die Einträge sich selbst, umstellen auf
+  `[{"value": "1", "label": "Stufe 1"}, …]` oder `{"1": "Stufe 1", …}`.
+- `["Rot", "Blau"]` mit dem Wert `Rot` zeigt weiter «Rot».
+- Zum Finden: `DefinitionValidator::check($definition)->warnings`, `POST /workflows/validate` und das
+  Speichern im Editor melden verdächtige Listen als `options_suspicious`. Sie sind kein Fehler; die
+  Definition lässt sich speichern.
+
+Regel und Beispiele: [`schritt-ui.md`](schritt-ui.md).

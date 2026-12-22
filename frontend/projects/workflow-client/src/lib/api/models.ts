@@ -4,13 +4,7 @@
  */
 
 export type InstanceStatus =
-  | 'running'
-  | 'waiting_event'
-  | 'waiting_timer'
-  | 'completed'
-  | 'failed'
-  | 'cancelled'
-  | 'rejected';
+  'running' | 'waiting_event' | 'waiting_timer' | 'completed' | 'failed' | 'cancelled' | 'rejected';
 export type DefinitionStatus = 'active' | 'inactive' | 'draft';
 export type TemplateType = 'email' | 'page';
 export type StepType = 'automatic' | 'interactive' | 'timer' | 'approval';
@@ -176,11 +170,14 @@ export interface SavedDefinition {
   readonly status: DefinitionStatus;
   readonly newVersion: boolean;
   readonly validation: readonly ValidationError[];
+  /** Hinweise, die das Speichern nicht verhindern; fehlt bei älteren Engines. */
+  readonly warnings?: readonly ValidationError[];
 }
 
 export interface ValidationResult {
   readonly valid: boolean;
   readonly errors: readonly ValidationError[];
+  readonly warnings?: readonly ValidationError[];
 }
 
 // ------------------------------------------------------------------ Kataloge

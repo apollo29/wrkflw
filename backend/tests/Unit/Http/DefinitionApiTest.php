@@ -32,7 +32,7 @@ final class DefinitionApiTest extends TestCase
     {
         $saved = $this->save(ApiDefinitions::antrag());
         self::assertSame(201, $saved->getStatusCode(), (string) $saved->getBody());
-        self::assertSame(['id' => 'antrag', 'version' => 1, 'status' => 'active', 'newVersion' => true, 'validation' => []], ApiHarness::json($saved));
+        self::assertSame(['id' => 'antrag', 'version' => 1, 'status' => 'active', 'newVersion' => true, 'validation' => [], 'warnings' => []], ApiHarness::json($saved));
 
         $list = $this->api->send('GET', '/workflows');
         self::assertSame('antrag', ApiHarness::at($list, 'definitions.0.id'));
@@ -121,7 +121,7 @@ final class DefinitionApiTest extends TestCase
     public function testValidateOnlyReports(): void
     {
         $ok = $this->api->send('POST', '/workflows/validate', ['definition' => ApiDefinitions::antrag()]);
-        self::assertSame(['valid' => true, 'errors' => []], ApiHarness::json($ok));
+        self::assertSame(['valid' => true, 'errors' => [], 'warnings' => []], ApiHarness::json($ok));
 
         $broken = ApiDefinitions::antragWith('erfassen', ['action' => 'gibts_nicht', 'type' => 'automatic']);
         $report = $this->api->send('POST', '/workflows/validate', ['definition' => $broken]);

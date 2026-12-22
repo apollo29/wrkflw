@@ -92,6 +92,7 @@ export const MESSAGES_DE = {
   'editor.message.jsonInvalidSwitch': 'Ungültiges JSON – bitte korrigieren.',
   'editor.issues.title': '{n} Schritt(e) brauchen Aufmerksamkeit',
   'editor.issues.titleOne': '1 Schritt braucht Aufmerksamkeit',
+  'editor.issues.warnings': 'Hinweise der Prüfung',
   'editor.issues.general': 'Ablauf',
   'editor.issues.activeBlocked':
     'Mit Status «Aktiv» kann erst gespeichert werden, wenn alle Hinweise behoben sind. Als Entwurf lässt sich der Stand sichern.',

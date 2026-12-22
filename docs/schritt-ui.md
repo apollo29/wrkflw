@@ -71,7 +71,8 @@ Anzeigefeld oder in der Freigabe.
 - Die API gibt `{"0": "Nein", "1": "Ja"}` als `["Nein", "Ja"]` aus, weil PHP beides gleich ablegt.
   Weil ein einfacher Text für seine Position steht, bleibt die Zuordnung gleich.
 - `["1", "2", "3"]` beschriftet also den Wert `1` mit «2». Wer Werte selbst nennen will, nimmt
-  `{value, label}`; für Zahlen und `true`/`false` ist das immer die klarste Form.
+  `{value, label}`. Sehen Texte einer Liste wie Werte aus, warnt die Prüfung der Definition
+  (`options_suspicious`). Für Zahlen und `true`/`false` ist das immer die klarste Form.
 - Verglichen wird als Text: `1` und `"1"` sind gleich, `true` ist `"true"`.
 - Ein Wert ohne Beschriftung erscheint unverändert.
 - Beispiele, die Web Component, Angular-Runner und PHP-Renderer gemeinsam prüfen:

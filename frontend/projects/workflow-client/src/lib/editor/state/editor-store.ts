@@ -99,6 +99,8 @@ export class EditorStore {
   readonly readOnly = signal(false);
   readonly catalogs = signal<EditorCatalogs>(EMPTY_CATALOGS);
   readonly serverErrors = signal<readonly ValidationError[]>([]);
+  /** Hinweise der Engine; sie verhindern das Speichern nicht. */
+  readonly serverWarnings = signal<readonly ValidationError[]>([]);
 
   private readonly snapshot = signal(canonical(toDefinition(emptyModel()), 'active'));
   private validateTimer: ReturnType<typeof setTimeout> | null = null;
@@ -285,6 +287,7 @@ export class EditorStore {
   private markSaved(): void {
     this.snapshot.set(canonical(toDefinition(this.model()), this.status()));
     this.serverErrors.set([]);
+    this.serverWarnings.set([]);
   }
 
   // ------------------------------------------------------------ Ändern
@@ -424,6 +427,7 @@ export class EditorStore {
         next: (result) => {
           if (this.model() === model) {
             this.serverErrors.set(result.errors);
+            this.serverWarnings.set(result.warnings ?? []);
           }
         },
         error: () => undefined, // Prüfung ist eine Hilfe; ohne Server bleibt die lokale.
@@ -476,6 +480,7 @@ export class EditorStore {
       this.status.set(saved.status);
       this.markSaved();
       this.serverErrors.set(saved.validation);
+      this.serverWarnings.set(saved.warnings ?? []);
       this.message.set({
         tone: 'ok',
         text: this.i18n.t('editor.message.saved', {

@@ -96,7 +96,7 @@ final readonly class DefinitionValidator
 
         usort($errors, static fn (ValidationError $a, ValidationError $b): int => self::stepOrder($def, $a) <=> self::stepOrder($def, $b));
 
-        return new ValidationReport($errors);
+        return new ValidationReport($errors, array_merge(...array_map(OptionsCheck::warnings(...), array_values($def->steps))));
     }
 
     /**
