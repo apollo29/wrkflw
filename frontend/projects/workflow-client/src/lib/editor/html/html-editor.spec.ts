@@ -1,3 +1,4 @@
+import type { Editor } from '@tiptap/core';
 import { provideHttpClient } from '@angular/common/http';
 import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
