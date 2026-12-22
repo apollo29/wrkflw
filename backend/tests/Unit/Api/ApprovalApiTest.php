@@ -270,7 +270,8 @@ final class ApprovalApiTest extends TestCase
      */
     private function decisions(string $id, string $user): array
     {
-        $history = $this->ok('GET /instances/{id}/history', ['id' => $id], user: $user)['history'];
+        // Personen ohne Admin-Recht sehen den Verlauf nur, wenn der Guard der Host-App ihn freigibt.
+        $history = $this->ok('GET /instances/{id}/history', ['id' => $id], user: $user, guard: static fn (): bool => true)['history'];
         self::assertIsArray($history);
         $out = [];
         foreach ($history as $entry) {
@@ -300,9 +301,9 @@ final class ApprovalApiTest extends TestCase
      *
      * @return array<mixed>
      */
-    private function ok(string $route, array $args = [], array $body = [], string $user = 'admin', array $query = []): array
+    private function ok(string $route, array $args = [], array $body = [], string $user = 'admin', array $query = [], ?\Closure $guard = null): array
     {
-        $out = $this->api->handle($route, $args, $body, $user, $query);
+        $out = $this->api->handle($route, $args, $body, $user, $query, guard: $guard);
         self::assertInstanceOf(ApiResult::class, $out, $out instanceof ApiError ? "{$out->code}: {$out->message}" : '');
         $data = json_decode(json_encode($out->payload, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
         self::assertIsArray($data);

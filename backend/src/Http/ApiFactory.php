@@ -54,13 +54,18 @@ final class ApiFactory
     public const array APPROVAL_ROUTES = Routes::APPROVAL;
 
     /**
+     * Eine eigene Slim-Anwendung. Ohne Guard verlangt die Verwaltung das Admin-Recht
+     * ({@see Routes::WITHOUT_ADMIN}); mit Guard entscheidet er wie bei {@see mount()}.
+     *
+     * @param (\Closure(string, Access): bool)|null $guard
+     *
      * @return App<\Psr\Container\ContainerInterface|null>
      */
-    public static function create(ApiServices $services, AccessResolverInterface $access): App
+    public static function create(ApiServices $services, AccessResolverInterface $access, ?\Closure $guard = null): App
     {
         $app = AppFactory::create();
         $responses = $app->getResponseFactory();
-        self::mapAll($app, new WorkflowApi($services), $access);
+        self::mapAll($app, new WorkflowApi($services, $guard), $access);
 
         $app->addBodyParsingMiddleware();
         $app->addRoutingMiddleware();
@@ -78,7 +83,8 @@ final class ApiFactory
      * Zugriff, Body-Parsing und das Fehlerformat gelten nur in dieser Gruppe; die
      * Routing-Middleware stellt die Host-App. Der Guard entscheidet nach dem Zugriff je
      * Route, etwa nach Rollen der Host-App; er bekommt den Schlüssel aus {@see routeList()}
-     * («POST /instances/{id}/events») und den Zugriff. `false` heisst 403.
+     * («POST /instances/{id}/events») und den Zugriff. `false` heisst 403. Ohne Guard verlangt
+     * die Verwaltung das Admin-Recht ({@see Routes::WITHOUT_ADMIN}).
      *
      * @param RouteCollectorProxyInterface<\Psr\Container\ContainerInterface|null> $parent
      * @param (\Closure(string, Access): bool)|null                                    $guard

@@ -16,7 +16,7 @@ final readonly class Route
     public function __construct(
         public string $method,
         public string $path,
-        /** Nur mit Admin-Recht (Datenquellen, Veröffentlichungen). */
+        /** Immer nur mit Admin-Recht (Datenquellen, Veröffentlichungen); ohne Guard gilt {@see Routes::WITHOUT_ADMIN}. */
         public bool $adminOnly = false,
     ) {
         $this->key = "{$method} {$path}";
