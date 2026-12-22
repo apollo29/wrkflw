@@ -10,6 +10,7 @@ Angular). Fertige ESM-Bundles, der Host baut nichts. Hintergrund:
 | `wf-elements.js` | `@apollo29/workflow-elements` | `<wf-runner>`, `<wf-approvals>`, `<wf-approval>`, `<wf-overview>` |
 | `wf-templates.js` | `@apollo29/workflow-elements/templates` | `<wf-templates>` mit HTML-Editor (TipTap), fünfmal so gross |
 | `wf-editor.js` | `@apollo29/workflow-elements/editor` | `<wf-editor>`; lädt bei Bedarf `wf-templates.js` nach |
+| `wf-admin.js` | `@apollo29/workflow-elements/admin` | `<wf-instances>`; nur für die Verwaltung |
 
 ## Einbinden
 
@@ -53,12 +54,12 @@ geht vor). Beides darf nach dem Einhängen kommen und gilt für alle Bundles.
 | `headers` | `() => ({…})`, auch asynchron |
 | `credentials` | Cookies, Standard `same-origin` |
 | `uploadFile` | `(file, {handler, instanceId, step, field}) => Promise<{value} \| {rejected}>`; ohne sie zeigt ein Datei-Feld nur einen Hinweis |
-| `messages` | ersetzt einzelne Texte; Schlüssel in `MESSAGES_ELEMENTS_DE`, `MESSAGES_TEMPLATES` und `MESSAGES_EDITOR` |
+| `messages` | ersetzt einzelne Texte; Schlüssel in `MESSAGES_ELEMENTS_DE`, `MESSAGES_TEMPLATES`, `MESSAGES_EDITOR` und `MESSAGES_ADMIN` |
 | `locale` | Sprache für Datum und Zeit, Standard `de-CH` wie die Texte; wer `messages` übersetzt, setzt sie dazu |
 | `uploadImage` | `(file) => Promise<string>`: Adresse eines Bildes für eine Vorlage oder E-Mail, `https://…` oder `/…`; ohne sie gibt es nur «Bild-URL» |
 | `fileUrl` | `({approvalId, instanceId, step, field, value}) => string \| null`: Adresse einer eingereichten Datei für `<wf-approval>`; ohne sie steht nur «Datei vorhanden». `value` ist eine ungeprüfte Eingabe und gehört in eine feste Adresse: `` `/dateien/${encodeURIComponent(value)}` `` |
 | `fileOrigins` | weitere Herkunft, auf die `fileUrl` zeigen darf, z. B. `['https://dateien.example.org']`; sonst wird nur die eigene verlinkt |
-| `api` | eigener Zugang zur API statt `fetch`; es genügt, was die Elemente der Seite brauchen (`WfRunnerApi`, `WfApprovalApi`, `WfOverviewApi`, `WfTemplatesApi`, `WfEditorApi`) |
+| `api` | eigener Zugang zur API statt `fetch`; es genügt, was die Elemente der Seite brauchen (`WfRunnerApi`, `WfApprovalApi`, `WfOverviewApi`, `WfTemplatesApi`, `WfEditorApi`, `WfInstancesApi`) |
 
 ## `<wf-runner>`
 
@@ -118,8 +119,12 @@ Absenden, dass die Datei von ihm stammt ([Freigaben](../../../docs/freigaben.md#
 ```
 
 Alle Abläufe mit Suche, Status, Durchläufen und älteren Versionen; entfernen lässt sich, worauf kein
-Durchlauf mehr verweist. Die Adressen sind freiwillig: Ohne sie stehen Texte statt Links da. Die API
-verlangt hier, bei `<wf-templates>` und bei `<wf-editor>` das Admin-Recht; Seiten damit schützt der Host zusätzlich.
+Durchlauf mehr verweist. Die Adressen sind freiwillig: Ohne sie stehen Texte statt Links da.
+
+**Rechte:** Hier, bei `<wf-templates>`, `<wf-editor>` und `<wf-instances>` prüft die API von sich aus nur die
+Anmeldung. Wer Abläufe, Vorlagen und Durchläufe sehen und ändern darf, entscheidet der Guard des Hosts (Parameter
+`guard` von `WorkflowApi` und `ApiFactory`). Ohne Guard darf es jede angemeldete Person; die Seite zu
+schützen, genügt nicht.
 
 | | |
 | --- | --- |
@@ -181,6 +186,31 @@ HTML-Feld hat; fehlt die Datei, lässt sich dort der Quelltext bearbeiten.
 Angaben, die der Editor nicht kennt, bleiben beim Speichern erhalten. Ungespeicherte Änderungen
 schützt er wie `<wf-templates>`. Hat jemand anders den Workflow inzwischen geändert, fragt er, bevor
 er ihn ersetzt.
+
+## `<wf-instances>`
+
+```html
+<script type="module" src="/vendor/wrkflw/wf-admin.js" nonce="{{ $nonce }}"></script>
+<wf-instances api-base="/api/wrkflw" status="failed" instance-url="/durchlaeufe/{id}"></wf-instances>
+```
+
+Alle Durchläufe mit Filter nach Status, Verlauf und Abbrechen. `status` nennt den Filter, leer heisst
+alle; das Element führt ihn nach. `instance-url` ist die Seite des Hosts zu einem wartenden Durchlauf,
+etwa mit `<wf-runner>`; ohne sie fehlt «Bearbeiten».
+
+**Nur für die Verwaltung freigeben.** Die API verlangt für `/instances*` kein Admin-Recht, weil auch der
+Runner sie braucht. Ohne Guard des Hosts sieht jede angemeldete Person über `GET /instances` alle Durchläufe,
+auch fremde, und kann sie abbrechen. Mindestens `GET /instances`, `GET /instances/{id}/history` und
+`POST /instances/{id}/cancel` lässt der Guard darum nur für die Verwaltung zu.
+
+| | |
+| --- | --- |
+| Attribute | `api-base`, `status` (`running`, `waiting_event`, `waiting_timer`, `completed`, `failed`, `cancelled`, `rejected`), `instance-url` |
+| Methode | `refresh()`; ein offener Verlauf bleibt offen |
+| Ereignis | `wf-instances-change`; `detail`: `{status}`, `null` für alle |
+| `::part` | `card`, `title`, `bar`, `filters`, `button`, `button-filter`, `button-more`, `button-history`, `button-danger`, `table`, `row`, `name`, `pill`, `link`, `history`, `subtitle`, `list`, `item`, `text`, `hint`, `error`, `notice`, `actions`, `dialog`, `dialog-title`, `banner` |
+
+Die Farbe je Schritt-Art kommt aus `GET /workflows`; lässt der Guard das nicht zu, fehlt nur die Farbe.
 
 ## Gestalten
 

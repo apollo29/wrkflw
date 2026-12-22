@@ -13,6 +13,7 @@ import { elementLinks } from './element-links';
 class Links {
   readonly links = elementLinks();
   readonly version = this.links.url('workflows', '{id}', 'v', '{version}');
+  readonly detail = this.links.urlWithQuery('{id}');
 }
 
 describe('elementLinks', () => {
@@ -58,6 +59,14 @@ describe('elementLinks', () => {
     expect(component.version()).toBe('/eins/admin/workflows/{id}/v/{version}');
     await harness.navigateByUrl('/zwei/admin');
     expect(component.version()).toBe('/zwei/admin/workflows/{id}/v/{version}');
+  });
+
+  it('behält Parameter der Adresse auf Wunsch; ein {id} darin ist kein Platzhalter', async () => {
+    const { harness, component } = await setup();
+    expect(component.detail()).toBe('/eins/admin/{id}');
+    await harness.navigateByUrl('/eins/admin?status=failed&q=%7Bid%7D');
+    expect(component.detail()).toBe('/eins/admin/{id}?status=failed&q=%7Bid%7D');
+    expect(component.version()).toBe('/eins/admin/workflows/{id}/v/{version}');
   });
 
   it.each<[string, Provider[], string]>([

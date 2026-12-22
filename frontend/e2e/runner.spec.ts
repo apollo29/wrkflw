@@ -59,7 +59,7 @@ test.describe('Runner', () => {
 
   test('wartenden Durchlauf aus «Instanzen» bearbeiten', async ({ page }) => {
     await page.goto('/admin/instanzen?status=waiting_event');
-    await page.getByTestId('instance-edit').click();
+    await page.locator('[data-edit]').click();
     await expect(page).toHaveURL(/\/admin\/instanzen\/i-1024/);
     await expect(page.getByRole('heading', { level: 2, name: 'Antrag prüfen' })).toBeVisible();
     await expect(page.getByText('Subjekt: A-1024')).toBeVisible();

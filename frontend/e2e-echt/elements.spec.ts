@@ -31,7 +31,8 @@ async function open(page: Page, body: string, theme: Theme = 'hell'): Promise<vo
         <style nonce="t">${TOKENS}
           body { margin: 0; padding: 8px; background: var(--wfb-bg); color: var(--wfb-text); }</style>
         <script type="module" src="/wf-templates.js"></script>
-        <script type="module" src="/wf-editor.js"></script></head>
+        <script type="module" src="/wf-editor.js"></script>
+        <script type="module" src="/wf-admin.js"></script></head>
         <body class="wf" data-theme="${theme}">
         <main><h1>Host</h1>${body}</main></body></html>`,
     }),
@@ -163,9 +164,69 @@ test.describe('<wf-editor> gegen das echte Backend', () => {
   });
 });
 
+test.describe('<wf-instances> gegen das echte Backend', () => {
+  test('filtern, Verlauf ansehen, abbrechen, veralteter Stand', async ({ page }) => {
+    // Eigener Ablauf: Den aus dem Seed setzen andere Tests auf «Entwurf».
+    const steps = {
+      warten: { type: 'interactive', transitions: [{ to: 'ende', event: 'weiter' }] },
+      ende: { type: 'automatic', transitions: [] },
+    };
+    const saved = await page.request.post('/api/workflows/el-durchlauf', {
+      data: {
+        definition: { id: 'el-durchlauf', startStep: 'warten', steps },
+        name: 'Test',
+        status: 'active',
+      },
+    });
+    expect(saved.ok()).toBe(true);
+    const start = async (subject: string) => {
+      const answer = await page.request.post('/api/workflows/el-durchlauf/instances', {
+        data: { context: {}, subjectType: 'antrag', subjectId: subject },
+      });
+      expect(answer.ok()).toBe(true);
+      return ((await answer.json()) as { id: string }).id;
+    };
+    const status = async (id: string) =>
+      ((await (await page.request.get(`/api/instances/${id}`)).json()) as { status: string })
+        .status;
+    const ids = [await start('E-1'), await start('E-2')];
+
+    await open(page, '<wf-instances api-base="/api" instance-url="/i/{id}"></wf-instances>');
+    const row = (id: string) => page.locator(`[data-instance="${id}"]`);
+    await expect(row(ids[0])).toBeVisible();
+    await page.getByRole('button', { name: 'Fehlgeschlagen' }).click();
+    await expect(row(ids[0])).toHaveCount(0);
+    await page.getByRole('button', { name: 'Wartet auf eine Rückmeldung' }).click();
+    await expect(row(ids[0]).getByRole('link', { name: /^Bearbeiten/ })).toHaveAttribute(
+      'href',
+      `/i/${ids[0]}`,
+    );
+
+    const cancel = async (id: string) => {
+      await row(id).locator('[data-history]').click();
+      await expect(page.locator('.history li').first()).toContainText('Gestartet');
+      await page.getByRole('button', { name: 'Durchlauf abbrechen' }).click();
+      await page
+        .getByRole('dialog')
+        .getByRole('button', { name: 'Abbrechen', exact: true })
+        .click();
+    };
+    await cancel(ids[0]);
+    await expect(page.getByText('Durchlauf abgebrochen.')).toBeVisible();
+    await expect(row(ids[0])).toHaveCount(0);
+    expect(await status(ids[0])).toBe('cancelled');
+
+    // Inzwischen anderswo abgebrochen: Der Server weist ab, die Liste zeigt den neuen Stand.
+    await page.request.post(`/api/instances/${ids[1]}/cancel`);
+    await cancel(ids[1]);
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(row(ids[1])).toHaveCount(0);
+  });
+});
+
 for (const theme of ['hell', 'dunkel'] as const) {
   for (const width of [320, 1280]) {
-    test(`axe: Vorlagen und Editor ${theme}, ${width} px`, async ({ page }) => {
+    test(`axe: Vorlagen, Instanzen und Editor ${theme}, ${width} px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
       await open(
         page,
@@ -178,6 +239,12 @@ for (const theme of ['hell', 'dunkel'] as const) {
       await page.getByRole('button', { name: 'Löschen' }).click();
       await expect(page.getByRole('dialog')).toBeVisible();
       await expectAccessible(page);
+
+      await open(page, '<wf-instances api-base="/api"></wf-instances>', theme);
+      await page.locator('[data-history]').first().click();
+      await expect(page.locator('.history li').first()).toBeVisible();
+      await expectAccessible(page);
+      await expectFits(page);
 
       await open(
         page,
