@@ -34,7 +34,6 @@ const CATALOGS: EditorCatalogs = {
 
 function fakeApi() {
   return {
-    definitions: vi.fn(() => Promise.resolve({ definitions: [{ id: 'belegt' }] })),
     validateDefinition: vi.fn(() => Promise.resolve({ valid: true, errors: [] })),
     saveDefinition: vi.fn((id: string, { status }: { status: string }) =>
       Promise.resolve({ id, version: 4, status, validation: [] }),
@@ -153,15 +152,37 @@ describe('EditorStore', () => {
     expect(store.message).toMatchObject({ ok: true });
   });
 
-  it('überschreibt keinen bestehenden Workflow, auch nicht über die JSON-Ansicht', async () => {
+  it('legt mit neuer ID nur an, auch über die JSON-Ansicht', async () => {
+    api.saveDefinition.mockRejectedValue(new WfApiError(409, 'exists'));
     const store = open();
     store.setView('json');
     store.setJson(JSON.stringify({ ...DEFINITION, id: 'belegt' }));
     expect(await store.save()).toBeNull();
     expect(store.message).toMatchObject({ ok: false });
     expect(store.message!.text).toContain('idTaken');
-    expect(api.saveDefinition).not.toHaveBeenCalled();
+    expect(api.saveDefinition).toHaveBeenCalledWith(
+      'belegt',
+      expect.objectContaining({ create: true }),
+    );
     expect(store.saving).toBe(false);
+  });
+
+  it('ersetzt nur den gelesenen Stand und führt ihn nach', async () => {
+    const store = open({ ...LOADED, revision: 'r1' });
+    api.saveDefinition.mockImplementation((id, { status }) =>
+      Promise.resolve({ id, version: 4, status, validation: [], revision: 'r2' }),
+    );
+    await store.save();
+    await store.save();
+    api.saveDefinition.mockRejectedValueOnce(new WfApiError(409, 'stale'));
+    store.update((m) => ({ ...m, name: 'Meine' }));
+    expect(await store.save()).toBe('stale');
+    expect(store).toMatchObject({ dirty: true, saving: false, message: { ok: false } });
+    await store.save(true);
+    expect(
+      api.saveDefinition.mock.calls.map(([, r]) => (r as { revision?: string }).revision),
+    ).toEqual(['r1', 'r2', 'r2', undefined]);
+    store.connect(null);
   });
 
   it('behält, was während des Speicherns dazukommt, als offen', async () => {

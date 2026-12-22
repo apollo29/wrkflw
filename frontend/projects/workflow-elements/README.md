@@ -170,8 +170,8 @@ Element sie nach. `version` zeigt eine ältere Fassung, schreibgeschützt.
 HTML-Feld hat; fehlt die Datei, lässt sich dort der Quelltext bearbeiten.
 
 Angaben, die der Editor nicht kennt, bleiben beim Speichern erhalten. Ungespeicherte Änderungen
-schützt er wie `<wf-templates>`. Speichern zwei Personen denselben Workflow aktiv, entstehen zwei
-Versionen; es gilt die letzte.
+schützt er wie `<wf-templates>`. Hat jemand anders den Workflow inzwischen geändert, fragt er, bevor
+er ihn ersetzt.
 
 ## Gestalten
 

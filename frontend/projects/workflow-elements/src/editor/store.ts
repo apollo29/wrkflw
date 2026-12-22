@@ -153,6 +153,7 @@ export class EditorStore {
   /** ID und Fassung auf dem Server; `null` bei einem neuen Workflow. */
   savedId: string | null;
   version: number | null;
+  #revision: string | undefined;
   readonly readOnly: boolean;
 
   #catalogs = EMPTY_CATALOGS;
@@ -174,6 +175,7 @@ export class EditorStore {
     this.status = loaded?.status ?? 'active';
     this.savedId = loaded?.id ?? null;
     this.version = loaded?.version ?? null;
+    this.#revision = loaded?.revision;
     this.readOnly = loaded?.readOnly ?? false;
     this.#selected = orderedStepNames(this.model)[0] ?? null;
     this.#snapshot = canonical(toDefinition(this.model), this.status);
@@ -494,8 +496,11 @@ export class EditorStore {
     return null;
   }
 
-  /** Speichert, was die offene Ansicht zeigt (E-37). `null`, wenn es nicht geklappt hat. */
-  async save(): Promise<SavedDefinition | null> {
+  /**
+   * Speichert, was die offene Ansicht zeigt (E-37). `null`, wenn es nicht geklappt hat, `'stale'`,
+   * wenn jemand anders den Workflow inzwischen geändert hat; `overwrite` ersetzt ihn dann.
+   */
+  async save(overwrite = false): Promise<SavedDefinition | 'stale' | null> {
     const api = this.#api;
     if (api === null || this.readOnly || this.saving) {
       return null;
@@ -520,13 +525,16 @@ export class EditorStore {
     this.message = null;
     this.changed();
     try {
-      if (id !== this.savedId) {
-        const { definitions } = await api.definitions(new AbortController().signal);
-        if (definitions.some((d) => d.id === id)) {
-          return this.#fail(this.t('editor.message.idTaken', { id }));
-        }
-      }
-      const saved = await api.saveDefinition(id, { definition, name, status });
+      const saved = await api.saveDefinition(id, {
+        definition,
+        name,
+        status,
+        ...(id !== this.savedId
+          ? { create: true }
+          : overwrite || this.#revision === undefined
+            ? {}
+            : { revision: this.#revision }),
+      });
       const stored =
         view === 'json' ? fromDefinition({ ...definition, id, name }) : { ...model, id, name };
       this.#snapshot = canonical(toDefinition(stored), saved.status);
@@ -546,6 +554,7 @@ export class EditorStore {
       }
       this.savedId = saved.id;
       this.version = saved.version;
+      this.#revision = saved.revision;
       if (this.model.steps === model.steps || view === 'json') {
         this.#serverErrors = saved.validation;
       }
@@ -560,6 +569,13 @@ export class EditorStore {
       return saved;
     } catch (e) {
       const error = WfApiError.from(e);
+      if (error.code === 'exists') {
+        return this.#fail(this.t('editor.message.idTaken', { id }));
+      }
+      if (error.code === 'stale') {
+        this.#fail(this.t('editor.message.stale'));
+        return 'stale';
+      }
       if (error.errors.length === 0) {
         return this.#fail(this.errorText(error));
       }

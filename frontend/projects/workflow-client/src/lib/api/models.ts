@@ -142,6 +142,8 @@ export interface DefinitionVersion {
   readonly status: DefinitionStatus;
   readonly readOnly: boolean;
   readonly updatedAt: string;
+  /** Kennzeichen des Stands, nur zum Zurückschicken (seit 4.0). */
+  readonly revision?: string;
   readonly definition: JsonObject;
 }
 
@@ -168,6 +170,10 @@ export interface SaveDefinitionRequest {
   readonly definition: JsonObject;
   readonly name?: string;
   readonly status?: DefinitionStatus;
+  /** Nur neu anlegen; gibt es die ID schon, antwortet die API mit 409 `exists`. */
+  readonly create?: boolean;
+  /** Nur diesen Stand ersetzen, sonst 409 `stale`. */
+  readonly revision?: string;
 }
 
 export interface SavedDefinition {
@@ -175,6 +181,7 @@ export interface SavedDefinition {
   readonly version: number;
   readonly status: DefinitionStatus;
   readonly newVersion: boolean;
+  readonly revision?: string;
   readonly validation: readonly ValidationError[];
 }
 

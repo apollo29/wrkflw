@@ -8,6 +8,12 @@ export const MESSAGES_EDITOR = {
   'nav.backToWorkflows': '← Alle Workflows',
   'editor.newTitle': 'Neuer Workflow',
   'editor.message.idTaken': 'Die ID «{id}» ist schon vergeben.',
+  'editor.message.stale':
+    'Nicht gespeichert: Jemand hat den Workflow inzwischen geändert. Seine Fassung zeigt die Seite nach dem Neuladen.',
+  'editor.stale.title': 'Workflow inzwischen geändert',
+  'editor.stale.text':
+    'Jemand hat diesen Workflow geändert, seit du ihn geöffnet hast. Speicherst du trotzdem, gilt deine Fassung statt der anderen. Brichst du ab, bleibt deine hier offen.',
+  'editor.stale.overwrite': 'Trotzdem speichern',
   'editor.catalogs.failed':
     'Einige Auswahllisten liessen sich nicht laden. Gespeicherte Angaben bleiben erhalten.',
 

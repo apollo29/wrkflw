@@ -484,6 +484,18 @@ describe('<wf-editor>', () => {
     expect(has('#definition-id')).toBe(false);
   });
 
+  it('fragt, bevor es eine fremde Änderung ersetzt', async () => {
+    await mount();
+    await set('definition-status', 'draft');
+    api.saveDefinition.mockRejectedValueOnce(new WfApiError(409, 'stale'));
+    const first = el.save();
+    await settle();
+    expect($('dialog').textContent).toContain('inzwischen geändert');
+    await click('dialog .danger, dialog [part~=button-danger]');
+    expect(await first).toBe(true);
+    expect(api.saveDefinition).toHaveBeenCalledTimes(2);
+  });
+
   it('fragt vor einem Wechsel, solange etwas offen ist', async () => {
     await mount();
     await set('definition-name', 'Offen');

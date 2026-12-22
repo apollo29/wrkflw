@@ -112,8 +112,17 @@ export class WfEditor extends WfElement {
       return false;
     }
     const before = store.savedId;
-    const saved = await store.save();
-    if (saved === null) {
+    let saved = await store.save();
+    if (saved === 'stale' && this.#store === store) {
+      const overwrite = await this.#confirm.ask({
+        title: this.t('editor.stale.title'),
+        text: this.t('editor.stale.text'),
+        confirm: this.t('editor.stale.overwrite'),
+        cancel: this.t('action.cancel'),
+      });
+      saved = overwrite && this.#store === store ? await store.save(true) : null;
+    }
+    if (saved === null || saved === 'stale') {
       return false;
     }
     if (this.#store === store) {
