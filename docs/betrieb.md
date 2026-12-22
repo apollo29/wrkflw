@@ -196,7 +196,8 @@ In Laravel auch `php artisan wrkflw:erase-subject person 17 --reason=Löschbegeh
 | Beendete Durchläufe | Status und Zeiten unverändert |
 | Bezug, Definition, Version, IDs handelnder Personen | bleiben; Personen entfernt `forget` |
 
-1. **Zuerst neue Starts verhindern**, auch durch Trigger. Der Aufruf lässt sich beliebig wiederholen.
+1. **Zuerst neue Starts verhindern**, auch durch Trigger, und das Subjekt nicht gleichzeitig
+   [umhängen](#durchläufe-auf-ein-anderes-subjekt-umhängen). Der Aufruf lässt sich beliebig wiederholen.
 2. **Der Grund bleibt lesbar.** Er darf keine Angaben zur Person enthalten.
 3. **In einer Transaktion der App** gilt beides zusammen oder nichts. Die Transaktion danach kurz halten: Bis zum
    Commit warten die Durchläufe des Subjekts, auf MySQL und MariaDB vereinzelt auch jene anderer Subjekte. Bei einem
@@ -242,8 +243,10 @@ danach auch, was vom alten kam.
 2. **In einer Transaktion der App** gilt beides zusammen oder nichts. Die Sperren halten dann bis zum Commit; bei einem
    Deadlock wiederholt die App ihre Transaktion.
 3. **Nicht gleichzeitig mit dem Löschen desselben Subjekts.** Sonst leert `erase()` nur, was noch am alten hängt, und meldet
-   trotzdem Erfolg. Ist es doch geschehen, danach auch das neue Subjekt löschen.
-4. **Nie zwei gegenläufige Umhängungen zugleich** (17 → 42 und 42 → 17): Danach ist offen, welcher Durchlauf wo hängt.
+   trotzdem Erfolg; der Bericht kann das nicht erkennen. Ist es doch geschehen, danach auch das neue Subjekt löschen.
+4. **Nie zwei gegenläufige Umhängungen zugleich** (17 → 42 und 42 → 17): Danach ist offen, welcher Durchlauf wo hängt, und
+   ein Aufruf kann mit `SubjectMoveException` abbrechen.
+5. **Typ und ID fassen je 64 Zeichen.** Längere lehnt der Aufruf ab, bevor sich etwas ändert.
 
 **Die App hängt selbst um**, was die Engine nicht kennt:
 

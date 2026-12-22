@@ -20,6 +20,9 @@ nur ein Schreiben direkt in `wf_instance`.
   Subjekt eines gespeicherten Durchlaufs nie, und ein Unter-Ablauf erbt es seit ADR 23 aus der gespeicherten Zeile des
   Eltern-Ablaufs.
 
+- **Nicht gleichzeitig mit `erase()` desselben Subjekts und nicht gegenläufig.** `erase()` sieht nicht, was vor seinem Beginn
+  schon umgehängt war, und könnte es im Bericht nur zufällig nennen. Darum steht es im Leitfaden, nicht im Bericht.
+
 ## Folgen
 
 - Unter-Abläufe mit demselben Subjekt gehen mit, solche mit einem anderen bleiben.

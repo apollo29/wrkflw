@@ -39,6 +39,7 @@ use WorkflowEngine\Engine\SystemClock;
 use WorkflowEngine\Exception\ContentCipherException;
 use WorkflowEngine\Exception\InvalidDefinitionException;
 use WorkflowEngine\Exception\NotFoundException;
+use WorkflowEngine\Exception\SubjectMoveException;
 use WorkflowEngine\Exception\WorkflowException;
 use WorkflowEngine\Instance\ContextKeys;
 use WorkflowEngine\Instance\HistoryEntry;
@@ -119,6 +120,9 @@ readonly class DatabaseWorkflowRepository implements
      * 64 KB. Der ganze Text steht im Verlauf.
      */
     private const int SEALED_ERROR_BYTES = 16_000;
+
+    /** Zeichen in `subject_type` und `subject_id`, siehe {@see Schema\Tables}. */
+    private const int SUBJECT_LENGTH = 64;
 
     private ClaimStrategy $claim;
 
@@ -573,6 +577,13 @@ readonly class DatabaseWorkflowRepository implements
 
     public function moveSubject(?string $fromType, #[\SensitiveParameter] string $fromId, ?string $toType, #[\SensitiveParameter] string $toId): int
     {
+        // Auch SQLite prüft hier: Dort fasste die Spalte mehr, nach einem Wechsel der Datenbank nicht mehr.
+        foreach (['Typ' => $toType ?? '', 'ID' => $toId] as $what => $value) {
+            if (mb_strlen($value) > self::SUBJECT_LENGTH) {
+                throw SubjectMoveException::tooLong($what, self::SUBJECT_LENGTH);
+            }
+        }
+
         return $this->withoutValues(function () use ($fromType, $fromId, $toType, $toId): int {
             $moved = 0;
             foreach ($this->instancesOfSubject($fromType, $fromId, erased: true) as $id) {

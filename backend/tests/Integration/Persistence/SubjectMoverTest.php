@@ -189,6 +189,40 @@ final class SubjectMoverTest extends IntegrationTestCase
         self::assertTrue($this->reload($own)->isErased());
     }
 
+    /** Die Spalten fassen 64 Zeichen; SQLite nähme mehr. Der Grund steht in der Meldung, der Wert nicht. */
+    public function testATooLongTargetIsRefusedWithTheReason(): void
+    {
+        $this->start('timer');
+        $before = $this->rows();
+        foreach ([['person', str_repeat('ä', 65), 'ID'], [str_repeat('t', 65), 'b', 'Typ']] as [$type, $id, $what]) {
+            try {
+                (new SubjectMover($this->h->workflows))->move('person', 'a', $type, $id);
+                self::fail('Zu lange Angabe angenommen.');
+            } catch (SubjectMoveException $e) {
+                self::assertStringContainsString($what, $e->getMessage());
+                self::assertStringContainsString('64 Zeichen', $e->getMessage());
+                self::assertStringNotContainsString($what === 'ID' ? $id : $type, (string) $e);
+            }
+            self::assertSame($before, $this->rows());
+        }
+        self::assertSame(1, (new SubjectMover($this->h->workflows))->move('person', 'a', 'person', str_repeat('ä', 64)));
+    }
+
+    /** Kommt laufend etwas nach, nennt die Meldung beide Ursachen: neue Starts und ein gegenläufiger Aufruf. */
+    public function testAnOpposingCallIsNamedAsAPossibleReason(): void
+    {
+        $this->start('timer');
+        $this->connection()->beforeExecuting(function (string $query, array $bindings): void {
+            if (str_starts_with($query, 'select') && in_array('a', $bindings, true)) {
+                $this->connection()->table('wf_instance')->where('subject_id', 'b')->update(['subject_id' => 'a']);
+            }
+        });
+
+        $this->expectException(SubjectMoveException::class);
+        $this->expectExceptionMessage('umgekehrter Richtung');
+        (new SubjectMover($this->h->workflows))->move('person', 'a', 'person', 'b');
+    }
+
     public function testInvalidCallsChangeNothing(): void
     {
         $this->start('sofort');

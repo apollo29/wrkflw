@@ -33,8 +33,14 @@ final class SubjectMoveException extends WorkflowException
         return new self('Bisheriges und neues Subjekt sind dasselbe.');
     }
 
+    /** @param string $what «ID» oder «Typ» */
+    public static function tooLong(string $what, int $max): self
+    {
+        return new self("Beim Ziel ist die Angabe «{$what}» zu lang: höchstens {$max} Zeichen. Es wurde nichts geändert.");
+    }
+
     public static function stillStarting(): self
     {
-        return new self('Zum bisherigen Subjekt entstehen dauernd neue Durchläufe. Zuerst neue Starts verhindern, dann erneut aufrufen.');
+        return new self('Zum bisherigen Subjekt kommen dauernd Durchläufe dazu. Entweder werden noch welche gestartet, oder ein zweiter Aufruf hängt gleichzeitig in umgekehrter Richtung um. Das zuerst verhindern, dann erneut aufrufen.');
     }
 }
