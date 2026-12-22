@@ -34,7 +34,7 @@ test.describe('Shell der Admin-Oberfläche', () => {
     await expect(page).toHaveURL(/\/admin\/instanzen$/);
   });
 
-  test('Trusted Types: Übersicht, Instanzen, Vorlagen und Editor brauchen nur die Policies aus dem Leitfaden', async ({
+  test('Trusted Types: Übersicht, Instanzen, Veröffentlichungen, Vorlagen und Editor brauchen nur die Policies aus dem Leitfaden', async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -61,7 +61,12 @@ test.describe('Shell der Admin-Oberfläche', () => {
     await page.getByRole('link', { name: 'Instanzen' }).click();
     await page.locator('[data-history]').first().click();
     await expect(page.locator('wf-instances .history li').first()).toBeVisible();
+    await page.getByRole('link', { name: 'Veröffentlichungen' }).click();
+    await page.getByRole('button', { name: '+ Veröffentlichung' }).click();
+    await page.getByRole('combobox', { name: 'Workflow' }).selectOption('antrag-pruefung');
+    await expect(page.locator('wf-publication-manager .inputs')).toBeVisible();
     await page.getByRole('link', { name: 'Vorlagen' }).click();
+    await page.getByRole('button', { name: 'Verwerfen' }).click();
     await page.locator('[data-template="antrag-ok"]').click();
     await page.locator('[data-toggle=preview]').click();
     await expect(page.frameLocator('wf-html-field iframe').locator('table')).toBeVisible();
