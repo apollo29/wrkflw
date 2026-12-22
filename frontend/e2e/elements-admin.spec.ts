@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, Page, test } from '@playwright/test';
+import { expectAbortOnTurbo, turboRestore } from './turbo';
 
 /**
  * Übersicht und Vorlagen auf einer Seite ohne Framework (#45), wie `elements.spec.ts`: fertige
@@ -234,6 +235,33 @@ test.describe('Übersicht ohne Framework', () => {
 
     await page.getByRole('img').click();
     await expect(page).toHaveURL(`${HOST}/w/antrag`);
+  });
+
+  test('Turbo: Seite aus dem Cache lädt neu und bleibt bedienbar', async ({ page }) => {
+    const { errors, deleted } = await serve(page, OVERVIEW);
+    const older = page.getByRole('button', { name: 'Antrag prüfen: 1 ältere Versionen' });
+    const remove = page.getByRole('button', { name: 'Version v2 entfernen' });
+    await older.click();
+    await remove.click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    const loaded = page.waitForRequest('**/api/workflows');
+    await turboRestore(page);
+    await loaded;
+    await expect(page.locator('wf-overview')).toHaveCount(1);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(deleted).toEqual([]);
+    // Die neue Anzeige folgt Links und entfernt genau einmal.
+    await older.click();
+    await remove.click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Version v2 entfernen' }).click();
+    await expect(page.getByText('antrag v2 entfernt.')).toBeVisible();
+    expect(deleted).toHaveLength(1);
+
+    await expectAbortOnTurbo(page, '**/api/workflows', () =>
+      page.locator('wf-overview').evaluate((e: any) => void e.refresh()),
+    );
+    await expect(page.getByRole('heading', { name: 'Alle Workflows' })).toBeVisible();
+    expect(errors).toEqual([]);
   });
 
   test('320 px: nichts ragt hinaus, Ziele sind gross genug', async ({ page }) => {

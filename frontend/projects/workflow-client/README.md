@@ -120,6 +120,24 @@ provideWorkflowAdmin({
 
 Ohne `uploadFile` zeigt der Runner bei Datei-Feldern nur einen Hinweis.
 
+## Freigaben
+
+`workflowApprovalRoutes` enthält «Meine Freigaben» und unter `:id` die einzelne Freigabe. Wer freigibt, hat
+meist keinen Zugang zur Admin-Oberfläche, darum sind es eigene Routen:
+
+```ts
+provideRouter([{ path: 'freigaben', children: workflowApprovalRoutes }], withComponentInputBinding());
+```
+
+Den Rahmen stellt die Host-App; er braucht die Klasse `wf`. Einzeln verwendbar:
+
+- `<wf-my-approvals [detailUrl]="…" />`: Adresse mit `{id}`; ohne Angabe die Unterseite der eigenen Route, mit
+  `null` öffnet sich die Freigabe an Ort und Stelle.
+- `<wf-approval-detail [approvalId]="id" (decided)="…" />`: `decided` nennt Entscheid und Stand, ohne Kommentar.
+
+Eingereichte Dateien verlinkt `provideWorkflowAdmin({ fileUrl: ({ value }) => … })`; den Zugriff darauf prüft
+die Host-App. Rolle, Vier-Augen-Prinzip und verborgene Felder prüft der Server.
+
 ## Vorlagen
 
 Der Reiter `vorlagen` verwaltet E-Mail- und Seitenvorlagen (`?type=email|page&id=…`):

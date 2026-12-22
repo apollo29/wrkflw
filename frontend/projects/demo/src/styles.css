@@ -22,6 +22,17 @@ body {
   display: flex;
   gap: 12px;
 }
+.demo-bar__person {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.demo-bar__person select {
+  max-width: 100%;
+  min-height: 28px;
+  font: inherit;
+}
 .demo-bar a {
   color: #c7d2fe;
   text-decoration: none;

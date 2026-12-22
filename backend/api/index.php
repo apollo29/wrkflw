@@ -15,8 +15,8 @@ declare(strict_types=1);
  *  - sonst                → die Bootstrap-Datei gibt [ApiServices, AccessResolverInterface] zurück
  */
 
-use WorkflowEngine\Contracts\AccessResolverInterface;
 use WorkflowEngine\Api\ApiServices;
+use WorkflowEngine\Http\AccessResolverInterface;
 use WorkflowEngine\Http\ApiFactory;
 use WorkflowEngine\Http\ApiKeyAccessResolver;
 use WorkflowEngine\Http\OpenAccessResolver;

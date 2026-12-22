@@ -16,6 +16,9 @@ cd frontend && npm ci && npx ng serve demo
 Ein Interceptor (`fake-api.ts`) beantwortet alle Aufrufe im Browser und speichert im
 `localStorage`. So laufen auch die E2E-Tests in `frontend/e2e/`.
 
+Oben wählst du eine Person. Für `/freigaben` liegen drei eingereichte Spesen bereit: Kim (Leitung) gibt Stufe 1
+frei, Robin (Finanzen) Stufe 2; eine davon hat Kim selbst eingereicht. «Ohne Anmeldung» sieht alles übrige.
+
 ## Angular, mit echtem Backend
 
 Voraussetzungen: PHP 8.4 mit `pdo_mysql` und `sodium`, Composer, Node 22, Docker (oder eine eigene
@@ -46,6 +49,10 @@ das Volume älter oder die MariaDB eine eigene; dann einmal `CREATE DATABASE wor
 Die Datenbank muss «demo» im Namen tragen, sonst bricht der Seed ab
 (`WF_DEMO_SEED_FORCE=1` setzt ihn trotzdem). Die Konfiguration `echt` lässt das
 Ersatz-Backend weg und leitet `/api` an `127.0.0.1:8080` weiter (`proxy.echt.json`).
+
+Die gewählte Person geht als Header `X-Demo-Person` an `demo/api.php`. Das ist keine Anmeldung: Jede Anfrage
+kann jede Person nennen. Die Admin-Seiten brauchen «Ohne Anmeldung». Um etwas zum Freigeben zu haben, unter
+«Durchspielen» den Ablauf `spesen` einreichen.
 
 **Was die Demo-Host-App (`backend/demo/services.php`) verdrahtet:**
 - Ablage, Vorlagen und Datenquellen in MariaDB

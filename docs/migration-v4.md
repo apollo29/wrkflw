@@ -423,3 +423,8 @@ Server-Rendering. Dazu:
   `editor.catalogs.failed`, `editor.approval.*`, `editor.order.*`, `editor.fields.sensitive*`,
   `editor.fields.options*`, `editor.timer.until`, `editor.html.failed` und `step.kind.approval*`; eigene vollständige
   Kataloge ergänzen sie.
+
+Neu für **Freigaben**, ohne Folgen für bestehende Hosts: `workflowApprovalRoutes`, `<wf-my-approvals>`,
+`<wf-approval-detail>`, `WorkflowApi.approvals` und die Einstellung `fileUrl`
+([README](../frontend/projects/workflow-client/README.md#freigaben)). Eigene vollständige Kataloge ergänzen
+`approvals.*`, `approval.*` und `error.approval_denied`.

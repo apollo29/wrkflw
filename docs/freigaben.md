@@ -180,7 +180,9 @@ Oberflächen [`schritt-ui.md`](schritt-ui.md).
 Kommentar) stehen als Web Components bereit:
 [`workflow-elements`](../frontend/projects/workflow-elements/README.md). Eingereichte Dateien
 verlinken sie nur, wenn die Host-App mit `fileUrl` eine Adresse liefert; den Zugriff darauf prüft
-die Host-App. Ausprobieren: [Demo ohne Framework](demo.md#ohne-framework).
+die Host-App. In Angular: `workflowApprovalRoutes`, `<wf-my-approvals>` und `<wf-approval-detail>` aus
+[`workflow-client`](../frontend/projects/workflow-client/README.md#freigaben). Ausprobieren: in beiden
+[Demos](demo.md).
 
 ## Benachrichtigen
 

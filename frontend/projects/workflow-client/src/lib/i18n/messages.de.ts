@@ -1,4 +1,5 @@
 import { MESSAGES_ACTIONS_DE } from './messages.actions.de';
+import { MESSAGES_APPROVALS_DE } from './messages.approvals.de';
 import { MESSAGES_EDITOR_DE } from './messages.editor.de';
 import { MESSAGES_OVERVIEW_DE } from './messages.overview.de';
 import { MESSAGES_RUNNER_DE } from './messages.runner.de';
@@ -16,6 +17,7 @@ export const MESSAGES_DE = {
   ...MESSAGES_OVERVIEW_DE,
   ...MESSAGES_TEMPLATES_DE,
   ...MESSAGES_EDITOR_DE,
+  ...MESSAGES_APPROVALS_DE,
 
   // Navigation und Shell
   'elements.loadFailed':

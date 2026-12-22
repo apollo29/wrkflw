@@ -21,6 +21,18 @@ export type WfUploadImage = (file: File) => Promise<string>;
 /** Nimmt eine Datei für ein Datei-Feld an. Die Engine selbst nimmt keine Dateien an. */
 export type WfUploadFile = (file: File, context: WfUploadContext) => Promise<WfUploadResult>;
 
+/** Eine eingereichte Datei in einer Freigabe; `value` ist, was `uploadFile` geliefert hat. */
+export interface WfSubmittedFile {
+  readonly approvalId: number;
+  readonly instanceId: string;
+  readonly step: string;
+  readonly field: string;
+  readonly value: string;
+}
+
+/** Adresse einer eingereichten Datei. Wer sie öffnen darf, prüft die Host-App dahinter. */
+export type WfFileUrl = (file: WfSubmittedFile) => string | null;
+
 /** Einstellungen der Host-App für die Admin-Oberfläche. */
 export interface WorkflowAdminConfig {
   /** Basis-URL der Engine-API, z. B. `/api` oder `https://host/wrkflw`. */
@@ -37,6 +49,8 @@ export interface WorkflowAdminConfig {
   readonly uploadFile?: WfUploadFile;
   /** Bild-Upload im HTML-Editor; ohne ihn gibt es nur «Bild-URL». */
   readonly uploadImage?: WfUploadImage;
+  /** Links auf eingereichte Dateien in Freigaben; ohne sie steht dort nur «Datei vorhanden». */
+  readonly fileUrl?: WfFileUrl;
 }
 
 export interface ResolvedWorkflowAdminConfig {
@@ -45,6 +59,7 @@ export interface ResolvedWorkflowAdminConfig {
   readonly theme: WfTheme;
   readonly uploadFile: WfUploadFile | null;
   readonly uploadImage: WfUploadImage | null;
+  readonly fileUrl?: WfFileUrl | null;
 }
 
 export const WF_CONFIG = new InjectionToken<ResolvedWorkflowAdminConfig>('WF_CONFIG');
@@ -58,6 +73,7 @@ export function resolveConfig(config: WorkflowAdminConfig): ResolvedWorkflowAdmi
     theme: config.theme ?? 'system',
     uploadFile: config.uploadFile ?? null,
     uploadImage: config.uploadImage ?? null,
+    fileUrl: config.fileUrl ?? null,
   };
 }
 
