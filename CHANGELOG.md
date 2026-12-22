@@ -88,8 +88,8 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   stehen ein Pseudonym und «Gelöschte Person». Kommentare nur auf Wunsch. Eigene Ablagen erfüllen dafür
   `ActorEraserInterface`. Umstieg: Leitfaden, Kapitel 8.
 - **Laravel, ID der Person (#46):** Die Vorgabe besteht aus dem Morph-Namen des Benutzermodells und dem Schlüssel
-  (`user:7` mit Morph-Map, sonst `App\Models\User:7`). Zwei Benutzertabellen teilen sich keine ID mehr; ist sie
-  nicht eindeutig, lehnt die Integration ohne eigenen `actor` ab.
+  (`user:7` mit Morph-Map, sonst `App\Models\User:7`). Zwei Benutzertabellen teilen sich keine ID mehr. Kann
+  eine Person zwei IDs oder eine ID zwei Personen haben, lehnt die Integration ohne eigenen `actor` ab.
 - **Start in zwei Teilen (#46):** `WorkflowEngine::prepareStart()` legt einen Durchlauf an, ohne eine
   Aktion auszuführen; `continueStart()` lässt ihn nach dem Commit laufen. So kann eine Host-App in ihrer
   eigenen Transaktion starten, ohne dass Mails vor dem Commit hinausgehen. `start()` bleibt unverändert.

@@ -328,6 +328,30 @@ final class ActorEraserTest extends IntegrationTestCase
         self::assertCount(1, $this->reload($parent->id)->submitters());
     }
 
+    /** Erst die nächste Aktion des Eltern-Ablaufs läuft: Die übernommenen Einreichenden sind schon gespeichert. */
+    public function testAnActionAfterASubWorkflowDoesNotBringThePersonBack(): void
+    {
+        $this->define(['id' => 'kind', 'startStep' => 'eins', 'steps' => [
+            'eins' => ['type' => 'interactive', 'transitions' => [['to' => 'ende', 'event' => 'weiter']]],
+            'ende' => [],
+        ]]);
+        $this->define(['id' => 'eltern', 'startStep' => 'kind', 'steps' => [
+            'kind' => ['action' => 'start_workflow', 'config' => ['workflowId' => 'kind', 'waitForCompletion' => true], 'transitions' => [['to' => 'mail']]],
+            'mail' => ['action' => 'send_email', 'transitions' => [['to' => 'danach']]],
+            'danach' => ['type' => 'interactive', 'transitions' => [['to' => 'ende', 'event' => 'weiter']]],
+            'ende' => [],
+        ]]);
+        $parent = $this->h->engine->start('eltern');
+
+        $this->duringAction = fn (): ErasureReport => $this->eraser()->forget('sam');
+        $this->h->engine->handleEvent((string) $this->reload($parent->id)->awaitedChildId(), 'weiter', actor: new Actor('sam', 'Sam'));
+
+        self::assertNull($this->duringAction, 'Die Aktion lief nicht.');
+        self::assertSame([], $this->tablesWith('sam'));
+        self::assertSame('danach', $this->reload($parent->id)->currentStep);
+        self::assertCount(1, $this->reload($parent->id)->submitters());
+    }
+
     /** Mit echten Prozessen: Andere senden ab, während die Person entfernt wird. */
     public function testErasingWhileOthersSubmit(): void
     {

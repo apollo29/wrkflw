@@ -138,16 +138,31 @@ Ohne sie heisst die ID `App\Models\User:7`. Wird das Modell später umbenannt od
 Morph-Map erst dann dazu, ändert sich die ID: Die Personen sehen ihre bisherigen Durchläufe nicht mehr, das
 Vier-Augen-Prinzip erkennt sie dort nicht wieder, und `wrkflw:forget` findet sie nur unter der alten ID.
 
-Personen aus mehreren Benutzertabellen mit je einem Modell bekommen so verschiedene IDs. Eine eigene Klasse
-unter `actor` braucht es, wenn die Vorgabe keine eindeutige ID bilden kann; dann lehnt sie mit einer Meldung ab:
+Eine Person hat genau eine ID, und eine ID gehört genau einer Person; daran hängen fremde Durchläufe und das
+Vier-Augen-Prinzip. Personen aus mehreren Benutzertabellen mit je einem Modell bekommen verschiedene IDs. Eine eigene
+Klasse unter `actor` braucht es, wenn die Vorgabe das nicht sicherstellen kann; dann lehnt sie ab (500, die Ursache
+steht im Log):
 
 - Die Person ist kein Eloquent-Modell (`'driver' => 'database'`, eigener Provider).
-- Dasselbe Modell meldet Personen aus mehreren Tabellen oder Verbindungen an, oder zwei Modelle teilen sich
-  einen Morph-Namen.
+- Dasselbe Modell meldet Personen aus mehreren Tabellen oder Verbindungen an. Wechselt die App die Standardverbindung
+  erst nach der Anmeldung, etwa je Mandant, genügt eine feste `$connection` am Benutzermodell.
+- Zwei Modelle in `config/auth.php` teilen sich einen Morph-Namen, haben aber verschiedene Tabellen, Verbindungen oder
+  Schlüssel.
+- **Zwei Modelle lesen dieselbe Tabelle**, etwa `User` und `Leader` mit je einem Guard: Dieselbe Person bekäme zwei IDs
+  und könnte eigene Eingaben selbst freigeben. Es genügt, wenn beide denselben Morph-Namen liefern
+  (`getMorphClass()` überschreiben). Als dieselbe Tabelle gilt auch gleicher Name in gleich benannter Datenbank
+  über zwei Verbindungen.
+- Es gibt mehrere Provider, und das Modell der angemeldeten Person steht bei keinem unter `model`.
 - Die ID wäre länger als 64 Zeichen, etwa bei einer UUID und langem Klassennamen. Dann genügt die Morph-Map.
+- Der Morph-Name enthält einen Doppelpunkt.
 
-**Nicht erkennen kann sie das:** Mandanten mit je eigener Datenbank für Benutzer, aber einer gemeinsamen Ablage der
-Workflows. Dann den Mandanten in einer eigenen Klasse in die ID nehmen.
+**Nicht erkennen kann sie das:**
+
+- Mandanten mit je eigener Datenbank für Benutzer, aber einer gemeinsamen Ablage der Workflows. Dann den Mandanten in
+  einer eigenen Klasse in die ID nehmen.
+- Eine Person mit zwei Konten, in einer oder zwei Tabellen, ist für die Engine zwei Personen.
+- Modelle, die `config/auth.php` nicht nennt und die die App selbst anmeldet (`Auth::login()`), wenn es nur einen
+  Provider gibt und mehrere solche Modelle dieselbe Tabelle lesen.
 
 ## Hintergrundlauf und Queue
 

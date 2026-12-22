@@ -55,6 +55,7 @@ abstract class TestCase extends \Orchestra\Testbench\TestCase
         $config->set('database.default', 'testing');
         $config->set('database.connections.testing', $driver === 'sqlite' ? self::sqlite() : self::server($driver));
         $config->set('database.connections.andere', self::sqlite());
+        $config->set('auth.providers', ['users' => ['driver' => 'eloquent', 'model' => Person::class]]);
         $config->set('mail.default', 'array');
         $config->set('mail.from', ['address' => 'app@example.org', 'name' => 'App']);
         $config->set('queue.default', 'database');
