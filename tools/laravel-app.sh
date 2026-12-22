@@ -1,15 +1,24 @@
 #!/usr/bin/env bash
 # Frische Laravel-13-App mit der Engine aus diesem Checkout und dem Beispiel aus laravel/example (#46).
 # Aufruf: tools/laravel-app.sh [--ohne-beispiel] <ordner>
-# Steht im Ordner schon eine App mit der Engine, kommt nur das Beispiel dazu.
+# Der Ordner ist neu oder stammt von diesem Skript. In einer solchen App LÖSCHT ein weiterer Lauf alle
+# Tabellen und überschreibt die Dateien des Beispiels; jeden anderen Ordner lehnt das Skript ab.
 set -euo pipefail
+# Es gilt nur die .env der App, nie eine Datenbank aus der Umgebung.
+unset ${!DB_@}
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 EXAMPLE=true
 if [ "${1:-}" = "--ohne-beispiel" ]; then EXAMPLE=false; shift; fi
 APP="${1:?Aufruf: tools/laravel-app.sh [--ohne-beispiel] <ordner>}"
 
-if [ ! -f "$APP/artisan" ]; then
+MARKER=.wrkflw-beispiel
+if [ ! -f "$APP/$MARKER" ]; then
+    if [ -e "$APP" ] && [ -n "$(ls -A "$APP")" ]; then
+        echo "Abgebrochen: «$APP» ist nicht leer und stammt nicht von diesem Skript. Bitte einen neuen Ordner nennen." >&2
+        exit 1
+    fi
     composer create-project laravel/laravel "$APP" "^13.0" --no-interaction --no-progress --prefer-dist
+    touch "$APP/$MARKER"
 fi
 cd "$APP"
 if [ ! -d vendor/apollo29/workflow-engine ]; then

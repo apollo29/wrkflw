@@ -2,7 +2,13 @@
 # Abnahme von #46 über HTTP, ohne JavaScript: Formular in Blade, internes Formular, Wartezeit über den
 # Scheduler, Mail über die Queue. Aufruf nach tools/laravel-app.sh: tools/laravel-abnahme.sh <ordner>
 set -euo pipefail
+# Es gilt nur die .env der App, nie eine Datenbank aus der Umgebung.
+unset ${!DB_@}
 cd "${1:?Aufruf: tools/laravel-abnahme.sh <ordner>}"
+if [ ! -f .wrkflw-beispiel ]; then
+    echo "Abgebrochen: Diese App stammt nicht von tools/laravel-app.sh." >&2
+    exit 1
+fi
 PORT="${PORT:-8124}"
 URL="http://127.0.0.1:$PORT"
 TMP="$(mktemp -d)"

@@ -303,6 +303,10 @@ jobs:
         if: matrix.laravel
         working-directory: .
         run: |
+          # Das Skript löscht Tabellen: Eine fremde App rührt es nicht an.
+          mkdir "$RUNNER_TEMP/fremd" && touch "$RUNNER_TEMP/fremd/artisan"
+          if tools/laravel-app.sh "$RUNNER_TEMP/fremd"; then echo "Fremder Ordner angenommen."; exit 1; fi
+          [ "$(ls -A "$RUNNER_TEMP/fremd")" = artisan ]
           tools/laravel-app.sh "$RUNNER_TEMP/laravel-test"
           tools/laravel-abnahme.sh "$RUNNER_TEMP/laravel-test"
 

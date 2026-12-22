@@ -21,6 +21,9 @@ php artisan queue:work                     # drittes: Mail, landet in storage/lo
 Alex reicht ein und sieht danach nur «Gespeichert». Unter `/anmelden/kim` verbucht Kim denselben Durchlauf
 (`/spesen/{id}`); nach der Mail sieht Alex ihn wieder.
 
+Ein zweiter Lauf von `tools/laravel-app.sh` setzt die App samt Datenbank zurück. Ordner, die nicht von diesem Skript
+stammen, lehnt es ab. Für die eigene App die Dateien einzeln übernehmen.
+
 `/anmelden` meldet ohne Passwort an und gibt es nur mit `APP_ENV=local`; eine echte App hat ihre eigene Anmeldung.
 
 Die CI führt den Ablauf bei jedem PR aus, der ihn betrifft: `tools/laravel-abnahme.sh` ohne JavaScript und

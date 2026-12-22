@@ -100,6 +100,8 @@ Gate::define('wrkflw.continue', $rule);
 - **Beide Regeln setzen.** `wrkflw.view` verbirgt das Formular, `wrkflw.continue` lässt die Buchhaltung absenden.
 - Nach dem Absenden darf die Buchhaltung den Durchlauf nicht mehr sehen. Runner und Formular ohne JavaScript zeigen ihr
   dann einmal «Gespeichert» (`runner.sent.title`, `runner.sent.text`), ohne Angaben zum Durchlauf; danach gilt wieder 404.
+  Bekannte Grenze: Bricht die Verbindung genau beim Absenden ab und die Person versucht es im Runner nochmals, steht dort
+  «Nicht gefunden», obwohl die Angaben gespeichert sind.
 - Danach sieht Alex den Durchlauf wieder, samt den Angaben der Buchhaltung. Was Alex nie sehen darf, im Feld als
   `sensitive` kennzeichnen.
 - Der Durchlauf ist immer der oberste. Steht das interne Formular in einem Unter-Ablauf, steht in `currentStep` der
