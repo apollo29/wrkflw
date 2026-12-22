@@ -26,8 +26,8 @@ if [ ! -d vendor/apollo29/workflow-engine ]; then
     # aus .gitattributes wendet Composer selbst an, wie beim echten Paket.
     mkdir -p packages/workflow-engine
     (cd "$REPO" && git ls-files -z --cached --others --exclude-standard --deduplicate | tar --null -T - --ignore-failed-read -cf -) | tar -xf - -C packages/workflow-engine
-    composer config repositories.wrkflw '{"type":"path","url":"packages/workflow-engine","options":{"symlink":false,"versions":{"apollo29/workflow-engine":"4.0.0"}}}'
-    composer require apollo29/workflow-engine:4.0.0 --no-interaction --no-progress -W
+    composer config repositories.wrkflw '{"type":"path","url":"packages/workflow-engine","options":{"symlink":false,"versions":{"apollo29/workflow-engine":"4.0.1"}}}'
+    composer require apollo29/workflow-engine:4.0.1 --no-interaction --no-progress -W
 fi
 if [ "$EXAMPLE" = false ]; then exit 0; fi
 

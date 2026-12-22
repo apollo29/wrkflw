@@ -1,7 +1,7 @@
 # Plan: wrkflw v3 – Neubau von Engine und Client auf Branch `v3`
 
 > **Stand:** Alle Phasen dieses Plans sind mit 3.0.0 erledigt; er bleibt als Beleg stehen. Pfade und Pakete darin
-> gelten für 3.0. Aktuell ist 4.0.0 auf Branch `v4`, siehe [4.0](#40--host-neutral-47).
+> gelten für 3.0. Aktuell ist 4.0.1 auf Branch `v4`, siehe [4.0](#40--host-neutral-47).
 
 ## Context
 Grundlage ist `docs/wrkflw-anforderungen.md` (coach-admin, Stand 31.10.2026) mit dem
