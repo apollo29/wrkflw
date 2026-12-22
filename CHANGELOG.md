@@ -25,7 +25,7 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 - **Verwaltung nur mit Admin-Recht (#83, ADR 11):** Setzt der Host keinen Guard, antwortet die REST-API Personen
   ohne Admin-Recht mit 403, ausser bei Start, Durchlauf, Seitenvorlage und Freigaben
   (`Routes::WITHOUT_ADMIN`). Bisher durfte jede angemeldete Person Abläufe und Vorlagen ändern, alle Durchläufe
-  auflisten und abbrechen. Mit Guard entscheidet weiterhin er allein. `ApiFactory::create()` nimmt neu auch einen
+  auflisten und abbrechen. Auch den Verlauf sehen ohne Guard nur Admins. Mit Guard entscheidet weiterhin er allein. `ApiFactory::create()` nimmt neu auch einen
   Guard. Umstieg: Leitfaden, Kapitel 1.
 - **Entfallen (#42):** die Controller in `WorkflowEngine\Http`, `AccessMiddleware`,
   `RequireAdminMiddleware`, `RouteGuardMiddleware`, die Lesehilfen in `JsonIo` und das
@@ -123,8 +123,8 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   und vor dem Ersetzen einer fremden Änderung fragt er.
   Felder und Übergänge lassen sich mit Knöpfen umordnen, auch nur mit der Tastatur.
 - **Instanzen ohne Angular (#76, ADR 19):** `<wf-instances>` mit eigenem Einstieg `wf-admin.js` für die
-  Verwaltung, ohne TipTap: Filter nach Status, Verlauf und Abbrechen mit Rückfrage. Nur für die Verwaltung
-  freigeben: Die API verlangt für `/instances*` kein Admin-Recht. Ereignis `wf-instances-change`.
+  Verwaltung, ohne TipTap: Filter nach Status, Verlauf und Abbrechen mit Rückfrage. Braucht das
+  Admin-Recht oder einen Guard, der die Routen freigibt (#83). Ereignis `wf-instances-change`.
 - **Composer-Paket (#45):** ohne `backend/demo`; die Demo startet nur im Repository.
 - **Demo ohne Framework (#45):** `backend/demo/host`, eine kleine Host-App mit allen Web Components,
   CSRF-Schutz, strenger Content-Security-Policy und Rechten je Route. Der Seed bringt den Ablauf `spesen`

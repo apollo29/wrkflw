@@ -12,8 +12,8 @@ info:
     Antwort (`secretStored` sagt nur, ob welche hinterlegt sind).
 
     **Rechte:** Setzt die Host-App keinen Guard, verlangt die Verwaltung das Admin-Recht (sonst 403):
-    Workflows, Vorlagen, Kataloge, die Liste der Durchläufe und das Abbrechen. Ohne Admin-Recht gehen
-    Start, ein einzelner Durchlauf samt Schritt, Ereignis, Zurück und Verlauf, einzelne Seitenvorlagen
+    Workflows, Vorlagen, Kataloge, die Liste der Durchläufe, Verlauf und Abbrechen. Ohne Admin-Recht gehen
+    Start, ein einzelner Durchlauf samt Schritt, Ereignis und Zurück, einzelne Seitenvorlagen
     (Vorlagen für Mails: 404) und die Freigaben. Mit Guard entscheidet er je Route. Datenquellen und Veröffentlichungen verlangen das
     Admin-Recht immer. Wem ein Durchlauf gehört, prüft die Host-App.
 servers:
@@ -171,6 +171,7 @@ paths:
                         step: { type: [string, 'null'] }
                         detail: { type: object }
                         at: { type: string, format: date-time }
+        '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
 
   /workflows:

@@ -120,7 +120,6 @@ final class WorkflowApiTest extends TestCase
             'GET /instances/{id}/current-step',
             'POST /instances/{id}/events',
             'POST /instances/{id}/back',
-            'GET /instances/{id}/history',
             'GET /templates/{id}',
             'GET /approvals',
             'GET /approvals/{id}',
@@ -131,6 +130,7 @@ final class WorkflowApiTest extends TestCase
         self::assertSame([
             'GET /instances',
             'POST /instances/{id}/cancel',
+            'GET /instances/{id}/history',
             'GET /workflows',
             'POST /workflows/validate',
             'GET /workflows/{def}',

@@ -90,7 +90,9 @@ teilnehmen und über Freigaben entscheiden.
   jemand einträgt; ein Test hält die Liste fest.
 - Eine einzelne Vorlage liefert die API dann nur, wenn es eine Seitenvorlage ist; Vorlagen für
   Mails ergeben 404 wie eine unbekannte.
-- Der Verlauf eines Durchlaufs bleibt offen; er zeigt Entscheide nur den Berechtigten (ADR 18).
+- Offen ist, was Runner und Freigaben brauchen. Der Verlauf gehört nicht dazu: Er nennt Schritte
+  und Beteiligte. Wer ihn Einreichenden zeigen will, gibt ihn über den Guard frei; Name und Kommentar
+  eines Entscheids sehen auch dann nur die Berechtigten (ADR 18).
 - Setzt der Host einen Guard, entscheidet er allein, wie bisher. Rollen zwischen «Person»
   und «Admin» bleiben so möglich. `ApiFactory::create()` nimmt neu auch einen Guard.
 - Die Engine prüft weiterhin nicht, wem ein Durchlauf gehört; das weiss nur der Host.

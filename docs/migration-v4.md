@@ -22,7 +22,7 @@ Admin-Recht (`Access::$admin`) neu mit 403 `forbidden`, ausser bei diesen Routen
 | Ohne Admin-Recht | Routen |
 | --- | --- |
 | Starten | `POST /workflows/{def}/instances` |
-| Ein Durchlauf | `GET /instances/{id}`, dazu `/current-step`, `/events`, `/back`, `/history` |
+| Ein Durchlauf | `GET /instances/{id}`, dazu `/current-step`, `/events`, `/back` |
 | Vorlage eines Schritts | `GET /templates/{id}`, nur Seitenvorlagen; Vorlagen für Mails ergeben 404 |
 | Freigaben | `/approvals*` (welche, entscheidet die Rolle) |
 
@@ -30,6 +30,8 @@ Was zu tun ist:
 
 - **Alle, die Abläufe pflegen, sind Admins:** nichts. `ApiKeyAccessResolver` und
   `OpenAccessResolver` geben das Admin-Recht schon.
+- **Personen lesen den Verlauf ihres Durchlaufs** (`GET /instances/{id}/history`, etwa den Grund einer
+  Ablehnung): Das ging bisher ohne Guard. Neu gibt ihn der Guard frei.
 - **Eigene Rollen dazwischen:** einen Guard setzen. Er entscheidet dann allein, wie in 3.x;
   Datenquellen und Veröffentlichungen verlangen das Admin-Recht weiterhin immer.
   `ApiFactory::create()` nimmt ihn neu als drittes Argument. `api/index.php` kennt keinen
