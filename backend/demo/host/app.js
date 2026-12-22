@@ -16,6 +16,7 @@ configureWorkflowElements({
 for (const [tag, file] of [
   ['wf-templates', 'wf-templates.js'],
   ['wf-editor', 'wf-editor.js'],
+  ['wf-admin-nav', 'wf-admin.js'],
 ]) {
   if (document.querySelector(tag)) {
     import(`/vendor/wrkflw/${file}`);
@@ -32,6 +33,20 @@ document.addEventListener('wf-definition-saved', ({ detail }) => {
     show(`/workflows/${encodeURIComponent(detail.definitionId)}`);
   }
 });
+/** Nur, was gesetzt ist, kommt in die Adresse. */
+const query = (path, values) => {
+  const set = Object.entries(values).filter(([, value]) => value);
+  show(set.length > 0 ? `${path}?${new URLSearchParams(set)}` : path);
+};
 document.addEventListener('wf-template-change', ({ detail }) =>
-  show(`/vorlagen?${new URLSearchParams({ type: detail.type, id: detail.templateId ?? '' })}`),
+  query('/vorlagen', { type: detail.type, id: detail.templateId }),
+);
+document.addEventListener('wf-instances-change', ({ detail }) =>
+  query('/instanzen', { status: detail.status }),
+);
+document.addEventListener('wf-publication-change', ({ detail }) =>
+  query('/oeffentlich', { name: detail.publication }),
+);
+document.addEventListener('wf-source-change', ({ detail }) =>
+  query('/datenquellen', { area: detail.area, id: detail.sourceId }),
 );

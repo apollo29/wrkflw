@@ -143,7 +143,7 @@ $page = static function (Response $response, string $title, string $body, int $s
     foreach (DemoApprovers::PEOPLE as $id => $person) {
         $people .= '<option value="' . wf_host_e($id) . '"' . ($id === $session->personId() ? ' selected' : '') . '>' . wf_host_e($person['name']) . '</option>';
     }
-    $links = ['/' => 'Start', '/freigaben' => 'Meine Freigaben'] + ($session->access()->admin ? ['/workflows' => 'Workflows', '/vorlagen' => 'Vorlagen'] : []);
+    $links = ['/' => 'Start', '/freigaben' => 'Meine Freigaben'] + ($session->access()->admin ? ['/workflows' => 'Verwaltung'] : []);
     $nav = '';
     foreach ($links as $url => $label) {
         $nav .= "<a href=\"{$url}\">{$label}</a>";
@@ -263,29 +263,53 @@ $app->get('/freigaben/{id}', static fn (Request $request, Response $response): R
     wf_host_element('wf-approval', ['approval-id' => wf_host_arg($request, 'id')]) . '<p><a href="/freigaben">Alle Freigaben</a></p>',
 ));
 
-// 2. Seiten der Administration
+// 2. Seiten der Administration. Welche davon es gibt, sagt GET /capabilities; <wf-admin-nav> lässt die übrigen weg.
+$adminNav = static fn (string $current): string => wf_host_element('wf-admin-nav', [
+    'current' => $current,
+    'overview-url' => '/workflows',
+    'instances-url' => '/instanzen',
+    'templates-url' => '/vorlagen',
+    'publications-url' => '/oeffentlich',
+    'data-sources-url' => '/datenquellen',
+]);
+/** Ein Wert aus der Adresse, sonst leer. */
+$query = static function (Request $request, string $name): string {
+    $value = $request->getQueryParams()[$name] ?? '';
+
+    return is_string($value) ? $value : '';
+};
 $urls = ['editor-url' => '/workflows/{id}', 'version-url' => '/workflows/{id}/v/{version}'];
 $adminPages = [
-    ['/workflows', 'Workflows', static fn (): string => wf_host_element('wf-overview', ['new-url' => '/workflows/neu'] + $urls)],
-    ['/workflows/neu', 'Neuer Workflow', static fn (): string => wf_host_element('wf-editor', ['overview-url' => '/workflows'])],
-    ['/workflows/{id}', 'Workflow bearbeiten', static fn (Request $request): string => wf_host_element('wf-editor', [
+    ['/workflows', 'Workflows', 'overview', static fn (): string => wf_host_element('wf-overview', ['new-url' => '/workflows/neu'] + $urls)],
+    ['/workflows/neu', 'Neuer Workflow', 'overview', static fn (): string => wf_host_element('wf-editor', ['overview-url' => '/workflows'])],
+    ['/workflows/{id}', 'Workflow bearbeiten', 'overview', static fn (Request $request): string => wf_host_element('wf-editor', [
         'definition-id' => wf_host_arg($request, 'id'),
         'overview-url' => '/workflows',
     ])],
-    ['/workflows/{id}/v/{version}', 'Ältere Version', static fn (Request $request): string => wf_host_element('wf-editor', [
+    ['/workflows/{id}/v/{version}', 'Ältere Version', 'overview', static fn (Request $request): string => wf_host_element('wf-editor', [
         'definition-id' => wf_host_arg($request, 'id'),
         'version' => wf_host_arg($request, 'version'),
         'overview-url' => '/workflows',
     ])],
-    ['/vorlagen', 'Vorlagen', static function (Request $request) use ($urls): string {
-        $query = array_filter($request->getQueryParams(), is_string(...));
-
-        return wf_host_element('wf-templates', ['type' => $query['type'] ?? '', 'template-id' => $query['id'] ?? ''] + $urls);
-    }],
+    ['/instanzen', 'Instanzen', 'instances', static fn (Request $request): string => wf_host_element('wf-instances', [
+        // Ohne `instance-url`: Fremde Durchläufe zeigt diese Host-App auch der Administration nicht.
+        'status' => $query($request, 'status'),
+    ])],
+    ['/vorlagen', 'Vorlagen', 'templates', static fn (Request $request): string => wf_host_element('wf-templates', [
+        'type' => $query($request, 'type'),
+        'template-id' => $query($request, 'id'),
+    ] + $urls)],
+    ['/oeffentlich', 'Veröffentlichungen', 'publications', static fn (Request $request): string => wf_host_element('wf-publication-manager', [
+        'publication' => $query($request, 'name'),
+    ])],
+    ['/datenquellen', 'Datenquellen', 'data-sources', static fn (Request $request): string => wf_host_element('wf-source-manager', [
+        'area' => $query($request, 'area'),
+        'source-id' => $query($request, 'id'),
+    ])],
 ];
-foreach ($adminPages as [$path, $title, $body]) {
+foreach ($adminPages as [$path, $title, $current, $body]) {
     $app->get($path, static fn (Request $request, Response $response): Response => $session->access()->admin
-        ? $page($response, $title, $body($request))
+        ? $page($response, $title, $adminNav($current) . $body($request))
         : $page($response, 'Kein Zugriff', '<p>Diese Seite ist der Administration vorbehalten.</p>', 403));
 }
 
@@ -297,6 +321,7 @@ $files = [
     '/vendor/wrkflw/wf-elements.js' => $elements . '/wf-elements.js',
     '/vendor/wrkflw/wf-templates.js' => $elements . '/wf-templates.js',
     '/vendor/wrkflw/wf-editor.js' => $elements . '/wf-editor.js',
+    '/vendor/wrkflw/wf-admin.js' => $elements . '/wf-admin.js',
     '/favicon.ico' => $frontend . '/projects/demo/public/favicon.ico',
     '/host/tokens.css' => $frontend . '/projects/workflow-client/src/lib/styles/tokens.css',
     '/host/host.css' => __DIR__ . '/host.css',

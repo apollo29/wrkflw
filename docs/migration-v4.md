@@ -440,9 +440,10 @@ nicht geben.
 
 ## 7. Angular-Client auf Web Components (#45, ADR 19)
 
-`@apollo29/workflow-client` zeigt Teile der Oberfläche über `@apollo29/workflow-elements` an, bisher
-Runner, Übersicht, Vorlagen, Editor und Instanzen. Selektoren, Eingaben, Ausgaben, `provideWorkflowAdmin()`, Routen, CSS-Variablen und
-Exporte bleiben; Anfragen gehen weiter über den `HttpClient` mit den Interceptors der Host-App. Das Paket der
+`@apollo29/workflow-client` zeigt die Oberfläche über `@apollo29/workflow-elements` an: Runner, Freigaben und
+die ganze Verwaltung. Angular bleibt der Rahmen (`<wf-admin-shell>`) mit den Reitern. Selektoren, Eingaben, Ausgaben,
+`provideWorkflowAdmin()`, Routen, CSS-Variablen und Exporte bleiben; Anfragen gehen weiter über den `HttpClient`
+mit den Interceptors der Host-App. Das Paket der
 Web Components kommt als Abhängigkeit in derselben Version mit, aus derselben Registry. Es bringt
 `lit` für seine Typen mit; im Browser läuft das Lit im Bundle.
 

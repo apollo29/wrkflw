@@ -10,7 +10,7 @@ Angular). Fertige ESM-Bundles, der Host baut nichts. Hintergrund:
 | `wf-elements.js` | `@apollo29/workflow-elements` | `<wf-runner>`, `<wf-approvals>`, `<wf-approval>`, `<wf-overview>` |
 | `wf-templates.js` | `@apollo29/workflow-elements/templates` | `<wf-templates>` mit HTML-Editor (TipTap), fünfmal so gross |
 | `wf-editor.js` | `@apollo29/workflow-elements/editor` | `<wf-editor>`; lädt bei Bedarf `wf-templates.js` nach |
-| `wf-admin.js` | `@apollo29/workflow-elements/admin` | `<wf-instances>`, `<wf-publication-manager>`, `<wf-source-manager>`; nur für die Verwaltung |
+| `wf-admin.js` | `@apollo29/workflow-elements/admin` | `<wf-admin-nav>`, `<wf-instances>`, `<wf-publication-manager>`, `<wf-source-manager>`; nur für die Verwaltung |
 
 ## Einbinden
 
@@ -271,6 +271,31 @@ das Element, was fehlt; es fragt dafür `GET /capabilities`.
 | `::part` | `card`, `title`, `areas`, `button-area`, `layout`, `list`, `item`, `link`, `pill`, `hint`, `button`, `button-new`, `button-primary`, `button-danger`, `button-remove`, `form`, `subtitle`, `field`, `field-label`, `input`, `error`, `group`, `row`, `text`, `notice`, `actions`, `audit`, `audit-title`, `dialog`, `dialog-title`, `banner` |
 
 Ungespeicherte Änderungen schützt es wie `<wf-templates>`.
+
+## `<wf-admin-nav>`
+
+```html
+<script type="module" src="/vendor/wrkflw/wf-admin.js" nonce="{{ $nonce }}"></script>
+<wf-admin-nav api-base="/api/wrkflw" current="instances" overview-url="/workflows"
+  instances-url="/durchlaeufe" templates-url="/vorlagen" publications-url="/oeffentlich"
+  data-sources-url="/datenquellen"></wf-admin-nav>
+```
+
+Die Bereiche der Verwaltung als gewöhnliche Links, für Hosts ohne Angular. Die Seiten dahinter gehören dem Host;
+je Seite steht darunter ein Element. `current` setzt der Server.
+
+«Veröffentlichungen» und «Datenquellen» erscheinen nur, wenn der Host sie eingerichtet hat
+(`GET /capabilities`). Scheitert die Abfrage, fehlen beide ohne Meldung. Das ist keine Rechteprüfung: Jede Seite
+schützt der Host selbst.
+
+| | |
+| --- | --- |
+| Attribute | `api-base`; `current` (`overview`, `instances`, `templates`, `publications`, `data-sources`); `overview-url`, `instances-url`, `templates-url`, `publications-url`, `data-sources-url` (leer = kein Link) |
+| Methode | `refresh()`: fragt neu, was eingerichtet ist |
+| Ereignisse | keine |
+| `::part` | `nav`, `list`, `item`, `link`, `link-current` |
+
+Wie die Seiten zusammenspielen, zeigt [`backend/demo/host`](../../../docs/demo.md#ohne-framework).
 
 ## Gestalten
 

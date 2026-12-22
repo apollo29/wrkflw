@@ -181,10 +181,16 @@ test.describe('ohne JavaScript', () => {
 
 test('Rechte und CSRF: Seiten und API weisen ab', async ({ page }) => {
   await as(page, 'team');
-  await expect(page.getByRole('link', { name: 'Workflows' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Verwaltung' })).toHaveCount(0);
   for (const [url, status] of [
     ['/workflows', 403],
     ['/vorlagen', 403],
+    ['/instanzen', 403],
+    ['/oeffentlich', 403],
+    ['/datenquellen', 403],
+    ['/api/capabilities', 403],
+    ['/api/data-sources/connections', 403],
+    ['/api/publications', 403],
     ['/api/workflows', 403],
     ['/api/instances', 403],
     ['/api/approvals', 200],
@@ -201,7 +207,7 @@ test('Rechte und CSRF: Seiten und API weisen ab', async ({ page }) => {
 
 test('Administration: vom Überblick in den Editor, Vorlage in der Adresse', async ({ page }) => {
   await as(page, 'admin');
-  await page.getByRole('link', { name: 'Workflows' }).click();
+  await page.getByRole('link', { name: 'Verwaltung' }).click();
   await page.getByRole('link', { name: 'Spesen' }).first().click();
   await expect(page).toHaveURL(/\/workflows\/spesen$/);
   await page.locator('[data-step="freigabe_leitung"]').getByRole('button').first().click();
@@ -216,6 +222,47 @@ test('Administration: vom Überblick in den Editor, Vorlage in der Adresse', asy
 
   await page.goto('/vorlagen?type=email&id=antrag-ok');
   await expect(page.getByRole('textbox', { name: 'Inhalt' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('Administration: alle Bereiche über die Navigation, die Auswahl steht in der Adresse', async ({
+  page,
+}) => {
+  await as(page, 'admin');
+  await page.getByRole('link', { name: 'Verwaltung' }).click();
+  const nav = page.getByRole('navigation', { name: 'Bereiche' });
+  const open = async (name: string) => {
+    await nav.getByRole('link', { name }).click();
+    await expect(nav.getByRole('link', { name })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+  };
+  await open('Instanzen');
+  const failed = page.locator('wf-instances').getByRole('button', { name: 'fehlgeschlagen' });
+  await failed.click();
+  await expect(page).toHaveURL(/\/instanzen\?status=failed$/);
+  await page.reload();
+  await expect(failed).toHaveAttribute('aria-pressed', 'true');
+
+  await open('Veröffentlichungen');
+  const name = `host-${Date.now()}`;
+  await page.getByRole('button', { name: '+ Veröffentlichung' }).click();
+  await page.locator('#publication-name').fill(name);
+  await page.locator('#publication-workflow').selectOption('spesen');
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page).toHaveURL(new RegExp(`/oeffentlich\\?name=${name}$`));
+  await page.getByRole('button', { name: 'Löschen' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Löschen' }).click();
+  await expect(page).toHaveURL(/\/oeffentlich$/);
+
+  await open('Datenquellen');
+  await page.locator('[data-source="antrag-api"]').click();
+  await expect(page).toHaveURL(/\/datenquellen\?area=connections&id=antrag-api$/);
+  await page.getByRole('button', { name: 'Trigger', exact: true }).click();
+  await page.locator('[data-source="offene-antraege"]').click();
+  await page.locator('[data-check]').click();
+  await expect(page.locator('[data-check-result]')).toContainText('Gestartet wird nichts.');
+  await page.reload();
+  await expect(page.locator('#trigger-id')).toHaveValue('offene-antraege');
   expect(errors).toEqual([]);
 });
 
@@ -267,6 +314,12 @@ for (const width of [320, 1280]) {
       ['/workflows', 'wf-overview [part~=item]'],
       ['/workflows/spesen', 'wf-editor [data-step]'],
       ['/vorlagen?type=email&id=antrag-ok', 'wf-templates [contenteditable]'],
+      ['/instanzen', 'wf-instances [data-instance]'],
+      ['/oeffentlich', 'wf-publication-manager [data-new]'],
+      ['/datenquellen?id=antrag-api', '[data-usage] button'],
+      ['/datenquellen?area=models&id=antrag_api', '[data-field="id"]'],
+      ['/datenquellen?area=trigger', 'wf-source-manager [data-new]'],
+      ['/datenquellen?area=triggers&id=offene-antraege', '#input-0'],
     ]) {
       await page.goto(url);
       await check(ready);

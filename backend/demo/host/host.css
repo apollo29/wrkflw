@@ -31,6 +31,9 @@ main {
 a {
   color: var(--wfb-primary-fg);
 }
+wf-admin-nav {
+  margin-bottom: var(--wfb-space-4);
+}
 nav a,
 main p > a {
   display: inline-flex;

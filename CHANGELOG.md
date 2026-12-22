@@ -153,6 +153,9 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 - **Datenquellen, Fehler behoben (#76):** Wer in ein neues Feld «id2» tippte, verschob damit das ID-Feld des
   Modells. Lassen sich die Modelle nicht laden, macht Speichern aus Zahlen in Trigger-Bedingungen keinen Text
   mehr. Fehlt der Startkontext, steht das da, statt «erwartet keine Eingaben».
+- **Navigation der Verwaltung ohne Angular (#76, ADR 19):** `<wf-admin-nav>` in `wf-admin.js`, gewöhnliche Links
+  zu den Seiten des Hosts; nicht eingerichtete Teile lässt es weg. Die Demo ohne Framework (`backend/demo/host`)
+  zeigt damit die ganze Verwaltung.
 - **Wechsel der API bei offenen Eingaben (#76):** Zeigt ein Element auf eine andere API (`api-base`, `config`),
   verwirft es offene Eingaben mit einem Hinweis. Bisher schickte «Speichern» sie an die neue und konnte dort einen
   gleichnamigen Eintrag ersetzen. Neuer Text `state.discarded`.
