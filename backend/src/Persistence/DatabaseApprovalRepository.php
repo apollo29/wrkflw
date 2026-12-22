@@ -13,6 +13,7 @@ use WorkflowEngine\Approval\ApprovalState;
 use WorkflowEngine\Approval\OpenApproval;
 use WorkflowEngine\Contracts\ActorEraserInterface;
 use WorkflowEngine\Contracts\ApprovalRepositoryInterface;
+use WorkflowEngine\Contracts\ContentCipherInterface;
 use WorkflowEngine\Engine\SystemClock;
 use WorkflowEngine\Exception\WorkflowException;
 use WorkflowEngine\Persistence\Schema\TableNames;
@@ -33,11 +34,16 @@ final readonly class DatabaseApprovalRepository implements ApprovalRepositoryInt
 
     private const string FORMAT = 'Y-m-d H:i:s';
 
+    private SealedContent $content;
+
+    /** @param ContentCipherInterface|null $cipher verschlüsselt die Kommentare (ADR 22), derselbe wie für die Durchläufe */
     public function __construct(
         private Connection $db,
         private ClockInterface $clock = new SystemClock(),
         private TableNames $names = new TableNames(),
+        ?ContentCipherInterface $cipher = null,
     ) {
+        $this->content = new SealedContent($cipher);
     }
 
     public function request(Approval $approval): Approval
@@ -64,7 +70,7 @@ final readonly class DatabaseApprovalRepository implements ApprovalRepositoryInt
                 'decided_at' => $this->format($decided->decidedAt),
                 'actor_id' => $decided->actor?->id,
                 'actor_name' => $decided->actor === null ? null : mb_substr($decided->actor->name, 0, 255),
-                'comment' => $decided->comment,
+                'comment' => $this->content->text($decided->comment, self::where($decided->id)),
             ]) === 1;
     }
 
@@ -141,6 +147,11 @@ final readonly class DatabaseApprovalRepository implements ApprovalRepositoryInt
         return $roles === [] ? 0 : $this->open($roles)->count();
     }
 
+    private static function where(int $id): string
+    {
+        return "Freigabe {$id}";
+    }
+
     private function approvals(): Builder
     {
         return $this->db->table($this->names->of('wf_approval'));
@@ -187,7 +198,7 @@ final readonly class DatabaseApprovalRepository implements ApprovalRepositoryInt
             requestedAt: $this->time(Rows::str($row, 'requested_at')),
             dueAt: $this->nullableTime($row, 'due_at'),
             actor: $actorId === null ? null : new Actor($actorId, Rows::text($row, 'actor_name')),
-            comment: Rows::nullableText($row, 'comment'),
+            comment: $this->content->openText($row, 'comment', self::where(Rows::int($row, 'id'))),
             decidedAt: $this->nullableTime($row, 'decided_at'),
         );
     }

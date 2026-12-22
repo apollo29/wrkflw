@@ -10,6 +10,7 @@ use Psr\Clock\ClockInterface;
 use WorkflowEngine\Contracts\ActorEraserInterface;
 use WorkflowEngine\Contracts\AdminTriggerRepositoryInterface;
 use WorkflowEngine\Contracts\AuditLogInterface;
+use WorkflowEngine\Contracts\ContentCipherInterface;
 use WorkflowEngine\Contracts\RestConnectionRepositoryInterface;
 use WorkflowEngine\Contracts\RestEndpointRepositoryInterface;
 use WorkflowEngine\Contracts\RestModelRepositoryInterface;
@@ -41,11 +42,16 @@ readonly class DatabaseDataSourceStore implements
 
     private const string FORMAT = 'Y-m-d H:i:s';
 
+    private SealedContent $content;
+
+    /** @param ContentCipherInterface|null $cipher verschlüsselt die Einzelheiten im Protokoll (ADR 22), derselbe wie für die Durchläufe */
     public function __construct(
         private Connection $db,
         private ClockInterface $clock = new SystemClock(),
         private TableNames $names = new TableNames(),
+        ?ContentCipherInterface $cipher = null,
     ) {
+        $this->content = new SealedContent($cipher);
     }
 
     // ------------------------------------------------------------ Verbindungen
@@ -190,7 +196,7 @@ readonly class DatabaseDataSourceStore implements
             'action' => $entry->action,
             'object_type' => $entry->objectType,
             'object_id' => $entry->objectId,
-            'detail' => Rows::encode($entry->detail),
+            'detail' => $this->content->json($entry->detail, [], 'Protokoll'),
         ]);
     }
 
@@ -209,7 +215,7 @@ readonly class DatabaseDataSourceStore implements
             Rows::text($row, 'action'),
             Rows::text($row, 'object_type'),
             Rows::text($row, 'object_id'),
-            Rows::stringKeys(Rows::json($row, 'detail')),
+            $this->content->openJson($row, 'detail', self::where($row)),
         ), $rows);
     }
 
@@ -227,12 +233,12 @@ readonly class DatabaseDataSourceStore implements
                             continue; // die Spalte vergleicht ohne Gross- und Kleinschreibung
                         }
                         $update = ['actor_id' => $erasure->replacement->id, 'actor_name' => mb_substr($erasure->replacement->name, 0, 255)];
-                        $detail = Rows::json($row, 'detail');
+                        $detail = $this->content->openJson($row, 'detail', self::where($row));
                         if (isset($detail['comment'])) {
                             ++$comments; // Kopie des Kommentars an der Freigabe
                             if ($erasure->clearComments) {
                                 unset($detail['comment']);
-                                $update['detail'] = Rows::encode($detail);
+                                $update['detail'] = $this->content->json($detail, [], self::where($row));
                             }
                         }
                         $changed += $this->table('wf_audit')->where('id', $row['id'])->update($update);
@@ -247,6 +253,14 @@ readonly class DatabaseDataSourceStore implements
     }
 
     // ------------------------------------------------------------ Hilfen
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private static function where(array $row): string
+    {
+        return 'Protokoll, Eintrag ' . Rows::int($row, 'id');
+    }
 
     /**
      * @param array<string, mixed> $row

@@ -10,6 +10,7 @@ use Illuminate\Database\Query\JoinClause;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Psr\Clock\ClockInterface;
 use WorkflowEngine\Contracts\ActorEraserInterface;
+use WorkflowEngine\Contracts\ContentCipherInterface;
 use WorkflowEngine\Contracts\DefinitionRepositoryInterface;
 use WorkflowEngine\Contracts\InstanceLockInterface;
 use WorkflowEngine\Contracts\InstanceQueryInterface;
@@ -27,6 +28,7 @@ use WorkflowEngine\Definition\VersionDeleteBlock;
 use WorkflowEngine\Definition\VersionSummary;
 use WorkflowEngine\Definition\WorkflowDefinition;
 use WorkflowEngine\Engine\SystemClock;
+use WorkflowEngine\Exception\ContentCipherException;
 use WorkflowEngine\Exception\InvalidDefinitionException;
 use WorkflowEngine\Exception\NotFoundException;
 use WorkflowEngine\Exception\WorkflowException;
@@ -80,15 +82,40 @@ readonly class DatabaseWorkflowRepository implements
     /** Status, die als «laufend» zählen; abgebrochene zählen als beendet (9.14). */
     private const array RUNNING = ['running', 'waiting_event', 'waiting_timer'];
 
+    /** Bleiben im Kontext lesbar, auch wenn die Ablage verschlüsselt (ADR 22): Danach sucht die Engine. */
+    private const array SEARCHABLE_CONTEXT = [
+        ContextKeys::STARTED_BY,
+        ContextKeys::SUBMITTED_BY,
+        ContextKeys::PARENT_LINK,
+        ContextKeys::AWAIT_WORKFLOW,
+    ];
+
+    /** Dasselbe im Verlauf. */
+    private const array SEARCHABLE_DETAIL = ['actorId'];
+
+    /**
+     * So lang darf ein Fehlertext am Durchlauf sein, wenn er verschlüsselt wird: Die Spalte fasst
+     * 64 KB. Der ganze Text steht im Verlauf.
+     */
+    private const int SEALED_ERROR_BYTES = 16_000;
+
     private ClaimStrategy $claim;
 
+    private SealedContent $content;
+
+    /**
+     * @param ContentCipherInterface|null $cipher verschlüsselt Kontext, Fehlertexte und Verlauf (ADR 22);
+     *                                            die anderen Ablagen brauchen denselben
+     */
     public function __construct(
         private Connection $db,
         private ClockInterface $clock = new SystemClock(),
         ?ClaimStrategy $claim = null,
         private TableNames $names = new TableNames(),
+        ?ContentCipherInterface $cipher = null,
     ) {
         $this->claim = $claim ?? ClaimStrategy::for($db);
+        $this->content = new SealedContent($cipher);
     }
 
     // ---------------------------------------------------------------- Definitionen (Engine)
@@ -364,12 +391,12 @@ readonly class DatabaseWorkflowRepository implements
                 'definition_ver' => $instance->definitionVersion,
                 'current_step' => $instance->currentStep,
                 'status' => $instance->status->value,
-                'context' => Rows::encode($instance->context),
+                'context' => $this->sealedContext($instance),
                 'wake_at' => $instance->wakeAt === null ? null : $this->format($instance->wakeAt),
                 'attempts' => $instance->attempts,
                 'subject_type' => $instance->subjectType,
                 'subject_id' => $instance->subjectId,
-                'last_error' => $instance->lastError,
+                'last_error' => $this->sealedError($instance),
                 'created_at' => $now,
                 'updated_at' => $now,
             ]],
@@ -395,7 +422,7 @@ readonly class DatabaseWorkflowRepository implements
             'instance_id' => $instanceId,
             'kind' => $kind->value,
             'step' => $step,
-            'detail' => Rows::encode($detail),
+            'detail' => $this->content->json($detail, self::SEARCHABLE_DETAIL, self::where($instanceId)),
             'created_at' => $this->now(),
         ]);
     }
@@ -411,7 +438,7 @@ readonly class DatabaseWorkflowRepository implements
             $entries[] = new HistoryEntry(
                 $kind,
                 Rows::nullableText($row, 'step'),
-                Rows::stringKeys(Rows::json($row, 'detail')),
+                $this->content->openJson($row, 'detail', self::where($instanceId)),
                 $this->time(Rows::str($row, 'created_at')),
             );
         }
@@ -446,7 +473,7 @@ readonly class DatabaseWorkflowRepository implements
             subjectType: Rows::nullableText($row, 'subject_type'),
             subjectId: Rows::nullableText($row, 'subject_id'),
             wakeAt: is_string($row['wake_at'] ?? null) ? $this->time($row['wake_at']) : null,
-            lastError: Rows::nullableText($row, 'last_error'),
+            lastError: $this->listedError($row),
             createdAt: $this->time(Rows::str($row, 'created_at')),
             updatedAt: $this->time(Rows::str($row, 'updated_at')),
         ), Rows::all($query->get()));
@@ -485,7 +512,7 @@ readonly class DatabaseWorkflowRepository implements
             // Gesperrte Zeilen anderer Läufe überspringen (ADR 4); bei Deadlock neu (s. o.).
             $instances = [];
             foreach ($this->dueCandidates($nowSql, $stale, $limit, skipLocked: true) as $row) {
-                $instance = $this->hydrate($row);
+                $instance = $this->claimed($row);
                 $this->instances()->where('id', $instance->id)->update(['status' => InstanceStatus::Running->value, 'updated_at' => $nowSql]);
                 $instances[] = $instance;
             }
@@ -534,8 +561,9 @@ readonly class DatabaseWorkflowRepository implements
             return new ErasureReport();
         }
         $instance->replaceActor($erasure->actorId, $erasure->replacement->id);
-        // Nur der Kontext: `updated_at` gehört der Lease des Hintergrundlaufs und der Liste.
-        $this->instances()->where('id', $id)->update(['context' => Rows::encode($instance->context)]);
+        // Ohne `updated_at`: Es gehört der Lease des Hintergrundlaufs und der Liste. Der Fehlertext geht
+        // mit, damit auch er verschlüsselt ist, wenn der Durchlauf noch aus der Zeit davor stammt.
+        $this->instances()->where('id', $id)->update(['context' => $this->sealedContext($instance), 'last_error' => $this->sealedError($instance)]);
 
         return new ErasureReport(started: (int) $started, submitted: (int) $submitted);
     }
@@ -544,17 +572,20 @@ readonly class DatabaseWorkflowRepository implements
     private function eraseFromHistory(ActorErasure $erasure): int
     {
         $count = 0;
-        $portions = $this->portions('wf_history', ['id', 'detail'], static fn (Builder $q): Builder => $q->where('detail->actorId', $erasure->actorId));
+        $portions = $this->portions('wf_history', ['id', 'instance_id', 'detail'], static fn (Builder $q): Builder => $q->where('detail->actorId', $erasure->actorId));
         foreach ($portions as $rows) {
             $count += $this->db->transaction(function () use ($rows, $erasure): int {
                 $changed = 0;
                 foreach ($rows as $row) {
-                    $detail = Rows::json($row, 'detail');
+                    $where = self::where(Rows::str($row, 'instance_id'));
+                    $detail = $this->content->openJson($row, 'detail', $where);
                     if (($detail['actorId'] ?? null) !== $erasure->actorId) {
                         continue;
                     }
                     $detail['actorId'] = $erasure->replacement->id;
-                    $changed += $this->table('wf_history')->where('id', $row['id'])->update(['detail' => Rows::encode($detail)]);
+                    $changed += $this->table('wf_history')->where('id', $row['id'])->update([
+                        'detail' => $this->content->json($detail, self::SEARCHABLE_DETAIL, $where),
+                    ]);
                 }
 
                 return $changed;
@@ -582,7 +613,7 @@ readonly class DatabaseWorkflowRepository implements
                 ->where('updated_at', Rows::str($row, 'updated_at'))
                 ->update(['status' => InstanceStatus::Running->value, 'updated_at' => $nowSql]);
             if ($claimed === 1) {
-                $instances[] = $this->hydrate($row);
+                $instances[] = $this->claimed($row);
             }
         }
 
@@ -703,9 +734,55 @@ readonly class DatabaseWorkflowRepository implements
     }
 
     /**
+     * Ein belegter Durchlauf. Lässt er sich nicht entschlüsseln, geht er so an den Lauf, wie er
+     * gespeichert ist: Die Engine liest ihn vor dem ersten Schritt neu und meldet dabei den Fehler, die
+     * übrigen laufen weiter. Speichern lässt er sich nicht ({@see SealedContent::json()}).
+     *
      * @param array<string, mixed> $row
      */
-    private function hydrate(array $row): WorkflowInstance
+    private function claimed(array $row): WorkflowInstance
+    {
+        try {
+            return $this->hydrate($row);
+        } catch (ContentCipherException) {
+            return $this->hydrate($row, sealed: true);
+        }
+    }
+
+    private function sealedContext(WorkflowInstance $instance): string
+    {
+        return $this->content->json($instance->context, self::SEARCHABLE_CONTEXT, self::where($instance->id));
+    }
+
+    private function sealedError(WorkflowInstance $instance): ?string
+    {
+        return $this->content->text($instance->lastError, self::where($instance->id), self::SEALED_ERROR_BYTES);
+    }
+
+    /**
+     * Die Übersicht zeigt auch einen Durchlauf, der sich nicht entschlüsseln lässt.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function listedError(array $row): ?string
+    {
+        try {
+            return $this->content->openText($row, 'last_error', self::where(Rows::str($row, 'id')));
+        } catch (ContentCipherException $e) {
+            return $e->getMessage();
+        }
+    }
+
+    private static function where(string $instanceId): string
+    {
+        return "Durchlauf {$instanceId}";
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @param bool                 $sealed Inhalte nicht entschlüsseln
+     */
+    private function hydrate(array $row, bool $sealed = false): WorkflowInstance
     {
         return new WorkflowInstance(
             id: Rows::str($row, 'id'),
@@ -713,11 +790,11 @@ readonly class DatabaseWorkflowRepository implements
             definitionVersion: Rows::int($row, 'definition_ver'),
             currentStep: Rows::str($row, 'current_step'),
             status: $this->instanceStatus($row),
-            context: Rows::stringKeys(Rows::json($row, 'context')),
+            context: $sealed ? Rows::stringKeys(Rows::json($row, 'context')) : $this->content->openJson($row, 'context', self::where(Rows::str($row, 'id'))),
             wakeAt: is_string($row['wake_at'] ?? null) ? $this->time($row['wake_at']) : null,
             subjectType: Rows::nullableText($row, 'subject_type'),
             subjectId: Rows::nullableText($row, 'subject_id'),
-            lastError: Rows::nullableText($row, 'last_error'),
+            lastError: $sealed ? null : $this->content->openText($row, 'last_error', self::where(Rows::str($row, 'id'))),
             attempts: Rows::int($row, 'attempts'),
         );
     }

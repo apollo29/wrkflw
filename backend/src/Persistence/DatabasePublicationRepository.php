@@ -7,6 +7,7 @@ namespace WorkflowEngine\Persistence;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 use Psr\Clock\ClockInterface;
+use WorkflowEngine\Contracts\ContentCipherInterface;
 use WorkflowEngine\Contracts\PublicationRepositoryInterface;
 use WorkflowEngine\Engine\SystemClock;
 use WorkflowEngine\Persistence\Schema\TableNames;
@@ -15,23 +16,28 @@ use WorkflowEngine\Publication\Publication;
 /** Veröffentlichungen in `wf_publication`, über den Query-Builder (ADR 17). */
 readonly class DatabasePublicationRepository implements PublicationRepositoryInterface
 {
+    private SealedContent $content;
+
+    /** @param ContentCipherInterface|null $cipher verschlüsselt die festen Eingaben (ADR 22), derselbe wie für die Durchläufe */
     public function __construct(
         private Connection $db,
         private ClockInterface $clock = new SystemClock(),
         private TableNames $names = new TableNames(),
+        ?ContentCipherInterface $cipher = null,
     ) {
+        $this->content = new SealedContent($cipher);
     }
 
     public function allPublications(): array
     {
-        return array_map(self::publication(...), Rows::all($this->table('wf_publication')->orderBy('name')->get()));
+        return array_map($this->publication(...), Rows::all($this->table('wf_publication')->orderBy('name')->get()));
     }
 
     public function findPublication(string $name): ?Publication
     {
         $row = $this->table('wf_publication')->where('name', $name)->first();
 
-        return $row === null ? null : self::publication(Rows::of($row));
+        return $row === null ? null : $this->publication(Rows::of($row));
     }
 
     public function savePublication(Publication $publication): void
@@ -45,7 +51,7 @@ readonly class DatabasePublicationRepository implements PublicationRepositoryInt
                 'description' => $publication->description,
                 'active' => $publication->active ? 1 : 0,
                 'valid_until' => $publication->validUntil,
-                'fixed_inputs' => json_encode((object) $publication->fixedInputs, \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR),
+                'fixed_inputs' => $this->content->json($publication->fixedInputs, [], "Veröffentlichung '{$publication->name}'"),
                 'url_inputs' => json_encode($publication->urlInputs, \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR),
                 'starts' => 0,
                 'created_at' => $now,
@@ -69,11 +75,11 @@ readonly class DatabasePublicationRepository implements PublicationRepositoryInt
     /**
      * @param array<string, mixed> $row
      */
-    private static function publication(array $row): Publication
+    private function publication(array $row): Publication
     {
         $fixed = [];
-        foreach (Rows::json($row, 'fixed_inputs') as $input => $value) {
-            if (is_string($input) && is_string($value)) {
+        foreach ($this->content->openJson($row, 'fixed_inputs', "Veröffentlichung '" . Rows::text($row, 'name') . "'") as $input => $value) {
+            if (is_string($value)) {
                 $fixed[$input] = $value;
             }
         }

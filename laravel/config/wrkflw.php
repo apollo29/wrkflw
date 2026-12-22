@@ -22,6 +22,9 @@ return [
         'locator' => null,
         // false: `php artisan migrate` lässt die Tabellen aus; dann `php artisan wrkflw:migrate`.
         'migrations' => true,
+        // true: Eingaben, Fehlertexte, Kommentare und Verlauf mit dem APP_KEY verschlüsseln. Vor dem
+        // Einschalten und vor jedem Wechsel des APP_KEY docs/betrieb.md lesen.
+        'encrypt' => env('WF_ENCRYPT', false),
     ],
 
     // REST-API für die Oberfläche. Rechte: Gates der App, siehe docs/laravel.md.

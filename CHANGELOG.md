@@ -7,6 +7,18 @@ HTTP-API ist eine neue Hauptversion (Q-10).
 
 Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 
+## [Unreleased]
+
+Wird 4.1.0. Alles Neue ist freiwillig; ohne Einschalten ändert sich nichts.
+
+### Neu
+
+- **Inhalte verschlüsselt ablegen (#103, ADR 22).** Mit dem freiwilligen Port `ContentCipherInterface` speichert die
+  Engine Kontext, Fehlertexte, Verlauf, Kommentare, Protokoll und feste Eingaben veröffentlichter Abläufe
+  verschlüsselt. In Laravel genügt `WF_ENCRYPT=true` (`storage.encrypt`); verwendet wird der `APP_KEY`. Alte
+  Durchläufe bleiben lesbar, eine Migration braucht es nicht. Vor dem Einschalten
+  [`docs/betrieb.md`](docs/betrieb.md) lesen, besonders zum Wechsel des Schlüssels.
+
 ## [4.0.1] – 2026-12-22
 
 ### Geändert

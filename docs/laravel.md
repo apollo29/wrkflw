@@ -485,7 +485,8 @@ Verbindung und Präfix je Mandant liefert eine eigene Klasse:
 ## Zugangsdaten der Datenquellen
 
 Sie sind mit dem `APP_KEY` verschlüsselt. Nach einem Wechsel den alten Schlüssel in `APP_PREVIOUS_KEYS`
-eintragen, `php artisan wrkflw:rotate-secrets` ausführen (je Mandant einmal) und ihn dann entfernen.
+eintragen, `php artisan wrkflw:rotate-secrets` ausführen (je Mandant einmal) und ihn dann entfernen. **Ausnahme:** Mit
+`storage.encrypt` muss er bleiben, siehe «Inhalte verschlüsseln».
 
 Eine Datenbank mit Zugangsdaten aus `WF_SECRET_KEY` behält ihren Weg:
 
@@ -495,6 +496,12 @@ $this->app->scoped(SecretStoreInterface::class, fn () => new SodiumSecretStore(c
 ```
 
 `SodiumSecretStore::fromEnvironment()` taugt hier nicht: Mit `config:cache` liest Laravel `.env` nicht mehr.
+
+## Inhalte verschlüsseln
+
+`WF_ENCRYPT=true` (`storage.encrypt`) speichert Eingaben, Fehlertexte, Kommentare und Verlauf mit dem `APP_KEY`
+verschlüsselt. Hat die App `config/wrkflw.php` vor 4.1 veröffentlicht, den Eintrag dort ergänzen. Was lesbar bleibt,
+was mit alten Durchläufen geschieht und was beim Wechsel des `APP_KEY` gilt: [Daten und Betrieb](betrieb.md).
 
 ## Personen löschen
 
