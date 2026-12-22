@@ -401,6 +401,7 @@ paths:
         `create: true` legt nur neu an. Mit `revision` aus der gelesenen Vorlage gilt die Anfrage nur,
         solange niemand sonst sie geändert oder gelöscht hat. Beides zusammen ergibt 422. Steht der
         gewünschte Inhalt schon genau so da, gilt die Anfrage als erfolgreich; Wiederholen ist gefahrlos.
+        Die ID hat höchstens 64 Zeichen.
       parameters: [{ $ref: '#/components/parameters/ResourceId' }]
       requestBody:
         content:
@@ -408,9 +409,9 @@ paths:
             schema:
               type: object
               properties:
-                name: { type: string }
+                name: { type: string, maxLength: 255 }
                 type: { $ref: '#/components/schemas/TemplateType' }
-                subject: { type: string }
+                subject: { type: string, maxLength: 1024 }
                 body: { type: string }
                 create: { type: boolean, default: false, description: Nur neu anlegen (seit 4.0) }
                 revision: { type: [string, 'null'], description: Erwarteter Stand (seit 4.0) }

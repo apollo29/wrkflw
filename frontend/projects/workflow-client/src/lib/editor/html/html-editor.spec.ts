@@ -216,6 +216,63 @@ describe('Beschriftung', () => {
   });
 });
 
+describe('Baustein «2 Spalten»', () => {
+  it('bleibt beim nächsten Öffnen zweispaltig, auch mit Tabelle und Button darin', async () => {
+    const cell = (html: string): string =>
+      `<td data-column="" style="width:50%;vertical-align:top;padding:0 8px;">${html}</td>`;
+    const { fixture, el } = setup();
+    fixture.componentInstance.html.set(
+      '<table data-columns="" role="presentation" width="100%" style="width:100%;border-collapse:collapse;"><tbody><tr>' +
+        cell('<p>Links</p><table><tbody><tr><td><p>Zelle</p></td></tr></tbody></table>') +
+        cell('<a data-email-button href="https://example.org">Los</a>') +
+        '</tr></tbody></table><p>Ende</p>',
+    );
+    await fixture.whenStable();
+    const { editor } = el.querySelector('.ProseMirror') as unknown as { editor: Editor };
+    editor.commands.insertContentAt(0, '<p>Neu</p>');
+
+    const saved = new DOMParser().parseFromString(fixture.componentInstance.html(), 'text/html');
+    const columns = saved.querySelector('body > table')!;
+    expect(columns.hasAttribute('data-columns')).toBe(true);
+    expect(columns.getAttribute('role')).toBe('presentation');
+    const cells = [...columns.querySelectorAll<HTMLElement>('td[data-column]')];
+    expect(cells).toHaveLength(2);
+    expect(cells[0]!.querySelector('p')!.textContent).toBe('Links');
+    expect(cells[1]!.querySelector('a[data-email-button]')!.textContent).toBe('Los');
+    expect(cells.map((c) => c.getAttribute('style')).join()).not.toContain('border');
+    // Die Tabelle in der Spalte bleibt eine gewöhnliche mit Rahmen.
+    const inner = cells[0]!.querySelector('table')!;
+    expect(inner.hasAttribute('data-columns')).toBe(false);
+    expect(inner.querySelector('td')!.getAttribute('style')).toContain('border:1px solid');
+    expect(saved.querySelectorAll('table')).toHaveLength(2);
+
+    // Nochmals öffnen und speichern ändert nichts mehr.
+    const first = fixture.componentInstance.html();
+    editor.commands.setContent(first);
+    editor.commands.insertContentAt(0, '<p>Neu</p>');
+    expect(fixture.componentInstance.html()).toBe(`<p>Neu</p>${first}`);
+  });
+
+  it('verliert keinen Inhalt, wenn der Baustein von Hand geändert wurde', async () => {
+    const { fixture, el } = setup();
+    fixture.componentInstance.html.set(
+      '<table data-columns=""><tbody><tr><td data-column=""><p>A</p></td><td data-column=""><p>B</p></td></tr>' +
+        '<tr><td data-column=""><p>C</p></td><td data-column=""><p>D</p></td></tr></tbody></table>',
+    );
+    await fixture.whenStable();
+    const { editor } = el.querySelector('.ProseMirror') as unknown as { editor: Editor };
+    editor.commands.insertContentAt(0, '<p>Neu</p>');
+    const saved = new DOMParser().parseFromString(fixture.componentInstance.html(), 'text/html');
+    expect(saved.querySelectorAll('table')).toHaveLength(1);
+    expect([...saved.querySelectorAll('td')].map((c) => c.textContent)).toEqual([
+      'A',
+      'B',
+      'C',
+      'D',
+    ]);
+  });
+});
+
 describe('WfHtmlEditor', () => {
   it('accepts only safe link and image targets', () => {
     expect(safeHref('https://example.org')).toBe('https://example.org');

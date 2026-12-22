@@ -155,6 +155,10 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 
 ### Behoben
 
+- **Vorlagen (#45):** Zu lange ID (über 64 Zeichen), Name (255) oder Betreff (1024) ergibt 422 mit
+  Meldung am Feld statt eines Datenbankfehlers. Bestehende Vorlagen bleiben lesbar.
+- **HTML-Editor, Baustein «2 Spalten» (#45):** Bleibt beim nächsten Öffnen zweispaltig, statt zur
+  gewöhnlichen Tabelle mit Rahmen zu werden.
 - **Editor (#45):** Beim Speichern gingen `role`, `dueDays` und `ui` einer Freigabe sowie
   `sensitive` und `options` an Feldern verloren. Ohne `sensitive` hätte die API den Wert danach
   ausgegeben. Ebenso verschwanden `until` an Timern, `ui` an Hintergrundschritten ohne `public`

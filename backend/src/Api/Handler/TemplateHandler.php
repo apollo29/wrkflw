@@ -22,7 +22,10 @@ use WorkflowEngine\Exception\NotFoundException;
  */
 final readonly class TemplateHandler
 {
-    private const string ID_PATTERN = '/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/';
+    /** Grenzen wie die Spalten von `wf_template`; bestehende Vorlagen bleiben lesbar. */
+    private const string ID_PATTERN = '/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/D';
+    private const int NAME_MAX = 255;
+    private const int SUBJECT_MAX = 1024;
 
     public function __construct(private ApiServices $s)
     {
@@ -52,15 +55,15 @@ final readonly class TemplateHandler
     {
         $id = $request->arg('id');
         if (preg_match(self::ID_PATTERN, $id) !== 1) {
-            throw RequestValidationException::field('id', 'Die ID besteht aus Buchstaben, Ziffern, _, . und - (höchstens 100 Zeichen).');
+            throw RequestValidationException::field('id', 'Die ID besteht aus Buchstaben, Ziffern, _, . und - (höchstens 64 Zeichen).');
         }
         $body = $request->body;
         $name = trim(ApiRequest::stringOf($body, 'name') ?? '');
         $template = new Template(
             $id,
-            $name !== '' ? $name : $id,
+            $name !== '' ? self::limited('name', $name, self::NAME_MAX) : $id,
             self::type(ApiRequest::stringOf($body, 'type') ?? TemplateType::Email->value),
-            ApiRequest::stringOf($body, 'subject') ?? '',
+            self::limited('subject', ApiRequest::stringOf($body, 'subject') ?? '', self::SUBJECT_MAX),
             ApiRequest::stringOf($body, 'body') ?? '',
         );
         $create = self::createOnly($body);
@@ -143,6 +146,13 @@ final readonly class TemplateHandler
                 $this->s->definitions->templateUsage($id),
             ),
         ]);
+    }
+
+    private static function limited(string $field, string $value, int $max): string
+    {
+        return mb_strlen($value, 'UTF-8') <= $max
+            ? $value
+            : throw RequestValidationException::field($field, "Höchstens {$max} Zeichen.");
     }
 
     private static function type(string $raw): TemplateType

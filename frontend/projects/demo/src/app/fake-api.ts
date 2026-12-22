@@ -791,7 +791,7 @@ function templates(db: Db, url: URL, req: HttpRequest<unknown>, path: string[]) 
         ? ok({ ...found, revision: revision(found) })
         : fail(404, 'not_found', 'Diese Vorlage gibt es nicht.');
     case 'POST': {
-      if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(id)) {
+      if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(id)) {
         return fail(422, 'validation_failed', 'Die Vorlage ist ungültig.', {
           fields: { id: ['Die ID besteht aus Buchstaben, Ziffern, _, . und -.'] },
         });

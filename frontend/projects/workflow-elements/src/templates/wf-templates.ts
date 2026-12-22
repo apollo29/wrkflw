@@ -651,6 +651,7 @@ export class WfTemplates extends WfElement {
             id="template-id"
             part="input"
             autocomplete="off"
+            maxlength="64"
             .value=${live(draft.id)}
             ?readonly=${!isNew || saving}
             placeholder=${this.t('templates.id.placeholder')}
@@ -737,6 +738,7 @@ export class WfTemplates extends WfElement {
         id=${`template-${key}`}
         part="input"
         autocomplete="off"
+        maxlength=${key === 'name' ? 255 : 1024}
         .value=${live(value)}
         @input=${(e: Event) => this.#patch({ [key]: (e.target as HTMLInputElement).value })}
       />
