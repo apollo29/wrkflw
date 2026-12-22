@@ -576,7 +576,6 @@ final class WrkflwServiceProvider extends ServiceProvider
 
         return $definitions instanceof DefinitionDeleteInterface ? new WorkflowRemover(
             $definitions,
-            $app->make(InstanceQueryInterface::class),
             $app->make(AdminTriggerRepositoryInterface::class),
             $app->make(PublicationRepositoryInterface::class),
         ) : null;

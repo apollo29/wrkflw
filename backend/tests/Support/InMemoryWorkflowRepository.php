@@ -141,12 +141,11 @@ final class InMemoryWorkflowRepository implements
     public function deleteDefinition(string $id, string $revision): ?DefinitionDeleteBlock
     {
         $versions = $this->visible($id);
-        $open = array_filter($this->instances, static fn (WorkflowInstance $i): bool => $i->definitionId === $id && (!$i->status->isFinished() || $i->status === InstanceStatus::Failed));
         $block = match (true) {
             $versions === [] => DefinitionDeleteBlock::NotFound,
             $this->revision($id) !== $revision => DefinitionDeleteBlock::Stale,
             $this->active($id) !== null => DefinitionDeleteBlock::Active,
-            $open !== [] => DefinitionDeleteBlock::OpenInstances,
+            array_sum($this->openInstances($id)) > 0 => DefinitionDeleteBlock::OpenInstances,
             $this->definitionUsage($id) !== [] => DefinitionDeleteBlock::Used,
             default => null,
         };
@@ -155,6 +154,16 @@ final class InMemoryWorkflowRepository implements
         }
 
         return $block;
+    }
+
+    public function openInstances(string $id): array
+    {
+        $open = array_filter($this->instances, static fn (WorkflowInstance $i): bool => $i->definitionId === $id && !$i->isErased());
+
+        return [
+            'running' => count(array_filter($open, static fn (WorkflowInstance $i): bool => !$i->status->isFinished())),
+            'failed' => count(array_filter($open, static fn (WorkflowInstance $i): bool => $i->status === InstanceStatus::Failed)),
+        ];
     }
 
     /** Vereinfacht: nur die neueste Version der anderen Abläufe. */

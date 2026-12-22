@@ -44,7 +44,7 @@ final class WorkflowRemoverTest extends TestCase
         $publications = new InMemoryPublicationRepository();
         $publications->savePublication(new Publication('anmeldung', 'antrag', '', '', false, null, [], []));
 
-        $refusal = (new WorkflowRemover($this->h->repo, $this->h->repo, $triggers, $publications))->delete('antrag', $this->revision);
+        $refusal = (new WorkflowRemover($this->h->repo, $triggers, $publications))->delete('antrag', $this->revision);
 
         self::assertSame(DefinitionDeleteBlock::Used, $refusal?->reason);
         self::assertSame('Der Workflow wird noch verwendet: Trigger t1, Veröffentlichung anmeldung.', $refusal->message());
@@ -57,7 +57,7 @@ final class WorkflowRemoverTest extends TestCase
     {
         $definition = ['id' => 'anderer'] + ApiDefinitions::antrag();
         $this->h->repo->save(DefinitionParser::fromArray($definition), DefinitionStatus::Active);
-        self::assertNull((new WorkflowRemover($this->h->repo, $this->h->repo))->delete('antrag', $this->revision));
+        self::assertNull((new WorkflowRemover($this->h->repo))->delete('antrag', $this->revision));
 
         $log = new ArrayLogger();
         $runner = new WorkflowRunner($this->h->engine, $this->h->repo, new InMemoryTriggerLock(), $this->h->clock, $log);

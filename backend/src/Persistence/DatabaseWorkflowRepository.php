@@ -595,7 +595,7 @@ readonly class DatabaseWorkflowRepository implements
             if ($this->startable($id) !== null) {
                 return DefinitionDeleteBlock::Active;
             }
-            if ($this->instances()->where('definition_id', $id)->whereIn('status', self::OPEN)->exists()) {
+            if (array_sum($this->openInstances($id)) > 0) {
                 return DefinitionDeleteBlock::OpenInstances;
             }
             if ($this->definitionUsage($id) !== []) {
@@ -620,10 +620,23 @@ readonly class DatabaseWorkflowRepository implements
         }, 3);
     }
 
+    public function openInstances(string $id): array
+    {
+        $failed = $this->open()->where('definition_id', $id)->where('status', 'failed')->count();
+
+        return ['running' => $this->open()->where('definition_id', $id)->count() - $failed, 'failed' => $failed];
+    }
+
+    /** Geleerte (ADR 23) zählen als beendet, auch fehlgeschlagene. */
+    private function open(): Builder
+    {
+        return $this->instances()->whereIn('status', self::OPEN)->whereNull('context->' . ContextKeys::ERASED);
+    }
+
     public function definitionUsage(string $id): array
     {
         $open = [];
-        foreach (Rows::all($this->instances()->whereIn('status', self::OPEN)->distinct()->get(['definition_id', 'definition_ver'])) as $row) {
+        foreach (Rows::all($this->open()->distinct()->get(['definition_id', 'definition_ver'])) as $row) {
             $open[Rows::str($row, 'definition_id')][Rows::int($row, 'definition_ver')] = true;
         }
         $usage = $newest = $governing = [];

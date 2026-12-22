@@ -226,7 +226,7 @@ final readonly class DefinitionHandler
         $repo = $this->s->definitions;
 
         return $this->s->remover ?? ($repo instanceof DefinitionDeleteInterface
-            ? new WorkflowRemover($repo, $this->s->instances, $this->s->dataSources?->triggers, $this->s->publications?->repo)
+            ? new WorkflowRemover($repo, $this->s->dataSources?->triggers, $this->s->publications?->repo)
             : null);
     }
 

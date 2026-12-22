@@ -6,9 +6,7 @@ namespace WorkflowEngine\Definition;
 
 use WorkflowEngine\Contracts\AdminTriggerRepositoryInterface;
 use WorkflowEngine\Contracts\DefinitionDeleteInterface;
-use WorkflowEngine\Contracts\InstanceQueryInterface;
 use WorkflowEngine\Contracts\PublicationRepositoryInterface;
-use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Publication\Publication;
 use WorkflowEngine\Rest\AdminTrigger;
 
@@ -22,7 +20,6 @@ final readonly class WorkflowRemover
 {
     public function __construct(
         private DefinitionDeleteInterface $definitions,
-        private InstanceQueryInterface $instances,
         private ?AdminTriggerRepositoryInterface $triggers = null,
         private ?PublicationRepositoryInterface $publications = null,
     ) {
@@ -51,12 +48,8 @@ final readonly class WorkflowRemover
      */
     private function refusal(string $id, DefinitionDeleteBlock $block, array $triggers = [], array $publications = []): DefinitionDeleteRefusal
     {
-        $counts = $this->instances->countByStatus($id);
-        $running = 0;
-        foreach (InstanceStatus::cases() as $status) {
-            $running += $status->isFinished() ? 0 : $counts[$status->value] ?? 0;
-        }
+        $open = $this->definitions->openInstances($id);
 
-        return new DefinitionDeleteRefusal($block, $running, $counts[InstanceStatus::Failed->value] ?? 0, $this->definitions->definitionUsage($id), $triggers, $publications);
+        return new DefinitionDeleteRefusal($block, $open['running'], $open['failed'], $this->definitions->definitionUsage($id), $triggers, $publications);
     }
 }

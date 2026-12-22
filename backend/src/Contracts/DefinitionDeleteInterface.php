@@ -37,4 +37,12 @@ interface DefinitionDeleteInterface
      * @return list<DefinitionUsage>
      */
     public function definitionUsage(string $id): array;
+
+    /**
+     * Durchläufe, die das Löschen verhindern: laufende samt wartenden, und fehlgeschlagene. Geleerte (ADR 23)
+     * zählen nicht, sie gelten als beendet.
+     *
+     * @return array{running: int, failed: int}
+     */
+    public function openInstances(string $id): array;
 }
