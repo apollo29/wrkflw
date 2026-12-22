@@ -206,6 +206,9 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   Bisher galt nur der veraltete Name aus `Contracts`; der neue wurde übergangen. Liefert die Datei ein Array, muss
   es genau `[ApiServices, Resolver]` sein, sonst antwortet jede Anfrage mit 500 `configuration`. Bisher galt bei
   einem ungültigen Resolver still `WF_API_KEY` oder `WF_API_OPEN`.
+- **`api/index.php`, Fehler in der Bootstrap-Datei (#46):** Gibt sie etwas aus oder scheitert sie, bleibt die
+  Antwort sauberes JSON mit dem richtigen Statuscode. Bisher kam nach einer Ausgabe 200 statt 500, und mit
+  `display_errors=1` standen Pfad und Aufrufliste in der Antwort. Der Grund steht nun nur im Log.
 - **Vorlagen (#45):** Zu lange ID (über 64 Zeichen), Name (255) oder Betreff (1024) ergibt 422 mit
   Meldung am Feld statt eines Datenbankfehlers. Bestehende Vorlagen bleiben lesbar.
 - **HTML-Editor, Baustein «2 Spalten» (#45):** Bleibt beim nächsten Öffnen zweispaltig, statt zur

@@ -43,7 +43,28 @@ if (!is_string($bootstrap) || !is_file($bootstrap)) {
     $fail('WF_API_BOOTSTRAP muss auf eine PHP-Datei zeigen, die ApiServices zurückgibt.');
 }
 
-$result = require $bootstrap;
+// Ausgaben der Bootstrap-Datei (eine Leerzeile vor `<?php`, Warnungen mit display_errors=1) gehören nicht in
+// die Antwort: Danach liessen sich weder Statuscode noch Kopfzeilen setzen.
+$level = ob_get_level();
+ob_start();
+$error = null;
+try {
+    $result = require $bootstrap;
+} catch (Throwable $e) {
+    $error = $e;
+}
+$output = '';
+while (ob_get_level() > $level) {
+    $output = ob_get_clean() . $output;
+}
+if ($output !== '') {
+    error_log('wrkflw: Die Bootstrap-Datei hat etwas ausgegeben; es fehlt in der Antwort.');
+}
+if ($error !== null) {
+    // Ohne Aufrufliste: Ihre Argumente können Zugangsdaten enthalten.
+    error_log(sprintf('wrkflw: %s in %s:%d: %s', $error::class, $error->getFile(), $error->getLine(), $error->getMessage()));
+    $fail('Die Bootstrap-Datei ist gescheitert. Der Grund steht im Log des Servers.');
+}
 $services = is_array($result) ? $result[0] ?? null : $result;
 if (!$services instanceof ApiServices) {
     $fail('Die Bootstrap-Datei hat kein ApiServices zurückgegeben.');
