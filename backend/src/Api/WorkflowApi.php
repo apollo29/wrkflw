@@ -34,10 +34,13 @@ final class WorkflowApi
      *                                                     den Schlüssel, z. B. «POST /instances/{id}/events», und den Zugriff;
      *                                                     `false` heisst 403. Er entscheidet dann allein, ausser in
      *                                                     Datenquellen und Veröffentlichungen
+     * @param (\Closure(\Throwable): void)|null $report bekommt jede Ausnahme, die zu 500 wird, etwa für
+     *                                                     das Log der Host-App; die Antwort nennt sie nicht
      */
     public function __construct(
         private readonly ApiServices $services,
         private readonly ?\Closure $guard = null,
+        private readonly ?\Closure $report = null,
     ) {
         $this->add(Routes::INSTANCE, '', new InstanceHandler($services), null);
         $this->add(Routes::DEFINITION, '', new DefinitionHandler($services), null);
@@ -102,7 +105,12 @@ final class WorkflowApi
         try {
             $result = $handler($request);
         } catch (\Throwable $e) {
-            return ApiError::fromThrowable($e);
+            $error = ApiError::fromThrowable($e);
+            if ($error->status === 500 && $this->report !== null) {
+                ($this->report)($e);
+            }
+
+            return $error;
         }
 
         return $result instanceof ApiResult ? $result : ApiError::fromThrowable(new \LogicException("Handler für '{$route}' lieferte kein ApiResult."));

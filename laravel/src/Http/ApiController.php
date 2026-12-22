@@ -1,0 +1,106 @@
+<?php
+
+declare(strict_types=1);
+
+namespace WorkflowEngine\Laravel\Http;
+
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Routing\Route;
+use WorkflowEngine\Api\ApiError;
+use WorkflowEngine\Api\ApiRequest;
+use WorkflowEngine\Api\WorkflowApi;
+use WorkflowEngine\Exception\NotFoundException;
+use WorkflowEngine\Instance\ContextKeys;
+use WorkflowEngine\Laravel\Access\WorkflowAccess;
+use WorkflowEngine\Laravel\Access\WorkflowStart;
+
+/**
+ * Übersetzt zwischen Laravel und der Anwendungsschicht der Engine (ADR 16) und fragt vorher die
+ * Regeln der Host-App (ADR 20).
+ *
+ * @internal
+ */
+final class ApiController
+{
+    public function __invoke(Request $request, WorkflowApi $api, WorkflowAccess $access): Response|JsonResponse
+    {
+        $route = $request->route();
+        $key = $route instanceof Route ? $route->getAction('wrkflw') : null;
+        if (!$route instanceof Route || !is_string($key)) {
+            throw new \LogicException('Dieser Controller läuft nur über ApiRoutes.');
+        }
+
+        $user = $request->user();
+        $user = $user instanceof Authenticatable ? $user : null;
+        $idempotencyKey = $request->header('Idempotency-Key');
+        $in = new ApiRequest(
+            $user === null ? null : $access->of($user),
+            self::args($route),
+            $request->query->all(),
+            // Aus dem rohen Inhalt: Laravel kürzt in `$request->input()` Texte und macht aus '' null.
+            $request->isJson() ? json_decode($request->getContent(), true) : [],
+            is_string($idempotencyKey) ? $idempotencyKey : null,
+        );
+        $out = $user === null ? ApiError::unauthorized() : self::denied($key, $in, $user, $access) ?? $api->handle($key, $in);
+
+        return ApiFormat::write($out);
+    }
+
+    /**
+     * Die Regel je Route. Was hier fehlt, ist Verwaltung, auch jede neue Route der Engine.
+     */
+    private static function denied(string $route, ApiRequest $in, Authenticatable $user, WorkflowAccess $access): ?ApiError
+    {
+        $id = $in->arg('id');
+
+        return match ($route) {
+            'POST /workflows/{def}/instances' => $access->mayStart($user, new WorkflowStart(
+                $in->arg('def'),
+                $in->string('subjectType'),
+                $in->string('subjectId'),
+                ContextKeys::stripInternal($in->object('context')),
+            )) ? null : ApiError::forbidden(),
+            // Ohne heikle Werte; die Verwaltung sieht den Durchlauf auch in Liste und Verlauf.
+            'GET /instances/{id}' => $in->access()->admin || $access->mayView($user, $id) ? null : self::unknown($id),
+            'GET /instances/{id}/current-step' => $access->mayView($user, $id) ? null : self::unknown($id),
+            'POST /instances/{id}/events',
+            'POST /instances/{id}/back' => match (true) {
+                $access->mayContinue($user, $id) => null,
+                $access->mayView($user, $id) => ApiError::forbidden(),
+                default => self::unknown($id),
+            },
+            // Nur Seitenvorlagen, dafür sorgt die Engine.
+            'GET /templates/{id}',
+            // Freigaben hängen an der Rolle, die prüft die Engine.
+            'GET /approvals',
+            'GET /approvals/{id}',
+            'POST /approvals/{id}/approve',
+            'POST /approvals/{id}/reject' => null,
+            default => $in->access()->admin ? null : ApiError::forbidden(),
+        };
+    }
+
+    /** Dieselbe Antwort wie bei einer unbekannten ID, damit niemand fremde Durchläufe findet. */
+    private static function unknown(string $id): ApiError
+    {
+        return ApiError::fromThrowable(NotFoundException::instance($id));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function args(Route $route): array
+    {
+        $args = [];
+        foreach ($route->parameters() as $name => $value) {
+            if (is_string($name) && str_starts_with($name, ApiRoutes::PARAMETER_PREFIX)) {
+                $args[substr($name, strlen(ApiRoutes::PARAMETER_PREFIX))] = $value;
+            }
+        }
+
+        return $args;
+    }
+}

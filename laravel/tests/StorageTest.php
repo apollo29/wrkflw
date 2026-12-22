@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Schema;
 use WorkflowEngine\Contracts\ApprovalListenerInterface;
 use WorkflowEngine\Laravel\Storage\StorageLocatorInterface;
 use WorkflowEngine\Laravel\Storage\StorageSwitch;
+use WorkflowEngine\Laravel\Storage\WorkflowStorage;
 use WorkflowEngine\Laravel\Tests\Support\RecordingAction;
 use WorkflowEngine\Laravel\Tests\Support\StorageListener;
 use WorkflowEngine\Laravel\Tests\Support\TenantLocator;
@@ -120,6 +121,18 @@ final class StorageTest extends TestCase
         }
 
         self::assertSame(['a_', 'b_'], StorageListener::$prefixes);
+    }
+
+    /** Ein fertiges Objekt der Host-App hat keine Bindung, aus der es neu entstünde. */
+    public function testAFinishedListenerSurvivesTheSwitch(): void
+    {
+        $listener = new StorageListener($this->service(WorkflowStorage::class));
+        $this->laravel()->instance(ApprovalListenerInterface::class, $listener);
+        $this->service(StorageSwitch::class)->using(null, 'b_', function () use ($listener): void {
+            self::assertSame($listener, $this->service(ApprovalListenerInterface::class));
+        });
+
+        self::assertSame($listener, $this->service(ApprovalListenerInterface::class));
     }
 
     public function testALocatorOfTheAppChoosesPerRequest(): void

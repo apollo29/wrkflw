@@ -95,7 +95,9 @@ teilnehmen und über Freigaben entscheiden.
   eines Entscheids sehen auch dann nur die Berechtigten (ADR 18).
 - Setzt der Host einen Guard, entscheidet er allein, wie bisher. Rollen zwischen «Person»
   und «Admin» bleiben so möglich. `ApiFactory::create()` nimmt neu auch einen Guard.
-- Die Engine prüft weiterhin nicht, wem ein Durchlauf gehört; das weiss nur der Host.
+- **Die Engine prüft weiterhin nicht, wem ein Durchlauf gehört; das weiss nur der Host.** Ohne diese Prüfung
+  kann jede angemeldete Person, die eine ID kennt, ein fremdes offenes Formular samt heiklen Werten lesen und
+  absenden, und jede kann jeden aktiven Ablauf starten. In Laravel übernimmt das die Integration (ADR 20).
 
 **Verworfen:** das Admin-Recht zusätzlich zum Guard verlangen. Hosts mit eigenen Rollen
 müssten sonst alle, die Abläufe pflegen, zu vollen Admins machen.

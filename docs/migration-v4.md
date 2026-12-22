@@ -45,8 +45,17 @@ ApiFactory::create($services, $resolver, static fn (string $route, Access $acces
     || in_array($route, [...Routes::WITHOUT_ADMIN, 'GET /workflows', 'GET /instances'], true));
 ```
 
-**Nicht abgedeckt, das prüft weiterhin der Host:** wem ein Durchlauf gehört. Mit
-eigenem Guard auch, welche Vorlagen offen sind (der Guard kennt nur die Route). Ein Beispiel steht in `backend/demo/host/index.php`.
+**Nicht abgedeckt, das prüft weiterhin der Host:**
+
+- **Wem ein Durchlauf gehört.** Sonst kann jede angemeldete Person, die eine ID kennt, ein fremdes offenes
+  Formular **samt heiklen Werten lesen und absenden**. Das betrifft `GET /instances/{id}`, `/current-step`,
+  `/events` und `/back`.
+- **Wer welchen Ablauf starten darf,** und für wen (`subjectType`, `subjectId`): Beides wählt der Browser.
+- **Mit eigenem Guard:** welche Vorlagen offen sind. Der Guard kennt nur die Route.
+
+Ein Beispiel steht in `backend/demo/host/index.php`. In Laravel übernimmt es die Integration
+([`docs/laravel.md`](laravel.md), «API und Rechte»). Wer gestartet hat, merkt sich die Engine neu
+(`WorkflowInstance::startedBy()`); über die API von selbst, im eigenen Code mit `start(…, startedBy: $actor)`.
 
 ### Slim-Hosts (`ApiFactory::create()` oder `::mount()`)
 
@@ -102,9 +111,9 @@ Nur relevant, wer diese Klassen direkt benutzt hat:
 
 ### Hosts ohne Slim (z. B. Laravel)
 
-Für Laravel 13 bringt das Paket Ablage, Migrationen, Hintergrundlauf und Mail fertig mit:
-[`docs/laravel.md`](laravel.md). **Achtung:** Es meldet sich selbst an und trägt Migrationen und Scheduler
-ein. Wer schon selbst verdrahtet hat, setzt vor dem nächsten `artisan migrate` dasselbe Präfix
+Für Laravel 13 bringt das Paket Ablage, Migrationen, Hintergrundlauf, Mail, API und Rechte fertig mit:
+[`docs/laravel.md`](laravel.md). **Achtung:** Es meldet sich selbst an und trägt Migrationen, Scheduler
+und Routen unter `/wrkflw/api` ein. Wer schon selbst verdrahtet hat, setzt vor dem nächsten `artisan migrate` dasselbe Präfix
 (`WF_TABLE_PREFIX`) oder schaltet die Anmeldung ab. Laravel 12 ist nicht mehr möglich.
 
 Die Engine lässt sich ohne `slim/*` und ohne PSR-7 installieren. Die Endpunkte bietet der
@@ -112,7 +121,8 @@ Host über eigene Routen an: je Eintrag aus `WorkflowApi::routes()` eine Route, 
 Anfrage in ein `ApiRequest` übersetzt und das Ergebnis als JSON schreibt. Zugriff,
 Admin-Bereiche, Guard, Prüfung der Eingaben und Fehlerformat erledigt `WorkflowApi`.
 
-Skizze für die REST-API in Laravel (fertige Routen folgen mit #46):
+Skizze für einen eigenen Adapter, hier mit den Mitteln von Laravel (dort besser die fertigen Routen nehmen). Wem
+ein Durchlauf gehört, prüft sie nicht:
 
 ```php
 use Illuminate\Http\Request;
