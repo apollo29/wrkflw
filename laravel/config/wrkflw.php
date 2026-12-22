@@ -33,6 +33,42 @@ return [
         'middleware' => ['web', 'auth'],
     ],
 
+    // Formulare ohne JavaScript, im Layout der App, und Dateien für Datei-Felder.
+    'forms' => [
+        // false: keine Routen, oder eigene Gruppe mit WorkflowEngine\Laravel\Http\FormRoutes::register().
+        'enabled' => true,
+        'prefix' => 'wrkflw/formular',
+        'middleware' => ['web', 'auth'],
+        // Blade-Ansicht der App, die {{ $form }} zeigt; null = keine Seiten ohne JavaScript.
+        'view' => null,
+        // Prüft und speichert Dateien, auch für <x-wrkflw::runner>: Klasse mit
+        // WorkflowEngine\Form\FormUploadInterface. null = Datei-Felder zeigen nur einen Hinweis.
+        'uploads' => null,
+        // Eigenes HTML des Formulars: Klasse mit WorkflowEngine\Form\FormTemplateInterface.
+        'template' => null,
+        // Zusätzlicher Filter für Seitenvorlagen, läuft vor dem des Pakets: Klasse mit
+        // WorkflowEngine\Form\HtmlSanitizerInterface.
+        'sanitizer' => null,
+    ],
+
+    // Eingereichte Dateien in einer Freigabe öffnen. Den Zugriff darauf prüft die App.
+    'files' => [
+        // Etwa '/dateien/{value}'; auch {approvalId}, {instanceId}, {step}, {field}. null = kein Link.
+        'url' => null,
+        // Weitere erlaubte Herkunft, etwa 'https://dateien.example.org'.
+        'origins' => [],
+    ],
+
+    // Adresse der Skripte, etwa auf einem CDN; null = public/vendor/wrkflw (`vendor:publish`).
+    'assets' => null,
+
+    // Eigene Texte der Oberfläche: 'runner.back' => 'Zurück'. Schlüssel: MESSAGES_ELEMENTS_DE im
+    // Paket workflow-elements und WorkflowEngine\Form\FormMessages.
+    'messages' => [],
+
+    // Sprache für Datum und Zeit; null = 'de-CH'.
+    'locale' => null,
+
     // Wer handelt: Klasse mit WorkflowEngine\Laravel\Access\ActorResolverInterface.
     // null = ID aus Morph-Name und Schlüssel des Benutzermodells (`user:7`), Name aus dem Attribut `name`.
     'actor' => null,

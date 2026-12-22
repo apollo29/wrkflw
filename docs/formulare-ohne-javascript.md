@@ -86,18 +86,23 @@ final class Uploads implements FormUploadInterface
 - Ohne `FormUploadInterface` steht am Feld nur ein Hinweis; ein Pflichtfeld lässt sich dann nicht
   ausfüllen.
 
+Für `<wf-runner>` nimmt `$forms->upload($id, $access, $step, $field, $file)` eine einzelne Datei an: Es prüft,
+dass der offene Schritt dieses Datei-Feld hat, und nimmt die Datei-Prüfung aus der Definition statt vom Browser.
+Den CSRF-Schutz dieser Route stellt die Host-App.
+
 ## Seitenvorlagen
 
 Hat ein Schritt eine Vorlage (`ui.template`), escapt der Renderer die Werte und gibt das HTML an
 `HtmlSanitizerInterface`. Ohne ihn wirft er eine Ausnahme. Beispiel mit
-`symfony/html-sanitizer` (Skizze, nicht Teil der Tests dieses Repos):
+`symfony/html-sanitizer`; das Laravel-Paket bringt diesen Filter fertig mit ([Laravel](laravel.md#oberfläche)):
 
 ```php
 final class PageSanitizer implements HtmlSanitizerInterface
 {
     public function sanitize(string $html): string
     {
-        $config = (new HtmlSanitizerConfig())->allowRelativeLinks()->allowRelativeMedias();
+        // Ohne -1 schneidet Symfony nach 20 000 Zeichen still ab.
+        $config = (new HtmlSanitizerConfig())->allowRelativeLinks()->allowRelativeMedias()->withMaxInputLength(-1);
         foreach (self::ALLOWED_ELEMENTS as $element) {
             $config = $config->allowElement($element, self::ALLOWED_ATTRIBUTES);
         }

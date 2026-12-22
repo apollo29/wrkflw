@@ -24,4 +24,19 @@ final class ConfigurationException extends WorkflowException
     {
         return new self("config/wrkflw.php: '{$key}' nennt {$class}; die Klasse muss {$interface} erfüllen.");
     }
+
+    public static function apiDisabled(): self
+    {
+        return new self("config/wrkflw.php: 'api.enabled' ist false. Die Komponente braucht dann das Attribut api-base mit der Adresse der eigenen Gruppe.");
+    }
+
+    public static function assetsOutdated(): self
+    {
+        return new self('Die Skripte in public/vendor/wrkflw fehlen oder sind veraltet: php artisan vendor:publish --tag=wrkflw-assets --force');
+    }
+
+    public static function sanitizerNeeded(): self
+    {
+        return new self('Ein Formular ohne JavaScript zeigt eine Seitenvorlage; ihr HTML filtert symfony/html-sanitizer: composer require symfony/html-sanitizer');
+    }
 }

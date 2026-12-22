@@ -95,6 +95,20 @@ darum `TransactionAwareEngine`:
 **Verworfen:** Policies für `WorkflowInstance`. Sie hängen an einer Klasse der Engine, und Verwaltung und
 Start haben keinen Durchlauf. Ein Gate darf weiterhin auf eine Policy-Methode zeigen.
 
+### Oberfläche
+
+- Blade-Komponenten schreiben die Web Components aus ADR 19, je Element eine, und sonst nichts. Ein einziges Skript
+  (`wf-laravel.js`) lädt die Bundles, deren Elemente dastehen, und liest CSRF-Token und Adressen aus einem
+  `<meta>`. So gibt es kein Inline-Skript, keine Import-Map und nach einer Turbo-Navigation keine alten Werte.
+- **Die fertigen Bundles liegen im Repository** (`laravel/resources/dist`): Ein Laravel-Host hat oft kein Node, und
+  Composer liefert nur, was eingecheckt ist. `npm run build:laravel` schreibt sie, der Frontend-Job vergleicht sie mit dem
+  Quellstand. Preis: rund 1 MB je Änderung am Frontend in der Git-Geschichte, ohne Source-Maps.
+- Alle Dateien tragen ihre Fassung in der Adresse. Ein Zwischenspeicher mischt so keine alten und neuen.
+- Formulare ohne JavaScript und der Upload des Runners nutzen `StepForms` und dieselben Gates wie die API.
+- Seitenvorlagen filtert das Paket immer selbst, mit den Listen aus `HtmlSanitizerInterface`. Ein Filter der App läuft
+  davor: Ein Fehler darin öffnet nichts. `symfony/html-sanitizer` steht unter `suggest`; fehlt es, scheitert der
+  Schritt laut, statt ungefiltertes HTML zu zeigen.
+
 ### Zugangsdaten
 
 `LaravelSecretStore` verschlüsselt mit dem `APP_KEY` und liest mit `APP_PREVIOUS_KEYS` auch ältere Texte.

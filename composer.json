@@ -26,6 +26,7 @@
     },
     "suggest": {
         "laravel/framework": "Laravel-Integration (WorkflowEngine\\Laravel), meldet sich ab Laravel 13 selbst an",
+        "symfony/html-sanitizer": "Seitenvorlagen in Formularen ohne JavaScript (Laravel-Integration, ^7.4 oder ^8.0)",
         "slim/slim": "REST-API über den Slim-Adapter (WorkflowEngine\\Http\\ApiFactory), zusammen mit slim/psr7",
         "slim/psr7": "PSR-7-Implementierung für den Slim-Adapter"
     },

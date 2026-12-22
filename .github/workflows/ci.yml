@@ -345,6 +345,11 @@ jobs:
       - name: Install
         run: npm ci
 
+      # #46: Laravel-Apps bekommen die Bundles aus dem Repository, nicht aus npm.
+      - name: Bundles im Laravel-Paket aktuell
+        if: needs.scope.outputs.frontend == 'true'
+        run: npm run check:laravel
+
       # Build und Vitest nur, wenn das Frontend betroffen ist (nicht bei reinen Backend-PRs).
       - name: Build Library
         if: needs.scope.outputs.frontend == 'true'

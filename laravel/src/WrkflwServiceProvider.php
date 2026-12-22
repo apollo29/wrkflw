@@ -64,6 +64,11 @@ use WorkflowEngine\Engine\PlaceholderRenderer;
 use WorkflowEngine\Engine\SymfonyExpressionEvaluator;
 use WorkflowEngine\Engine\WorkflowEngine;
 use WorkflowEngine\Engine\WorkflowRunner;
+use WorkflowEngine\Form\FormMessages;
+use WorkflowEngine\Form\FormTemplateInterface;
+use WorkflowEngine\Form\FormUploadInterface;
+use WorkflowEngine\Form\HtmlSanitizerInterface;
+use WorkflowEngine\Form\StepForms;
 use WorkflowEngine\Laravel\Access\ActorResolverInterface;
 use WorkflowEngine\Laravel\Access\StarterRule;
 use WorkflowEngine\Laravel\Access\UserActor;
@@ -76,8 +81,12 @@ use WorkflowEngine\Laravel\Console\RunCommand;
 use WorkflowEngine\Laravel\Engine\OpenTransactions;
 use WorkflowEngine\Laravel\Engine\TransactionAwareEngine;
 use WorkflowEngine\Laravel\Exception\ConfigurationException;
+use WorkflowEngine\Laravel\Form\CheckedUploads;
+use WorkflowEngine\Laravel\Form\PageSanitizer;
+use WorkflowEngine\Laravel\Form\SessionCsrf;
 use WorkflowEngine\Laravel\Http\ApiFormat;
 use WorkflowEngine\Laravel\Http\ApiRoutes;
+use WorkflowEngine\Laravel\Http\FormRoutes;
 use WorkflowEngine\Laravel\Mail\MailQueue;
 use WorkflowEngine\Laravel\Mail\QueuedMailer;
 use WorkflowEngine\Laravel\Security\LaravelSecretStore;
@@ -89,6 +98,7 @@ use WorkflowEngine\Laravel\Support\LaravelClock;
 use WorkflowEngine\Laravel\Support\LaravelRequestOrigin;
 use WorkflowEngine\Laravel\Support\Reportable;
 use WorkflowEngine\Laravel\Support\Settings;
+use WorkflowEngine\Laravel\View\Frontend;
 use WorkflowEngine\Model\DataCatalog;
 use WorkflowEngine\Model\DataGateway;
 use WorkflowEngine\Model\DataModelRegistry;
@@ -174,11 +184,22 @@ final class WrkflwServiceProvider extends ServiceProvider
                 'middleware' => $settings->strings('api.middleware', ['web', 'auth']),
             ], static fn () => ApiRoutes::register($router));
         }
+        if ($settings->bool('forms.enabled', true) && !($this->app instanceof CachesRoutes && $this->app->routesAreCached())) {
+            $router = $this->app->make(Router::class);
+            $router->group([
+                'prefix' => $settings->text('forms.prefix') ?? 'wrkflw/formular',
+                'middleware' => $settings->strings('forms.middleware', ['web', 'auth']),
+            ], static fn () => FormRoutes::register($router));
+        }
+        // Blade-Komponenten: <x-wrkflw::runner>
+        $this->loadViewsFrom(self::path('resources/views'), 'wrkflw');
         if (!$this->app->runningInConsole()) {
             return;
         }
 
         $this->publishes([self::path('config/wrkflw.php') => $this->app->configPath('wrkflw.php')], 'wrkflw-config');
+        // Unter `laravel-assets` holt eine übliche Laravel-App sie nach jedem `composer update` neu.
+        $this->publishes([self::path('resources/dist') => $this->app->publicPath(Frontend::ASSETS)], ['wrkflw-assets', 'laravel-assets']);
         $this->commands([RunCommand::class, MigrateCommand::class, RotateSecretsCommand::class, ForgetCommand::class]);
         $this->callAfterResolving(Schedule::class, self::schedule(...));
     }
@@ -469,6 +490,15 @@ final class WrkflwServiceProvider extends ServiceProvider
             ),
             DataCatalog::class => static fn (Application $app): DataCatalog => new DataCatalog($app->make(DataModelRegistry::class)),
             WorkflowApi::class => self::workflowApi(...),
+
+            // ------------------------------------------------------------ Oberfläche
+            Frontend::class => static fn (Application $app): Frontend => new Frontend(
+                $app,
+                $app->make(Settings::class),
+                $app->make(FormMessages::class),
+            ),
+            FormMessages::class => static fn (Application $app): FormMessages => new FormMessages($app->make(Settings::class)->named('messages')),
+            StepForms::class => self::stepForms(...),
         ];
     }
 
@@ -506,6 +536,28 @@ final class WrkflwServiceProvider extends ServiceProvider
                 rtrim($url, '/') . '/',
             ),
         ), report: static fn (\Throwable $e) => $app->make(ExceptionHandler::class)->report(Reportable::of($e)));
+    }
+
+    private static function stepForms(Application $app): StepForms
+    {
+        $settings = $app->make(Settings::class);
+        $messages = $app->make(FormMessages::class);
+        $template = $settings->text('forms.template');
+        $sanitizer = $settings->text('forms.sanitizer');
+        $uploads = $settings->text('forms.uploads');
+
+        return new StepForms(
+            $app->make(WorkflowApi::class),
+            new SessionCsrf($app),
+            $messages,
+            $template === null ? null : self::make($app, 'forms.template', $template, FormTemplateInterface::class),
+            new PageSanitizer($sanitizer === null ? null : self::make($app, 'forms.sanitizer', $sanitizer, HtmlSanitizerInterface::class)),
+            $uploads === null ? null : new CheckedUploads(
+                self::make($app, 'forms.uploads', $uploads, FormUploadInterface::class),
+                $messages,
+                $app->make(ExceptionHandler::class),
+            ),
+        );
     }
 
     private static function openTransactions(Application $app): OpenTransactions
