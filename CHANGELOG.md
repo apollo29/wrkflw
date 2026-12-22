@@ -85,6 +85,10 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   (eingereichte Angaben, frühere Entscheide, Entscheid mit Rückfrage und Kommentar). Wer
   entscheiden darf und was verborgen bleibt, bestimmt der Server. Ereignis `wf-approval-decided`;
   Adressen eingereichter Dateien liefert die Host-App mit `fileUrl`.
+- **Editor ohne Angular (#45, ADR 19):** `<wf-editor>` mit eigenem Einstieg `wf-editor.js`: Ablauf,
+  Schritte aller Arten, Felder, Übergänge, JSON-Ansicht und Schreibschutz für ältere Versionen.
+  Neu gegenüber dem Angular-Editor: Freigaben anlegen (Rolle, Frist), heikle Felder markieren,
+  Beschriftungen (`options`) ansehen. Eine vergebene ID überschreibt er nicht.
 - **Übersicht und Vorlagen (#45):** `<wf-overview>` (Suche, Status, ältere Versionen ansehen und
   entfernen) und `<wf-templates>` (Vorlagen mit HTML-Editor, Vorschau und Verwendung). Letzteres hat
   einen eigenen Einstieg `wf-templates.js`, weil der Editor gross ist. Beide laufen unter strenger

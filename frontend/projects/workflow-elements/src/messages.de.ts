@@ -1,7 +1,7 @@
 import { MESSAGES_ACTIONS_DE } from '../../workflow-client/src/lib/i18n/messages.actions.de';
 import { MESSAGES_OVERVIEW_DE } from '../../workflow-client/src/lib/i18n/messages.overview.de';
 import { MESSAGES_RUNNER_DE } from '../../workflow-client/src/lib/i18n/messages.runner.de';
-import type { MESSAGES_TEMPLATES } from './templates/messages.de';
+import type { MESSAGES_EDITOR } from './editor/messages.de';
 
 /** Deutscher Nachrichtenkatalog der Web Components; ersetzbar über `messages`. */
 export const MESSAGES_ELEMENTS_DE = {
@@ -62,6 +62,6 @@ export const MESSAGES_ELEMENTS_DE = {
 } as const;
 
 export type WfElementMessages = Record<
-  keyof typeof MESSAGES_ELEMENTS_DE | keyof typeof MESSAGES_TEMPLATES,
+  keyof typeof MESSAGES_ELEMENTS_DE | keyof typeof MESSAGES_EDITOR,
   string
 >;

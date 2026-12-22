@@ -1,0 +1,219 @@
+import { html, nothing, svg, type TemplateResult } from 'lit';
+import { live } from 'lit/directives/live.js';
+import type { EditorStore, Translate } from './store';
+
+export type Html = TemplateResult | typeof nothing;
+
+export interface Option {
+  readonly value: string;
+  readonly label: string;
+}
+
+interface Control {
+  /** Eindeutig im Element; zugleich die Marke für Tests. */
+  readonly id: string;
+  readonly label: string;
+  readonly hint?: string | null | undefined;
+  readonly error?: string | null | undefined;
+  /** Über die ganze Breite. */
+  readonly wide?: boolean;
+}
+
+interface TextControl extends Control {
+  readonly value: string;
+  readonly set: (value: string) => void;
+  readonly mono?: boolean;
+  readonly type?: 'number';
+  readonly min?: number;
+  readonly max?: number;
+  readonly placeholder?: string;
+  readonly list?: string;
+}
+
+interface SelectControl extends Control {
+  readonly value: string;
+  readonly options: readonly Option[];
+  readonly set: (value: string) => void;
+  /** Text der leeren Auswahl; ohne ihn gibt es keine. */
+  readonly none?: string;
+  readonly disabled?: boolean;
+  readonly after?: Html;
+}
+
+/** Bedienelemente des Editors, alle mit sichtbarer Beschriftung. */
+export class Form {
+  constructor(
+    readonly store: EditorStore,
+    readonly t: Translate,
+  ) {}
+
+  get readOnly(): boolean {
+    return this.store.readOnly;
+  }
+
+  text(c: TextControl): TemplateResult {
+    return this.#field(
+      c,
+      html`<input
+        id=${c.id}
+        part="input"
+        class=${c.mono ? 'mono' : nothing}
+        type=${c.type ?? 'text'}
+        min=${c.min ?? nothing}
+        max=${c.max ?? nothing}
+        list=${c.list ?? nothing}
+        placeholder=${c.placeholder ?? nothing}
+        autocomplete="off"
+        ?readonly=${this.readOnly}
+        aria-invalid=${c.error ? 'true' : nothing}
+        aria-describedby=${describedBy(c)}
+        .value=${live(c.value)}
+        @input=${(e: Event) => c.set((e.target as HTMLInputElement).value)}
+      />`,
+    );
+  }
+
+  area(c: TextControl): TemplateResult {
+    return this.#field(
+      c,
+      html`<textarea
+        id=${c.id}
+        part="input"
+        class=${c.mono ? 'mono' : nothing}
+        ?readonly=${this.readOnly}
+        aria-describedby=${describedBy(c)}
+        .value=${live(c.value)}
+        @input=${(e: Event) => c.set((e.target as HTMLTextAreaElement).value)}
+      ></textarea>`,
+    );
+  }
+
+  /** Ein gespeicherter Wert, den die Liste nicht kennt, bleibt als Auswahl stehen. */
+  select(c: SelectControl): TemplateResult {
+    const known = c.value === '' || c.options.some((o) => o.value === c.value);
+    return this.#field(
+      c,
+      html`<select
+          id=${c.id}
+          part="input"
+          data-value=${c.value}
+          ?disabled=${this.readOnly || c.disabled}
+          aria-invalid=${c.error ? 'true' : nothing}
+          aria-describedby=${describedBy(c)}
+          @change=${(e: Event) => c.set((e.target as HTMLSelectElement).value)}
+        >
+          ${c.none === undefined ? nothing : html`<option value="">${c.none}</option>`}
+          ${c.options.map((o) => html`<option value=${o.value}>${o.label}</option>`)}
+          ${known ? nothing : html`<option value=${c.value}>${c.value}</option>`}
+        </select>
+        ${c.after ?? nothing}`,
+    );
+  }
+
+  check(c: Control & { checked: boolean; set: (on: boolean) => void }): TemplateResult {
+    return html`<div class="field ${c.wide ? 'wide' : ''}" part="field">
+      <label class="check">
+        <input
+          id=${c.id}
+          type="checkbox"
+          part="checkbox"
+          ?disabled=${this.readOnly}
+          aria-describedby=${describedBy(c)}
+          .checked=${live(c.checked)}
+          @change=${(e: Event) => c.set((e.target as HTMLInputElement).checked)}
+        />
+        ${c.label}
+      </label>
+      ${this.#below(c)}
+    </div>`;
+  }
+
+  hint(text: string): TemplateResult {
+    return html`<p class="hint wide" part="hint">${text}</p>`;
+  }
+
+  /** Knopf, der etwas anlegt; schreibgeschützt gibt es ihn nicht. */
+  add(id: string, label: string, click: () => void): Html {
+    return this.readOnly
+      ? nothing
+      : html`<button type="button" class="add" part="button" id=${id} @click=${click}>
+          ${label}
+        </button>`;
+  }
+
+  /** Knopf mit ×; `label` nennt, was er entfernt. */
+  remove(label: string, click: () => void): Html {
+    return this.readOnly
+      ? nothing
+      : html`<button
+          type="button"
+          class="remove"
+          part="button button-remove"
+          aria-label=${label}
+          title=${label}
+          @click=${click}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">${svg`<path d="M4 4l8 8M12 4l-8 8" />`}</svg>
+        </button>`;
+  }
+
+  #field(c: Control, control: TemplateResult): TemplateResult {
+    return html`<div class="field ${c.wide ? 'wide' : ''}" part="field">
+      <label class="field-label" part="field-label" for=${c.id}>${c.label}</label>
+      ${control} ${this.#below(c)}
+    </div>`;
+  }
+
+  #below(c: Control): TemplateResult {
+    return html`${
+      c.error
+        ? html`<span id="${c.id}-error" class="error" part="error">${c.error}</span>`
+        : nothing
+    }
+    ${c.hint ? html`<span id="${c.id}-hint" class="hint" part="hint">${c.hint}</span>` : nothing}`;
+  }
+}
+
+function describedBy(c: Control): string | typeof nothing {
+  return (
+    [c.error ? `${c.id}-error` : '', c.hint ? `${c.id}-hint` : ''].filter((x) => x).join(' ') ||
+    nothing
+  );
+}
+
+/**
+ * Lit setzt die Auswahl vor ihren Einträgen; ändern sich beide zusammen, etwa beim Umbenennen,
+ * ginge sie verloren. Deshalb nach jedem Zeichnen.
+ */
+export function syncSelects(root: ParentNode): void {
+  for (const select of root.querySelectorAll<HTMLSelectElement>('select[data-value]')) {
+    const value = select.dataset['value']!;
+    if (select.value !== value) {
+      select.value = value;
+    }
+  }
+}
+
+/** Ein Wert aus `config` als Text; Zahlen und Ja/Nein erscheinen, wie sie dastehen. */
+export function asText(value: unknown): string {
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+    ? String(value)
+    : '';
+}
+
+export function asRecord(value: unknown): Readonly<Record<string, unknown>> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+export const asList = (value: unknown): readonly string[] =>
+  Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
+
+export const token = (name: string): string => `{{${name}}}`;
+
+export const named = (items: readonly { readonly name: string; readonly label: string }[]) =>
+  items.map((i): Option => ({ value: i.name, label: `${i.label} (${i.name})` }));
+
+export const byId = (items: readonly { readonly id: string; readonly name: string }[]) =>
+  items.map((i): Option => ({ value: i.id, label: `${i.name} (${i.id})` }));

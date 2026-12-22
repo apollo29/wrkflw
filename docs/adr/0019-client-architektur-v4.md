@@ -62,6 +62,10 @@ Bis Teil 5 laufen die Angular-Komponenten unverändert; die Demo bleibt nach jed
   eine Datei für sich und bringt Lit selbst mit; das kostet wenig, und ein Host liefert keine
   Teildateien mit wechselnden Namen aus. Die Einstellungen liegen deshalb auf der Seite
   (`Symbol.for`), nicht im Modul: Ein Aufruf gilt für alle Einstiege.
+- `<wf-editor>` ist der dritte Einstieg, `wf-editor.js` (rund 140 KB, 45 KB gezippt). Den
+  HTML-Editor holt er erst für ein HTML-Feld aus `wf-templates.js` daneben, als einzige Datei, die
+  ein Einstieg nachlädt. Verworfen: TipTap ein zweites Mal einzupacken. Fehlt die Datei, bleibt der
+  Quelltext bearbeitbar.
 - Engine, Elemente und Angular-Client tragen dieselbe Hauptversion.
 
 ### Einbinden
@@ -134,7 +138,7 @@ und Entscheid. Bedeutung und Regeln: [`docs/schritt-ui.md`](../schritt-ui.md).
 - **Geprüft:** Ein Test in PHP hält die Antworten der Anwendungsschicht dagegen, ein Test im Client
   prüft, dass der Editor jede Angabe erhält.
 - **Der Editor verliert nichts:** Angaben, die er nicht kennt, reicht er auf jeder Ebene unverändert
-  durch; ein Rundlauf-Test hält das fest. `<wf-editor>` (Teil 4) übernimmt Regel und Test.
+  durch; ein Rundlauf-Test hält das fest. `<wf-editor>` übernimmt Regel und Test.
   Bewusst weggelassen werden nur überholte 2.x-Schlüssel und Angaben, die zur Art des Schritts
   nicht passen. Die Engine selbst behält Unbekanntes bisher nur in `ui` und `config`.
 - **Die Engine lehnt nichts deswegen ab:** `ui` bleibt offen (F-50). Das Schema beim Speichern

@@ -1,0 +1,538 @@
+import './index';
+import type { DefinitionStatus, JsonObject } from '../../../workflow-client/src/lib/api/models';
+import { WfApiError, type WfElementsApi } from '../api';
+import type { WfElementsConfig } from '../config';
+import type { WfDefinitionEventDetail, WfEditor } from './wf-editor';
+
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.setAttribute('open', '');
+};
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+  if (this.open) {
+    this.removeAttribute('open');
+    this.dispatchEvent(new Event('close'));
+  }
+};
+
+/** Jede Schritt-Art, dazu auf jeder Ebene etwas, das der Editor nicht kennt. */
+const ALLES: JsonObject = {
+  id: 'alles',
+  name: 'Alles <b>drin</b>',
+  startStep: 'formular',
+  'x-host': { farbe: 'blau' },
+  inputs: [{ name: 'antrag_id', label: 'Antrag', required: true, beispiel: '7', 'x-art': 'zahl' }],
+  steps: {
+    formular: {
+      type: 'interactive',
+      'x-notiz': [1, null],
+      ui: {
+        title: 'Formular',
+        description: 'Text',
+        layout: { spalten: 2 },
+        fields: [
+          { name: 'iban', label: 'IBAN', type: 'text', sensitive: true, required: true },
+          { name: 'art', label: 'Art', type: 'select', options: ['Neu', 'Alt'] },
+          { name: 'stand', label: 'Stand', type: 'display', options: [{ value: 'a', label: 'A' }] },
+          { name: 'beleg', label: 'Beleg', type: 'file', handler: 'weg' },
+        ],
+      },
+      transitions: [
+        {
+          to: 'check',
+          event: 'ja',
+          when: "context['x'] == 'y'",
+          label: 'Ja',
+          skipRequired: true,
+          'x-stil': 'primaer',
+        },
+        { to: 'warten', event: 'nein', when: "len(context['x']) > 2" },
+      ],
+    },
+    check: {
+      type: 'automatic',
+      action: 'check_data',
+      config: { entity: 'alt', id: 7, field: 'status', as: 'c', fields: ['weg'], 'x-c': true },
+      transitions: [{ to: 'schreiben' }],
+    },
+    schreiben: {
+      type: 'automatic',
+      action: 'write_data',
+      config: {
+        entity: 'antraege',
+        id: '{{antrag_id}}',
+        values: {
+          status: { wert: 'ok', wenn: "context['x'] == 1", 'x-w': 1 },
+          weg: 5,
+        },
+      },
+      transitions: [{ to: 'aufruf' }],
+    },
+    aufruf: {
+      type: 'automatic',
+      action: 'api_call',
+      config: {
+        endpoint: 'post',
+        params: { id: 5, alt: 'x' },
+        query: { q: 1 },
+        payload: { betrag: { $literal: 5 }, liste: { items: [{ name: '{{iban}}' }] }, fremd: 'x' },
+      },
+      transitions: [{ to: 'kind' }],
+    },
+    kind: {
+      type: 'automatic',
+      action: 'start_workflow',
+      config: { workflowId: 'gibt-es-nicht', inputs: { x: '{{iban}}' }, waitForCompletion: true },
+      transitions: [{ to: 'mail' }],
+    },
+    mail: {
+      type: 'automatic',
+      action: 'send_email',
+      config: { to: 'a@example.org', subject: 'S', body: '<p>Hallo</p>', unbekannt: 3 },
+      transitions: [{ to: 'warten' }],
+    },
+    warten: { type: 'timer', until: "context['termin']", transitions: [{ to: 'freigabe' }] },
+    freigabe: {
+      type: 'approval',
+      role: 'leitung',
+      dueDays: 3,
+      ui: { title: 'Bitte prüfen', symbol: 'haken' },
+      transitions: [{ to: 'code' }],
+    },
+    code: {
+      type: 'interactive',
+      action: 'otp_request',
+      config: { entity: 'antraege', field: 'nummer', emailField: 'email', validMinutes: 10 },
+      ui: {
+        title: 'Code',
+        description: '',
+        fields: [{ name: 'otpIdentifier', label: 'Nummer', type: 'text', required: true }],
+      },
+      transitions: [{ to: 'pruefen', event: 'submit' }],
+    },
+    pruefen: {
+      type: 'interactive',
+      action: 'otp_verify',
+      config: { as: 'b', fields: ['status'], maxAttempts: 3 },
+      ui: {
+        title: 'Prüfen',
+        description: '',
+        fields: [{ name: 'code', label: 'Code', type: 'text', required: true }],
+      },
+      transitions: [],
+    },
+  },
+};
+
+function fakeApi() {
+  let version = 3;
+  const definition: JsonObject = structuredClone(ALLES) as JsonObject;
+  const loaded = (v: number) => ({
+    id: 'alles',
+    version: v,
+    status: 'active' as DefinitionStatus,
+    readOnly: v < 3,
+    updatedAt: '',
+    definition,
+  });
+  return {
+    definition: vi.fn((id: string) =>
+      id === 'alles'
+        ? Promise.resolve(loaded(3))
+        : Promise.reject(new WfApiError(404, 'not_found', 'Fehlt.')),
+    ),
+    definitionVersion: vi.fn((_: string, v: number) => Promise.resolve(loaded(v))),
+    saveDefinition: vi.fn<WfElementsApi['saveDefinition']>((id, { status }) =>
+      Promise.resolve({ id, version: ++version, status, validation: [] } as never),
+    ),
+    validateDefinition: vi.fn(() => Promise.resolve({ valid: true, errors: [] })),
+    definitions: vi.fn(() =>
+      Promise.resolve({
+        definitions: [
+          {
+            id: 'ziel',
+            name: 'Ziel',
+            structure: {
+              inputs: [
+                { name: 'antrag_id', label: 'Antrag', required: true },
+                { name: 'grund', label: 'Grund', required: true },
+              ],
+            },
+          },
+        ],
+      }),
+    ),
+    actions: vi.fn(() =>
+      Promise.resolve({
+        actions: [
+          {
+            key: 'send_email',
+            label: 'E-Mail senden',
+            fields: [
+              { name: 'to', label: 'An', type: 'text' },
+              { name: 'templateId', label: 'Vorlage', type: 'template-ref' },
+              { name: 'subject', label: 'Betreff', type: 'text' },
+              { name: 'body', label: 'Inhalt', type: 'html' },
+            ],
+          },
+          ...['check_data', 'write_data', 'api_call', 'start_workflow'].map((key) => ({
+            key,
+            label: key,
+            fields: [],
+          })),
+          ...['otp_request', 'otp_verify'].map((key) => ({ key, label: key, fields: [] })),
+        ],
+      }),
+    ),
+    dataModels: vi.fn(() =>
+      Promise.resolve({
+        models: [
+          {
+            name: 'antraege',
+            label: 'Anträge',
+            fields: ['status', 'nummer', 'email'].map((name) => ({
+              name,
+              label: name.toUpperCase(),
+              type: 'text',
+              writable: true,
+            })),
+          },
+        ],
+      }),
+    ),
+    uploadHandlers: vi.fn(() => Promise.resolve({ handlers: [{ key: 'pdf', label: 'PDF' }] })),
+    templates: vi.fn((type: string) =>
+      Promise.resolve({ templates: [{ id: `v-${type}`, name: type, type }] }),
+    ),
+    apiEndpoints: vi.fn(() =>
+      Promise.resolve({
+        endpoints: [
+          {
+            name: 'post',
+            label: 'Senden',
+            method: 'POST',
+            path: '/a/{id}',
+            connectionName: 'crm',
+            pathParams: ['id'],
+            responseFields: [],
+            requestSchema: JSON.stringify({
+              type: 'object',
+              required: ['betrag'],
+              properties: {
+                betrag: { type: 'number' },
+                liste: {
+                  type: 'array',
+                  items: { type: 'object', properties: { name: { type: 'string' } } },
+                },
+              },
+            }),
+          },
+        ],
+      }),
+    ),
+  };
+}
+
+const settle = (ms = 5): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+afterEach(() => document.body.replaceChildren());
+
+describe('<wf-editor>', () => {
+  let el: WfEditor;
+  let api: ReturnType<typeof fakeApi>;
+  let events: WfDefinitionEventDetail[];
+
+  const $ = <T extends Element = HTMLElement>(selector: string): T => {
+    const found = el.renderRoot.querySelector<T>(selector);
+    if (found === null) {
+      throw new Error(`Fehlt: ${selector}`);
+    }
+    return found;
+  };
+  const has = (selector: string): boolean => el.renderRoot.querySelector(selector) !== null;
+  const text = (): string =>
+    [...el.renderRoot.children]
+      .filter((e) => e.localName !== 'style')
+      .map((e) => e.textContent)
+      .join(' ')
+      .replace(/\s+/g, ' ');
+  const set = async (id: string, value: string): Promise<void> => {
+    const input = $<HTMLInputElement>(`[id="${id}"]`);
+    input.value = value;
+    input.dispatchEvent(new Event(input.localName === 'select' ? 'change' : 'input'));
+    await el.updateComplete;
+  };
+  const click = async (selector: string): Promise<void> => {
+    $(selector).click();
+    await settle();
+  };
+  const open = (step: string): Promise<void> => click(`[data-step="${step}"] .open`);
+  const saved = (): JsonObject => api.saveDefinition.mock.lastCall![1].definition;
+  const savedStep = async (name: string): Promise<Record<string, unknown>> => {
+    await set('definition-status', 'draft');
+    expect(await el.save()).toBe(true);
+    return (saved()['steps'] as Record<string, Record<string, unknown>>)[name]!;
+  };
+
+  async function mount(attributes: Record<string, string> = { 'definition-id': 'alles' }) {
+    el = document.createElement('wf-editor');
+    el.config = { api: api as unknown as WfElementsApi } satisfies WfElementsConfig;
+    Object.entries(attributes).forEach(([k, v]) => el.setAttribute(k, v));
+    document.body.append(el);
+    await settle();
+  }
+
+  beforeEach(() => {
+    localStorage.clear();
+    api = fakeApi();
+    events = [];
+  });
+
+  document.body.addEventListener('wf-definition-saved', (e) =>
+    events.push((e as CustomEvent<WfDefinitionEventDetail>).detail),
+  );
+
+  it('verliert nichts: jeden Schritt ansehen und ein Feld ändern, der Rest bleibt', async () => {
+    await mount({ 'definition-id': 'alles', 'overview-url': '/alle' });
+    expect(text()).toContain('Alles <b>drin</b>');
+    for (const step of Object.keys(ALLES['steps'] as object)) {
+      await open(step);
+      expect($('#step-name')).toHaveProperty('value', step);
+      // Ein fehlender Text erschiene als sein Schlüssel.
+      expect(text()).not.toMatch(
+        /\b(editor|nav|action|state|step|status|validation|runner)\.[a-z]/i,
+      );
+    }
+    expect(el.dirty).toBe(false);
+
+    await set('definition-name', 'Neu');
+    await set('definition-status', 'draft');
+    expect(await el.save()).toBe(true);
+    expect(saved()).toEqual({ ...ALLES, name: 'Neu' });
+    expect(el.dirty).toBe(false);
+    expect(events).toEqual([
+      { definitionId: 'alles', version: 4, status: 'draft', created: false },
+    ]);
+  });
+
+  it('zeigt auch Werte, die keine Liste (mehr) kennt', async () => {
+    await mount();
+    expect($('#field-1-type')).toHaveProperty('value', 'select');
+    expect($('#field-3-handler')).toHaveProperty('value', 'weg');
+    await open('check');
+    expect($('#entity')).toHaveProperty('value', 'alt');
+    expect($('#field')).toHaveProperty('value', 'status');
+    expect($('#fields-weg')).toHaveProperty('checked', true);
+    await open('kind');
+    expect($('#workflowId')).toHaveProperty('value', 'gibt-es-nicht');
+  });
+
+  it('Datenschreiben ändert nur die eine Spalte', async () => {
+    await mount();
+    await open('schreiben');
+    await set('write-status-value', 'neu');
+    await set('write-status-else', 'alt');
+    await click('#write-email');
+    const config = (await savedStep('schreiben'))['config'] as JsonObject;
+    expect(config['values']).toEqual({
+      status: { wert: 'neu', wenn: "context['x'] == 1", 'x-w': 1, sonst: 'alt' },
+      weg: 5,
+      email: '',
+    });
+  });
+
+  it('Freigabe: Rolle und Frist, Art bleibt fest', async () => {
+    await mount();
+    await open('freigabe');
+    expect($('#role')).toHaveProperty('value', 'leitung');
+    expect($('#step-kind')).toHaveProperty('disabled', true);
+    await set('role', 'vorstand');
+    await set('due-days', '');
+    const step = await savedStep('freigabe');
+    expect(step).toMatchObject({ type: 'approval', role: 'vorstand' });
+    expect(step).not.toHaveProperty('dueDays');
+    await click('.add-step[data-kind=approval]');
+    expect($('#role')).toHaveProperty('value', '');
+  });
+
+  it('heikles Feld und Beschriftungen samt Hinweis zur Position', async () => {
+    await mount();
+    expect($('#field-0-sensitive')).toHaveProperty('checked', true);
+    const notes = [...el.renderRoot.querySelectorAll('[data-options]')].map((n) => n.textContent);
+    expect(notes).toHaveLength(2);
+    expect(notes[0]).toContain('0 → Neu, 1 → Alt');
+    expect(notes[0]).toContain('Position');
+    expect(notes[1]).toContain('a → A');
+    expect(notes[1]).not.toContain('Position');
+    await click('#field-0-sensitive');
+    const { ui } = (await savedStep('formular')) as { ui: { fields: object[] } };
+    expect(ui.fields[0]).not.toHaveProperty('sensitive');
+  });
+
+  it('Timer mit Ausdruck: erst eine Wartezeit ersetzt ihn', async () => {
+    await mount();
+    await open('warten');
+    expect(text()).toContain("Wartet bis «context['termin']»");
+    await set('timer-amount', '2');
+    await set('timer-unit', '86400');
+    const step = await savedStep('warten');
+    expect(step).toMatchObject({ delaySeconds: 172800 });
+    expect(step).not.toHaveProperty('until');
+  });
+
+  it('Bedingung: Assistent und Ausdruck, der Wechsel verliert nichts', async () => {
+    await mount();
+    expect($('[data-transition] [data-expression]').textContent).toBe("context['x'] == 'y'");
+    expect($('#t1-raw')).toHaveProperty('value', "len(context['x']) > 2");
+    await set('t1-mode', 'assistant');
+    await set('t1-mode', 'raw');
+    expect($('#t1-raw')).toHaveProperty('value', "len(context['x']) > 2");
+    await set('t0-op', '!=');
+    const { transitions } = await savedStep('formular');
+    expect(transitions).toMatchObject([{ when: "context['x'] != 'y'", 'x-stil': 'primaer' }, {}]);
+  });
+
+  it('Startkontext: Variable, eigener Wert, fehlende Pflicht', async () => {
+    await mount();
+    await open('kind');
+    await set('workflowId', 'ziel');
+    expect(text()).toContain('Wird aus {{antrag_id}} übernommen.');
+    expect(text()).toContain('Pflichtfeld: bitte zuordnen.');
+    await set('inputs-grund', '__custom__');
+    // Auch ein Text, der gerade einer Variable gleicht, bleibt beim Tippen ein eigener Wert.
+    await set('inputs-grund-custom', '{{iban}}');
+    expect(has('#inputs-grund-custom')).toBe(true);
+    await set('inputs-grund-custom', '{{iban}} geprüft');
+    expect((await savedStep('kind'))['config']).toEqual({
+      workflowId: 'ziel',
+      inputs: { grund: '{{iban}} geprüft' },
+      waitForCompletion: true,
+    });
+  });
+
+  it('API-Aufruf: unbekannte Parameter und Payload-Felder bleiben', async () => {
+    await mount();
+    await open('aufruf');
+    expect(text()).toContain('nicht im Schema (wird nicht gesendet): fremd');
+    expect($('#params-id-custom')).toHaveProperty('value', '5');
+    await set('params-id', 'antrag_id');
+    await click('[id="payload-liste-add"]');
+    const config = (await savedStep('aufruf'))['config'] as JsonObject;
+    expect(config['params']).toEqual({ id: '{{antrag_id}}', alt: 'x' });
+    expect(config['payload']).toMatchObject({
+      betrag: { $literal: 5 },
+      liste: { items: [{ name: '{{iban}}' }, {}] },
+      fremd: 'x',
+    });
+  });
+
+  it('Code anfordern: die Vorgabe steht nur als Platzhalter da, Leeren springt nicht zurück', async () => {
+    await mount();
+    await open('code');
+    await set('validMinutes', '');
+    expect($('#validMinutes')).toMatchObject({ value: '', placeholder: '10' });
+    await set('validMinutes', '5');
+    await set('otp-label', 'Mitglied');
+    const step = (await savedStep('code')) as { config: object; ui: { fields: object[] } };
+    expect(step.config).toMatchObject({ validMinutes: 5 });
+    expect(step.ui.fields).toEqual([
+      { name: 'otpIdentifier', label: 'Mitglied', type: 'text', required: true },
+    ]);
+  });
+
+  it('Umbenennen beim Verlassen, mit Meldung bei einem vergebenen Namen', async () => {
+    await mount();
+    const leave = () =>
+      $('#step-name').dispatchEvent(new FocusEvent('focusout', { bubbles: true, composed: true }));
+    await set('step-name', 'check');
+    leave();
+    await settle();
+    expect($('#step-name').getAttribute('aria-invalid')).toBe('true');
+    expect($('#step-name-error').textContent).toContain('schon ein anderer Schritt');
+    const input = $('#step-name');
+    await set('step-name', 'anfang');
+    leave();
+    await settle();
+    expect($('#step-name')).toBe(input);
+    expect($('#start-step')).toHaveProperty('value', 'anfang');
+    expect(has('[data-step=anfang]')).toBe(true);
+  });
+
+  it('Löschen mit «Rückgängig» und nachgeführtem Fokus', async () => {
+    await mount();
+    await click('[data-step=check] .remove');
+    expect(has('[data-step=check]')).toBe(false);
+    expect(el.renderRoot.querySelector('[role=status]')).not.toBeNull();
+    expect((el.renderRoot as ShadowRoot).activeElement?.id).toBe('steps-title');
+    await click('[data-undo]');
+    expect(has('[data-step=check]')).toBe(true);
+    expect(el.dirty).toBe(false);
+  });
+
+  it('neuer Workflow: speichern setzt die ID am Element, ohne neu zu laden', async () => {
+    await mount({});
+    expect(text()).toContain('Neuer Workflow');
+    await click('[data-save]');
+    expect($('[role=alert]').textContent).toContain('Bitte eine ID');
+    await set('definition-id', 'frisch');
+    await click('.add-step[data-kind=interactive]');
+    expect((el.renderRoot as ShadowRoot).activeElement?.id).toBe('step-name');
+    await set('definition-status', 'draft');
+    await click('[data-save]');
+    expect(el.getAttribute('definition-id')).toBe('frisch');
+    expect(events).toMatchObject([{ definitionId: 'frisch', created: true }]);
+    expect(api.definition).not.toHaveBeenCalled();
+    expect(has('#definition-id')).toBe(false);
+  });
+
+  it('fragt vor einem Wechsel, solange etwas offen ist', async () => {
+    await mount();
+    await set('definition-name', 'Offen');
+    el.definitionId = 'anderes';
+    await settle();
+    await click('dialog button:not([part~=button-danger]):not(.danger)');
+    expect(el.definitionId).toBe('alles');
+    expect($('#definition-name')).toHaveProperty('value', 'Offen');
+  });
+
+  it('behält offene Änderungen beim Umhängen im Dokument', async () => {
+    await mount();
+    await set('definition-name', 'Offen');
+    const box = document.createElement('div');
+    document.body.append(box);
+    box.append(el);
+    await settle();
+    expect($('#definition-name')).toHaveProperty('value', 'Offen');
+    expect(api.definition).toHaveBeenCalledTimes(1);
+  });
+
+  it('alte Version: alles sichtbar, nichts änderbar', async () => {
+    await mount({ 'definition-id': 'alles', version: '2' });
+    expect(api.definitionVersion).toHaveBeenCalledWith('alles', 2, expect.anything());
+    expect(text()).toContain('schreibgeschützt');
+    for (const step of Object.keys(ALLES['steps'] as object)) {
+      await open(step);
+      const free = [...el.renderRoot.querySelectorAll<HTMLInputElement>('input, textarea, select')]
+        .filter((x) => !x.disabled && !x.readOnly)
+        .map((x) => x.id);
+      expect(free).toEqual([]);
+    }
+    for (const selector of ['[data-save]', '.add', '.remove', '.add-step', '#definition-status']) {
+      expect(has(selector)).toBe(false);
+    }
+  });
+
+  it('nennt fehlende Auswahllisten und lädt sie auf Wunsch neu', async () => {
+    api.actions.mockRejectedValueOnce(new WfApiError(500, 'internal_error'));
+    await mount();
+    expect($('[role=alert]').textContent).toContain('Auswahllisten');
+    await click('[role=alert] button');
+    expect(has('[role=alert]')).toBe(false);
+  });
+
+  it('unbekannter Workflow: Fehler statt leerem Editor', async () => {
+    await mount({ 'definition-id': 'weg', 'overview-url': '/alle' });
+    expect(has('[role=alert]')).toBe(true);
+    expect(has('[data-save]')).toBe(false);
+    expect($<HTMLAnchorElement>('a').getAttribute('href')).toBe('/alle');
+  });
+});
