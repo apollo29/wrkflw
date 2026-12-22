@@ -98,6 +98,19 @@ jobs:
           echo "schreiben=ja" >> "$GITHUB_OUTPUT"
           echo "Bump: ${BUMP} -> ${VERSION}"
 
+      # Vor dem ersten Push: Scheitert der Vergleich, darf weder der CHANGELOG-Commit noch der
+      # Tag schon draussen sein. Ein zweiter Lauf holte das Release sonst nicht nach.
+      - name: «Latest» bestimmen
+        if: steps.version.outputs.version != ''
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          # Eigene Zuweisung, damit ein Fehler den Lauf abbricht; ein leeres LATEST wuerde «Latest».
+          LATEST="$(scripts/version.sh ist-neueste "$VERSION")"
+          VORAB="$(scripts/version.sh ist-vorab "$VERSION")"
+          { echo "LATEST=$LATEST"; echo "VORAB=$VORAB"; } >> "$GITHUB_ENV"
+
       - name: CHANGELOG-Abschnitt benennen
         if: steps.version.outputs.version != '' && steps.version.outputs.schreiben == 'ja'
         env:
@@ -145,10 +158,6 @@ jobs:
           if [ ! -s release-notes.md ]; then
             echo "Release v${VERSION}" > release-notes.md
           fi
-          # Eigene Zuweisung, damit ein Fehler den Lauf abbricht; ein leeres LATEST wuerde «Latest».
-          LATEST="$(scripts/version.sh ist-neueste "$VERSION")"
-          VORAB="$(scripts/version.sh ist-vorab "$VERSION")"
-          { echo "LATEST=$LATEST"; echo "VORAB=$VORAB"; } >> "$GITHUB_ENV"
 
       - name: GitHub Release erstellen
         if: steps.version.outputs.version != ''
