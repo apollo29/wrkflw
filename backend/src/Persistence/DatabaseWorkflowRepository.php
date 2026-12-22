@@ -20,6 +20,7 @@ use WorkflowEngine\Contracts\InstanceQueryInterface;
 use WorkflowEngine\Contracts\InstanceQueueInterface;
 use WorkflowEngine\Contracts\ModelUsageQueryInterface;
 use WorkflowEngine\Contracts\SubjectInstancesInterface;
+use WorkflowEngine\Contracts\SubjectMoverInterface;
 use WorkflowEngine\Contracts\TemplateUsage;
 use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
 use WorkflowEngine\Definition\DefinitionParser;
@@ -67,6 +68,7 @@ readonly class DatabaseWorkflowRepository implements
     ModelUsageQueryInterface,
     ActorEraserInterface,
     SubjectInstancesInterface,
+    SubjectMoverInterface,
     DraftDiscardInterface
 {
     use ErasesActors;
@@ -561,6 +563,24 @@ readonly class DatabaseWorkflowRepository implements
         }
 
         return $instance;
+    }
+
+    public function moveSubject(?string $fromType, #[\SensitiveParameter] string $fromId, ?string $toType, #[\SensitiveParameter] string $toId): int
+    {
+        return $this->withoutValues(function () use ($fromType, $fromId, $toType, $toId): int {
+            $moved = 0;
+            foreach ($this->instancesOfSubject($fromType, $fromId, erased: true) as $id) {
+                // Einzeln, damit nie zwei Durchläufe zugleich gesperrt sind. Läuft gerade ein Schritt unter der
+                // Sperre, wartet das; startet er einen Unter-Ablauf mit dem alten Bezug, findet ihn der nächste Durchgang.
+                $moved += $this->db->transaction(fn (): int => $this->instances()
+                    ->where('id', $id)
+                    ->where('subject_type', $fromType)
+                    ->where('subject_id', $fromId)
+                    ->update(['subject_type' => $toType, 'subject_id' => $toId]), 3);
+            }
+
+            return $moved;
+        });
     }
 
     public function logHistory(string $instanceId, HistoryKind $kind, ?string $step, array $detail = []): void

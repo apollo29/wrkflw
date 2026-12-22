@@ -148,7 +148,8 @@ In Laravel auch `php artisan wrkflw:erase-subject person 17 --reason=Löschbegeh
 
 1. **Zuerst neue Starts verhindern**, auch durch Trigger. Der Aufruf lässt sich beliebig wiederholen.
 2. **Der Grund bleibt lesbar.** Er darf keine Angaben zur Person enthalten.
-3. **In einer Transaktion der App** gilt beides zusammen oder nichts. Die Sperren halten dann bis zum Commit; bei einem
+3. **In einer Transaktion der App** gilt beides zusammen oder nichts. Die Transaktion danach kurz halten: Bis zum
+   Commit warten die Durchläufe des Subjekts, auf MySQL und MariaDB vereinzelt auch jene anderer Subjekte. Bei einem
    Deadlock wiederholt die App ihre Transaktion.
 
 Aktionen laufen keine, und Mails gehen keine hinaus. Hat ein anderer Prozess einen Durchlauf in
@@ -167,3 +168,41 @@ gestartete Unter-Abläufe in der Liste fehlen; nach dem Commit nennt `related()`
 **Eigene Ablagen** müssen `SubjectEraserInterface` erfüllen, jene der Durchläufe `SubjectInstancesInterface`,
 jene der Freigaben `SubjectApprovalsInterface`. Sonst bricht der
 Aufruf ab, bevor sich etwas ändert.
+
+## Durchläufe auf ein anderes Subjekt umhängen
+
+Führt die App doppelte Datensätze zusammen, hängt sie die Durchläufe des alten mit einem Aufruf um
+([ADR 24](adr/0024-subjekt-umhaengen.md)):
+
+```php
+use WorkflowEngine\Instance\SubjectMover;
+
+// Dieselbe Ablage wie für die Engine; in Laravel app(SubjectMover::class)
+$count = (new SubjectMover($workflowRepository))->move('person', '17', 'person', '42');
+```
+
+In Laravel auch `php artisan wrkflw:move-subject person 17 person 42`. Für Durchläufe ohne Typ steht `null`, im Befehl
+`""`.
+
+Es ändert sich nur der Bezug, bei laufenden und beendeten Durchläufen samt Unter-Abläufen mit demselben Subjekt. Laufende
+gehen normal weiter, und Übersicht, Filter und Freigaben zeigen das neue Subjekt. Löschen über das neue Subjekt erfasst
+danach auch, was vom alten kam.
+
+1. **Zuerst neue Starts mit dem alten Subjekt verhindern**, auch durch Trigger. Der Aufruf lässt sich beliebig wiederholen.
+2. **In einer Transaktion der App** gilt beides zusammen oder nichts. Die Sperren halten dann bis zum Commit; bei einem
+   Deadlock wiederholt die App ihre Transaktion.
+
+**Die App hängt selbst um**, was die Engine nicht kennt:
+
+- **IDs in den Eingaben:** Führt ein Ablauf die alte ID als Eingabe, bleibt sie dort. Lädt er damit später ein Datenmodell,
+  muss die App die alte ID noch auflösen oder den Durchlauf abbrechen und neu starten.
+- **Eigene Tabellen** mit Bezug auf das alte Subjekt, auch solche, die ein Ablauf beschrieben hat, und Regeln, die sie für
+  den Zugriff auf Durchläufe verwendet.
+- **Wartefristen von Triggern** (`wf_trigger_lock`) gelten weiter für das alte Subjekt. Ein Trigger mit Wartefrist kann für
+  das neue darum früher wieder starten, als er es für das alte getan hätte.
+- **Mails und Jobs in der Queue** und Aktionen, die in diesem Moment laufen, verwenden noch das alte.
+
+Das Protokoll der Engine nennt kein Subjekt. Der Aufruf schreibt nichts in den Verlauf; die App protokolliert ihn selbst,
+wenn sie das braucht.
+
+**Eigene Ablagen** der Durchläufe müssen `SubjectMoverInterface` erfüllen, sonst bricht der Aufruf ab, bevor sich etwas ändert.

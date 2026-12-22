@@ -70,6 +70,7 @@ use WorkflowEngine\Form\FormTemplateInterface;
 use WorkflowEngine\Form\FormUploadInterface;
 use WorkflowEngine\Form\HtmlSanitizerInterface;
 use WorkflowEngine\Form\StepForms;
+use WorkflowEngine\Instance\SubjectMover;
 use WorkflowEngine\Laravel\Access\ActorResolverInterface;
 use WorkflowEngine\Laravel\Access\StarterRule;
 use WorkflowEngine\Laravel\Access\UserActor;
@@ -78,6 +79,7 @@ use WorkflowEngine\Laravel\Approval\NoApprovers;
 use WorkflowEngine\Laravel\Console\EraseSubjectCommand;
 use WorkflowEngine\Laravel\Console\ForgetCommand;
 use WorkflowEngine\Laravel\Console\MigrateCommand;
+use WorkflowEngine\Laravel\Console\MoveSubjectCommand;
 use WorkflowEngine\Laravel\Console\RotateSecretsCommand;
 use WorkflowEngine\Laravel\Console\RunCommand;
 use WorkflowEngine\Laravel\Engine\OpenTransactions;
@@ -205,7 +207,7 @@ final class WrkflwServiceProvider extends ServiceProvider
         $this->publishes([self::path('config/wrkflw.php') => $this->app->configPath('wrkflw.php')], 'wrkflw-config');
         // Unter `laravel-assets` holt eine übliche Laravel-App sie nach jedem `composer update` neu.
         $this->publishes([self::path('resources/dist') => $this->app->publicPath(Frontend::ASSETS)], ['wrkflw-assets', 'laravel-assets']);
-        $this->commands([RunCommand::class, MigrateCommand::class, RotateSecretsCommand::class, ForgetCommand::class, EraseSubjectCommand::class]);
+        $this->commands([RunCommand::class, MigrateCommand::class, RotateSecretsCommand::class, ForgetCommand::class, EraseSubjectCommand::class, MoveSubjectCommand::class]);
         $this->callAfterResolving(Schedule::class, self::schedule(...));
     }
 
@@ -467,6 +469,8 @@ final class WrkflwServiceProvider extends ServiceProvider
                 $app->make(ApprovalRepositoryInterface::class),
                 $app->make(AuditLogInterface::class),
             ),
+
+            SubjectMover::class => static fn (Application $app): SubjectMover => new SubjectMover($app->make(WorkflowRepositoryInterface::class)),
 
             // Ebenso für die Inhalte eines Subjekts (ADR 23).
             SubjectEraser::class => static fn (Application $app): SubjectEraser => new SubjectEraser(
