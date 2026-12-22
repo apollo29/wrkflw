@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Action;
 
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use WorkflowEngine\Contracts\ActionInterface;
 use WorkflowEngine\Contracts\ActionResult;
 use WorkflowEngine\Contracts\ConfigurableActionInterface;
@@ -25,6 +27,7 @@ final readonly class SendEmailAction implements ActionInterface, ConfigurableAct
         private MailerInterface $mailer,
         private ?TemplateRepositoryInterface $templates = null,
         private PlaceholderRenderer $renderer = new PlaceholderRenderer(),
+        private LoggerInterface $logger = new NullLogger(),
     ) {
     }
 
@@ -66,18 +69,22 @@ final readonly class SendEmailAction implements ActionInterface, ConfigurableAct
             $body = $template->body;
         }
 
+        // Werte aus dem Kontext dürfen kein HTML in die Mail bringen und keine Adresse wie `javascript:`.
+        $html = $this->renderer->render($body, $context, html: true);
+        $html = EmailAddresses::checkMail($html, $body, $this->logger, $instance, $step, $templateId, $replaced);
+
         $this->mailer->send(new EmailMessage(
             to: $to,
             subject: $this->renderer->render($subject, $context),
-            // Werte aus dem Kontext dürfen kein HTML in die Mail bringen.
-            body: $this->renderer->render($body, $context, html: true),
+            body: $html,
             from: $render('from'),
             cc: $this->addresses(self::text($step->config, 'cc'), $context),
             bcc: $this->addresses(self::text($step->config, 'bcc'), $context),
             vars: $context,
         ));
 
-        return ActionResult::of(['lastEmailTo' => $to]);
+        // Der Verlauf nennt die Namen der Ergebnisse; so sieht man dort, dass Adressen ersetzt wurden.
+        return ActionResult::of(['lastEmailTo' => $to] + ($replaced > 0 ? ['emailAddressesReplaced' => $replaced] : []));
     }
 
     /**

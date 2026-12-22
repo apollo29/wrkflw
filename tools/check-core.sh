@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Kern ohne Slim (#42, ADR 16): Der Kern installiert und testet sich ohne slim/* und ohne
-# PSR-7. Arbeitet auf einer Kopie von backend/ (samt vendor/) und docs/schema/ (Vertrag der
+# PSR-7. Arbeitet auf einer Kopie von backend/ (samt vendor/), des Leitfadens und docs/schema/ (Vertrag der
 # Schritt-UI, von Tests gelesen), entfernt dort slim/* und prüft dann:
 #   1. das veröffentlichte Paket (composer.json im Wurzelverzeichnis) verlangt kein slim/*
 #       und enthält Engine, API und Skripte, aber nicht die Demo (.gitattributes);
@@ -51,6 +51,8 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/backend" "$WORK/docs"
 cp -R docs/schema "$WORK/docs/schema"
+# Der Integrationstest führt die Abfrage aus dem Leitfaden aus.
+cp docs/migration-v4.md "$WORK/docs/"
 tar -C backend --exclude=./.phpstan.cache --exclude=./.phpunit.cache --exclude=./.phpstan-core.cache \
     --exclude=./.phpunit-core.cache -cf - . | tar -C "$WORK/backend" -xf -
 cd "$WORK/backend"

@@ -30,7 +30,8 @@ jobs:
           fi
           # Eigene Zuweisung, damit ein Fehler den Lauf abbricht; ein leeres LATEST wuerde «Latest».
           LATEST="$(scripts/version.sh ist-neueste "${GITHUB_REF_NAME#v}")"
-          echo "LATEST=$LATEST" >> "$GITHUB_ENV"
+          VORAB="$(scripts/version.sh ist-vorab "${GITHUB_REF_NAME#v}")"
+          { echo "LATEST=$LATEST"; echo "VORAB=$VORAB"; } >> "$GITHUB_ENV"
 
       - name: GitHub Release erstellen
         uses: softprops/action-gh-release@v2
@@ -39,3 +40,4 @@ jobs:
           body_path: release-notes.md
           # Ein 2.x-Nachzuegler darf 3.x nicht als «Latest» abloesen.
           make_latest: ${{ env.LATEST }}
+          prerelease: ${{ env.VORAB == 'true' }}

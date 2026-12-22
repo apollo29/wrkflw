@@ -268,6 +268,21 @@ describe('<wf-templates>', () => {
     expect(el.dirty).toBe(false);
   });
 
+  it('prüft Adressen auch im Quelltext und lässt das Getippte bis zum Verlassen des Felds stehen', async () => {
+    const api = fakeApi();
+    await mount(api, { 'template-id': 'info' });
+    const link = (href: string) => `<table><td nowrap><a href="${href}">x</a></td></table>`;
+    await source(link('javascript:x()'));
+    await settle();
+    const area = inField<HTMLTextAreaElement>('textarea');
+    expect(area.value).toBe(link('javascript:x()'));
+    await save();
+    expect(api.store.get('info')!.body).toBe(link('#'));
+    area.dispatchEvent(new Event('change'));
+    await settle();
+    expect(area.value).toBe(link('#'));
+  });
+
   it('legt eine neue Vorlage an und überschreibt keine bestehende', async () => {
     const api = fakeApi();
     await mount(api);

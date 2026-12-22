@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace WorkflowEngine\Action;
 
 use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
+use Psr\Log\LogLevel;
+use Psr\Log\NullLogger;
 use WorkflowEngine\Contracts\ActionInterface;
 use WorkflowEngine\Contracts\ActionResult;
 use WorkflowEngine\Contracts\ConfigurableActionInterface;
@@ -75,6 +78,7 @@ final readonly class OtpRequestAction implements ActionInterface, ConfigurableAc
         private ClockInterface $clock = new SystemClock(),
         private ?OtpThrottleInterface $throttle = null,
         private ?RequestOriginInterface $origin = null,
+        private LoggerInterface $logger = new NullLogger(),
     ) {
     }
 
@@ -130,8 +134,9 @@ final readonly class OtpRequestAction implements ActionInterface, ConfigurableAc
             $address = is_string($address) ? trim($address) : '';
             if (filter_var($address, \FILTER_VALIDATE_EMAIL) !== false) {
                 if ($this->mayMail($entity, $field, $input, $address, $now)) {
-                    $this->send($instance, $step, $address, $code, $minutes);
-                    $recordId = $hits[0]->id;
+                    if ($this->send($instance, $step, $address, $code, $minutes)) {
+                        $recordId = $hits[0]->id;
+                    }
                 } elseif ($sameInput) {
                     // Gebremst, aber der vorige Code dieser Kennung im selben Durchlauf gilt weiter.
                     return ActionResult::of(['otpRequested' => true]);
@@ -184,7 +189,8 @@ final readonly class OtpRequestAction implements ActionInterface, ConfigurableAc
         return $this->throttle->acquire($identifierKey, $recipientKey, $now, self::RESEND_SECONDS, self::MAX_PER_HOUR);
     }
 
-    private function send(WorkflowInstance $instance, Step $step, string $to, string $code, int $minutes): void
+    /** @return bool ob die Mail hinausging */
+    private function send(WorkflowInstance $instance, Step $step, string $to, string $code, int $minutes): bool
     {
         $subject = 'Ihr Bestätigungscode';
         $body = '<p>Ihr Bestätigungscode lautet: <strong>{{otpCode}}</strong></p><p>Er gilt {{otpMinutes}} Minuten.</p>';
@@ -198,11 +204,28 @@ final readonly class OtpRequestAction implements ActionInterface, ConfigurableAc
 
         // Der Code steht nur in diesem lokalen Kontext, nie im Durchlauf.
         $context = ['otpCode' => $code, 'otpMinutes' => (string) $minutes] + $instance->publicContext();
+        $html = $this->renderer->render($body, $context, html: true);
+        try {
+            $html = EmailAddresses::checkMail($html, $body, $this->logger, $instance, $step, $templateId);
+        } catch (WorkflowException $e) {
+            // Ein Fehler nach aussen verriete, dass es den Datensatz gibt. Darum nur ins Log.
+            EmailAddresses::log($this->logger, LogLevel::ERROR, 'workflow.email_address_check_failed', [
+                'definition' => $instance->definitionId,
+                'instanceId' => $instance->id,
+                'step' => $step->name,
+                'template' => $templateId === '' ? null : $templateId,
+                'error' => $e->getMessage(),
+            ]);
+
+            return false;
+        }
         $this->mailer->send(new EmailMessage(
             to: $to,
             subject: $this->renderer->render($subject, $context),
-            body: $this->renderer->render($body, $context, html: true),
+            body: $html,
         ));
+
+        return true;
     }
 
     private static function minutes(mixed $raw): int
