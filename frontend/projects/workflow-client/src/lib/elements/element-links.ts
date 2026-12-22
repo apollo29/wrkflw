@@ -12,6 +12,8 @@ import { filter } from 'rxjs';
 export interface ElementLinks {
   /** Adressmuster relativ zur Route, mit `{id}` und `{version}` als Platzhaltern. */
   url(...commands: readonly string[]): Signal<string>;
+  /** Wie {@link url}, behält aber die Parameter der Adresse (`?status=…`). */
+  urlWithQuery(...commands: readonly string[]): Signal<string>;
   /** Für `(click)` am Element. */
   follow(event: MouseEvent): void;
 }
@@ -23,15 +25,19 @@ export function elementLinks(): ElementLinks {
   const location = inject(Location);
   // Parameter weiter oben in der Adresse können wechseln, ohne dass die Komponente neu entsteht.
   const navigated = toSignal(router.events.pipe(filter((e) => e instanceof NavigationEnd)));
+  const url = (commands: readonly string[], queryParamsHandling: '' | 'preserve') =>
+    computed(() => {
+      navigated();
+      const tree = router.createUrlTree([...commands], { relativeTo: route, queryParamsHandling });
+      const [path = '', ...query] = location
+        .prepareExternalUrl(router.serializeUrl(tree))
+        .split('?');
+      // Nur im Pfad: Ein `{id}` in einem Parameter ist kein Platzhalter.
+      return [path.replace(/%7B(id|version)%7D/g, '{$1}'), ...query].join('?');
+    });
   return {
-    url: (...commands) =>
-      computed(() => {
-        navigated();
-        const tree = router.createUrlTree([...commands], { relativeTo: route });
-        return location
-          .prepareExternalUrl(router.serializeUrl(tree))
-          .replace(/%7B(id|version)%7D/g, '{$1}');
-      }),
+    url: (...commands) => url(commands, ''),
+    urlWithQuery: (...commands) => url(commands, 'preserve'),
     follow: (event) => {
       const root = (event.currentTarget as Element).shadowRoot;
       const link = event

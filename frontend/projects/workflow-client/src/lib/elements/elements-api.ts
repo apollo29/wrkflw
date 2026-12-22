@@ -1,4 +1,5 @@
 import { inject } from '@angular/core';
+import type { WfInstancesApi } from '@apollo29/workflow-elements/admin';
 import type { WfEditorApi } from '@apollo29/workflow-elements/editor';
 import type {
   WfApprovalApi,
@@ -62,7 +63,12 @@ export function elementsConfig(): WfElementsConfig {
   const api = inject(WorkflowApi);
   const { uploadFile, uploadImage, fileUrl, fileOrigins } =
     inject(WF_CONFIG, { optional: true }) ?? {};
-  const access: WfRunnerApi & WfApprovalApi & WfOverviewApi & WfTemplatesApi & WfEditorApi = {
+  const access: WfRunnerApi &
+    WfApprovalApi &
+    WfOverviewApi &
+    WfTemplatesApi &
+    WfEditorApi &
+    WfInstancesApi = {
     currentStep: (id, signal) => request(() => api.instances.currentStep(id), signal),
     sendEvent: (id, event, payload, key) =>
       request(() => api.instances.sendEvent(id, event, payload, key)),
@@ -89,6 +95,13 @@ export function elementsConfig(): WfElementsConfig {
     dataModels: (writable, signal) => request(() => api.catalogs.dataModels(writable), signal),
     uploadHandlers: (signal) => request(() => api.catalogs.uploadHandlers(), signal),
     apiEndpoints: (signal) => request(() => api.catalogs.apiEndpoints(), signal),
+    instances: (status, limit, offset, signal) =>
+      request(
+        () => api.instances.list({ ...(status === null ? {} : { status }), limit, offset }),
+        signal,
+      ),
+    instanceHistory: (id, signal) => request(() => api.instances.history(id), signal),
+    cancelInstance: (id) => request(() => api.instances.cancel(id)),
   };
   return {
     api: access,
