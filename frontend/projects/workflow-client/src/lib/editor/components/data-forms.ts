@@ -547,7 +547,11 @@ export class WfOtpRequestForm extends DataForm {
   protected setInputLabel(label: string): void {
     this.store.updateStep(this.step().name, (step) => {
       const others = step.fields.filter((f) => f.name !== OTP.identifierField);
-      return { ...step, fields: [{ name: OTP.identifierField, label, type: 'text' }, ...others] };
+      const field = step.fields.find((f) => f.name === OTP.identifierField);
+      return {
+        ...step,
+        fields: [{ type: 'text', ...field, name: OTP.identifierField, label }, ...others],
+      };
     });
   }
 }

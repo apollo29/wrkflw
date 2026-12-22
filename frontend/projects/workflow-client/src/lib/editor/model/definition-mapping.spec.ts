@@ -10,7 +10,7 @@ import {
   removeStep,
   toDefinition,
 } from './definition-mapping';
-import { renameStep, setKind, updateStep } from './operations';
+import { renameStep, setDelay, setKind, updateStep } from './operations';
 import contract from '../../../../../../../docs/schema/step-ui.v1.json';
 
 describe('definition-mapping', () => {
@@ -1375,6 +1375,112 @@ describe('definition-mapping', () => {
         steps: { a: { type: 'interactive', ui: example, transitions: [] } },
       };
       expect(toDefinition(fromDefinition(definition))).toEqual(definition);
+    });
+  });
+
+  /** #45: Was der Editor nicht kennt, zeigt er nicht. Verlieren darf er es trotzdem nicht. */
+  describe('Rundlauf unbekannter Angaben', () => {
+    const fremd = {
+      id: 'fremd',
+      name: 'Fremd',
+      startStep: 'formular',
+      'x-host': { farbe: 'blau' },
+      inputs: [{ name: 'a', label: 'A', required: true, beispiel: '1', 'x-art': 'zahl' }],
+      steps: {
+        formular: {
+          type: 'interactive',
+          'x-notiz': ['eins', 2, null],
+          ui: {
+            title: 'Formular',
+            description: '',
+            layout: { spalten: 2 },
+            fields: [
+              { name: 'f', label: 'F', type: 'text', placeholder: 'z. B. 5', 'x-breite': 6 },
+            ],
+          },
+          transitions: [{ to: 'warten', event: 'submit', 'x-stil': 'primaer' }],
+        },
+        warten: {
+          type: 'timer',
+          until: "context['termin']",
+          ui: { title: 'Bis zum Termin', symbol: 'uhr' },
+          transitions: [{ to: 'frei' }],
+        },
+        frei: {
+          type: 'approval',
+          role: 'leitung',
+          'x-notiz': 'n',
+          ui: { back: true, symbol: 'haken' },
+          transitions: [{ to: 'ende' }],
+        },
+        ende: {
+          type: 'automatic',
+          ui: { fields: [{ name: 'iban', label: 'IBAN', type: 'text', sensitive: true }] },
+          transitions: [],
+        },
+      },
+    };
+
+    const stepOf = (model: EditorModel, name: string): Record<string, unknown> =>
+      (toDefinition(model)['steps'] as Record<string, Record<string, unknown>>)[name];
+
+    it('bleiben auf jeder Ebene unverändert', () => {
+      expect(toDefinition(fromDefinition(fremd))).toEqual(fremd);
+    });
+
+    it('überstehen Umbenennen und Ändern anderer Angaben', () => {
+      let model = renameStep(fromDefinition(fremd), 'warten', 'pause');
+      model = updateStep(model, 'pause', (s) => ({ ...s, title: 'Pause' }));
+      expect(stepOf(model, 'pause')).toEqual({
+        ...fremd.steps.warten,
+        ui: { title: 'Pause', symbol: 'uhr' },
+      });
+    });
+
+    it('überschreiben nie, was der Editor selbst schreibt', () => {
+      const model = fromDefinition(fremd);
+      model.steps[0].extra = { type: 'timer' };
+      expect(stepOf(model, 'formular')['type']).toBe('interactive');
+    });
+
+    it('die Version vergibt der Server, alte 2.x-Schlüssel kommen nicht zurück', () => {
+      const out = toDefinition(
+        fromDefinition({
+          id: 'x',
+          version: 7,
+          startStep: 'a',
+          steps: {
+            a: {
+              type: 'interactive',
+              ui: { events: ['submit'], eventLabels: { submit: 'Los' }, templateId: 't' },
+              transitions: [{ to: 'a', event: 'submit' }],
+            },
+          },
+        }),
+      );
+      expect(out).not.toHaveProperty('version');
+      const ui = (out['steps'] as Record<string, Record<string, unknown>>)['a']['ui'];
+      expect(ui).toEqual({ title: '', description: '', fields: [], template: 't' });
+    });
+
+    it('`until` gilt nur am Timer und fällt beim Wechsel der Art weg', () => {
+      const model = setKind(fromDefinition(fremd), 'warten', 'automatic');
+      expect(stepOf(model, 'warten')).not.toHaveProperty('until');
+      expect(stepOf(setKind(model, 'warten', 'timer'), 'warten')).not.toHaveProperty('until');
+    });
+
+    it('eine neu gesetzte Dauer ersetzt `until`, das in der Engine sonst vorginge', () => {
+      const model = updateStep(fromDefinition(fremd), 'warten', (s) => setDelay(s, 7200));
+      const step = stepOf(model, 'warten');
+      expect(step['delaySeconds']).toBe(7200);
+      expect(step).not.toHaveProperty('until');
+    });
+
+    it('Felder eines Formulars bleiben nach dem Wechsel zu «Automatisch» nicht zurück', () => {
+      let model = setKind(fromDefinition(fremd), 'formular', 'automatic');
+      expect(stepOf(model, 'formular')['ui']).toEqual({ layout: { spalten: 2 } });
+      model = setKind(setKind(fromDefinition(fremd), 'ende', 'interactive'), 'ende', 'automatic');
+      expect(stepOf(model, 'ende')).not.toHaveProperty('ui');
     });
   });
 });

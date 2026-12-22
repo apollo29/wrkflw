@@ -53,7 +53,8 @@ Bis Teil 5 laufen die Angular-Komponenten unverändert; die Demo bleibt nach jed
 ### Auslieferung
 
 - Fertiges ESM-Bundle, Lit inbegriffen, einbindbar über `<script type="module">` oder eine
-  Import-Map; dazu das npm-Paket. Ein Host baut nichts.
+  Import-Map; dazu das npm-Paket. Ein Host baut nichts. Das Bundle hängt samt
+  SHA-256-Prüfsumme auch am GitHub-Release, weil GitHub Packages selbst zum Lesen ein Token verlangt.
 - Der Editor (TipTap) ist ein eigener Einstieg; wer nur den Runner braucht, lädt ihn nicht.
 - Engine, Elemente und Angular-Client tragen dieselbe Hauptversion.
 
@@ -109,6 +110,10 @@ und Entscheid. Bedeutung und Regeln: [`docs/schritt-ui.md`](../schritt-ui.md).
   ergibt `step-ui.v2.json` und braucht eine neue Hauptversion der Engine.
 - **Geprüft:** Ein Test in PHP hält die Antworten der Anwendungsschicht dagegen, ein Test im Client
   prüft, dass der Editor jede Angabe erhält.
+- **Der Editor verliert nichts:** Angaben, die er nicht kennt, reicht er auf jeder Ebene unverändert
+  durch; ein Rundlauf-Test hält das fest. `<wf-editor>` (Teil 4) übernimmt Regel und Test.
+  Bewusst weggelassen werden nur überholte 2.x-Schlüssel und Angaben, die zur Art des Schritts
+  nicht passen. Die Engine selbst behält Unbekanntes bisher nur in `ui` und `config`.
 - **Die Engine lehnt nichts deswegen ab:** `ui` bleibt offen (F-50). Das Schema beim Speichern
   durchzusetzen, bräche bestehende Definitionen.
 
@@ -128,5 +133,5 @@ laufen im bestehenden Frontend-Job, ohne neuen CI-Job (#53).
   beiden Stellen zu beheben.
 - Datenquellen, Veröffentlichungen, Instanzliste und Rahmen (`wf-admin-shell`) bleiben in 4.0
   Angular; #45 nennt sie nicht. Hosts ohne Angular haben dafür nur die API.
-- Neue Abhängigkeiten im Client: `lit` und `dompurify`.
+- Neue Abhängigkeiten im Client: `lit` und `dompurify`, fest versioniert und im Bundle enthalten.
 - Wer eine eigene Oberfläche baut, hat mit dem Vertrag eine feste Grundlage.

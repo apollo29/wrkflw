@@ -108,7 +108,9 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 
 - **Editor (#45):** Beim Speichern gingen `role`, `dueDays` und `ui` einer Freigabe sowie
   `sensitive` und `options` an Feldern verloren. Ohne `sensitive` hätte die API den Wert danach
-  ausgegeben.
+  ausgegeben. Ebenso verschwanden `until` an Timern, `ui` an Hintergrundschritten ohne `public`
+  und alle Angaben, die der Editor nicht kennt; er reicht sie jetzt unverändert durch. Eine im
+  Editor gesetzte Dauer ersetzt `until`, das in der Engine sonst vorginge.
 - **Schema (#44):** Eine abgebrochene Erstinstallation galt beim nächsten Lauf als
   2.x-Datenbank und blieb unvollständig; der nächste Lauf legt jetzt die restlichen Tabellen
   an, samt Indizes und Fremdschlüssel. Auf SQLite läuft jede Migration in einer

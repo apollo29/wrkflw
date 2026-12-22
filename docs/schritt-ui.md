@@ -116,10 +116,11 @@ Freigabe ([`freigaben.md`](freigaben.md)).
 
 1. **Unbekanntes übergehen.** Neue Angaben kommen in 1.x dazu; eine Oberfläche darf daran nicht
    scheitern.
-2. **Beim Speichern nichts verlieren.** Wer Definitionen bearbeitet, erhält jede Angabe des
-   Vertrags, auch wenn er sie nicht anzeigt: Ohne `sensitive` gäbe die API den Wert aus. Angaben
-   ausserhalb des Vertrags verwirft der mitgelieferte Editor; wer eigene braucht, pflegt solche
-   Definitionen nicht mit ihm.
+2. **Beim Speichern nichts verlieren.** Wer Definitionen bearbeitet, erhält jede Angabe, auch
+   unbekannte und solche, die er nicht anzeigt: Ohne `sensitive` gäbe die API den Wert aus. Der
+   mitgelieferte Editor reicht Unbekanntes unverändert durch. Eigene Angaben gehören in `ui`
+   (auch an die Felder darin) oder `config`: An anderen Stellen verwirft sie die Engine beim
+   Speichern.
 3. **Alles escapen.** Titel, Beschriftungen und Werte sind Text, nie HTML. Eine Seitenvorlage ist
    HTML: Werte darin escapen, das Ergebnis bereinigen.
 4. **Nachsichtig lesen.** Die Engine prüft `ui` beim Speichern nicht gegen das Schema; alte
