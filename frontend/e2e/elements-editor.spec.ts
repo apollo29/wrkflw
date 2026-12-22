@@ -235,6 +235,29 @@ test.describe('Editor ohne Framework', () => {
     expect(errors).toEqual([]);
   });
 
+  test('Felder und Übergänge umordnen, nur mit der Tastatur', async ({ page }) => {
+    const { errors } = await serve(page, EDITOR);
+    await step(page, 'formular').click();
+    await page.getByRole('button', { name: '+ Feld' }).focus();
+    await page.keyboard.press('Enter');
+    const names = page.locator('[id^=field-][id$=-name]');
+    await expect(names.last()).toBeFocused();
+    await page.keyboard.type('_neu');
+    const count = await names.count();
+    expect(count).toBeGreaterThan(1);
+    const before = await names.last().inputValue();
+
+    const up = page.getByRole('button', { name: 'Feld Feld nach oben' });
+    await up.focus();
+    for (let i = count - 1; i > 0; i--) {
+      await page.keyboard.press('Enter');
+      await expect(names.nth(i - 1)).toHaveValue(before);
+    }
+    await expect(up).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Feld Feld nach unten' })).toBeFocused();
+    expect(errors).toEqual([]);
+  });
+
   test('axe findet nichts, in keinem Schritt und nicht in der JSON-Ansicht', async ({ page }) => {
     await serve(page, EDITOR);
     const check = async (): Promise<void> => {

@@ -116,7 +116,7 @@ verlangt hier, bei `<wf-templates>` und bei `<wf-editor>` das Admin-Recht; Seite
 | --- | --- |
 | Attribute | `api-base`, `editor-url`, `version-url`, `new-url` |
 | Methode | `refresh()` |
-| `::part` | `card`, `title`, `link`, `link-new`, `filters`, `field`, `field-label`, `input`, `list`, `item`, `row`, `thumbnail`, `name`, `pill`, `older`, `text`, `hint`, `error`, `notice`, `actions`, `button`, `button-older`, `button-remove`, `button-danger`, `dialog`, `dialog-title`, `banner` |
+| `::part` | `card`, `title`, `link`, `link-new`, `filters`, `field`, `field-label`, `input`, `list`, `item`, `row`, `thumbnail`, `name`, `pill`, `older`, `text`, `hint`, `error`, `notice`, `actions`, `button`, `button-older`, `button-remove`, `button-order`, `button-danger`, `dialog`, `dialog-title`, `banner` |
 
 ## `<wf-templates>`
 
@@ -164,7 +164,7 @@ Element sie nach. `version` zeigt eine ältere Fassung, schreibgeschützt.
 | Property | `dirty` (nur lesen): Es gibt ungespeicherte Änderungen |
 | Methoden | `save()`; `refresh()` holt die Auswahllisten neu, z. B. nach einer neuen Vorlage |
 | Ereignis | `wf-definition-saved`; `detail`: `{definitionId, version, status, created}`; bei `created` passt der Host die Adresse der Seite an |
-| `::part` | `actions`, `banner`, `button`, `button-danger`, `button-primary`, `button-remove`, `button-step`, `card`, `checkbox`, `detail`, `dialog`, `dialog-title`, `error`, `field`, `field-label`, `flow`, `flow-frame`, `group`, `head`, `hint`, `input`, `issues`, `item`, `layout`, `link`, `list`, `notice`, `pill`, `source`, `subtitle`, `text`, `tile`, `title`, `variables`; vom HTML-Editor dieselben wie bei `<wf-templates>` |
+| `::part` | `actions`, `banner`, `button`, `button-danger`, `button-primary`, `button-remove`, `button-order`, `button-step`, `card`, `checkbox`, `detail`, `dialog`, `dialog-title`, `error`, `field`, `field-label`, `flow`, `flow-frame`, `group`, `head`, `hint`, `input`, `issues`, `item`, `layout`, `link`, `list`, `notice`, `pill`, `source`, `subtitle`, `text`, `tile`, `title`, `variables`; vom HTML-Editor dieselben wie bei `<wf-templates>` |
 
 `wf-templates.js` liegt in derselben Version daneben. Das Element lädt es erst, wenn eine Aktion ein
 HTML-Feld hat; fehlt die Datei, lässt sich dort der Quelltext bearbeiten.

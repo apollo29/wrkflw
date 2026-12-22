@@ -117,6 +117,9 @@ test.describe('<wf-editor> gegen das echte Backend', () => {
     const save = page.getByRole('button', { name: 'Speichern', exact: true });
     await save.click();
     await expect(page.getByText('Die ID «antrag-pruefung» ist schon vergeben.')).toBeVisible();
+    await page.getByRole('textbox', { name: 'Workflow-ID' }).fill('x'.repeat(65));
+    await save.click();
+    await expect(page.getByText('Workflow-ID: Höchstens 64 Zeichen.')).toBeVisible();
     await page.getByRole('textbox', { name: 'Workflow-ID' }).fill('el-ablauf');
     await save.click();
     await expect(page.getByText('Gespeichert: el-ablauf v1 (entwurf).')).toBeVisible();

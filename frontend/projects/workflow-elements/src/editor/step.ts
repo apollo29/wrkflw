@@ -11,7 +11,7 @@ import {
   SWITCHABLE_KINDS,
 } from '../../../workflow-client/src/lib/ui/step-kinds';
 import { dataCheck, dataWrite, otpRequest, otpVerify } from './data-forms';
-import { asText, byId, type Form, type Html, named } from './form';
+import { asText, byId, type Form, type Html, moved, named } from './form';
 import { kindIcon } from './icons';
 import { apiCall, startWorkflow } from './mapping';
 import { type EditorKind, kindOf } from './store';
@@ -442,15 +442,27 @@ function fields(
         set: (on) => set({ sensitive: on || undefined }),
       })}
       ${options(f, field)}
-      ${f.remove(t('editor.fields.remove', { name: field.name }), () =>
-        patch({ fields: step.fields.filter((_, n) => n !== i) }),
-      )}
+      <div class="tools wide">
+        ${f.order(
+          (n) => `field-${n}`,
+          i,
+          step.fields.length,
+          t('editor.order.field', { name: field.label || field.name }),
+          (to) => patch({ fields: moved(step.fields, i, to) }),
+        )}
+        ${f.remove(
+          t('editor.fields.remove', { name: field.name }),
+          () => patch({ fields: step.fields.filter((_, n) => n !== i) }),
+          'field-add',
+        )}
+      </div>
     </div>`;
   };
 
   return html`<section class="block" aria-labelledby="fields-title">
     <h4 id="fields-title" part="subtitle">${t('editor.fields.title')}</h4>
-    ${step.fields.map(row)} ${f.add('field-add', t('editor.fields.add'), add)}
+    ${step.fields.map(row)}
+    ${f.add('field-add', t('editor.fields.add'), add, `field-${step.fields.length}-name`)}
   </section>`;
 }
 
