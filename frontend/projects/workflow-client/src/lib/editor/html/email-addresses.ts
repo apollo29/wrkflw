@@ -32,15 +32,15 @@ function isSafe(value: string, source: boolean, image: boolean): boolean {
 export function checkAddresses(html: string): string {
   const found = new Map<number, number>();
   // Ab hier ist schon gelesen; hält verschachtelte Tags linear.
-  const seen = new Set<number>();
+  const seen = new Set<string>();
   const tags = /<([a-z][^\t\n\f\r />]*)/gi;
   const attribute = new RegExp(ATTRIBUTE);
   for (let tag = tags.exec(html); tag !== null; tag = tags.exec(html)) {
     const image = tag[1]!.toLowerCase() === 'img';
     let at = tag.index + tag[0].length;
     tags.lastIndex = tag.index + 2;
-    while (!seen.has(at)) {
-      seen.add(at);
+    for (let key = `${at}${image}`; !seen.has(key); key = `${at}${image}`) {
+      seen.add(key);
       attribute.lastIndex = at;
       const m = attribute.exec(html);
       const name = m?.[1]?.toLowerCase() ?? '';
@@ -55,10 +55,12 @@ export function checkAddresses(html: string): string {
       const value = html.slice(...range);
       if (!isSafe(value, name === 'src', image)) {
         const start = range[0] + /^[\t\n\f\r ]*/.exec(value)![0].length;
-        found.set(
-          start,
-          start + /^[^\t\n\f\r "'<>=]*/.exec(html.slice(start, range[1]))![0].length,
-        );
+        let run = /^[^\t\n\f\r "'<>=]*/.exec(html.slice(start, range[1]))![0];
+        if (html[start + run.length] === '>') {
+          // Ein Kommentar darf durch die Prüfung nicht offen bleiben.
+          run = run.replace(/--!?$/, '');
+        }
+        found.set(start, start + run.length);
       }
     }
   }

@@ -1129,7 +1129,7 @@ ${JSON.stringify(Kn(p,d),null,2)}</pre>
           .t=${this.#y}
           @wf-html-input=${s=>o(s.detail)}
         ></wf-html-field>`)}
-    </div>`}async#_(){if(customElements.get("wf-html-field")){this.#c="ready";return}this.#c="loading";try{await import("./wf-templates.js?v=8e641d49210e"),this.#c="ready"}catch(e){console.error(e),this.#c="failed"}this.requestUpdate()}#P(){this.#m=!this.#m;try{localStorage.setItem($i,this.#m?"1":"0")}catch{}this.requestUpdate()}};function xr(){try{return localStorage.getItem($i)==="1"}catch{return!1}}customElements.get("wf-editor")||customElements.define("wf-editor",ut);export{jt as MESSAGES_EDITOR,D as WfApiError,ut as WfEditor,Wi as configureWorkflowElements};
+    </div>`}async#_(){if(customElements.get("wf-html-field")){this.#c="ready";return}this.#c="loading";try{await import("./wf-templates.js?v=5bc97a661cd0"),this.#c="ready"}catch(e){console.error(e),this.#c="failed"}this.requestUpdate()}#P(){this.#m=!this.#m;try{localStorage.setItem($i,this.#m?"1":"0")}catch{}this.requestUpdate()}};function xr(){try{return localStorage.getItem($i)==="1"}catch{return!1}}customElements.get("wf-editor")||customElements.define("wf-editor",ut);export{jt as MESSAGES_EDITOR,D as WfApiError,ut as WfEditor,Wi as configureWorkflowElements};
 /*! Bundled license information:
 
 @lit/reactive-element/css-tag.js:

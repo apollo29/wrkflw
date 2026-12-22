@@ -268,5 +268,15 @@
     "name": "bedingter Kommentar für Outlook",
     "html": "<!--[if mso]><a href=\"javascript:x()\">x</a><![endif]--><!-- href=\"a:b\" -->",
     "expected": "<!--[if mso]><a href=\"#\">x</a><![endif]--><!-- href=\"a:b\" -->"
+  },
+  {
+    "name": "<iframe> hinter einem vorgetäuschten <img>",
+    "html": "<!-- <img alt=\"--><p>\" <iframe src=\"data:image/svg+xml,x\"></iframe>",
+    "expected": "<!-- <img alt=\"--><p>\" <iframe src=\"#\"></iframe>"
+  },
+  {
+    "name": "Kommentarende direkt nach der Adresse",
+    "html": "<!--<a href=a:b--><p>Text</p><!--<a href=a:b--!><p>Text</p>",
+    "expected": "<!--<a href=#--><p>Text</p><!--<a href=#--!><p>Text</p>"
   }
 ]

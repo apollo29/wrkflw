@@ -6,6 +6,7 @@ namespace WorkflowEngine\Action;
 
 use Psr\Log\LoggerInterface;
 use WorkflowEngine\Definition\Step;
+use WorkflowEngine\Exception\WorkflowException;
 use WorkflowEngine\Instance\WorkflowInstance;
 
 /**
@@ -16,7 +17,7 @@ use WorkflowEngine\Instance\WorkflowInstance;
  *
  * Tags liest die Prüfung wie ein Browser, aber ab jedem `<` mit Buchstabe, auch in Kommentaren und
  * Attributen; so lässt sich keines verstecken. Eine solche Lesart kann falsch sein. Darum entfernt sie nie
- * Leerraum, Anführungszeichen, `=`, `<` oder `>`: Text kann dadurch nicht zum Attribut werden. Kommentare zählen
+ * Leerraum, Anführungszeichen, `=`, `<`, `>` oder ein Kommentarende: Text kann dadurch nicht zum Attribut werden. Kommentare zählen
  * mit, weil Outlook bedingte Kommentare (`<!--[if mso]>`) anzeigt.
  *
  * Dieselbe Regel gilt im Quelltext-Modus des Editors (`email-addresses.ts`), gemeinsame Fälle in
@@ -98,16 +99,16 @@ final class EmailAddresses
     private static function unsafe(string $html): array
     {
         $found = [];
-        /** @var array<int, true> $seen ab hier ist schon gelesen; hält verschachtelte Tags linear */
+        /** @var array<string, true> $seen ab hier ist schon gelesen; hält verschachtelte Tags linear */
         $seen = [];
         $offset = 0;
         while (preg_match('~<([a-z][^\t\n\f\r />]*+)~i', $html, $tag, \PREG_OFFSET_CAPTURE, $offset) === 1) {
             $offset = $tag[0][1] + 2;
             $image = strtolower($tag[1][0]) === 'img';
             $at = $tag[0][1] + strlen($tag[0][0]);
-            while (!isset($seen[$at])
+            while (!isset($seen[$key = $at . ($image ? 'i' : '')])
                 && preg_match(self::ATTRIBUTE, $html, $m, \PREG_OFFSET_CAPTURE | \PREG_UNMATCHED_AS_NULL, $at) === 1) {
-                $seen[$at] = true;
+                $seen[$key] = true;
                 $name = strtolower((string) $m[1][0]);
                 if ($name === '' || ($m[5][0] ?? null) !== null) {
                     break;
@@ -120,9 +121,16 @@ final class EmailAddresses
                     continue;
                 }
                 $start += strspn($value, "\t\n\f\r ");
-                $found[$start] = [strcspn($html, "\t\n\f\r \"'<>=", $start), $scheme];
+                $length = strcspn($html, "\t\n\f\r \"'<>=", $start);
+                if (($html[$start + $length] ?? '') === '>') {
+                    // Ein Kommentar darf durch die Prüfung nicht offen bleiben.
+                    $length = strlen(preg_replace('/--!?$/D', '', substr($html, $start, $length)) ?? throw self::failure());
+                }
+                $found[$start] = [$length, $scheme];
             }
+            self::assertSearched();
         }
+        self::assertSearched();
 
         return $found;
     }
@@ -139,11 +147,13 @@ final class EmailAddresses
                 return $code > 0 && $code < 128 ? chr((int) $code) : '!';
             },
             $value,
-        ) ?? $value;
+        ) ?? throw self::failure();
         $address = str_ireplace(['&colon;', '&Tab;', '&NewLine;'], [':', '', ''], $address);
         // Browser übergehen Leer- und Steuerzeichen im Schema.
-        $address = preg_replace('/[\x00-\x20]/', '', $address) ?? $address;
+        $address = preg_replace('/[\x00-\x20]/', '', $address) ?? throw self::failure();
         if (preg_match('/^([^\/?#{]*?):/', $address, $m) !== 1) {
+            self::assertSearched();
+
             return null;
         }
 
@@ -153,5 +163,18 @@ final class EmailAddresses
         }
 
         return preg_match('/^[a-z][a-z0-9+.-]{0,63}$/iD', $m[1]) === 1 ? strtolower($m[1]) : '?';
+    }
+
+    /** Scheitert die Suche selbst (Grenzen von PCRE), geht keine ungeprüfte Mail hinaus. */
+    private static function assertSearched(): void
+    {
+        if (preg_last_error() !== \PREG_NO_ERROR) {
+            throw self::failure();
+        }
+    }
+
+    private static function failure(): WorkflowException
+    {
+        return new WorkflowException('Die Adressen in der E-Mail liessen sich nicht prüfen: ' . preg_last_error_msg());
     }
 }

@@ -7,6 +7,7 @@ namespace WorkflowEngine\Tests\Unit\Action;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use WorkflowEngine\Action\EmailAddresses;
+use WorkflowEngine\Exception\WorkflowException;
 
 /** Dieselben Fälle prüft der Editor im Quelltext-Modus (`email-addresses.spec.ts`). */
 final class EmailAddressesTest extends TestCase
@@ -29,6 +30,19 @@ final class EmailAddressesTest extends TestCase
     {
         self::assertSame($expected, EmailAddresses::check($html));
         self::assertSame($expected, EmailAddresses::check($expected));
+    }
+
+    public function testAFailingSearchNeverLetsTheMailThrough(): void
+    {
+        $jit = ini_set('pcre.jit', '0');
+        $limit = ini_set('pcre.backtrack_limit', '1');
+        try {
+            $this->expectException(WorkflowException::class);
+            EmailAddresses::check('<a title="t" href="javascript:x">x</a>');
+        } finally {
+            ini_set('pcre.jit', (string) $jit);
+            ini_set('pcre.backtrack_limit', (string) $limit);
+        }
     }
 
     public function testInvalidUtf8IsKept(): void
