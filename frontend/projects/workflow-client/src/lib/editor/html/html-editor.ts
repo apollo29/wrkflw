@@ -34,6 +34,9 @@ type Bar = 'link' | 'button' | 'image' | null;
  * Platzhalter, Bild, Button, Trenner, «2 Spalten», E-Mail-taugliche Tabellen, HTML-Quelltext
  * und Vorschau mit Beispielwerten. Adressen werden im Editor eingegeben, nicht in
  * Browser-Dialogen (9.14).
+ *
+ * @deprecated Seit 4.0, entfällt in 5.0. Der HTML-Editor steckt in `<wf-editor>` und `<wf-templates>` aus
+ * `@apollo29/workflow-elements`; einen einzelnen Ersatz gibt es nicht.
  */
 @Component({
   selector: 'wf-html-editor',

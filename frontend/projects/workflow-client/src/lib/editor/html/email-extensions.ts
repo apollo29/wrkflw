@@ -201,17 +201,17 @@ function renameAttribute(html: string, from: string, to: string): string {
 type HtmlPolicy = { createHTML(html: string): string };
 const page = globalThis as unknown as {
   trustedTypes?: { createPolicy(name: string, rules: HtmlPolicy): HtmlPolicy };
-  [key: symbol]: HtmlPolicy | undefined;
 };
-const POLICY = Symbol.for('@apollo29/workflow-html');
+let policy: HtmlPolicy | undefined;
 
 /**
  * Für Seiten mit `require-trusted-types-for 'script'`. Die Policy prüft nichts: Das HTML landet nur
- * in einem Dokument, das nichts ausführt. Einmal je Seite, auch bei mehreren Bundles.
+ * in einem Dokument, das nichts ausführt, und ein Filter verlöre Angaben der Vorlage beim Speichern.
+ * Darum bleibt sie in diesem Modul, für andere Skripte der Seite nicht erreichbar.
  */
 function trusted(html: string): string {
-  page[POLICY] ??= page.trustedTypes?.createPolicy('wrkflw-html', { createHTML: (s) => s });
-  return page[POLICY]?.createHTML(html) ?? html;
+  policy ??= page.trustedTypes?.createPolicy('wrkflw-html', { createHTML: (s) => s });
+  return policy?.createHTML(html) ?? html;
 }
 
 /**

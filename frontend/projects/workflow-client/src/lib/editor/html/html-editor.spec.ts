@@ -82,6 +82,17 @@ describe('placeholderMatches', () => {
 });
 
 describe('Inline-Stile unter einer strengen Content-Security-Policy', () => {
+  it('macht die Policy für Trusted Types nicht für andere Skripte erreichbar', () => {
+    const before = Object.getOwnPropertySymbols(globalThis).length;
+    const createPolicy = vi.fn((_name: string, rules: object) => rules);
+    vi.stubGlobal('trustedTypes', { createPolicy });
+    parseHtml('<p>x</p>');
+    parseHtml('<p>y</p>');
+    vi.unstubAllGlobals();
+    expect(createPolicy.mock.calls.map(([name]) => name)).toEqual(['wrkflw-html']);
+    expect(Object.getOwnPropertySymbols(globalThis)).toHaveLength(before);
+  });
+
   it('gibt dem Browser nie ein style-Attribut zu lesen, das er melden würde', () => {
     const parse = vi.spyOn(DOMParser.prototype, 'parseFromString');
     const set = vi.spyOn(Element.prototype, 'setAttribute');

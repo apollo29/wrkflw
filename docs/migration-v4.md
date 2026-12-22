@@ -381,6 +381,12 @@ gelten eigenes CSS, eigene Tests und Server-Rendering ebenso. Dazu:
 - **Trusted Types:** TipTap kommt dazu, und beide Bundles laden auf derselben Seite:
   `trusted-types angular lit-html dompurify wrkflw-html ProseMirrorClipboard 'allow-duplicates'`. Das
   gilt auch für den Editor. Instanzen, Datenquellen und Veröffentlichungen sind nicht geprüft.
+
+  Das kostet Schutz: Mit `'allow-duplicates'` kann jedes Skript der Seite eine weitere Policy unter einem
+  erlaubten Namen anlegen, die Namensliste hält dann kaum noch etwas auf. `wrkflw-html` und
+  `ProseMirrorClipboard` prüfen zudem nichts. Sie lesen nur in Dokumente, die nichts ausführen, und
+  `wrkflw-html` ist für andere Skripte nicht erreichbar. Diese Angaben darum nur auf den Admin-Seiten setzen,
+  öffentliche Seiten mit dem Runner bei der kurzen Liste oben lassen.
 - **Übersicht:** eine Liste statt der Spalten; der Statusfilter ist ein Auswahlfeld. Eine gesperrte ältere
   Version nennt den Grund, statt einen deaktivierten Knopf zu zeigen.
 - **Links:** bleiben echte Adressen und laufen über den Angular-Router, auch mit Basisadresse und
@@ -407,9 +413,12 @@ Server-Rendering. Dazu:
   (`WfToastService`). Aus der JSON-Ansicht führt «Visuell» zurück; der eigene Knopf dafür entfällt.
   Schritte wählt man per Tastatur mit Tab und Eingabetaste statt mit Pfeiltasten.
 - **«Speichern und verlassen»** bei einem neuen Workflow führt jetzt ans Ziel statt auf seine eigene Seite.
-- **`EditorStore`, `HtmlEditor` und die Funktionen des Modells** bleiben exportiert, der Editor nutzt `EditorStore`
-  und `HtmlEditor` aber nicht mehr. Ein eigener Editor mit `EditorStore` hat den Schutz vor fremden
-  Änderungen nicht.
+- **Veraltet:** `EditorStore` und `WfHtmlEditor` (`<wf-html-editor>`) bleiben in 4.0 exportiert, sind aber
+  `@deprecated` und entfallen in 5.0. Der Editor nutzt sie nicht mehr. **Ein eigener Editor mit `EditorStore`
+  schützt nicht vor fremden Änderungen:** Er ersetzt den Workflow ohne Rückfrage. Ersatz ist
+  `<wf-workflow-editor>` oder `<wf-editor>`; wer selbst speichert, schickt `revision` mit (Kapitel 6). Für
+  `WfHtmlEditor` allein gibt es keinen Ersatz; der HTML-Editor steckt in `<wf-editor>` und `<wf-templates>`.
+  Die Funktionen des Modells (`fromDefinition`, `toDefinition` …) bleiben.
 - **Texte:** neu sind `editor.newTitle`, `editor.stale.*`, `editor.message.idTaken`, `editor.message.stale`,
   `editor.catalogs.failed`, `editor.approval.*`, `editor.order.*`, `editor.fields.sensitive*`,
   `editor.fields.options*`, `editor.timer.until`, `editor.html.failed` und `step.kind.approval*`; eigene vollständige

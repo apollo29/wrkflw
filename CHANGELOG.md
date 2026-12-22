@@ -54,6 +54,8 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 - **Angular-Client, Editor (#45, ADR 19):** `<wf-workflow-editor>` zeigt `<wf-editor>`. Er bearbeitet damit
   Freigaben und heikle Felder und fragt, bevor er eine fremde Änderung ersetzt. Eigenes CSS und eigene Tests
   für seinen Inhalt anpassen (Migrationsleitfaden Kapitel 7).
+- **Veraltet (#45):** `EditorStore` und `WfHtmlEditor` im Angular-Client; sie entfallen in 5.0. `EditorStore`
+  schützt nicht vor fremden Änderungen.
 
 ### Neu
 

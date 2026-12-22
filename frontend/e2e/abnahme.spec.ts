@@ -137,7 +137,12 @@ test.describe('Abnahme 9.15', () => {
         document.querySelector('wf-admin-shell main, wf-admin-shell')!.getBoundingClientRect()
           .width,
     );
-    expect((await page.locator('wf-overview').boundingBox())!.width).toBeGreaterThan(width * 0.9);
+    const overview = (await page.locator('wf-overview').boundingBox())!.width;
+    expect(overview).toBeGreaterThan(width * 0.9);
+    // Die Karte hat einen Innenabstand; darüber hinaus füllt jede Zeile die Übersicht.
+    for (const r of await rows.all()) {
+      expect(overview - (await r.boundingBox())!.width).toBeLessThan(50);
+    }
     await row.getByRole('link').first().click();
     await expect(page).toHaveURL(/\/admin\/workflows\/antrag-pruefung$/);
   });

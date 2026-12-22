@@ -282,7 +282,7 @@ export class WfOverview extends WfElement {
 
   #renderItem(d: DefinitionSummary): TemplateResult {
     const open = this.#open.get(d.id);
-    const older = `older-${d.id}`;
+    const older = `older-${encodeURIComponent(d.id)}`; // Eine ID darf keine Leerzeichen enthalten.
     const runs =
       d.totalInstances === 0
         ? this.t('overview.runs.none')

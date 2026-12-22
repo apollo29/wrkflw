@@ -39,7 +39,8 @@ braucht dafür keine Ausnahme. Die Lizenztexte der enthaltenen Bibliotheken steh
 
 Mit `require-trusted-types-for 'script'` braucht die Policy `trusted-types lit-html dompurify`, bei
 mehreren Bundles auf einer Seite dazu `'allow-duplicates'`. `wf-templates.js` braucht statt `dompurify`
-`wrkflw-html ProseMirrorClipboard`.
+`wrkflw-html ProseMirrorClipboard`. Beide prüfen nichts, und mit `'allow-duplicates'` schützt die Namensliste
+kaum noch: Diese Angaben nur auf den Seiten setzen, die sie brauchen.
 
 ## Einstellungen
 
@@ -53,6 +54,7 @@ geht vor). Beides darf nach dem Einhängen kommen und gilt für alle Bundles.
 | `credentials` | Cookies, Standard `same-origin` |
 | `uploadFile` | `(file, {handler, instanceId, step, field}) => Promise<{value} \| {rejected}>`; ohne sie zeigt ein Datei-Feld nur einen Hinweis |
 | `messages` | ersetzt einzelne Texte; Schlüssel in `MESSAGES_ELEMENTS_DE`, `MESSAGES_TEMPLATES` und `MESSAGES_EDITOR` |
+| `locale` | Sprache für Datum und Zeit, Standard `de-CH` wie die Texte; wer `messages` übersetzt, setzt sie dazu |
 | `uploadImage` | `(file) => Promise<string>`: Adresse eines Bildes für eine Vorlage oder E-Mail, `https://…` oder `/…`; ohne sie gibt es nur «Bild-URL» |
 | `fileUrl` | `({approvalId, instanceId, step, field, value}) => string \| null`: Adresse einer eingereichten Datei für `<wf-approval>`; ohne sie steht nur «Datei vorhanden» |
 | `api` | eigener Zugang zur API statt `fetch`; es genügt, was die Elemente der Seite brauchen (`WfRunnerApi`, `WfApprovalApi`, `WfOverviewApi`, `WfTemplatesApi`, `WfEditorApi`) |
