@@ -144,6 +144,8 @@ test.describe('Durchläufe ohne Framework', () => {
   for (const width of [320, 768, 1280]) {
     for (const theme of ['hell', 'dunkel'] as const) {
       test(`${width} px, ${theme}: nichts ragt hinaus, axe ohne Befund`, async ({ page }) => {
+        // Zwei axe-Läufe und mehrere Klicks: auf einem ausgelasteten Rechner mehr als 30 Sekunden.
+        test.slow();
         await page.setViewportSize({ width, height: 640 });
         await serve(page, undefined, theme);
         await history(page, 'i-1').click();

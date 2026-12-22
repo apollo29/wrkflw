@@ -5,7 +5,7 @@ Slim), MariaDB-Ablage und Angular-Client. Abläufe werden als Daten beschrieben 
 visuellen Editor gepflegt; die Engine führt sie aus, auch über Wochen, und hält fest,
 was passiert ist. Hintergrundausführung über Cron + DB-Polling.
 
-> **Status:** 3.1.0 (Tags `vX.Y.Z` und `client-vX.Y.Z` auf Branch `v3`). Die Version 2.x
+> **Status:** 3.7.0 (Tags `vX.Y.Z` und `client-vX.Y.Z` auf Branch `v3`). Die Version 2.x
 > bleibt auf `main`, bis die Coach-Admin umgestellt hat ([Migration](docs/migration-v3.md)).
 
 ## Pakete
@@ -21,12 +21,12 @@ was passiert ist. Hintergrundausführung über Cron + DB-Polling.
 ```bash
 # Engine (Composer, aus dem Git-Repository)
 composer config repositories.wrkflw vcs https://github.com/apollo29/wrkflw
-composer require apollo29/workflow-engine:^3.0
+composer require apollo29/workflow-engine:^3.7
 ```
 
 ```bash
 # Client (GitHub Packages; .npmrc mit @apollo29:registry=https://npm.pkg.github.com)
-npm install @apollo29/workflow-client@^3.1.0
+npm install @apollo29/workflow-client@^3.7.0
 ```
 
 Ab 4.0 bringt die Engine Slim nicht mehr mit (ADR 16). Wer die REST-API über Slim

@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+#
+# Test fuer scripts/version.sh: baut ein Wegwerf-Repository mit zwei
+# Release-Linien (main = 2.x, v3 = 3.x) und prueft, was die CI dort taete.
+set -euo pipefail
+
+SKRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/scripts/version.sh"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+# Unabhaengig von der Git-Konfiguration der Maschine (Signieren, Hooks).
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid
+export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
+
+REPO="$TMP/repo"
+git init -q -b main "$REPO"
+mkdir "$REPO/scripts"
+cp "$SKRIPT" "$REPO/scripts/version.sh"
+
+stand() { git -C "$REPO" commit -q --allow-empty -m "$1"; git -C "$REPO" tag -a "$1" -m "$1"; }
+stand v2.0.0
+stand v2.3.1
+git -C "$REPO" switch -q -c v3
+stand v3.0.0
+stand v3.6.0
+# Kein Release-Tag: darf nirgends mitzaehlen.
+git -C "$REPO" tag v9.0.0-rc1
+git -C "$REPO" switch -q main
+
+FEHLER=0
+pruefe() { # <Beschreibung> <erwartet> <Argumente fuer version.sh ...>
+  local was="$1" soll="$2" ist
+  shift 2
+  ist="$("$REPO/scripts/version.sh" "$@" 2>/dev/null)" || ist="Abbruch"
+  if [ "$ist" = "$soll" ]; then
+    echo "ok     $was: $ist"
+  else
+    echo "FEHLER $was: erwartet $soll, bekommen ${ist:-<leer>}"
+    FEHLER=1
+  fi
+}
+
+pruefe "main, patch"                 2.3.2   naechste patch
+pruefe "main, minor"                 2.4.0   naechste minor
+pruefe "main, major (3.0.0 vergeben)" Abbruch naechste major
+pruefe "2.3.2 wird nicht Latest"     false   ist-neueste 2.3.2
+pruefe "3.6.0 ist Latest"            true    ist-neueste 3.6.0
+pruefe "3.7.0 wird Latest"           true    ist-neueste 3.7.0
+pruefe "3.10.0 schlaegt 3.6.0"       true    ist-neueste 3.10.0
+
+git -C "$REPO" switch -q v3
+pruefe "v3, patch"                   3.6.1   naechste patch
+pruefe "v3, minor"                   3.7.0   naechste minor
+
+# Scheitert `git tag`, darf nicht «true» herauskommen (sonst wuerde ein 2.x-Release «Latest»).
+mkdir "$TMP/bin"
+printf '#!/bin/sh\ncase " $* " in *" tag "*) exit 128 ;; esac\nexec "%s" "$@"\n' "$(command -v git)" > "$TMP/bin/git"
+chmod +x "$TMP/bin/git"
+PATH="$TMP/bin:$PATH" pruefe "git tag scheitert" Abbruch ist-neueste 2.3.2
+
+# Ein flacher Klon sieht die Tags hinter seiner Grenze nicht als erreichbar.
+git -C "$REPO" switch -q main
+git -C "$REPO" commit -q --allow-empty -m weiter
+git clone -q --depth 1 --branch main "file://$REPO" "$TMP/flach"
+mkdir "$TMP/flach/scripts"
+cp "$SKRIPT" "$TMP/flach/scripts/version.sh"
+REPO="$TMP/flach" pruefe "flacher Klon bricht ab" Abbruch naechste patch
+
+exit "$FEHLER"

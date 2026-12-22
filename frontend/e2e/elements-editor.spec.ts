@@ -67,6 +67,8 @@ async function serve(
   page: Page,
   body: string,
   missing: readonly string[] = [],
+  shown: object = definition,
+  csp = CSP,
 ): Promise<{ errors: string[]; saved: Record<string, any>[]; requested: string[] }> {
   const errors: string[] = [];
   const saved: Record<string, any>[] = [];
@@ -92,7 +94,7 @@ async function serve(
     if (!path.startsWith('/api/')) {
       return route.fulfill({
         contentType: 'text/html',
-        headers: { 'Content-Security-Policy': CSP },
+        headers: csp === '' ? {} : { 'Content-Security-Policy': csp },
         body: `<!doctype html><html lang="de"><head><meta charset="utf-8">
           <meta name="viewport" content="width=device-width"><title>Host</title>
           <style nonce="test">${TOKENS} body { margin: 0; padding: 8px; }</style>
@@ -116,7 +118,7 @@ async function serve(
           status: 'active',
           readOnly: false,
           updatedAt: '',
-          definition,
+          definition: shown,
         });
       case '/api/workflows/antrag/versions/2':
         return json({
@@ -190,6 +192,32 @@ test.describe('Editor ohne Framework', () => {
     expect(await page.evaluate(() => (window as any).events)).toEqual([
       { definitionId: 'antrag', version: 4, status: 'active', created: false },
     ]);
+    expect(errors).toEqual([]);
+  });
+
+  test('Button mit javascript: im E-Mail-Inhalt eines Schritts läuft auch ohne Policy nicht', async ({
+    page,
+  }) => {
+    const own = structuredClone(definition);
+    own.steps.mail.config.body =
+      '<p>Text</p><a data-email-button href="java&#10;script:document.title=\'kaputt\'">Böse</a>' +
+      '<a data-email-button href="https://example.org/">Gut</a>';
+    const { errors, saved } = await serve(page, EDITOR, [], own, '');
+    await step(page, 'mail').click();
+    const content = page.getByRole('textbox', { name: 'Inhalt' });
+    await content.getByText('Böse').click();
+    await content.getByText('Gut').click();
+    await expect(page).toHaveTitle('Host');
+    await expect(page).toHaveURL(`${HOST}/`);
+
+    await content.getByText('Text').click();
+    await page.keyboard.type('Neu ');
+    await page.getByRole('button', { name: 'Speichern' }).click();
+    await expect(page.getByText('Gespeichert: antrag v4 (aktiv).')).toBeVisible();
+    const { body } = saved[0]!['definition'].steps.mail.config;
+    expect(body).not.toContain('script:');
+    expect(body).toMatch(/<a (?=[^>]*data-email-button)(?=[^>]*href="#")/);
+    expect(body).toMatch(/<a (?=[^>]*data-email-button)(?=[^>]*href="https:\/\/example\.org\/")/);
     expect(errors).toEqual([]);
   });
 
