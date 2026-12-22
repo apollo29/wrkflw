@@ -45,9 +45,17 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   `replaceTemplate()` (Migrationsleitfaden Kapitel 6).
 - **Eigene Ablage der Definitionen (#45):** `DefinitionRepositoryInterface` verlangt `saveIf()`
   (Kapitel 6).
+- **Angular-Client, Runner (#45, ADR 19):** `<wf-workflow-runner>` zeigt `<wf-runner>` aus
+  `@apollo29/workflow-elements` an. Selektor, Eingabe und Ausgaben bleiben; eigenes CSS und Tests, die in den
+  Runner greifen, sind anzupassen (Migrationsleitfaden Kapitel 7).
 
 ### Neu
 
+- **Öffentliche API des Clients (#45):** `npm run api:check` vergleicht Exporte, Selektoren, Ein- und
+  Ausgaben, Routen und CSS-Variablen mit `public-api.txt`, auch in der CI.
+- **`<wf-runner>` (#45):** Methoden `send()`, `back()` und `focus()`.
+- **Seitenvorlagen (#45):** `HtmlSanitizerInterface` nennt die erlaubten Elemente und Attribute, dieselben
+  wie in `<wf-runner>`.
 - **Freigaben (#50, ADR 18):** Schrittart `approval` mit Rolle und Frist, in höchstens zwei
   Stufen (einstellbar am `DefinitionValidator`). `WorkflowEngine::approve()` und `reject()`
   sperren den Durchlauf, sind bei Doppelklick ohne Wirkung und setzen Rolle und
@@ -93,9 +101,10 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   Beschriftungen (`options`) ansehen. Eine vergebene ID überschreibt er nicht,
   und vor dem Ersetzen einer fremden Änderung fragt er.
   Felder und Übergänge lassen sich mit Knöpfen umordnen, auch nur mit der Tastatur.
+- **Composer-Paket (#45):** ohne `backend/demo`; die Demo startet nur im Repository.
 - **Demo ohne Framework (#45):** `backend/demo/host`, eine kleine Host-App mit allen Web Components,
   CSRF-Schutz, strenger Content-Security-Policy und Rechten je Route. Der Seed bringt den Ablauf `spesen`
-  mit zwei Freigaben mit. Anleitung: `docs/demo.md`.
+  mit zwei Freigaben mit; das Formular gibt es auch ohne JavaScript. Anleitung: `docs/demo.md`.
 - **Kontrast (#45):** `--wfb-primary` ist im dunklen Thema neu `#6a60ee` statt `#6d63f0`, damit weisse
   Schrift darauf 4,5:1 erreicht.
 - **Abläufe gleichzeitig bearbeiten (#45):** `POST /workflows/{id}` nimmt freiwillig `create` und

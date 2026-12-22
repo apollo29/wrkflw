@@ -1,11 +1,19 @@
 /**
  * Baut `@apollo29/workflow-elements` nach `dist/workflow-elements`: ESM-Bundles samt Lit,
- * DOMPurify und TipTap, dazu Typen und Prüfsummen (ADR 19). `--ohne-typen` baut nur das Bundle
- * (für die End-to-End-Tests).
+ * DOMPurify und TipTap, dazu Typen und Prüfsummen (ADR 19). `npm ci` ruft es auf, denn der
+ * Angular-Client braucht das Ergebnis; nach Änderungen an den Elementen `npm run build:elements`.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -46,12 +54,42 @@ const { metafile } = await build({
   ],
 });
 
-if (!process.argv.includes('--ohne-typen')) {
-  execFileSync(
-    process.execPath,
-    [join(root, '../../node_modules/typescript/bin/tsc'), '-p', join(root, 'tsconfig.build.json')],
-    { stdio: 'inherit' },
+execFileSync(
+  process.execPath,
+  [join(root, '../../node_modules/typescript/bin/tsc'), '-p', join(root, 'tsconfig.build.json')],
+  { stdio: 'inherit' },
+);
+
+// Typen neben jeder Datei, für Werkzeuge, die `exports` nicht lesen (auch `paths` hier im Repo).
+for (const [file, source] of [
+  ['wf-elements', 'index'],
+  ['wf-templates', 'templates/index'],
+  ['wf-editor', 'editor/index'],
+]) {
+  writeFileSync(
+    join(out, `${file}.d.ts`),
+    `export * from './types/workflow-elements/src/${source}';\n`,
   );
+}
+
+// Was die Typen von anderen Paketen brauchen, muss der Host mitbekommen (`skipLibCheck: false`).
+const { dependencies } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+const checked = new Set();
+function checkTypes(file) {
+  if (checked.has(file)) return;
+  checked.add(file);
+  const code = readFileSync(file, 'utf8');
+  for (const [, name] of code.matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)) {
+    if (name.startsWith('.')) {
+      const path = join(dirname(file), name);
+      checkTypes(existsSync(`${path}.d.ts`) ? `${path}.d.ts` : join(path, 'index.d.ts'));
+    } else if (!(name in dependencies)) {
+      throw new Error(`${file} braucht «${name}», das nicht unter dependencies steht.`);
+    }
+  }
+}
+for (const file of ['wf-elements', 'wf-templates', 'wf-editor']) {
+  checkTypes(join(out, `${file}.d.ts`));
 }
 
 for (const file of ['package.json', 'README.md']) {

@@ -11,8 +11,6 @@ const executablePath = process.env['PW_CHROMIUM_PATH'] || undefined;
 
 export default defineConfig({
   testDir: './e2e',
-  // Baut das Bundle der Web Components, das elements.spec.ts lädt.
-  globalSetup: './e2e/build-elements.ts',
   fullyParallel: true,
   forbidOnly: !!process.env['CI'],
   retries: process.env['CI'] ? 1 : 0,
@@ -36,7 +34,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `npx ng serve demo --port ${port}`,
+    // Die Demo und elements.spec.ts laden die Web Components aus dist/.
+    command: `npm run build:elements && npx ng serve demo --port ${port}`,
     url: `http://localhost:${port}`,
     reuseExistingServer: !process.env['CI'],
     timeout: 180_000,

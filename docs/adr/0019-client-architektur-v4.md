@@ -48,9 +48,15 @@ deshalb auf einer Seite verwenden.
 2. **Elemente** auf Lit.
 3. **Angular-Wrapper** in `@apollo29/workflow-client`: gleiche Selektoren, Eingaben, Ausgaben,
    `provideWorkflowAdmin()` und Routen wie heute. Sie reichen einen API-Zugriff über den
-   `HttpClient` hinein, damit Interceptors der Host-App weiter gelten.
+   `HttpClient` hinein, damit Interceptors der Host-App weiter gelten. Der Wrapper lädt das Element
+   erst im Browser nach; so bleibt es ein eigener Teil des Bundles, und Server-Rendering geht.
+   Die Elemente sind eine gewöhnliche Abhängigkeit in genau derselben Version. Verworfen: sie in den
+   Client einzupacken; ein Host mit beiden Paketen hätte sie doppelt.
 
 Bis Teil 5 laufen die Angular-Komponenten unverändert; die Demo bleibt nach jedem Teil lauffähig.
+Teil 5 geht je Komponente: zuerst der Runner, dann Übersicht und Vorlagen, zuletzt der Editor. Ob die
+öffentliche API gleich bleibt, prüft `npm run api:check` an den gebauten Typen gegen
+`public-api.txt`.
 
 ### Auslieferung
 
@@ -95,7 +101,10 @@ Bis Teil 5 laufen die Angular-Komponenten unverändert; die Demo bleibt nach jed
 - Texte aus Definitionen, Kontext und Eingaben gehen nur als Text in Templates.
 - Einzige Stelle mit HTML ist die Seitenvorlage (`ui.template`). Angular bereinigt sie heute
   selbst, Lit nicht. Platzhalterwerte werden escapt, danach geht das Ergebnis durch DOMPurify.
-  Ein Test lässt `unsafeHTML` an keiner anderen Stelle zu.
+  Ein Test lässt `unsafeHTML` an keiner anderen Stelle zu. Erlaubt sind Text, Gliederung, Tabellen, Bilder
+  und Links, aber kein `class`: Im Shadow DOM gälten die Klassen des Runners, eine Vorlage könnte also
+  Meldungen und Knöpfe nachahmen oder Text verstecken. Für PHP steht dieselbe Liste in
+  `HtmlSanitizerInterface`.
 - Die Vorschau in `<wf-templates>` zeigt den Inhalt einer Vorlage unverändert, aber in einem
   `iframe` mit `sandbox` ohne `allow-scripts`; darin läuft nichts.
 - Heikle Felder zeigt die Oberfläche als verborgen. Den Wert bekommt sie gar nicht erst (ADR 18).
@@ -160,6 +169,8 @@ laufen im bestehenden Frontend-Job, ohne neuen CI-Job (#53).
   beiden Stellen zu beheben.
 - Datenquellen, Veröffentlichungen, Instanzliste und Rahmen (`wf-admin-shell`) bleiben in 4.0
   Angular; #45 nennt sie nicht. Hosts ohne Angular haben dafür nur die API.
+- `lit` ist auch eine gewöhnliche Abhängigkeit des npm-Pakets, nur für die Typen: Ohne sie bricht ein
+  Host mit `skipLibCheck: false` ab. Der Build prüft, dass die Typen sonst kein fremdes Paket brauchen.
 - Neue Abhängigkeiten im Client: `lit` und `dompurify`, fest versioniert und im Bundle enthalten; TipTap
   steckt nur in `wf-templates.js`. Die Lizenztexte liegen dem Paket bei.
 - Wer eine eigene Oberfläche baut, hat mit dem Vertrag eine feste Grundlage.

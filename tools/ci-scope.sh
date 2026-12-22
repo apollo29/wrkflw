@@ -71,7 +71,7 @@ pr_flags() {
     FRONTEND=false
     # docs/openapi.yaml und docs/schema/ sind die Verträge zwischen Backend und Frontend:
     # sie betreffen beide.
-    touches '^(backend/|composer\.|\.github/|tools/|tests/|scripts/|docs/openapi\.yaml$|docs/schema/)' && BACKEND=true
+    touches '^(backend/|composer\.|\.gitattributes$|\.github/|tools/|tests/|scripts/|docs/openapi\.yaml$|docs/schema/)' && BACKEND=true
     touches '^(frontend/|\.github/|docs/openapi\.yaml$|docs/schema/)' && FRONTEND=true
     return 0
 }

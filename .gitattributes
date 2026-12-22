@@ -1,0 +1,2 @@
+# Nicht im Composer-Paket: Die Demo startet nur im Repository (docs/demo.md).
+/backend/demo export-ignore

@@ -4,6 +4,7 @@
 HTML-Formular und nimmt es an. Gedacht für öffentliche Links und als Rückfall, wenn kein
 JavaScript läuft; sonst ist [`<wf-runner>`](../frontend/projects/workflow-elements/README.md)
 bequemer. Hintergrund: [ADR 19](adr/0019-client-architektur-v4.md).
+Lauffähiges Beispiel: [Demo ohne Framework](demo.md#ohne-framework), Adresse `/formular/{id}`.
 
 ## Einrichten
 
@@ -96,15 +97,20 @@ final class PageSanitizer implements HtmlSanitizerInterface
 {
     public function sanitize(string $html): string
     {
-        $config = (new HtmlSanitizerConfig())->allowSafeElements()->allowRelativeLinks()->allowRelativeMedias();
-        foreach (['form', 'input', 'button', 'select', 'textarea'] as $element) {
-            $config = $config->dropElement($element);
+        $config = (new HtmlSanitizerConfig())->allowRelativeLinks()->allowRelativeMedias();
+        foreach (self::ALLOWED_ELEMENTS as $element) {
+            $config = $config->allowElement($element, self::ALLOWED_ATTRIBUTES);
         }
 
         return (new HtmlSanitizer($config))->sanitize($html);
     }
 }
 ```
+
+Die beiden Listen gehören zu `HtmlSanitizerInterface` und sind dieselben wie in `<wf-runner>`. Mit ihnen
+zeigt eine Vorlage hier und dort dasselbe. `class` fehlt mit Absicht: Eine Vorlage soll Meldungen und Knöpfe
+nicht nachahmen können. Nicht erlaubte Elemente entfernt Symfony samt Inhalt; der Runner lässt ihren Text
+stehen.
 
 ## Aussehen und Texte
 

@@ -23,8 +23,12 @@ use Slim\Exception\HttpNotFoundException;
 use Slim\Factory\AppFactory;
 use Slim\Routing\RouteContext;
 use WorkflowEngine\Api\Access;
+use WorkflowEngine\Api\ApiError;
+use WorkflowEngine\Api\WorkflowApi;
 use WorkflowEngine\Contracts\TemplateType;
 use WorkflowEngine\Exception\NotFoundException;
+use WorkflowEngine\Form\FormCsrfInterface;
+use WorkflowEngine\Form\StepForms;
 use WorkflowEngine\Http\AccessResolverInterface;
 use WorkflowEngine\Http\ApiFactory;
 use WorkflowEngine\Http\ErrorMapper;
@@ -33,7 +37,7 @@ use WorkflowEngine\Rest\Actor;
 require_once dirname(__DIR__) . '/services.php';
 
 /** Die gewählte Person aus der Sitzung. Hier stünde die Anmeldung der Host-App. */
-final readonly class DemoSession implements AccessResolverInterface
+final readonly class DemoSession implements AccessResolverInterface, FormCsrfInterface
 {
     public string $csrf;
 
@@ -44,6 +48,21 @@ final readonly class DemoSession implements AccessResolverInterface
         $csrf = $_SESSION['csrf'] ?? null;
         $this->csrf = is_string($csrf) ? $csrf : bin2hex(random_bytes(32));
         $_SESSION['csrf'] = $this->csrf;
+    }
+
+    public function fieldName(): string
+    {
+        return 'csrf';
+    }
+
+    public function token(): string
+    {
+        return $this->csrf;
+    }
+
+    public function isValid(string $token): bool
+    {
+        return hash_equals($this->csrf, $token);
     }
 
     public function personId(): string
@@ -156,7 +175,6 @@ $page = static function (Response $response, string $title, string $body, int $s
             </form>
           </header>
           <main>
-            <noscript><p>Diese Demo braucht JavaScript.</p></noscript>
             <h1>{$heading}</h1>
             {$body}
           </main>
@@ -180,6 +198,7 @@ $app->get('/', static fn (Request $request, Response $response): Response => $pa
     <form method="post" action="/durchlauf">
       <input type="hidden" name="csrf" value="' . wf_host_e($session->csrf) . '">
       <button class="primary">Spesen erfassen</button>
+      <button name="art" value="formular">Ohne JavaScript erfassen</button>
     </form>'));
 
 $app->post('/person', static function (Request $request, Response $response) use ($session, $redirect): Response {
@@ -190,15 +209,47 @@ $app->post('/person', static function (Request $request, Response $response) use
     return $redirect($response, '/');
 });
 
-$app->post('/durchlauf', static fn (Request $request, Response $response): Response => $redirect(
-    $response,
-    // Die Person gehört als Bezug an den Durchlauf, siehe $owns.
-    '/durchlauf/' . rawurlencode($services->engine->start('spesen', [], 'person', $session->personId())->id),
-));
+$app->post('/durchlauf', static function (Request $request, Response $response) use ($redirect, $services, $session): Response {
+    $form = $request->getParsedBody();
+    $page = is_array($form) && ($form['art'] ?? null) === 'formular' ? '/formular/' : '/durchlauf/';
 
-$app->get('/durchlauf/{id}', static fn (Request $request, Response $response): Response => $owns(wf_host_arg($request, 'id'))
-    ? $page($response, 'Durchlauf', wf_host_element('wf-runner', ['instance-id' => wf_host_arg($request, 'id')]))
-    : $page($response, 'Nicht gefunden', '<p>Diesen Durchlauf gibt es nicht.</p>', 404));
+    // Die Person gehört als Bezug an den Durchlauf, siehe $owns.
+    return $redirect($response, $page . rawurlencode($services->engine->start('spesen', [], 'person', $session->personId())->id));
+});
+
+$missing = static fn (Response $response): Response => $page($response, 'Nicht gefunden', '<p>Diesen Durchlauf gibt es nicht.</p>', 404);
+
+$app->get('/durchlauf/{id}', static function (Request $request, Response $response) use ($missing, $owns, $page): Response {
+    $id = wf_host_arg($request, 'id');
+    if (!$owns($id)) {
+        return $missing($response);
+    }
+    $fallback = '<noscript><p><a href="/formular/' . wf_host_e(rawurlencode($id)) . '">Ohne JavaScript weiter</a></p></noscript>';
+
+    return $page($response, 'Durchlauf', wf_host_element('wf-runner', ['instance-id' => $id]) . $fallback);
+});
+
+// Derselbe Durchlauf als gewöhnliches Formular, ohne JavaScript (docs/formulare-ohne-javascript.md).
+// Ein Ablauf mit Seitenvorlage bräuchte dazu einen HtmlSanitizer, einer mit Datei-Feld einen Upload.
+$forms = new StepForms(new WorkflowApi($services), $session);
+$app->map(['GET', 'POST'], '/formular/{id}', static function (Request $request, Response $response) use ($forms, $missing, $owns, $page, $redirect, $session): Response {
+    $id = wf_host_arg($request, 'id');
+    if (!$owns($id)) {
+        return $missing($response);
+    }
+    $url = '/formular/' . rawurlencode($id);
+    $post = $request->getParsedBody();
+    $result = $request->getMethod() === 'POST'
+        ? $forms->submit($id, $session->access(), is_array($post) ? $post : [], [], $url)
+        : $forms->show($id, $session->access(), $url);
+    if ($result instanceof ApiError) {
+        return $page($response, 'Fehler', '<p>' . wf_host_e($result->message) . '</p>', $result->status);
+    }
+
+    return $result->accepted
+        ? $redirect($response, '/formular/' . rawurlencode($result->instanceId ?? $id))
+        : $page($response, 'Durchlauf ohne JavaScript', $result->html, $result->status);
+});
 
 $app->get('/freigaben', static fn (Request $request, Response $response): Response => $page(
     $response,

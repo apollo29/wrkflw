@@ -38,8 +38,8 @@ Einbinden des Clients: [`frontend/projects/workflow-client/README.md`](frontend/
 Web Components für Hosts ohne Angular (Blade, Hotwire):
 [`frontend/projects/workflow-elements/README.md`](frontend/projects/workflow-elements/README.md);
 Formulare ganz ohne JavaScript: [`docs/formulare-ohne-javascript.md`](docs/formulare-ohne-javascript.md).
-Verdrahten der Engine in einer Host-App: Vorlage `backend/demo/services.php`,
-Schritte in [`docs/migration-v3.md`](docs/migration-v3.md).
+Verdrahten der Engine in einer Host-App: Vorlage `backend/demo/services.php` (nur im
+Repository, nicht im Composer-Paket), Schritte in [`docs/migration-v3.md`](docs/migration-v3.md).
 
 ## Demo
 
@@ -63,10 +63,10 @@ docker compose -f docker/docker-compose.yml up -d --wait mariadb
 WF_DB_DSN='mysql:host=127.0.0.1;port=3307;dbname=workflow_test;charset=utf8mb4' WF_DB_PASS=root composer test
 
 # Frontend
-cd frontend && npm ci
+cd frontend && npm ci         # baut auch die Web Components, die der Angular-Client braucht
+npm run build:elements        # nach Änderungen an den Web Components
 npm test                      # Vitest
-npx ng build workflow-client
-npm run build:elements        # Web Components
+npx ng build workflow-client && npm run api:check   # öffentliche API unverändert?
 npx ng build demo
 npx playwright test           # E2E gegen die Demo (Ersatz-Backend)
 npx playwright test -c playwright.echt.config.ts   # E2E gegen Engine + MariaDB

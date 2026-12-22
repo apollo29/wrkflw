@@ -33,12 +33,7 @@
   "publishConfig": {
     "registry": "https://npm.pkg.github.com"
   },
-  "peerDependencies": {
+  "dependencies": {
     "lit": "^3.3.3"
-  },
-  "peerDependenciesMeta": {
-    "lit": {
-      "optional": true
-    }
   }
 }

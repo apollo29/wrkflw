@@ -2,7 +2,8 @@
 # Kern ohne Slim (#42, ADR 16): Der Kern installiert und testet sich ohne slim/* und ohne
 # PSR-7. Arbeitet auf einer Kopie von backend/ (samt vendor/) und docs/schema/ (Vertrag der
 # Schritt-UI, von Tests gelesen), entfernt dort slim/* und prüft dann:
-#   1. das veröffentlichte Paket (composer.json im Wurzelverzeichnis) verlangt kein slim/*;
+#   1. das veröffentlichte Paket (composer.json im Wurzelverzeichnis) verlangt kein slim/*
+#       und enthält Engine, API und Skripte, aber nicht die Demo (.gitattributes);
 #   2. nach dem Entfernen ist weder slim/* noch psr/http-* installiert;
 #   3. ausserhalb des HTTP-Adapters nutzt kein Code Slim oder PSR-7;
 #   3b. von Laravel kommt nur, was illuminate/database braucht (#43, ADR 17): keine
@@ -27,6 +28,19 @@ $bad = array_filter(array_keys($c["require"] ?? []), static fn (string $p): bool
 if ($bad !== []) { fwrite(STDERR, "composer.json verlangt: " . implode(", ", $bad) . "\n"); exit(1); }
 echo "composer.json verlangt kein slim/* und kein PSR-7.\n";
 ' "$ROOT/composer.json"
+# Composer lädt dasselbe Archiv, das `git archive` baut; es gilt der letzte Commit.
+ARCHIVE="$(git archive HEAD | tar -t)"
+for path in backend/src/Engine/WorkflowEngine.php backend/api/index.php backend/bin/run-workflows.php composer.json; do
+    if ! grep -qx "$path" <<<"$ARCHIVE"; then
+        echo "Im Paket fehlt ${path}." >&2
+        exit 1
+    fi
+done
+if grep '^backend/demo/' <<<"$ARCHIVE"; then
+    echo "Die Demo steckt im Paket (siehe oben); .gitattributes prüfen." >&2
+    exit 1
+fi
+echo "Das Archiv enthält Engine, API und Skripte, nicht die Demo."
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT

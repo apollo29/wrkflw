@@ -127,6 +127,11 @@ export class WfRunner extends WfElement {
     }
   }
 
+  /** Setzt den Fokus auf den Titel des Schritts. */
+  override focus(options?: FocusOptions): void {
+    this.renderRoot.querySelector<HTMLElement>('h2')?.focus(options);
+  }
+
   // ------------------------------------------------------------ Lebenszyklus
 
   protected override start(): void {
@@ -254,7 +259,7 @@ export class WfRunner extends WfElement {
   }
 
   /** Ereignis senden; ein Doppelklick wirkt einmal (Q-04). */
-  async #send(event: string): Promise<void> {
+  async send(event: string): Promise<void> {
     const session = this.#session;
     const step = this.#step;
     if (session === null || step === null || this.#busy) {
@@ -279,7 +284,8 @@ export class WfRunner extends WfElement {
     return key;
   }
 
-  async #back(): Promise<void> {
+  /** «Ein Schritt zurück», wenn der Schritt es erlaubt; das kann in den Eltern-Ablauf führen. */
+  async back(): Promise<void> {
     const session = this.#session;
     const step = this.#step;
     if (session !== null && step?.canGoBack && !this.#busy) {
@@ -317,8 +323,10 @@ export class WfRunner extends WfElement {
       return;
     }
     if (this.#session !== session) {
-      // Inzwischen umgehängt oder im Eltern-Ablauf: Der Stand kann noch der alte sein.
-      void this.refresh();
+      // Inzwischen umgehängt: Der Stand kann noch der alte sein. Ein anderer Durchlauf lädt selbst.
+      if (this.#session?.instanceId === session.instanceId) {
+        void this.refresh();
+      }
       return;
     }
     // Der Schritt ist erledigt. Schlägt das Laden fehl, darf sein Formular nicht mehr dastehen.
@@ -360,7 +368,7 @@ export class WfRunner extends WfElement {
     this.#error = null;
     this.requestUpdate();
     if (this.#pending !== null && this.#pending.step === this.#step?.step) {
-      void (this.#pending.event === BACK ? this.#back() : this.#send(this.#pending.event));
+      void (this.#pending.event === BACK ? this.back() : this.send(this.#pending.event));
     } else {
       this.#moveFocus = true;
       void this.refresh();
@@ -460,7 +468,7 @@ export class WfRunner extends WfElement {
       @submit=${(e: SubmitEvent) => {
         e.preventDefault();
         if (first !== undefined) {
-          void this.#send(first);
+          void this.send(first);
         }
       }}
     >
@@ -488,7 +496,7 @@ export class WfRunner extends WfElement {
                 class="back"
                 part="button button-back"
                 aria-disabled=${this.#busy ? 'true' : nothing}
-                @click=${() => void this.#back()}
+                @click=${() => void this.back()}
               >
                 ${this.t('runner.back')}
               </button>`
@@ -506,7 +514,7 @@ export class WfRunner extends WfElement {
       part=${primary ? 'button button-primary' : 'button'}
       data-event=${event}
       aria-disabled=${this.#busy ? 'true' : nothing}
-      @click=${primary ? nothing : () => void this.#send(event)}
+      @click=${primary ? nothing : () => void this.send(event)}
     >
       ${this.#sending === event ? this.t('runner.sending') : label}
     </button>`;

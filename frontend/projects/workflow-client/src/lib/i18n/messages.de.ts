@@ -18,6 +18,8 @@ export const MESSAGES_DE = {
   ...MESSAGES_EDITOR_DE,
 
   // Navigation und Shell
+  'elements.loadFailed':
+    'Dieser Teil der Oberfläche liess sich nicht laden. Bitte die Seite neu laden.',
   'app.title': 'Workflows',
   'nav.label': 'Bereiche',
   'nav.workflows': 'Workflows',

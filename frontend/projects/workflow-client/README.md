@@ -100,7 +100,10 @@ ein solches Feld erscheint. Die Modell-Funktionen (`fromDefinition`, `toDefiniti
 
 `<wf-workflow-runner [instanceId]="id" (finished)="…" (stepChange)="…" (instanceChange)="…" />` zeigt einen
 Durchlauf für Endnutzer an, etwa auf der öffentlichen Seite der Host-App. Ereignisse tragen
-einen `Idempotency-Key`; ein Doppelklick wirkt einmal. `instanceChange` nennt den Eltern-Ablauf, wenn
+einen `Idempotency-Key`; ein Doppelklick wirkt einmal. Die Anzeige ist `<wf-runner>` aus
+`@apollo29/workflow-elements` (kommt mit); ihr Inhalt steht im Shadow DOM. Gestalten lässt sie sich
+über Tokens `--wfb-*` und `wf-runner::part(…)`. Anfragen gehen weiter über den `HttpClient` der
+Host-App. `instanceChange` nennt den Eltern-Ablauf, wenn
 «Zurück» aus einem Unter-Ablauf dorthin führt; der Runner zeigt ihn dann schon.
 
 Datei-Felder lädt die Host-App hoch:

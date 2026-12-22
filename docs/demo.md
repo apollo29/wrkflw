@@ -86,6 +86,10 @@ Zum Abschauen für die eigene Host-App: Import-Map und Einstellungen (`app.js`),
 Content-Security-Policy mit Nonce, CSRF-Schutz mit 419, Rechte je Seite und je Route
 (`ApiFactory::mount()` mit Guard) und Adressen, die den Ereignissen der Elemente folgen.
 
+«Ohne JavaScript erfassen» öffnet denselben Ablauf als gewöhnliches Formular (`/formular/{id}`, mit
+[`StepForms`](formulare-ohne-javascript.md)). Auch wer `/durchlauf/{id}` ohne JavaScript öffnet, findet
+den Link dorthin. Freigaben, Workflows und Vorlagen brauchen JavaScript.
+
 **Wem gehört ein Durchlauf?** Das prüft die Engine nicht, es ist Sache des Hosts. Ohne diese Prüfung kann
 jede angemeldete Person mit der ID ein fremdes offenes Formular lesen, samt heiklen Werten, und
 absenden. Die Demo merkt sich die Person beim Start (`subjectType`, `subjectId`) und antwortet auf
