@@ -1,7 +1,10 @@
 import { html, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { keyed } from 'lit/directives/keyed.js';
 import { live } from 'lit/directives/live.js';
-import type { DefinitionStatus } from '../../../workflow-client/src/lib/api/models';
+import type {
+  DefinitionStatus,
+  DefinitionVersion,
+} from '../../../workflow-client/src/lib/api/models';
 import { ADDABLE_KINDS } from '../../../workflow-client/src/lib/ui/step-kinds';
 import { WfApiError, type WfEditorApi } from '../api';
 import { ConfirmController } from '../confirm';
@@ -43,6 +46,9 @@ export interface WfDefinitionEventDetail {
   readonly created: boolean;
 }
 
+/** Nutzlast von `wf-definition-discarded`: die Fassung, die danach die neueste ist. */
+export type WfDefinitionDiscardedDetail = Omit<WfDefinitionEventDetail, 'created'>;
+
 /**
  * `<wf-editor api-base="/api/wrkflw" definition-id="antrag">`: einen Workflow bearbeiten (9.3 bis
  * 9.10). Der Zugang braucht das Admin-Recht der Engine-API.
@@ -52,6 +58,7 @@ export interface WfDefinitionEventDetail {
  * `<wf-templates>`; andere Router fragen {@link dirty}.
  *
  * @fires wf-definition-saved - gespeichert, {@link WfDefinitionEventDetail}
+ * @fires wf-definition-discarded - Entwurf verworfen, {@link WfDefinitionDiscardedDetail}
  */
 export class WfEditor extends WfElement {
   static override readonly styles = [baseStyles, listStyles, formStyles, editorStyles];
@@ -149,6 +156,40 @@ export class WfEditor extends WfElement {
       created: saved.id !== before,
     });
     return true;
+  }
+
+  /** Verwirft den Entwurf nach Rückfrage und öffnet die Fassung darunter. */
+  async #discard(store: EditorStore): Promise<void> {
+    const { version, activeVersion } = store;
+    const ok = await this.#confirm.ask({
+      title: this.t('editor.discard.title', { version: version ?? '' }),
+      text:
+        activeVersion == null
+          ? this.t('editor.discard.text.off')
+          : this.t('editor.discard.text.active', { active: activeVersion }),
+      confirm: this.t('editor.discard'),
+      cancel: this.t('action.cancel'),
+    });
+    const below = ok && this.#store === store ? await store.discard() : null;
+    if (below === null) {
+      return;
+    }
+    if (this.#store === store) {
+      const next = this.#create(below);
+      this.#open(next);
+      await this.updateComplete; // Vorgelesen wird nur, was in einen bestehenden Bereich kommt.
+      next.message = {
+        ok: true,
+        text: this.t('editor.discard.done', { version: version ?? '', current: below.version }),
+      };
+      this.requestUpdate();
+      this.moveFocus('h2');
+    }
+    this.emit<WfDefinitionDiscardedDetail>('wf-definition-discarded', {
+      definitionId: below.id,
+      version: below.version,
+      status: below.status,
+    });
   }
 
   /** Holt die Auswahllisten neu, etwa nach einer neuen Vorlage; der Workflow bleibt, wie er ist. */
@@ -251,24 +292,26 @@ export class WfEditor extends WfElement {
 
   readonly #translate: Translate = (key, params) => this.t(key, params);
 
+  #create(loaded: DefinitionVersion | null): EditorStore {
+    return new EditorStore(
+      loaded,
+      this.#translate,
+      (error) => this.errorText(error),
+      () => this.requestUpdate(),
+    );
+  }
+
   async #loadDefinition(): Promise<void> {
     this.#load?.abort();
     const load = (this.#load = new AbortController());
     const api = this.#api;
-    const create = (loaded: ConstructorParameters<typeof EditorStore>[0]): EditorStore =>
-      new EditorStore(
-        loaded,
-        this.#translate,
-        (error) => this.errorText(error),
-        () => this.requestUpdate(),
-      );
     this.#loadError = null;
     this.#open(null);
     if (api === null) {
       return;
     }
     if (this.#id === null) {
-      this.#open(create(null));
+      this.#open(this.#create(null));
       return;
     }
     try {
@@ -276,7 +319,7 @@ export class WfEditor extends WfElement {
         ? api.definition(this.#id, load.signal)
         : api.definitionVersion(this.#id, Number(this.#version), load.signal));
       if (!load.signal.aborted) {
-        this.#open(create(loaded));
+        this.#open(this.#create(loaded));
       }
     } catch (error) {
       if (!load.signal.aborted) {
@@ -418,6 +461,19 @@ export class WfEditor extends WfElement {
               >
                 ${t('action.save')}
               </button>`
+        }
+        ${
+          store.discardable
+            ? html`<button
+                type="button"
+                part="button"
+                data-discard
+                aria-disabled=${store.saving ? 'true' : nothing}
+                @click=${() => void this.#discard(store)}
+              >
+                ${t('editor.discard')}
+              </button>`
+            : nothing
         }
         <div class="views" role="group" aria-label=${t('editor.view.label')}>
           ${view('visual')} ${view('json')}

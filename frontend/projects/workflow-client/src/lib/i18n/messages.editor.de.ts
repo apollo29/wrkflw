@@ -355,6 +355,15 @@ export const MESSAGES_EDITOR_DE = {
   'editor.stale.text':
     'Jemand hat diesen Workflow geändert, seit du ihn geöffnet hast. Speicherst du trotzdem, gilt deine Fassung statt der anderen. Brichst du ab, bleibt deine hier offen.',
   'editor.stale.overwrite': 'Trotzdem speichern',
+  'editor.discard': 'Entwurf verwerfen',
+  'editor.discard.title': 'Entwurf v{version} verwerfen?',
+  'editor.discard.text.active':
+    'Der Entwurf und alles, was noch nicht gespeichert ist, gehen verloren. Neue Durchläufe starten weiterhin mit v{active}.',
+  'editor.discard.text.off':
+    'Der Entwurf und alles, was noch nicht gespeichert ist, gehen verloren. Der Workflow bleibt ausgeschaltet.',
+  'editor.discard.done': 'Entwurf v{version} verworfen. Offen ist jetzt v{current}.',
+  'editor.discard.stale':
+    'Nicht verworfen: Jemand hat den Workflow inzwischen geändert. Seine Fassung zeigt die Seite nach dem Neuladen.',
   'editor.catalogs.failed':
     'Einige Auswahllisten liessen sich nicht laden. Gespeicherte Angaben bleiben erhalten.',
 

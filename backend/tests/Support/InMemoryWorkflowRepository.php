@@ -6,6 +6,7 @@ namespace WorkflowEngine\Tests\Support;
 
 use Psr\Clock\ClockInterface;
 use WorkflowEngine\Contracts\DefinitionRepositoryInterface;
+use WorkflowEngine\Contracts\DraftDiscardInterface;
 use WorkflowEngine\Contracts\InstanceQueryInterface;
 use WorkflowEngine\Contracts\InstanceQueueInterface;
 use WorkflowEngine\Contracts\ModelUsageQueryInterface;
@@ -16,6 +17,7 @@ use WorkflowEngine\Definition\DefinitionRevision;
 use WorkflowEngine\Definition\DefinitionStatus;
 use WorkflowEngine\Definition\DefinitionStructure;
 use WorkflowEngine\Definition\DefinitionSummary;
+use WorkflowEngine\Definition\DraftDiscardBlock;
 use WorkflowEngine\Definition\SavedVersion;
 use WorkflowEngine\Definition\VersionDeleteBlock;
 use WorkflowEngine\Definition\VersionSummary;
@@ -40,6 +42,7 @@ use WorkflowEngine\Model\ModelUsage;
 final class InMemoryWorkflowRepository implements
     WorkflowRepositoryInterface,
     DefinitionRepositoryInterface,
+    DraftDiscardInterface,
     InstanceQueryInterface,
     InstanceQueueInterface,
     ModelUsageQueryInterface
@@ -105,12 +108,32 @@ final class InMemoryWorkflowRepository implements
 
     public function saveIf(WorkflowDefinition $definition, DefinitionStatus $status, ?string $revision): ?SavedVersion
     {
-        $current = array_key_last($this->definitions[$definition->id] ?? []);
-        $found = $current === null
-            ? null
-            : DefinitionRevision::of($current, $this->meta[$definition->id][$current]['status'], (string) $this->findJson($definition->id));
+        return $this->revision($definition->id) === $revision ? $this->save($definition, $status) : null;
+    }
 
-        return $found === $revision ? $this->save($definition, $status) : null;
+    public function discardDraft(string $id, string $revision): ?DraftDiscardBlock
+    {
+        $current = array_key_last($this->definitions[$id] ?? []);
+        $block = match (true) {
+            $current === null => DraftDiscardBlock::NotFound,
+            $this->revision($id) !== $revision => DraftDiscardBlock::Stale,
+            $this->meta[$id][$current]['status'] !== DefinitionStatus::Draft => DraftDiscardBlock::NotDraft,
+            $this->countInstances($id, $current) > 0 => DraftDiscardBlock::Referenced,
+            count($this->definitions[$id]) === 1 => DraftDiscardBlock::OnlyVersion,
+            default => null,
+        };
+        if ($block === null) {
+            unset($this->definitions[$id][$current], $this->meta[$id][$current]);
+        }
+
+        return $block;
+    }
+
+    private function revision(string $id): ?string
+    {
+        $current = array_key_last($this->definitions[$id] ?? []);
+
+        return $current === null ? null : DefinitionRevision::of($current, $this->meta[$id][$current]['status'], (string) $this->findJson($id));
     }
 
     public function listDefinitions(): array

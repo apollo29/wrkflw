@@ -90,6 +90,45 @@ test.describe('Übersicht', () => {
     await expect(row.locator('[data-active-version]')).toHaveCount(0);
   });
 
+  test('Entwurf verwerfen, mit Rückfrage und Tastatur', async ({ page }) => {
+    await page.goto('/admin/workflows/antrag-pruefung');
+    const version = page.locator('wf-editor h2 .pill');
+    const state = page.locator('wf-editor [data-state]');
+    const aktiv = (await version.innerText()).trim();
+    const verwerfen = page.locator('[data-discard]');
+    await expect(state).toContainText('Aktiv');
+    await expect(verwerfen).toHaveCount(0);
+    await page.locator('#definition-status').selectOption('draft');
+    await page.locator('[data-save]').click();
+    await expect(version).not.toHaveText(aktiv);
+
+    await verwerfen.press('Enter');
+    const frage = page.getByRole('dialog', { name: /Entwurf v\d+ verwerfen\?/ });
+    await expect(frage).toContainText(`Neue Durchläufe starten weiterhin mit ${aktiv}.`);
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expectNoAxeViolations(page);
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+    ).toBeLessThanOrEqual(0);
+    await page.keyboard.press('Escape');
+    await expect(frage).toBeHidden();
+    await expect(verwerfen).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await frage.locator('[data-confirm]').press('Enter');
+    await expect(version).toHaveText(aktiv);
+    await expect(state).toHaveText(/Aktiv\s+Neue Durchläufe nutzen diese Version\./);
+    await expect(
+      page.locator('wf-editor [role=status]').filter({ hasText: 'verworfen' }),
+    ).toHaveText(`Entwurf v${Number(aktiv.slice(1)) + 1} verworfen. Offen ist jetzt ${aktiv}.`);
+    await expect(page.locator('wf-editor h2')).toBeFocused();
+    await expect(verwerfen).toHaveCount(0);
+    await page.reload();
+    await expect(version).toHaveText(aktiv);
+  });
+
   test('Zeile und «+ Neuer Workflow» öffnen den Editor, auch per Tastatur', async ({ page }) => {
     await page.goto('/admin');
     await page.getByRole('link', { name: 'Antrag prüfen' }).focus();

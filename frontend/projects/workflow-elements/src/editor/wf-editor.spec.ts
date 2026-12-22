@@ -344,6 +344,109 @@ describe('<wf-editor>', () => {
     expect(state()).toContain('Inaktiv Keine Version ist aktiv');
   });
 
+  describe('Entwurf verwerfen', () => {
+    const draft = (more: object = {}) => ({
+      id: 'alles',
+      version: 4,
+      status: 'draft' as DefinitionStatus,
+      readOnly: false,
+      updatedAt: '',
+      revision: 'r4',
+      activeVersion: 3,
+      discardable: true,
+      definition: ALLES,
+      ...more,
+    });
+    const discardDraft = vi.fn();
+    const button = () => (el.renderRoot as ShadowRoot).querySelector('[data-discard]');
+    let discarded: unknown[];
+
+    const open = async (more: object = {}, offered = true): Promise<void> => {
+      discarded = [];
+      discardDraft
+        .mockReset()
+        .mockResolvedValue(
+          draft({ version: 3, status: 'active', revision: 'r3', discardable: false }),
+        );
+      Object.assign(api, { discardDraft: offered ? discardDraft : undefined });
+      api.definition.mockImplementation(() => Promise.resolve(draft(more)) as never);
+      await mount();
+      el.addEventListener('wf-definition-discarded', (e) =>
+        discarded.push((e as CustomEvent<unknown>).detail),
+      );
+    };
+
+    it('fragt nach, öffnet die Version darunter und meldet es', async () => {
+      await open();
+      await set('definition-name', 'Vertan');
+      await click('[data-discard]');
+      expect($('dialog').textContent).toContain('Entwurf v4 verwerfen?');
+      expect($('dialog').textContent).toContain('starten weiterhin mit v3');
+      await click('dialog [data-cancel]');
+      expect(discardDraft).not.toHaveBeenCalled();
+      expect(el.dirty).toBe(true);
+
+      await click('[data-discard]');
+      await click('dialog [data-confirm]');
+      await settle();
+      expect(discardDraft).toHaveBeenCalledExactlyOnceWith('alles', 'r4');
+      expect(el.dirty).toBe(false);
+      expect($('#definition-name')).toHaveProperty('value', ALLES['name']);
+      expect($('h2').textContent).toContain('v3');
+      expect($('.message [role=status]').textContent).toContain(
+        'Entwurf v4 verworfen. Offen ist jetzt v3.',
+      );
+      expect((el.renderRoot as ShadowRoot).activeElement?.id).toBe('title');
+      expect(button()).toBeNull();
+      expect(discarded).toEqual([{ definitionId: 'alles', version: 3, status: 'active' }]);
+    });
+
+    it('sagt, wenn der Workflow ausgeschaltet bleibt', async () => {
+      await open({ activeVersion: null });
+      await click('[data-discard]');
+      expect($('dialog').textContent).toContain('bleibt ausgeschaltet');
+    });
+
+    it('verwirft nichts, wenn jemand anders gespeichert hat', async () => {
+      await open();
+      discardDraft.mockRejectedValueOnce(new WfApiError(409, 'stale'));
+      await click('[data-discard]');
+      await click('dialog [data-confirm]');
+      await settle();
+      expect($('[role=alert]').textContent).toContain('Nicht verworfen: Jemand hat');
+      expect($('h2').textContent).toContain('v4');
+      expect(discarded).toEqual([]);
+    });
+
+    it('steht nur da, wo Engine und Anbindung es können', async () => {
+      await open({ discardable: false });
+      expect(button()).toBeNull();
+      await open({ discardable: undefined });
+      expect(button()).toBeNull();
+      await open({}, false);
+      expect(button()).toBeNull();
+    });
+
+    it('erscheint nach dem Speichern eines Entwurfs', async () => {
+      await open({ version: 3, status: 'active', discardable: false });
+      api.saveDefinition.mockResolvedValueOnce({
+        id: 'alles',
+        version: 4,
+        status: 'draft',
+        revision: 'neu',
+        activeVersion: 3,
+        discardable: true,
+        validation: [],
+      } as never);
+      await set('definition-status', 'draft');
+      await el.save();
+      await settle();
+      await click('[data-discard]');
+      await click('dialog [data-confirm]');
+      expect(discardDraft).toHaveBeenCalledWith('alles', 'neu');
+    });
+  });
+
   it('nennt in einer schreibgeschützten Fassung, ob sie die aktive ist', async () => {
     api.definitionVersion.mockImplementation((_, version) =>
       Promise.resolve({

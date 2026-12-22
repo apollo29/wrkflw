@@ -576,6 +576,10 @@ Wer `DefinitionRepositoryInterface` selbst umsetzt, ergänzt ebenso
 verglichen mit `DefinitionRevision::of()` der neuesten Version; mit `null` darf es den Ablauf noch
 nicht geben.
 
+Ab 4.1 freiwillig: `DraftDiscardInterface` mit `discardDraft(string $id, string $revision): ?DraftDiscardBlock`.
+Damit bietet der Editor «Entwurf verwerfen» an; ohne den Port fehlt der Knopf. Regeln:
+[ADR 3](adr/0003-definition-versioning.md).
+
 ### Adressen in E-Mails
 
 Beim Versand ersetzt die Engine nicht erlaubte Adressen durch `#`. Das gilt für `send_email` und `otp_request`, für Vorlagen

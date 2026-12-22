@@ -27,6 +27,9 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 - **Entwurf neben der aktiven Version (#108, ADR 3):** Starts nehmen die aktive Version, auch wenn es einen neueren
   Entwurf gibt, ebenso Trigger, `start_workflow` und veröffentlichte Adressen. Der Editor öffnet den Entwurf und
   nennt die aktive Version; die Übersicht zeigt beide.
+- **Entwurf verwerfen (#114):** im Editor mit Rückfrage; danach gilt wieder die Version darunter. Es geht nur, wenn die
+  neueste Version ein Entwurf ohne Durchläufe ist und eine andere darunter liegt. Ein ausgeschalteter Ablauf bleibt
+  aus. REST-API: `POST /workflows/{def}/discard-draft` und `discardable`; Ereignis `wf-definition-discarded`.
 - **REST-API:** `activeVersion` bei den Definitionen, `activeInputs` in der Liste.
 
 ### Geändert
@@ -37,6 +40,7 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
   `VersionDeleteBlock::Current`). Ein `match` ohne `default` im Host muss den Fall kennen.
 - **Eigene Ablage der Definitionen:** `findDefinition()` ohne Version und `save()` sollen den Regeln am Port
   `DefinitionRepositoryInterface` folgen. Bleibt sie bei jenen von 4.0, gilt für sie das bisherige Verhalten.
+  «Entwurf verwerfen» bietet sie an, wenn sie `DraftDiscardInterface` umsetzt.
 
 ## [4.0.1] – 2026-12-22
 
