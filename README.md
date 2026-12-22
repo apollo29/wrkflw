@@ -13,7 +13,8 @@ was passiert ist. Hintergrundausführung über Cron + DB-Polling.
 | Paket | Inhalt | Release |
 | --- | --- | --- |
 | `apollo29/workflow-engine` (Composer) | Engine, REST-API (Kern ohne Framework, Slim-Adapter über `suggest`), Ablage, Datenmodelle | Tag `vX.Y.Z` |
-| `@apollo29/workflow-client` (npm, GitHub Packages) | Übersicht, Editor, Runner, Vorlagen, Datenquellen | Tag `client-vX.Y.Z` |
+| `@apollo29/workflow-client` (npm, GitHub Packages) | Angular: Übersicht, Editor, Runner, Vorlagen, Datenquellen | Tag `client-vX.Y.Z` |
+| `@apollo29/workflow-elements` (npm, GitHub Packages; Bundle am Release) | Web Components ohne Framework, ab 4.0: `<wf-runner>` | mit dem Client |
 
 ## Installieren
 
@@ -34,6 +35,9 @@ Hosts ohne Slim (z. B. Laravel) nutzen `WorkflowEngine\Api\WorkflowApi`
 ([Migration 3.x → 4.0](docs/migration-v4.md)).
 
 Einbinden des Clients: [`frontend/projects/workflow-client/README.md`](frontend/projects/workflow-client/README.md).
+Web Components für Hosts ohne Angular (Blade, Hotwire):
+[`frontend/projects/workflow-elements/README.md`](frontend/projects/workflow-elements/README.md);
+Formulare ganz ohne JavaScript: [`docs/formulare-ohne-javascript.md`](docs/formulare-ohne-javascript.md).
 Verdrahten der Engine in einer Host-App: Vorlage `backend/demo/services.php`,
 Schritte in [`docs/migration-v3.md`](docs/migration-v3.md).
 
@@ -61,6 +65,7 @@ WF_DB_DSN='mysql:host=127.0.0.1;port=3307;dbname=workflow_test;charset=utf8mb4' 
 cd frontend && npm ci
 npm test                      # Vitest
 npx ng build workflow-client
+npm run build:elements        # Web Components
 npx ng build demo
 npx playwright test           # E2E gegen die Demo (Ersatz-Backend)
 npx playwright test -c playwright.echt.config.ts   # E2E gegen Engine + MariaDB
@@ -76,6 +81,7 @@ Voraussetzungen: PHP 8.4 (mit `pdo_mysql`, `sodium`), Composer 2, Node 22.
 - [`docs/demo.md`](docs/demo.md) — Demo mit Ersatz- oder echtem Backend
 - [`docs/freigaben.md`](docs/freigaben.md) — Freigaben einrichten, Beispiel «Formular mit Freigabe»
 - [`docs/schritt-ui.md`](docs/schritt-ui.md) — Vertrag der Schritt-UI für Oberflächen (JSON Schema)
+- [`docs/formulare-ohne-javascript.md`](docs/formulare-ohne-javascript.md) — Formulare in PHP, ohne JavaScript
 - [`docs/openapi.yaml`](docs/openapi.yaml) — HTTP-API
 - [`PLAN.md`](PLAN.md) — Phasen des Neubaus
 - [`CLAUDE.md`](CLAUDE.md) — Konventionen
