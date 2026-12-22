@@ -12,7 +12,6 @@ use Illuminate\Routing\Route;
 use WorkflowEngine\Api\ApiError;
 use WorkflowEngine\Api\ApiRequest;
 use WorkflowEngine\Api\WorkflowApi;
-use WorkflowEngine\Exception\NotFoundException;
 use WorkflowEngine\Instance\ContextKeys;
 use WorkflowEngine\Laravel\Access\WorkflowAccess;
 use WorkflowEngine\Laravel\Access\WorkflowStart;
@@ -68,14 +67,10 @@ final class ApiController
                 ContextKeys::stripInternal($in->object('context')),
             )) ? null : ApiError::forbidden(),
             // Ohne heikle Werte; die Verwaltung sieht den Durchlauf auch in Liste und Verlauf.
-            'GET /instances/{id}' => $in->access()->admin || $access->mayView($user, $id) ? null : self::unknown($id),
-            'GET /instances/{id}/current-step' => $access->mayView($user, $id) ? null : self::unknown($id),
+            'GET /instances/{id}' => $in->access()->admin || $access->mayView($user, $id) ? null : InstanceGuard::unknown($id),
+            'GET /instances/{id}/current-step' => InstanceGuard::view($access, $user, $id),
             'POST /instances/{id}/events',
-            'POST /instances/{id}/back' => match (true) {
-                $access->mayContinue($user, $id) => null,
-                $access->mayView($user, $id) => ApiError::forbidden(),
-                default => self::unknown($id),
-            },
+            'POST /instances/{id}/back' => InstanceGuard::continue($access, $user, $id),
             // Nur Seitenvorlagen, dafür sorgt die Engine.
             'GET /templates/{id}',
             // Freigaben hängen an der Rolle, die prüft die Engine.
@@ -85,12 +80,6 @@ final class ApiController
             'POST /approvals/{id}/reject' => null,
             default => $in->access()->admin ? null : ApiError::forbidden(),
         };
-    }
-
-    /** Dieselbe Antwort wie bei einer unbekannten ID, damit niemand fremde Durchläufe findet. */
-    private static function unknown(string $id): ApiError
-    {
-        return ApiError::fromThrowable(NotFoundException::instance($id));
     }
 
     /**

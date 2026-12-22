@@ -12,6 +12,8 @@ Angular). Fertige ESM-Bundles, der Host baut nichts. Hintergrund:
 | `wf-editor.js` | `@apollo29/workflow-elements/editor` | `<wf-editor>`; lädt bei Bedarf `wf-templates.js` nach |
 | `wf-admin.js` | `@apollo29/workflow-elements/admin` | `<wf-admin-nav>`, `<wf-instances>`, `<wf-publication-manager>`, `<wf-source-manager>`; nur für die Verwaltung |
 
+In Laravel schreiben Blade-Komponenten die Elemente, ohne npm und Import-Map: `docs/laravel.md`.
+
 ## Einbinden
 
 Die Bundles hängen mit Prüfsummen an jedem GitHub-Release `client-vX.Y.Z` und stecken im

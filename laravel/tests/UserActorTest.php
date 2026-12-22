@@ -88,6 +88,7 @@ final class UserActorTest extends TestCase
         yield 'zweite Verbindung zur selben Datenbank' => [['connection' => 'zweite'], $two];
         yield 'zweite Verbindung, Präfix ergibt dieselbe Tabelle' => [['connection' => 'praefix', 'table' => 'ers'], $two];
         yield 'dieselbe Datei über einen anderen Pfad' => [['connection' => 'pfad'], $two];
+        yield 'Datenbank anders geschrieben' => [['connection' => 'gross'], $two];
         yield 'andere Datenbank' => [['connection' => 'fremd'], null];
         yield 'andere Tabelle' => [['table' => 'leaders'], null];
         yield 'gleicher Name, gleiche Tabelle' => [['morph' => 'user'], null];
@@ -111,6 +112,7 @@ final class UserActorTest extends TestCase
         $config->set('database.connections.praefix', ['prefix' => 'us'] + $own);
         self::assertIsString($own['database']);
         $config->set('database.connections.pfad', ['database' => './' . $own['database']] + $own);
+        $config->set('database.connections.gross', ['database' => strtoupper($own['database'])] + $own);
         $config->set('database.connections.fremd', ['database' => 'andere_datenbank'] + $own);
         $config->set('auth.providers.leaders', ['driver' => 'eloquent', 'model' => Leader::class]);
         Leader::$as = $as;
@@ -143,6 +145,16 @@ final class UserActorTest extends TestCase
 
         self::assertStringContainsString('dieselbe Tabelle', (string) $refused(Leader::of(7)));
         self::assertNull($refused(Customer::of(7, 'Kim')), 'eigene Tabelle, nur ein Provider');
+
+        // Ein geprüftes Modell sagt nichts über das nächste.
+        $actor = new UserActor($config);
+        $actor->actor(Person::of(7, 'Alex'));
+        try {
+            $actor->actor(Leader::of(7));
+            self::fail('Das zweite Modell blieb ungeprüft.');
+        } catch (WorkflowException $e) {
+            self::assertStringContainsString('dieselbe Tabelle', $e->getMessage());
+        }
 
         // Was ein eigener Provider liefert, sagt die Konfiguration nicht; es könnte dieselbe Tabelle sein.
         $config->set('auth.providers.sso', ['driver' => 'sso']);

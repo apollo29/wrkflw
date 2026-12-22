@@ -97,6 +97,7 @@ Schreibende Routen lehnen ab, was sie bisher still übergingen, und speichern da
 - **Body ohne JSON-Objekt:** abgeschnittenes JSON, eine Liste, ein Text oder ein anderer Content-Type. Clients müssen
   `Content-Type: application/json` (oder `…+json`) schicken. HTML-Formulare nimmt die API nicht mehr an; bisher las der
   Slim-Adapter sie mit. Ein leerer Body und `{}` bleiben erlaubt, ebenso `[]`, das PHP aus einem leeren Array macht.
+  Ein Objekt mit den Schlüsseln `0`, `1`, … ist nach dem Lesen nicht von einer Liste zu unterscheiden und gilt als solche.
 - **Falscher Typ in einem bekannten Feld:** etwa `subjectId: 5` statt `"5"`, `active: "true"` statt `true` oder
   `context` als Text. `details.fields` nennt alle betroffenen Felder, in Listen als `fields.1.writable`, nie den Wert.
   `null` gilt weiter als «nicht angegeben», unbekannte Felder bleiben ohne Wirkung. Die Typen stehen in `openapi.yaml`.

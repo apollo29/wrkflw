@@ -76,7 +76,8 @@ pr_flags() {
     touches '^(backend/|composer\.|\.gitattributes$|\.github/|tools/|tests/|scripts/|docs/openapi\.yaml$|docs/schema/)' && ENGINE=true
     # Das Laravel-Paket (ADR 20) prüft derselbe Job. Es hängt von der Engine ab, nicht umgekehrt.
     { [ "$ENGINE" = "true" ] || touches '^laravel/'; } && BACKEND=true
-    touches '^(frontend/|\.github/|docs/openapi\.yaml$|docs/schema/)' && FRONTEND=true
+    # laravel/resources/dist/: Dort liegen die Bundles; der Frontend-Job vergleicht sie mit dem Quellstand.
+    touches '^(frontend/|laravel/resources/dist/|\.github/|docs/openapi\.yaml$|docs/schema/)' && FRONTEND=true
     return 0
 }
 

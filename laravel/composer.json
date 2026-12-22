@@ -18,7 +18,8 @@
     },
     "require-dev": {
         "orchestra/testbench": "^11.0",
-        "phpunit/phpunit": "^12.0"
+        "phpunit/phpunit": "^12.0",
+        "symfony/html-sanitizer": "^7.4 || ^8.0"
     },
     "autoload": {
         "psr-4": {
