@@ -116,7 +116,7 @@ verlangt hier, bei `<wf-templates>` und bei `<wf-editor>` das Admin-Recht; Seite
 | --- | --- |
 | Attribute | `api-base`, `editor-url`, `version-url`, `new-url` |
 | Methode | `refresh()` |
-| `::part` | `card`, `title`, `link`, `link-new`, `filters`, `field`, `field-label`, `input`, `list`, `item`, `row`, `thumbnail`, `name`, `pill`, `older`, `text`, `hint`, `error`, `notice`, `actions`, `button`, `button-older`, `button-remove`, `button-order`, `button-danger`, `dialog`, `dialog-title`, `banner` |
+| `::part` | `card`, `title`, `link`, `link-new`, `filters`, `field`, `field-label`, `input`, `list`, `item`, `row`, `thumbnail`, `name`, `pill`, `older`, `text`, `hint`, `error`, `notice`, `actions`, `button`, `button-older`, `button-remove`, `button-danger`, `dialog`, `dialog-title`, `banner` |
 
 ## `<wf-templates>`
 
