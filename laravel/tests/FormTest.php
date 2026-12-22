@@ -65,7 +65,8 @@ final class FormTest extends TestCase
             ->assertStatus(303)->assertRedirect("/wrkflw/formular/{$id}");
 
         $saved = $this->saved($id);
-        self::assertSame(['betrag' => '12', 'beleg' => 'd-1'], array_intersect_key($saved->context ?? [], ['betrag' => 1, 'beleg' => 1]));
+        self::assertSame('12', $saved->context['betrag'] ?? null);
+        self::assertSame('d-1', $saved->context['beleg'] ?? null);
         self::assertSame(['user:7'], $saved?->submitters());
         self::assertSame('pdf', DiskUploads::$seen[0]->handler);
         $this->get("/wrkflw/formular/{$id}")->assertOk()->assertSee('Prüfen');
