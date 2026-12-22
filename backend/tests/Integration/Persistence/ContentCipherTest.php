@@ -188,11 +188,58 @@ final class ContentCipherTest extends IntegrationTestCase
             self::assertSame(InstanceStatus::Completed, $h->workflows->findInstance($fine)?->status);
             self::assertSame($context, $this->connection()->table('wf_instance')->where('id', $broken)->value('context'));
 
-            // Mit dem richtigen Schlüssel holt ihn der Lauf nach Ablauf der Lease nach.
+            // Auch viele Läufe mit dem falschen Schlüssel verbrauchen keinen Versuch.
+            for ($i = 0; $i < 5; ++$i) {
+                $h->clock->advance('+1 hour');
+                self::assertSame(1, (new WorkflowRunner($h->engine, $repo, new InMemoryTriggerLock(), $h->clock))->tick()->errors);
+            }
+            self::assertSame(0, Rows::int($this->row($broken), 'attempts'));
+            self::assertNotSame('failed', Rows::text($this->row($broken), 'status'));
+
+            // Mit dem richtigen Schlüssel holt ihn der Lauf nach Ablauf der Lease nach. Der Verlauf ist
+            // lesbar: Der Lauf hat nichts mit dem falschen Schlüssel dazugeschrieben.
             $right->clock->advance('+3 days');
+            self::assertSame([HistoryKind::Start, HistoryKind::WaitTimer], array_column($right->workflows->findHistory($broken), 'kind'));
             (new WorkflowRunner($right->engine, $right->workflows, new InMemoryTriggerLock(), $right->clock))->tick();
             self::assertSame(InstanceStatus::Completed, $right->workflows->findInstance($broken)?->status);
         }
+    }
+
+    /** Eine Aktion liest etwas, das sich nicht entschlüsseln lässt: warten statt Versuche verbrauchen. */
+    public function testAnUnreadableContentInsideAnActionUsesNoAttempt(): void
+    {
+        $repaired = new \ArrayObject();
+        $h = $this->engine(new SodiumContentCipher(), static function () use ($repaired): void {
+            if (count($repaired) === 0) {
+                throw ContentCipherException::unreadable('Durchlauf x');
+            }
+        });
+        $h->workflows->save(DefinitionParser::fromArray(['id' => 'mail', 'startStep' => 'mail', 'steps' => [
+            'mail' => ['action' => 'send_email', 'transitions' => [['to' => 'ende']]],
+            'ende' => [],
+        ]]), DefinitionStatus::Active);
+        $runner = new WorkflowRunner($h->engine, $h->workflows, new InMemoryTriggerLock(), $h->clock);
+
+        $thrown = null;
+        try {
+            $h->engine->start('mail', ['a' => 'b']);
+        } catch (\Throwable $e) {
+            $thrown = $e;
+        }
+        self::assertInstanceOf(ContentCipherException::class, $thrown);
+        $id = $h->workflows->listInstances(new InstanceFilter())[0]->id;
+        for ($i = 0; $i < 5; ++$i) {
+            $h->clock->advance('+1 hour');
+            self::assertSame(1, $runner->tick()->errors);
+        }
+        $waiting = $h->workflows->findInstance($id) ?? self::fail('Durchlauf fehlt.');
+        self::assertSame([0, null, ['a' => 'b']], [$waiting->attempts, $waiting->lastError, $waiting->publicContext()]);
+        self::assertNotSame(InstanceStatus::Failed, $waiting->status);
+
+        $repaired->append(true);
+        $h->clock->advance('+1 hour');
+        $runner->tick();
+        self::assertSame(InstanceStatus::Completed, $h->workflows->findInstance($id)->status);
     }
 
     public function testAnUnreadableClaimedInstanceCannotBeSaved(): void
@@ -242,6 +289,14 @@ final class ContentCipherTest extends IntegrationTestCase
                 self::assertSame($text, $h->workflows->findInstance(self::ID)?->lastError);
             }
         }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function row(string $id): array
+    {
+        return Rows::all($this->connection()->table('wf_instance')->where('id', $id)->get())[0] ?? self::fail('Durchlauf fehlt.');
     }
 
     private const string ID = '00000000-0000-4000-8000-000000000001';

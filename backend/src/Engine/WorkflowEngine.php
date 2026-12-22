@@ -23,6 +23,7 @@ use WorkflowEngine\Definition\Transition;
 use WorkflowEngine\Definition\WorkflowDefinition;
 use WorkflowEngine\Exception\ActionFailedException;
 use WorkflowEngine\Exception\ApprovalDeniedException;
+use WorkflowEngine\Exception\ContentCipherException;
 use WorkflowEngine\Exception\InputRejectedException;
 use WorkflowEngine\Exception\InvalidStateException;
 use WorkflowEngine\Exception\MissingInputException;
@@ -881,6 +882,10 @@ class WorkflowEngine implements WorkflowStarterInterface
         $action = (string) $step->action;
         try {
             $result = $this->actions->get($action)->execute($instance, $step);
+        } catch (ContentCipherException $e) {
+            // Falscher Schlüssel, kein Fehler der Aktion: kein Versuch verbraucht, kein `failed`. Der
+            // Hintergrundlauf versucht es nach Ablauf der Lease erneut (ADR 22).
+            throw $e;
         } catch (\Throwable $e) {
             $this->handleActionFailure($instance, $step, $e);
 

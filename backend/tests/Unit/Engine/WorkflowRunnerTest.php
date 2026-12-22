@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Tests\Unit\Engine;
 
+use Illuminate\Database\QueryException;
 use PHPUnit\Framework\TestCase;
 use WorkflowEngine\Contracts\TriggerInterface;
 use WorkflowEngine\Engine\WorkflowRunner;
@@ -116,5 +117,21 @@ final class WorkflowRunnerTest extends TestCase
         $runner->tick();
 
         self::assertCount(2, $this->h->repo->allInstances());
+    }
+
+    /** Laravel schreibt alle Werte der Abfrage in die Meldung; ins Log und in den Verlauf gehören sie nicht. */
+    public function testADatabaseErrorIsLoggedWithoutTheValues(): void
+    {
+        $runner = $this->runner();
+        $runner->addTrigger(new class () implements TriggerInterface {
+            public function poll(): array
+            {
+                throw new QueryException('app', 'insert into a values (?)', ['GEHEIM'], new \PDOException('server has gone away'));
+            }
+        }, 'kaputt');
+
+        self::assertSame(1, $runner->tick()->errors);
+        self::assertSame('server has gone away', $this->logger->records[0]['context']['error'] ?? null);
+        self::assertStringNotContainsString('GEHEIM', serialize($this->logger->records));
     }
 }

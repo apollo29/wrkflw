@@ -364,7 +364,7 @@ Prozesse arbeitet der Scheduler die Queue ab, dann genügt der eine Cron:
 - Wird `wrkflw:run` beendet (etwa beim Deployment), während eine Aktion läuft, wiederholt der nächste Lauf
   diese Aktion nach Ablauf der Lease.
 - `wrkflw:run` endet mit Code 1, wenn ein Durchlauf oder Trigger scheiterte. Einzelheiten stehen im Log
-  und im Verlauf.
+  und im Verlauf, bei einem unlesbaren Durchlauf (falscher Schlüssel) nur im Log.
 
 ## Offene Transaktionen
 
@@ -501,7 +501,7 @@ $this->app->scoped(SecretStoreInterface::class, fn () => new SodiumSecretStore(c
 
 `WF_ENCRYPT=true` (`storage.encrypt`) speichert Eingaben, Fehlertexte, Kommentare und Verlauf mit dem `APP_KEY`
 verschlüsselt. Hat die App `config/wrkflw.php` vor 4.1 veröffentlicht, den Eintrag dort ergänzen. Was lesbar bleibt,
-was mit alten Durchläufen geschieht und was beim Wechsel des `APP_KEY` gilt: [Daten und Betrieb](betrieb.md).
+dass alte Inhalte im Klartext bleiben und was für `APP_KEY`, Log und Queue gilt: [Daten und Betrieb](betrieb.md).
 
 ## Personen löschen
 

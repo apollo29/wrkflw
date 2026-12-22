@@ -27,8 +27,12 @@ Eine Unterklasse der Ablage reicht nicht: `forget` (ADR 21) speichert am üblich
 
 Ein einziger unlesbarer Durchlauf dürfte nicht alle anderen aufhalten. Er wird darum belegt und dem Lauf so
 übergeben, wie er gespeichert ist. Die Engine liest ihn vor dem ersten Schritt neu; dabei entsteht der Fehler für
-Log und Verlauf. Speichern lehnt die Ablage bei ihm ab. Nach Ablauf der Lease versucht es der Lauf erneut, mit dem
-richtigen Schlüssel geht es also von selbst weiter.
+das Log. In den Verlauf kommt er nicht: Der Eintrag wäre mit dem falschen Schlüssel verschlüsselt und machte den
+Verlauf nach der Korrektur unlesbar. Speichern lehnt die Ablage bei ihm ab.
+
+Ein unlesbarer Inhalt gilt nie als Fehlschlag der Aktion, auch wenn er erst in ihr auffällt. Er verbraucht keinen
+Versuch und führt nicht zu `failed`. Nach Ablauf der Lease versucht es der Lauf erneut, mit dem richtigen Schlüssel
+geht es also von selbst weiter.
 
 ## Folgen
 
@@ -41,6 +45,9 @@ richtigen Schlüssel geht es also von selbst weiter.
   weiter lesen können.
 - Der Fehlertext am Durchlauf ist auf 16 000 Byte gekürzt, damit er verschlüsselt in die Spalte passt. Der ganze
   Text steht im Verlauf.
+- Der Port schützt die Tabellen der Engine, nicht das Log und nicht die Queue der Host-App. Das Log der Engine nennt
+  bei Datenbankfehlern nur die Ursache ohne die Werte der Abfrage; Mails gehen in Laravel als verschlüsselter Job in
+  die Queue (ADR 20). Was der Host selbst loggt oder einreiht, bleibt seine Sache (`docs/betrieb.md`).
 - Die lesbaren IDs sind nicht gegen Änderungen in der Datenbank geschützt.
 - `ContentCipherTest` geht jeden schreibenden Weg und durchsucht danach alle Tabellen; eine neue Tabelle mit
   Inhalten fällt dort auf. `SealedActorEraserTest` wiederholt alle Tests von ADR 21 mit Verschlüsselung.
