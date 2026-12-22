@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import type { Editor } from '@tiptap/core';
 import { provideWorkflowAdmin } from '../../config/config';
 import { emailifyHtml, placeholderMatches, previewHtml } from './email-extensions';
 import { safeHref, safeImageSrc, WfHtmlEditor } from './html-editor';
@@ -20,6 +21,8 @@ const emptyRect = (): DOMRect =>
     bottom: 0,
     toJSON: () => ({}),
   }) as DOMRect;
+// jsdom kennt es nicht; `pasteHTML` erzeugt eines.
+globalThis.ClipboardEvent ??= class extends Event {} as unknown as typeof ClipboardEvent;
 for (const proto of [
   Range.prototype,
   Text.prototype as unknown as Range,
@@ -66,6 +69,124 @@ describe('placeholderMatches', () => {
       { index: 6, text: '{{name}}' },
       { index: 16, text: '{{>fuss}}' },
       { index: 40, text: '{{a.b}}' },
+    ]);
+  });
+});
+
+describe('Baustein «Button»', () => {
+  const button = (href: string): string => `<a data-email-button href="${href}">Los</a>`;
+
+  async function editorWith(html: string) {
+    const { fixture, el } = setup();
+    fixture.componentInstance.html.set(html);
+    await fixture.whenStable();
+    const { editor } = el.querySelector('.ProseMirror') as unknown as { editor: Editor };
+    return {
+      editor,
+      link: () => el.querySelector<HTMLElement>('.ProseMirror a[data-email-button]'),
+      saved: () => fixture.componentInstance.html(),
+    };
+  }
+
+  it.each([
+    'javascript:alert(1)',
+    ' JaVaScRiPt:alert(1)',
+    'java&#10;script:alert(1)',
+    '&#1;javascript:alert(1)',
+    'vbscript:x',
+    'data:text/html,x',
+  ])('übernimmt %j weder beim Laden noch beim Einfügen oder Speichern', async (address) => {
+    const { editor, link, saved } = await editorWith(button(address));
+    expect(link()?.getAttribute('href')).toBe('#');
+    editor.view.pasteHTML('<p>Neu</p>' + button(address));
+    expect(saved()).toContain('data-email-button');
+    expect(saved()).not.toMatch(/script:|data:text/i);
+    // Auch als JSON eingefügt.
+    editor.commands.insertContent({
+      type: 'emailButton',
+      attrs: { label: 'x', href: 'javascript:alert(1)' },
+    });
+    expect(saved()).not.toMatch(/script:|data:text/i);
+  });
+
+  it.each([
+    'https://example.org/a?b=1',
+    'mailto:a@b.ch',
+    'tel:+41441234567',
+    '/antrag',
+    '{{link}}',
+  ])('bleibt mit %j beim nächsten Öffnen ein Button', async (address) => {
+    const { editor, link, saved } = await editorWith(button(address));
+    expect(link()?.getAttribute('href')).toBe(address);
+    // Der erste Fokus gilt nicht als Änderung.
+    editor.view.dispatch(editor.state.tr.setMeta('focus', true));
+    expect(saved()).toBe(button(address));
+    editor.commands.insertContentAt(0, '<p>Neu</p>');
+    expect(saved()).toContain('data-email-button');
+    expect(saved()).toContain(`href="${address}"`);
+  });
+
+  it('folgt im Editor keinem Klick', async () => {
+    const { link } = await editorWith(button('https://example.org'));
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+    link()!.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+  });
+});
+
+describe('Baustein «2 Spalten»', () => {
+  it('bleibt beim nächsten Öffnen zweispaltig, auch mit Tabelle und Button darin', async () => {
+    const cell = (html: string): string =>
+      `<td data-column="" style="width:50%;vertical-align:top;padding:0 8px;">${html}</td>`;
+    const { fixture, el } = setup();
+    fixture.componentInstance.html.set(
+      '<table data-columns="" role="presentation" width="100%" style="width:100%;border-collapse:collapse;"><tbody><tr>' +
+        cell('<p>Links</p><table><tbody><tr><td><p>Zelle</p></td></tr></tbody></table>') +
+        cell('<a data-email-button href="https://example.org">Los</a>') +
+        '</tr></tbody></table><p>Ende</p>',
+    );
+    await fixture.whenStable();
+    const { editor } = el.querySelector('.ProseMirror') as unknown as { editor: Editor };
+    editor.commands.insertContentAt(0, '<p>Neu</p>');
+
+    const saved = new DOMParser().parseFromString(fixture.componentInstance.html(), 'text/html');
+    const columns = saved.querySelector('body > table')!;
+    expect(columns.hasAttribute('data-columns')).toBe(true);
+    expect(columns.getAttribute('role')).toBe('presentation');
+    const cells = [...columns.querySelectorAll<HTMLElement>('td[data-column]')];
+    expect(cells).toHaveLength(2);
+    expect(cells[0]!.querySelector('p')!.textContent).toBe('Links');
+    expect(cells[1]!.querySelector('a[data-email-button]')!.textContent).toBe('Los');
+    expect(cells.map((c) => c.getAttribute('style')).join()).not.toContain('border');
+    // Die Tabelle in der Spalte bleibt eine gewöhnliche mit Rahmen.
+    const inner = cells[0]!.querySelector('table')!;
+    expect(inner.hasAttribute('data-columns')).toBe(false);
+    expect(inner.querySelector('td')!.getAttribute('style')).toContain('border:1px solid');
+    expect(saved.querySelectorAll('table')).toHaveLength(2);
+
+    // Nochmals öffnen und speichern ändert nichts mehr.
+    const first = fixture.componentInstance.html();
+    editor.commands.setContent(first);
+    editor.commands.insertContentAt(0, '<p>Neu</p>');
+    expect(fixture.componentInstance.html()).toBe(`<p>Neu</p>${first}`);
+  });
+
+  it('verliert keinen Inhalt, wenn der Baustein von Hand geändert wurde', async () => {
+    const { fixture, el } = setup();
+    fixture.componentInstance.html.set(
+      '<table data-columns=""><tbody><tr><td data-column=""><p>A</p></td><td data-column=""><p>B</p></td></tr>' +
+        '<tr><td data-column=""><p>C</p></td><td data-column=""><p>D</p></td></tr></tbody></table>',
+    );
+    await fixture.whenStable();
+    const { editor } = el.querySelector('.ProseMirror') as unknown as { editor: Editor };
+    editor.commands.insertContentAt(0, '<p>Neu</p>');
+    const saved = new DOMParser().parseFromString(fixture.componentInstance.html(), 'text/html');
+    expect(saved.querySelectorAll('table')).toHaveLength(1);
+    expect([...saved.querySelectorAll('td')].map((c) => c.textContent)).toEqual([
+      'A',
+      'B',
+      'C',
+      'D',
     ]);
   });
 });

@@ -46,6 +46,28 @@ export const EMAIL_BUTTON_STYLE =
   'display:inline-block;padding:12px 22px;background:#4338ca;color:#ffffff;border-radius:6px;text-decoration:none;font-weight:600;';
 
 /**
+ * Adresse eines gespeicherten oder eingefügten Knopfs. Erlaubt sind die üblichen Schemas und
+ * Adressen ohne Schema (relativ, Platzhalter); `javascript:` und Ähnliches werden zu `#`. Browser
+ * übergehen Leer- und Steuerzeichen im Schema, darum zählt die Adresse ohne sie.
+ */
+function buttonHref(raw: unknown): string {
+  const href = typeof raw === 'string' ? raw : '#';
+  // eslint-disable-next-line no-control-regex
+  const scheme = /^([^/?#{]*?):/.exec(href.replace(/[\u0000-\u0020]/g, ''))?.[1];
+  return scheme === undefined || /^(https?|mailto|tel|sms)$/i.test(scheme) ? href : '#';
+}
+
+/**
+ * Inhalt für den Editor. Nach einem Knopf am Ende hängt TipTap einen leeren Absatz an, aber erst
+ * beim ersten Fokus. Das gälte als Änderung, und ein Klick auf den Knopf liefe ins Leere.
+ */
+export function editorContent(html: string): string {
+  return /<a\s[^>]*data-email-button[^>]*>[^<]*<\/a>\s*$/i.test(html)
+    ? `${html}<p></p>`
+    : html || '<p></p>';
+}
+
+/**
  * E-Mail-tauglicher Knopf (atomarer Block). `getHTML()` liefert einen inline gestylten Link,
  * der auch in E-Mail-Clients funktioniert. Port aus 2.x.
  */
@@ -64,13 +86,26 @@ export const EmailButton = Node.create({
       },
       href: {
         default: '#',
-        parseHTML: (el) => el.getAttribute('href') ?? '#',
+        parseHTML: (el) => buttonHref(el.getAttribute('href')),
+        renderHTML: (attributes) => ({ href: buttonHref(attributes['href']) }),
       },
     };
   },
 
   parseHTML() {
-    return [{ tag: 'a[data-email-button]' }];
+    // Vor der Regel für Links (`a[href]`), sonst wird der Knopf beim Öffnen zum Link.
+    return [{ tag: 'a[data-email-button]', priority: 60 }];
+  },
+
+  addProseMirrorPlugins() {
+    // Der Knopf ist nicht editierbar; einem Klick darauf würde der Browser folgen.
+    const stay = (_: unknown, event: Event): boolean => {
+      if (event.target instanceof Element && event.target.closest('a[data-email-button]')) {
+        event.preventDefault();
+      }
+      return false;
+    };
+    return [new Plugin({ props: { handleDOMEvents: { click: stay, auxclick: stay } } })];
   },
 
   renderHTML({ node, HTMLAttributes }) {
@@ -88,12 +123,22 @@ export const Column = Node.create({
   content: 'block+',
   isolating: true,
   parseHTML() {
-    return [{ tag: 'td[data-column]' }];
+    // Vor der Regel für gewöhnliche Zellen, aber nur im Baustein selbst.
+    return [{ tag: 'td[data-column]', priority: 60, context: 'columns/' }];
   },
   renderHTML() {
     return ['td', { 'data-column': '', style: 'width:50%;vertical-align:top;padding:0 8px;' }, 0];
   },
 });
+
+/** Die einzige Zeile von {@link Columns}, oder `null` bei anderem Aufbau. */
+function columnsRow(table: HTMLElement): HTMLTableRowElement | null {
+  const rows = (table as HTMLTableElement).rows;
+  const cells = [...(rows[0]?.cells ?? [])];
+  return rows.length === 1 && cells.length === 2 && cells.every((c) => c.matches('td[data-column]'))
+    ? rows[0]!
+    : null;
+}
 
 /** «2 Spalten» als E-Mail-sichere Tabelle (`role=presentation`, E-46). */
 export const Columns = Node.create({
@@ -102,7 +147,17 @@ export const Columns = Node.create({
   content: 'column column',
   isolating: true,
   parseHTML() {
-    return [{ tag: 'table[data-columns]' }];
+    return [
+      {
+        tag: 'table[data-columns]',
+        // Sonst werden die Spalten beim Öffnen zur gewöhnlichen Tabelle mit Rahmen.
+        priority: 60,
+        // Von Hand geändert (weitere Zeilen, andere Zellen): als Tabelle lesen, nichts verlieren.
+        getAttrs: (table) => (columnsRow(table) ? null : false),
+        // Ohne die Zeile, sonst macht die Tabellen-Regel daraus eine Tabelle in der Spalte.
+        contentElement: (table) => columnsRow(table as HTMLElement) ?? (table as HTMLElement),
+      },
+    ];
   },
   renderHTML() {
     return [

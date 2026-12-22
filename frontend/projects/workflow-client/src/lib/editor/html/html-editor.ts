@@ -24,6 +24,7 @@ import { WfIcon } from '../../ui/icon';
 import {
   Column,
   Columns,
+  editorContent,
   EmailButton,
   emailifyHtml,
   PlaceholderHighlight,
@@ -535,7 +536,7 @@ export class WfHtmlEditor {
           Columns,
           Column,
         ],
-        content: this.value() || '<p></p>',
+        content: editorContent(this.value()),
         onUpdate: ({ editor }) => {
           if (!this.applying) {
             this.value.set(emailifyHtml(editor.getHTML()));
@@ -550,7 +551,7 @@ export class WfHtmlEditor {
       const editor = this.editor;
       if (editor && emailifyHtml(editor.getHTML()) !== value) {
         this.applying = true;
-        editor.commands.setContent(value || '<p></p>', { emitUpdate: false });
+        editor.commands.setContent(editorContent(value), { emitUpdate: false });
         this.applying = false;
         this.tick.update((n) => n + 1);
       }
@@ -748,7 +749,7 @@ export class WfHtmlEditor {
     }
     this.source.set(false);
     const html = this.sourceDraft();
-    this.editor?.commands.setContent(html || '<p></p>', { emitUpdate: false });
+    this.editor?.commands.setContent(editorContent(html), { emitUpdate: false });
     this.value.set(emailifyHtml(this.editor?.getHTML() ?? html));
   }
 

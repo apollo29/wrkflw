@@ -118,4 +118,30 @@ test.describe('Vorlagen', () => {
       await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
     ).toBeLessThanOrEqual(0);
   });
+
+  test('«2 Spalten» bleiben nach Speichern und erneutem Öffnen Spalten', async ({ page }) => {
+    await page.goto('/admin/vorlagen');
+    await page.getByTestId('templates-new').click();
+    await page.getByTestId('templates-id').fill('spalten');
+    const content = page.locator('.wf-html__content .ProseMirror');
+    await content.click();
+    await page.getByRole('button', { name: '2 Spalten' }).click();
+    await expect(content.locator('td[data-column]')).toHaveCount(2);
+    await page.getByTestId('templates-save').click();
+    await expect(page.getByTestId('templates-message')).toContainText('Gespeichert: spalten.');
+
+    await page.reload();
+    await expect(content.locator('td[data-column]')).toHaveCount(2);
+    await content.locator('td[data-column]').first().click();
+    await page.keyboard.type('Neu ');
+    await page.getByTestId('templates-save').click();
+    await expect(page.getByTestId('templates-dirty')).toHaveCount(0);
+
+    await page.reload();
+    await expect(content.locator('td[data-column]').first()).toContainText('Neu');
+    await expect(content.locator('table')).toHaveCount(1);
+    await page.getByTestId('html-source-toggle').click();
+    await expect(page.getByTestId('html-source')).toHaveValue(/data-columns.*role="presentation"/);
+    await expect(page.getByTestId('html-source')).not.toHaveValue(/border:\s?1px/);
+  });
 });
