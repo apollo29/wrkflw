@@ -467,6 +467,9 @@ und für Inhalte direkt im Schritt, auch wenn die Adresse aus einem Platzhalter 
   und die Schemas aus der Vorlage. Die Adresse steht nicht dabei; `fromPlaceholder` zählt jene aus Platzhaltern. In Laravel
   geht die Warnung in den Kanal `log.channel`. Sonst dem Konstruktor von `SendEmailAction` und `OtpRequestAction` einen
   `logger` mitgeben, ohne ihn bleibt es still. Im Verlauf steht bei `send_email` zusätzlich `emailAddressesReplaced`.
+- **Scheitert die Prüfung selbst,** geht die Mail nicht hinaus. `send_email` schlägt dann fehl. `otp_request` läuft nach
+  aussen normal weiter, sonst wäre zu erkennen, dass es den Datensatz gibt; im Log steht
+  `workflow.email_address_check_failed`.
 - **Grenze:** Es ist kein vollständiger HTML-Filter. Geprüft sind `href`, `src`, `action` und `formaction`. Unverändert
   bleiben unter anderem `<script>`, `on…`-Attribute, `style`, `srcset`, `background`, `<object data>`, `<meta>` und
   SVG-Animationen. Wer Vorlagen schreiben darf, braucht weiterhin Vertrauen.

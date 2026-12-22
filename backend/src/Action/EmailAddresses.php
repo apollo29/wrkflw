@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace WorkflowEngine\Action;
 
 use Psr\Log\LoggerInterface;
+use Psr\Log\LogLevel;
 use WorkflowEngine\Definition\Step;
 use WorkflowEngine\Exception\WorkflowException;
 use WorkflowEngine\Instance\WorkflowInstance;
@@ -60,7 +61,7 @@ final class EmailAddresses
         $replaced = count($schemes);
         if ($replaced > 0) {
             self::check($template, $known);
-            $logger->warning('workflow.email_address_replaced', [
+            self::log($logger, LogLevel::WARNING, 'workflow.email_address_replaced', [
                 'definition' => $instance->definitionId,
                 'instanceId' => $instance->id,
                 'step' => $step->name,
@@ -71,6 +72,20 @@ final class EmailAddresses
         }
 
         return $html;
+    }
+
+    /**
+     * Schreibt ins Log. Scheitert das, geht die Mail trotzdem ihren Weg: Ein volles Log darf den Versand
+     * nicht verhindern und bei `otp_request` nicht verraten, ob es den Datensatz gibt.
+     *
+     * @param array<string, mixed> $context
+     */
+    public static function log(LoggerInterface $logger, string $level, string $message, array $context): void
+    {
+        try {
+            $logger->log($level, $message, $context);
+        } catch (\Throwable) {
+        }
     }
 
     /**

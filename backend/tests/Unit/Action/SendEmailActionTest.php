@@ -18,6 +18,7 @@ use WorkflowEngine\Tests\Support\ArrayLogger;
 use WorkflowEngine\Tests\Support\ArrayMailer;
 use WorkflowEngine\Tests\Support\FrozenClock;
 use WorkflowEngine\Tests\Support\InMemoryTemplateRepository;
+use WorkflowEngine\Tests\Support\ThrowingLogger;
 
 final class SendEmailActionTest extends TestCase
 {
@@ -173,6 +174,17 @@ final class SendEmailActionTest extends TestCase
                 'fromPlaceholder' => 1,
             ],
         ]], $logger->records);
+    }
+
+    public function testAFailingLoggerDoesNotStopTheMail(): void
+    {
+        $action = new SendEmailAction($this->mailer, logger: new ThrowingLogger());
+        $action->execute(
+            new WorkflowInstance('i', 'w', 1, 's', InstanceStatus::Running, []),
+            new Step('s', StepType::Automatic, 'send_email', ['to' => 'x@example.org', 'body' => '<a href="javascript:x">x</a>']),
+        );
+
+        self::assertSame('<a href="#">x</a>', $this->mailer->last()->body);
     }
 
     public function testATemplateOverridesSubjectAndBody(): void

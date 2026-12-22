@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace WorkflowEngine\Tests\Unit\Action;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use WorkflowEngine\Action\EmailAddresses;
 use WorkflowEngine\Exception\WorkflowException;
@@ -32,6 +33,8 @@ final class EmailAddressesTest extends TestCase
         self::assertSame($expected, EmailAddresses::check($expected));
     }
 
+    // Eigener Prozess: Schon mit JIT übersetzte Ausdrücke stossen nicht an die Grenze.
+    #[RunInSeparateProcess]
     public function testAFailingSearchNeverLetsTheMailThrough(): void
     {
         $jit = ini_set('pcre.jit', '0');
