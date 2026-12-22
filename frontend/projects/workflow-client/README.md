@@ -14,7 +14,7 @@ zoneless, Signals; Angular ≥ 22.2.
 ```
 
 ```bash
-npm install @apollo29/workflow-client@^3.0.0
+npm install @apollo29/workflow-client@^3.7.0
 ```
 
 Umstieg von 1.x: `docs/migration-v3.md`, Kapitel 6.
