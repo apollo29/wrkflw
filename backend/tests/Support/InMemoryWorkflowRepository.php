@@ -75,15 +75,11 @@ final class InMemoryWorkflowRepository implements
     {
         $versions = $this->definitions[$id] ?? [];
         if ($version === null) {
-            $latest = array_key_last($versions);
-            if ($latest === null) {
+            if ($versions === []) {
                 throw NotFoundException::definition($id);
             }
-            if ($this->meta[$id][$latest]['status'] !== DefinitionStatus::Active) {
-                throw new NotFoundException("Workflow '{$id}' ist nicht aktiv und lässt sich nicht starten.");
-            }
 
-            return $versions[$latest];
+            return $versions[$this->active($id) ?? throw new NotFoundException("Workflow '{$id}' ist nicht aktiv und lässt sich nicht starten.")];
         }
 
         return $versions[$version] ?? throw NotFoundException::definition($id, $version);
@@ -94,7 +90,9 @@ final class InMemoryWorkflowRepository implements
     public function save(WorkflowDefinition $definition, DefinitionStatus $status): SavedVersion
     {
         $current = array_key_last($this->definitions[$definition->id] ?? []);
-        if ($current !== null && $status !== DefinitionStatus::Active && $this->countInstances($definition->id, $current) === 0) {
+        $replaceable = $status === DefinitionStatus::Inactive
+            || ($status === DefinitionStatus::Draft && $current !== null && $this->meta[$definition->id][$current]['status'] === DefinitionStatus::Draft);
+        if ($current !== null && $replaceable && $this->countInstances($definition->id, $current) === 0) {
             $this->put(DefinitionParser::fromArray($definition->toArray(), $current), $status);
 
             return new SavedVersion($definition->id, $current, $status, false);
@@ -134,6 +132,8 @@ final class InMemoryWorkflowRepository implements
                 olderVersions: count($versions) - 1,
                 structure: DefinitionStructure::of($definition),
                 olderRunning: $this->olderRunning($id, $latest),
+                activeVersion: $this->active($id),
+                activeInputs: $this->active($id) === null ? null : DefinitionStructure::of($versions[$this->active($id)])['inputs'],
             );
         }
         usort($out, static fn (DefinitionSummary $a, DefinitionSummary $b): int => [$a->name, $a->id] <=> [$b->name, $b->id]);
@@ -160,7 +160,7 @@ final class InMemoryWorkflowRepository implements
                 updatedAt: $this->meta[$id][$version]['updated'],
                 runningInstances: count(array_filter($mine, static fn (WorkflowInstance $i): bool => !$i->status->isFinished())),
                 totalInstances: $total,
-                deleteBlockedBy: $first ? VersionDeleteBlock::Latest : ($total > 0 ? VersionDeleteBlock::Referenced : null),
+                deleteBlockedBy: $first ? VersionDeleteBlock::Latest : ($version === $this->governing($id) ? VersionDeleteBlock::Current : ($total > 0 ? VersionDeleteBlock::Referenced : null)),
             );
             $first = false;
         }
@@ -176,6 +176,9 @@ final class InMemoryWorkflowRepository implements
         }
         if ($version >= $newest) {
             return VersionDeleteBlock::Latest;
+        }
+        if ($version === $this->governing($id)) {
+            return VersionDeleteBlock::Current;
         }
         if ($this->countInstances($id, $version) > 0) {
             return VersionDeleteBlock::Referenced;
@@ -276,6 +279,25 @@ final class InMemoryWorkflowRepository implements
         }
 
         return $out;
+    }
+
+    /** Die neueste Version, die kein Entwurf ist. */
+    private function governing(string $id): ?int
+    {
+        foreach (array_reverse($this->meta[$id] ?? [], true) as $version => $meta) {
+            if ($meta['status'] !== DefinitionStatus::Draft) {
+                return $version;
+            }
+        }
+
+        return null;
+    }
+
+    private function active(string $id): ?int
+    {
+        $version = $this->governing($id);
+
+        return $version !== null && $this->meta[$id][$version]['status'] === DefinitionStatus::Active ? $version : null;
     }
 
     private function put(WorkflowDefinition $definition, DefinitionStatus $status): void

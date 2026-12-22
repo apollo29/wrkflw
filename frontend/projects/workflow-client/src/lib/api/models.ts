@@ -4,13 +4,7 @@
  */
 
 export type InstanceStatus =
-  | 'running'
-  | 'waiting_event'
-  | 'waiting_timer'
-  | 'completed'
-  | 'failed'
-  | 'cancelled'
-  | 'rejected';
+  'running' | 'waiting_event' | 'waiting_timer' | 'completed' | 'failed' | 'cancelled' | 'rejected';
 export type DefinitionStatus = 'active' | 'inactive' | 'draft';
 export type TemplateType = 'email' | 'page';
 export type StepType = 'automatic' | 'interactive' | 'timer' | 'approval';
@@ -134,6 +128,10 @@ export interface DefinitionSummary {
   readonly structure: DefinitionStructure | null;
   /** Laufende Durchläufe auf älteren Versionen (E-66); fehlt bei älteren Engines. */
   readonly olderRunning?: readonly { readonly version: number; readonly running: number }[];
+  /** Womit neue Durchläufe starten, auch neben einem neueren Entwurf; `null`: ausgeschaltet (seit 4.1). */
+  readonly activeVersion?: number | null;
+  /** Startkontext der aktiven Version (seit 4.1). */
+  readonly activeInputs?: readonly StructureInput[] | null;
 }
 
 export interface DefinitionVersion {
@@ -144,6 +142,8 @@ export interface DefinitionVersion {
   readonly updatedAt: string;
   /** Kennzeichen des Stands, nur zum Zurückschicken (seit 4.0). */
   readonly revision?: string;
+  /** Womit neue Durchläufe starten; `null`: ausgeschaltet (seit 4.1). */
+  readonly activeVersion?: number | null;
   readonly definition: JsonObject;
 }
 
@@ -156,7 +156,8 @@ export interface VersionSummary {
   readonly runningInstances: number;
   readonly totalInstances: number;
   readonly deletable: boolean;
-  readonly deleteBlockedBy: 'latest' | 'referenced' | null;
+  /** `current` (seit 4.1): Die Version bestimmt, ob neue Durchläufe starten. */
+  readonly deleteBlockedBy: 'latest' | 'current' | 'referenced' | null;
 }
 
 export interface ValidationError {
@@ -182,6 +183,8 @@ export interface SavedDefinition {
   readonly status: DefinitionStatus;
   readonly newVersion: boolean;
   readonly revision?: string;
+  /** Womit neue Durchläufe starten; `null`: ausgeschaltet (seit 4.1). */
+  readonly activeVersion?: number | null;
   readonly validation: readonly ValidationError[];
 }
 

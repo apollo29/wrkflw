@@ -16,10 +16,12 @@ use WorkflowEngine\Definition\WorkflowDefinition;
  *
  * Speicherregel:
  * - «Aktiv» erzeugt immer eine neue Version (F-11).
- * - «Entwurf»/«Inaktiv» überschreibt die aktuelle Fassung, solange kein Durchlauf auf sie
- *   verweist; sonst entsteht eine neue Version, damit laufende Durchläufe ihre Definition
- *   behalten (F-12, ADR 3).
- * - Startbar ist ein Ablauf nur, wenn seine neueste Version «Aktiv» ist.
+ * - «Entwurf» überschreibt nur einen Entwurf, sonst entsteht eine neue Version daneben (seit 4.1).
+ * - «Inaktiv» überschreibt die aktuelle Fassung.
+ * - Verweist ein Durchlauf auf die aktuelle Fassung, entsteht immer eine neue Version, damit er
+ *   seine Definition behält (F-12, ADR 3).
+ * - Massgebend ist die neueste Version, die kein Entwurf ist: Nur wenn sie «Aktiv» ist, lässt sich
+ *   der Ablauf starten, und zwar in dieser Version. Sie lässt sich nicht entfernen.
  */
 interface DefinitionRepositoryInterface
 {
@@ -52,7 +54,7 @@ interface DefinitionRepositoryInterface
     public function versions(string $id): array;
 
     /**
-     * Entfernt eine ältere Version ohne Durchläufe.
+     * Entfernt eine ältere Version ohne Durchläufe; die massgebende bleibt.
      *
      * @return VersionDeleteBlock|null null, wenn entfernt; sonst der Grund
      */

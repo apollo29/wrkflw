@@ -100,7 +100,7 @@ class WorkflowEngine implements WorkflowStarterInterface
     }
 
     /**
-     * Startet einen Ablauf in der neuesten Version (F-12). Fehlen Pflichtwerte, entsteht
+     * Startet einen Ablauf in der aktiven Version, auch neben einem neueren Entwurf (F-12, ADR 3). Fehlen Pflichtwerte, entsteht
      * kein Durchlauf (F-21).
      *
      * @param array<string, mixed> $context

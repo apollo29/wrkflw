@@ -48,6 +48,8 @@ use WorkflowEngine\Privacy\ErasureReport;
  * Zeitpunkte stehen als DATETIME in der Zeitzone der Uhr, wie in 2.x. Alle Zeitpunkte
  * (auch `updated_at` und der Verlauf) kommen aus der Uhr, damit Tests und Lease
  * deterministisch sind.
+ *
+ * @phpstan-import-type Structure from DefinitionStructure
  */
 readonly class DatabaseWorkflowRepository implements
     WorkflowRepositoryInterface,
@@ -96,9 +98,9 @@ readonly class DatabaseWorkflowRepository implements
     public function findDefinition(string $id, ?int $version = null): WorkflowDefinition
     {
         if ($version === null) {
-            $row = $this->one($this->definitions()->where('id', $id)->orderByDesc('version')->limit(1), ['version', 'status', 'definition']);
-            if ($row === null || Rows::str($row, 'status') !== DefinitionStatus::Active->value) {
-                throw new NotFoundException($row === null
+            $row = $this->one($this->governing($id), ['version', 'status', 'active', 'definition']);
+            if ($row === null || self::status($row) !== DefinitionStatus::Active || $this->isOffByOldDraft($id, $row)) {
+                throw new NotFoundException($row === null && !$this->definitions()->where('id', $id)->exists()
                     ? "Workflow '{$id}' nicht gefunden."
                     : "Workflow '{$id}' ist nicht aktiv und lässt sich nicht starten.");
             }
@@ -155,6 +157,24 @@ readonly class DatabaseWorkflowRepository implements
         }
     }
 
+    /** Die neueste Version, die kein Entwurf ist: Sie bestimmt, ob und womit Durchläufe starten (ADR 3). */
+    private function governing(string $id): Builder
+    {
+        return $this->definitions()->where('id', $id)->where('status', '<>', DefinitionStatus::Draft->value)->orderByDesc('version')->limit(1);
+    }
+
+    /**
+     * Nach den Regeln von 4.0 gespeichert, schaltet ein neuerer Entwurf den Ablauf aus: Er trägt `active`, die
+     * aktive Version darunter nicht mehr. So bleibt er aus, ob die Migration 4.1.0-001 gelaufen ist oder nicht.
+     *
+     * @param array<string, mixed> $governing
+     */
+    private function isOffByOldDraft(string $id, array $governing): bool
+    {
+        return Rows::int($governing, 'active') !== 1
+            && $this->definitions()->where('id', $id)->where('version', '>', Rows::int($governing, 'version'))->exists();
+    }
+
     /**
      * Neueste Version, gesperrt bis zum Ende der Transaktion.
      *
@@ -175,27 +195,37 @@ readonly class DatabaseWorkflowRepository implements
     {
         $currentVersion = $current === null ? null : Rows::int($current, 'version');
 
+        // Ein Entwurf über «Aktiv» nähme die Version aus dem Betrieb, einer über «Inaktiv» schaltete
+        // eine ältere aktive wieder ein.
+        $replaceable = match ($status) {
+            DefinitionStatus::Active => false,
+            DefinitionStatus::Inactive => true,
+            DefinitionStatus::Draft => $current !== null && self::status($current) === DefinitionStatus::Draft,
+        };
         $overwrite = $currentVersion !== null
-            && $status !== DefinitionStatus::Active
+            && $replaceable
             && $this->countInstances($definition->id, $currentVersion) === 0;
 
+        // Ein Entwurf neben einer anderen Version lässt `active` dort stehen (siehe Tables).
+        $draft = $status === DefinitionStatus::Draft;
+        if (!$draft) {
+            $this->definitions()->where('id', $definition->id)->update(['active' => 0]);
+        }
         if ($overwrite) {
             $this->definitions()->where('id', $definition->id)->where('version', $currentVersion)->update([
                 'name' => $definition->name,
                 'definition' => DefinitionRevision::json($definition),
                 'status' => $status->value,
                 'updated_at' => $this->now(),
-            ]);
+            ] + ($draft ? [] : ['active' => 1]));
 
             return new SavedVersion($definition->id, (int) $currentVersion, $status, false);
         }
 
-        $this->definitions()->where('id', $definition->id)->update(['active' => 0]);
-
-        return $this->insertVersion($definition, $status, ($currentVersion ?? 0) + 1);
+        return $this->insertVersion($definition, $status, ($currentVersion ?? 0) + 1, !$draft || $currentVersion === null);
     }
 
-    private function insertVersion(WorkflowDefinition $definition, DefinitionStatus $status, int $version): SavedVersion
+    private function insertVersion(WorkflowDefinition $definition, DefinitionStatus $status, int $version, bool $active = true): SavedVersion
     {
         $now = $this->now();
         $this->definitions()->insert([
@@ -203,7 +233,7 @@ readonly class DatabaseWorkflowRepository implements
             'version' => $version,
             'name' => $definition->name,
             'definition' => DefinitionRevision::json($definition),
-            'active' => 1,
+            'active' => $active ? 1 : 0,
             'status' => $status->value,
             'created_at' => $now,
             'updated_at' => $now,
@@ -240,14 +270,24 @@ readonly class DatabaseWorkflowRepository implements
             }
         }
 
+        // Neben einem neueren Entwurf: die massgebende Version, wenn sie aktiv ist (siehe isOffByOldDraft()).
+        $beside = [];
+        foreach (Rows::all($this->table('wf_definition as d')
+            ->select(['d.id', 'd.version', 'd.definition'])
+            ->where('d.status', DefinitionStatus::Active->value)
+            ->where('d.active', 1)
+            ->whereExists($this->newerVersion())
+            ->whereNotExists($this->newerVersion(ignoreDrafts: true))
+            ->get()) as $row) {
+            $beside[Rows::str($row, 'id')] = $row;
+        }
+
         $out = [];
         foreach ($rows as $row) {
             $id = Rows::str($row, 'id');
-            try {
-                $structure = DefinitionStructure::of($this->parse($id, $row));
-            } catch (InvalidDefinitionException) {
-                $structure = null;
-            }
+            $structure = $this->structure($id, $row);
+            $isActive = self::status($row) === DefinitionStatus::Active;
+            $active = $isActive ? $row : $beside[$id] ?? null;
             $out[] = new DefinitionSummary(
                 id: $id,
                 name: Rows::str($row, 'name'),
@@ -259,6 +299,8 @@ readonly class DatabaseWorkflowRepository implements
                 olderVersions: Rows::int($row, 'older'),
                 structure: $structure,
                 olderRunning: $older[$id] ?? [],
+                activeVersion: $active === null ? null : Rows::int($active, 'version'),
+                activeInputs: $active === null ? null : ($isActive ? $structure : $this->structure($id, $active))['inputs'] ?? null,
             );
         }
 
@@ -276,8 +318,13 @@ readonly class DatabaseWorkflowRepository implements
             ->get());
 
         $out = [];
+        $governing = null;
         foreach ($rows as $index => $row) {
             $total = Rows::int($row, 'total');
+            $isGoverning = $governing === null && self::status($row) !== DefinitionStatus::Draft;
+            if ($isGoverning) {
+                $governing = Rows::int($row, 'version');
+            }
             $out[] = new VersionSummary(
                 version: Rows::int($row, 'version'),
                 name: Rows::str($row, 'name'),
@@ -286,7 +333,12 @@ readonly class DatabaseWorkflowRepository implements
                 updatedAt: $this->time(Rows::str($row, 'updated_at')),
                 runningInstances: Rows::int($row, 'running'),
                 totalInstances: $total,
-                deleteBlockedBy: $index === 0 ? VersionDeleteBlock::Latest : ($total > 0 ? VersionDeleteBlock::Referenced : null),
+                deleteBlockedBy: match (true) {
+                    $index === 0 => VersionDeleteBlock::Latest,
+                    $isGoverning => VersionDeleteBlock::Current,
+                    $total > 0 => VersionDeleteBlock::Referenced,
+                    default => null,
+                },
             );
         }
 
@@ -305,6 +357,10 @@ readonly class DatabaseWorkflowRepository implements
             }
             if ($version >= Rows::int($newest, 'version')) {
                 return VersionDeleteBlock::Latest;
+            }
+            $governing = $this->one($this->governing($id)->lockForUpdate(), ['version']);
+            if ($governing !== null && $version === Rows::int($governing, 'version')) {
+                return VersionDeleteBlock::Current;
             }
             if ($this->countInstances($id, $version) > 0) {
                 return VersionDeleteBlock::Referenced;
@@ -634,12 +690,13 @@ readonly class DatabaseWorkflowRepository implements
     }
 
     /** Für `whereExists`/`whereNotExists` auf `wf_definition as d`: eine höhere Version. */
-    private function newerVersion(): \Closure
+    private function newerVersion(bool $ignoreDrafts = false): \Closure
     {
         $table = $this->names->of('wf_definition as n');
 
-        return static function (Builder $q) use ($table): void {
-            $q->from($table)->whereColumn('n.id', 'd.id')->whereColumn('n.version', '>', 'd.version');
+        return static function (Builder $q) use ($table, $ignoreDrafts): void {
+            $q->from($table)->whereColumn('n.id', 'd.id')->whereColumn('n.version', '>', 'd.version')
+                ->when($ignoreDrafts, static fn (Builder $n) => $n->where('n.status', '<>', DefinitionStatus::Draft->value));
         };
     }
 
@@ -686,6 +743,20 @@ readonly class DatabaseWorkflowRepository implements
         $row = $query->first($columns);
 
         return $row === null ? null : Rows::of($row);
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     *
+     * @return Structure|null null, wenn die gespeicherte Definition nicht lesbar ist
+     */
+    private function structure(string $id, array $row): ?array
+    {
+        try {
+            return DefinitionStructure::of($this->parse($id, $row));
+        } catch (InvalidDefinitionException) {
+            return null;
+        }
     }
 
     /**

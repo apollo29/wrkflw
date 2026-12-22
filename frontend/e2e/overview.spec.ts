@@ -1,4 +1,12 @@
-import { expect, test } from '@playwright/test';
+import { AxeBuilder } from '@axe-core/playwright';
+import { expect, type Page, test } from '@playwright/test';
+
+async function expectNoAxeViolations(page: Page): Promise<void> {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(' | ')}`)).toEqual([]);
+}
 
 test.describe('Übersicht', () => {
   test('eine Zeile je Workflow mit Durchläufen, Suche und Filter', async ({ page }) => {
@@ -41,6 +49,45 @@ test.describe('Übersicht', () => {
     await expect(page).toHaveURL(/workflows\/antrag-pruefung\/v\/1$/);
     await expect(page.getByText('Ältere Version – schreibgeschützt.')).toBeVisible();
     await expect(page.locator('[data-save]')).toHaveCount(0);
+  });
+
+  test('Entwurf neben der aktiven Version, bis zum Veröffentlichen, mit der Tastatur', async ({
+    page,
+  }) => {
+    await page.goto('/admin/workflows/antrag-pruefung');
+    const state = page.locator('wf-editor [data-state]');
+    await expect(state).toHaveText(/Aktiv\s+Neue Durchläufe nutzen diese Version\./);
+    const aktiv = (await page.locator('wf-editor h2 .pill').innerText()).trim();
+    const status = page.locator('#definition-status');
+    await status.focus();
+    await page.keyboard.press('e'); // «Entwurf»
+    await expect(status).toHaveValue('draft');
+    await page.locator('[data-save]').press('Enter');
+    await expect(state).toContainText(`Aktiv ist ${aktiv}: Damit starten neue Durchläufe.`);
+    await expect(state).toContainText('Entwurf');
+
+    await page.goto('/admin');
+    const row = page.locator('[data-workflow="antrag-pruefung"]');
+    await expect(row.locator('[data-active-version]')).toHaveText(`${aktiv} aktiv`);
+    await row.locator('[data-toggle]').press('Enter');
+    const old = page.locator(`[data-version="${aktiv.slice(1)}"]`);
+    await expect(old).toContainText('Neue Durchläufe nutzen diese Version.');
+    await expect(old.getByRole('button')).toHaveCount(0);
+    await expectNoAxeViolations(page);
+    await old.getByRole('link').press('Enter');
+    await expect(state).toContainText('Aktive Version – schreibgeschützt.');
+
+    await page.goto('/admin/workflows/antrag-pruefung');
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expectNoAxeViolations(page);
+    }
+    await status.selectOption('active');
+    await page.locator('[data-save]').click();
+    await expect(state).toHaveText(/Aktiv\s+Neue Durchläufe nutzen diese Version\./);
+    await page.goto('/admin');
+    await expect(row).toBeVisible();
+    await expect(row.locator('[data-active-version]')).toHaveCount(0);
   });
 
   test('Zeile und «+ Neuer Workflow» öffnen den Editor, auch per Tastatur', async ({ page }) => {

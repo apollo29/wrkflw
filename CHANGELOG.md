@@ -7,6 +7,37 @@ HTTP-API ist eine neue Hauptversion (Q-10).
 
 Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 
+## [Unreleased]
+
+### Was zu tun ist
+
+1. **Alle:** Aktualisieren und `bin/migrate.php` ausführen (in Laravel `php artisan migrate`). Abläufe, die bisher ein
+   neuerer Entwurf ausgeschaltet hat, bleiben aus, auch vor der Migration; sie macht den Zustand sichtbar.
+2. **Danach die ausgeschalteten Abläufe ansehen:** Sie stehen neu auf «Inaktiv» statt «Entwurf», der Inhalt bleibt.
+   - **Finden:** je Ablauf ein Eintrag `workflow.draft_switched_off` mit `definitionId` und `version` im Log (Laravel:
+     Kanal `log.channel`; `bin/migrate.php`: in der Ausgabe), in der Übersicht mit dem Filter «Inaktiv» oder vor dem
+     Update mit der Abfrage in `docs/migration-v4.md`.
+   - **Einschalten:** im Editor öffnen, prüfen und als «Aktiv» speichern.
+   - Die Migration darf mehrmals laufen; Entwürfe, die seit 4.1 entstanden sind, bleiben unberührt.
+3. **Wer `wf_definition` selbst abfragt:** `active` = 1 bezeichnet nicht mehr die neueste Version, sondern jene, die
+   über Starts bestimmt. Startbar ist die Version mit `active = 1 AND status = 'active'`.
+
+### Neu
+
+- **Entwurf neben der aktiven Version (#108, ADR 3):** Starts nehmen die aktive Version, auch wenn es einen neueren
+  Entwurf gibt, ebenso Trigger, `start_workflow` und veröffentlichte Adressen. Der Editor öffnet den Entwurf und
+  nennt die aktive Version; die Übersicht zeigt beide.
+- **REST-API:** `activeVersion` bei den Definitionen, `activeInputs` in der Liste.
+
+### Geändert
+
+- **Entwurf (#108):** Er überschreibt nur noch einen Entwurf, nie eine aktive oder inaktive Version. «Inaktiv» schaltet
+  den Ablauf weiterhin ganz aus.
+- **Versionen entfernen:** Die Version, die über Starts bestimmt, bleibt erhalten (`deleteBlockedBy: current`,
+  `VersionDeleteBlock::Current`). Ein `match` ohne `default` im Host muss den Fall kennen.
+- **Eigene Ablage der Definitionen:** `findDefinition()` ohne Version und `save()` sollen den Regeln am Port
+  `DefinitionRepositoryInterface` folgen. Bleibt sie bei jenen von 4.0, gilt für sie das bisherige Verhalten.
+
 ## [4.0.1] – 2026-12-22
 
 ### Geändert

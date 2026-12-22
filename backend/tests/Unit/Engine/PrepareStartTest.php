@@ -7,6 +7,7 @@ namespace WorkflowEngine\Tests\Unit\Engine;
 use PHPUnit\Framework\TestCase;
 use WorkflowEngine\Contracts\ActionInterface;
 use WorkflowEngine\Contracts\ActionResult;
+use WorkflowEngine\Definition\DefinitionStatus;
 use WorkflowEngine\Definition\Step;
 use WorkflowEngine\Engine\WorkflowRunner;
 use WorkflowEngine\Exception\MissingInputException;
@@ -59,6 +60,28 @@ final class PrepareStartTest extends TestCase
         self::assertSame([], $started->submitters());
         self::assertNull($this->h->engine->start('mail', $context)->startedBy());
         self::assertNull($this->h->engine->prepareStart('mail', $context)->startedBy());
+    }
+
+    /** Ein Entwurf daneben hält den Betrieb nicht auf, «Inaktiv» schon (#108). */
+    public function testADraftDoesNotStopTheActiveVersion(): void
+    {
+        $definition = $this->h->repo->findDefinition('mail');
+        $running = $this->h->engine->start('mail', ['an' => 'a@example.com']);
+        $this->h->repo->save($definition, DefinitionStatus::Draft);
+
+        self::assertSame(1, $this->h->engine->start('mail', ['an' => 'a@example.com'])->definitionVersion);
+        self::assertSame(1, $this->h->engine->prepareStart('mail', ['an' => 'a@example.com'])->definitionVersion);
+
+        $this->h->repo->save($definition, DefinitionStatus::Inactive);
+        self::assertSame(InstanceStatus::Completed, $this->h->engine->handleEvent($running->id, 'submit', ['x' => '1'])->status, 'Laufende laufen weiter.');
+        foreach (['start', 'prepareStart'] as $method) {
+            try {
+                $this->h->engine->{$method}('mail', ['an' => 'a@example.com']);
+                self::fail("{$method}: ausgeschaltet");
+            } catch (NotFoundException $e) {
+                self::assertStringContainsString('nicht aktiv', $e->getMessage());
+            }
+        }
     }
 
     public function testPreparingSavesWithoutRunningAnyAction(): void

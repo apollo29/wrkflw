@@ -54,12 +54,32 @@ Engine und Client gehören in dasselbe Deployment. Zuerst auf einer Kopie der Da
    composer require apollo29/workflow-engine:^4.0 slim/slim:^4.14 slim/psr7:^1.7
    ```
 
-5. **Datenbank heben.** Von 3.7.0 her erscheint genau eine Zeile, `Angewendet: 4.0.0-001-approval`; ein zweiter
+5. **Datenbank heben.** Von 3.7.0 her erscheint `Angewendet: 4.0.0-001-approval`, ab 4.1 dazu
+   `4.1.0-001-draft-off` (setzt Entwürfe über einer aktiven Version auf «Inaktiv», [ADR 3](adr/0003-definition-versioning.md)); ein zweiter
    Aufruf meldet, dass nichts zu tun ist.
 
    ```bash
    php vendor/apollo29/workflow-engine/backend/bin/migrate.php
    ```
+
+   Betroffene Abläufe waren schon vorher ausgeschaltet und bleiben es. Sie stehen in der Ausgabe von `migrate.php`
+   und als `workflow.draft_switched_off` im Log. Wer sie vorher sehen will:
+
+   ```sql
+   SELECT d.id, d.version, d.name FROM wf_definition d
+   WHERE d.status = 'draft' AND d.active = 1 AND 'active' = (
+     SELECT g.status FROM wf_definition g WHERE g.id = d.id AND g.status <> 'draft' ORDER BY g.version DESC LIMIT 1
+   );
+   ```
+
+   Einschalten: im Editor öffnen, prüfen und als «Aktiv» speichern.
+
+   Eigene Abfragen auf `wf_definition`: Bis 4.0 trug die neueste Version `active` = 1, ab 4.1 jene, die über Starts
+   bestimmt. Ein Entwurf daneben hat 0. Startbar ist die Version mit `active = 1 AND status = 'active'`.
+
+   Zurück von 4.1 auf 4.0.1 geht ohne Eingriff in die Datenbank. Dort ist aber jeder Ablauf aus, der einen Entwurf
+   neben der aktiven Version hat, bis ihn jemand «Aktiv» speichert oder 4.1 wieder läuft. Ein Entwurf, den 4.0.1 neu
+   anlegt, schaltet den Ablauf auch danach unter 4.1 aus.
 
    Liegt das Paket als Subtree oder Symlink (`path`-Repository) im Projekt, findet das Skript den Autoloader der App
    unter Umständen nicht («Class … not found»). Dann vorgeben:

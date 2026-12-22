@@ -1,3 +1,4 @@
+import { startInputsOf } from '../../api/active-version';
 import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { WfApiError } from '../../api/api-error';
@@ -142,7 +143,7 @@ export class EditorStore {
     const definitions = this.catalogs().definitions;
     const local = localChecks(this.model(), {
       hasAction: (key) => catalog.length === 0 || catalog.some((a) => a.key === key),
-      startInputs: (id) => definitions.find((d) => d.id === id)?.structure?.inputs ?? [],
+      startInputs: (id) => startInputsOf(definitions.find((d) => d.id === id)) ?? [],
       endpoint: (name) => this.endpoint(name),
     });
     const issues: EditorIssue[] = local.map((c) => ({

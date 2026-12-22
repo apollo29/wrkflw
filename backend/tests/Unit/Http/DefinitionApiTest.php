@@ -32,7 +32,7 @@ final class DefinitionApiTest extends TestCase
     {
         $saved = $this->save(ApiDefinitions::antrag());
         self::assertSame(201, $saved->getStatusCode(), (string) $saved->getBody());
-        self::assertSame(['id' => 'antrag', 'version' => 1, 'status' => 'active', 'newVersion' => true, 'validation' => []], array_diff_key(ApiHarness::json($saved), ['revision' => true]));
+        self::assertSame(['id' => 'antrag', 'version' => 1, 'status' => 'active', 'newVersion' => true, 'activeVersion' => 1, 'validation' => []], array_diff_key(ApiHarness::json($saved), ['revision' => true]));
 
         $list = $this->api->send('GET', '/workflows');
         self::assertSame('antrag', ApiHarness::at($list, 'definitions.0.id'));
@@ -165,7 +165,7 @@ final class DefinitionApiTest extends TestCase
 
         $versions = $this->api->send('GET', '/workflows/antrag/versions');
         self::assertSame([2, 1], ApiHarness::column($versions, 'versions', 'version'));
-        self::assertSame(['latest', 'referenced'], ApiHarness::column($versions, 'versions', 'deleteBlockedBy'));
+        self::assertSame(['latest', 'current'], ApiHarness::column($versions, 'versions', 'deleteBlockedBy'));
         self::assertSame(1, ApiHarness::at($versions, 'versions.1.runningInstances'));
         self::assertSame([['version' => 1, 'running' => 1]], ApiHarness::at($this->api->send('GET', '/workflows'), 'definitions.0.olderRunning'), 'E-66');
 
@@ -174,6 +174,38 @@ final class DefinitionApiTest extends TestCase
         self::assertSame('Antrag prüfen', ApiHarness::at($old, 'definition.name'));
         self::assertSame(404, $this->api->send('GET', '/workflows/antrag/versions/9')->getStatusCode());
         self::assertSame(422, $this->api->send('GET', '/workflows/antrag/versions/abc')->getStatusCode());
+    }
+
+    /** #108 */
+    public function testADraftNextToTheActiveVersion(): void
+    {
+        $this->save(ApiDefinitions::antrag());
+        $changed = ['name' => 'Neu', 'inputs' => [['name' => 'anders', 'label' => 'Anders', 'required' => true]]] + ApiDefinitions::antrag();
+        $draft = $this->save($changed, 'draft');
+        self::assertSame([2, 'draft', 1], [ApiHarness::at($draft, 'version'), ApiHarness::at($draft, 'status'), ApiHarness::at($draft, 'activeVersion')]);
+
+        $list = $this->api->send('GET', '/workflows');
+        self::assertSame(['draft', 2, 1], [ApiHarness::at($list, 'definitions.0.status'), ApiHarness::at($list, 'definitions.0.version'), ApiHarness::at($list, 'definitions.0.activeVersion')]);
+        self::assertSame('antragId', ApiHarness::at($list, 'definitions.0.activeInputs.0.name'));
+        self::assertSame('anders', ApiHarness::at($list, 'definitions.0.structure.inputs.0.name'));
+
+        $newest = $this->api->send('GET', '/workflows/antrag');
+        self::assertSame([2, false, 1], [ApiHarness::at($newest, 'version'), ApiHarness::at($newest, 'readOnly'), ApiHarness::at($newest, 'activeVersion')]);
+        $active = $this->api->send('GET', '/workflows/antrag/versions/1');
+        self::assertSame([1, true, 1], [ApiHarness::at($active, 'version'), ApiHarness::at($active, 'readOnly'), ApiHarness::at($active, 'activeVersion')]);
+
+        $started = $this->api->send('POST', '/workflows/antrag/instances', ['context' => ['antragId' => 'A-1']]);
+        self::assertSame(201, $started->getStatusCode(), (string) $started->getBody());
+
+        $blocked = $this->api->send('DELETE', '/workflows/antrag/versions/1');
+        self::assertSame(409, $blocked->getStatusCode());
+        self::assertSame('Diese Version bestimmt, ob neue Durchläufe starten, und lässt sich darum nicht entfernen.', ApiHarness::at($blocked, 'error.message'));
+
+        $off = $this->save($changed, 'inactive');
+        self::assertSame(2, ApiHarness::at($off, 'version'));
+        self::assertNull(ApiHarness::at($off, 'activeVersion'));
+        self::assertNull(ApiHarness::at($this->api->send('GET', '/workflows'), 'definitions.0.activeVersion'));
+        self::assertSame(404, $this->api->send('POST', '/workflows/antrag/instances', ['context' => ['antragId' => 'A-1']])->getStatusCode());
     }
 
     public function testDeleteVersionUsesTheUnifiedErrorFormat(): void

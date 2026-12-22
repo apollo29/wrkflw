@@ -355,7 +355,16 @@ export class WfEditor extends WfElement {
           >${store.version === null ? t('editor.version.new') : `v${store.version}`}</span
         >
       </h2>
-      ${store.readOnly ? html`<p part="text">${t('editor.readOnly')}</p>` : nothing}
+      ${
+        store.savedStatus === null
+          ? nothing
+          : html`<p class="state" part="text" data-state>
+              <span class="pill ${store.savedStatus}" part="pill"
+                >${t(`status.definition.${store.savedStatus}`)}</span
+              >
+              ${this.#stateText(store)}
+            </p>`
+      }
       <div class="columns">
         ${
           store.view === 'json' || store.readOnly
@@ -385,7 +394,7 @@ export class WfEditor extends WfElement {
             : f.select({
                 id: 'definition-status',
                 label: t('editor.status.label'),
-                hint: t(`editor.status.${store.status}.hint`),
+                hint: this.#statusHint(store),
                 value: store.status,
                 options: (['active', 'draft', 'inactive'] as const).map((s) => ({
                   value: s,
@@ -418,6 +427,28 @@ export class WfEditor extends WfElement {
         >
       </div>
     </header>`;
+  }
+
+  #statusHint({ status, version, activeVersion }: EditorStore): string {
+    // Neben einem Entwurf ersetzt «Inaktiv» die aktive Fassung nicht nur im Status, auch im Inhalt.
+    return status === 'inactive' && activeVersion != null && activeVersion !== version
+      ? this.t('editor.status.inactive.hint.draft', { version: activeVersion })
+      : this.t(`editor.status.${status}.hint`);
+  }
+
+  /** Was die gezeigte Fassung bedeutet und womit neue Durchläufe starten. */
+  #stateText({ readOnly, version, activeVersion }: EditorStore): string {
+    if (activeVersion === undefined) {
+      return this.t('editor.readOnly');
+    }
+    if (activeVersion !== null && activeVersion === version) {
+      return this.t(readOnly ? 'editor.state.readOnlyActive' : 'editor.state.active');
+    }
+    const state =
+      activeVersion === null
+        ? this.t('editor.state.off')
+        : this.t('editor.state.activeIs', { version: activeVersion });
+    return readOnly ? `${this.t('editor.readOnly')} ${state}` : state;
   }
 
   #renderMessage({ store, t }: Form): TemplateResult {
