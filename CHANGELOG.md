@@ -55,6 +55,10 @@ Wird 4.1.0.
 
 ### Behoben
 
+- **Start und gleichzeitiges Speichern (#113):** Ein Durchlauf begann im selben Moment manchmal auf einer eben
+  überschriebenen oder ausgeschalteten Version. Beides wirkt jetzt nacheinander (`DefinitionLockInterface`, freiwillig für
+  eigene Ablagen). Bleibt eine Transaktion der Host-App nach `prepareStart()` offen, wartet das Speichern dieses
+  Ablaufs auf ihr Ende.
 - **Hintergrundlauf:** Lässt sich ein Fehler nicht in den Verlauf schreiben, bricht der Lauf nicht mehr ab. Es steht als
   `workflow.history_failed` im Log, und die übrigen Durchläufe gehen weiter.
 

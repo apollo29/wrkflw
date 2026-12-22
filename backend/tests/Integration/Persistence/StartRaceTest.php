@@ -1,0 +1,59 @@
+<?php
+
+declare(strict_types=1);
+
+namespace WorkflowEngine\Tests\Integration\Persistence;
+
+use WorkflowEngine\Definition\DefinitionParser;
+use WorkflowEngine\Definition\DefinitionStatus;
+use WorkflowEngine\Persistence\DatabaseWorkflowRepository;
+use WorkflowEngine\Persistence\Rows;
+use WorkflowEngine\Tests\Support\IntegrationTestCase;
+
+/** Start und Änderung desselben Ablaufs im selben Moment, mit echten Prozessen (#113, #115). */
+final class StartRaceTest extends IntegrationTestCase
+{
+    /** «Inaktiv» überschreibt eine Version ohne Durchlauf. Ein Start davor hält sie fest, einer danach scheitert. */
+    public function testARunNeverStartsOnAnOverwrittenVersion(): void
+    {
+        $repo = new DatabaseWorkflowRepository($this->connection());
+        $ids = array_map(static fn (int $i): string => "r{$i}", range(1, 60));
+        foreach ($ids as $id) {
+            $repo->save(DefinitionParser::fromArray(['id' => $id, 'startStep' => 'alt', 'steps' => ['alt' => ['type' => 'interactive']]]), DefinitionStatus::Active);
+        }
+
+        $this->race(['off', 'start', 'start', 'start'], $ids);
+
+        $runs = Rows::all($this->connection()->table('wf_instance')->get(['definition_id', 'definition_ver', 'current_step']));
+        foreach ($runs as $run) {
+            self::assertSame('alt', Rows::str($run, 'current_step'));
+            self::assertTrue($repo->findDefinition(Rows::str($run, 'definition_id'), Rows::int($run, 'definition_ver'))->hasStep('alt'), Rows::str($run, 'definition_id'));
+        }
+        foreach ($repo->listDefinitions() as $definition) {
+            self::assertNull($definition->activeVersion);
+        }
+    }
+
+    /**
+     * @param list<string> $commands
+     * @param list<string> $ids
+     */
+    private function race(array $commands, array $ids): void
+    {
+        $start = (string) (microtime(true) + 0.6);
+        $workers = [];
+        foreach ($commands as $command) {
+            $process = proc_open(
+                [PHP_BINARY, dirname(__DIR__, 2) . '/Support/start-worker.php', $command, $start, implode(',', $ids)],
+                [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                $pipes,
+            );
+            self::assertIsResource($process);
+            $workers[] = [$process, $pipes[1], $pipes[2]];
+        }
+        foreach ($workers as [$process, $stdout, $stderr]) {
+            $output = stream_get_contents($stdout) . stream_get_contents($stderr);
+            self::assertSame(0, proc_close($process), $output);
+        }
+    }
+}

@@ -12,6 +12,7 @@ use Psr\Clock\ClockInterface;
 use WorkflowEngine\Contracts\ActorEraserInterface;
 use WorkflowEngine\Contracts\ContentCipherInterface;
 use WorkflowEngine\Contracts\ContentPurpose;
+use WorkflowEngine\Contracts\DefinitionLockInterface;
 use WorkflowEngine\Contracts\DefinitionRepositoryInterface;
 use WorkflowEngine\Contracts\DraftDiscardInterface;
 use WorkflowEngine\Contracts\InstanceLockInterface;
@@ -64,7 +65,8 @@ readonly class DatabaseWorkflowRepository implements
     InstanceLockInterface,
     ModelUsageQueryInterface,
     ActorEraserInterface,
-    DraftDiscardInterface
+    DraftDiscardInterface,
+    DefinitionLockInterface
 {
     use ErasesActors;
     use LocksInstances;
@@ -129,22 +131,40 @@ readonly class DatabaseWorkflowRepository implements
     public function findDefinition(string $id, ?int $version = null): WorkflowDefinition
     {
         if ($version === null) {
-            $row = $this->startable($id) ?? throw new NotFoundException($this->definitions()->where('id', $id)->exists()
-                ? "Workflow '{$id}' ist nicht aktiv und lässt sich nicht starten."
-                : "Workflow '{$id}' nicht gefunden.");
-        } else {
-            $row = $this->one($this->definitions()->where('id', $id)->where('version', $version), ['version', 'definition'])
-                ?? throw NotFoundException::definition($id, $version);
+            return $this->startDefinition($id);
         }
 
-        return $this->parse($id, $row);
+        return $this->parse($id, $this->one($this->definitions()->where('id', $id)->where('version', $version), ['version', 'definition'])
+            ?? throw NotFoundException::definition($id, $version));
+    }
+
+    public function withStartable(string $id, \Closure $work): mixed
+    {
+        return $this->transaction(function () use ($id, $work): mixed {
+            if (DatabaseConnection::isMySqlFamily($this->db)) {
+                // Geteilt, damit sich Starts nicht gegenseitig aufhalten. Zuerst die älteste Version, wie
+                // {@see self::lockedNewest()}: Wer sie hat, hält alle Änderungen an diesem Ablauf auf.
+                $this->one($this->definitions()->where('id', $id)->orderBy('version')->limit(1)->sharedLock(), ['version']);
+            } else {
+                $this->definitions()->where('id', $id)->update(['id' => $id]);
+            }
+
+            return $work($this->startDefinition($id, locked: true));
+        }, 3);
+    }
+
+    private function startDefinition(string $id, bool $locked = false): WorkflowDefinition
+    {
+        return $this->parse($id, $this->startable($id, $locked) ?? throw new NotFoundException($this->definitions()->where('id', $id)->exists()
+            ? "Workflow '{$id}' ist nicht aktiv und lässt sich nicht starten."
+            : "Workflow '{$id}' nicht gefunden."));
     }
 
     // ---------------------------------------------------------------- Definitionen (Verwaltung)
 
     public function save(WorkflowDefinition $definition, DefinitionStatus $status): SavedVersion
     {
-        return $this->transaction(fn (): SavedVersion => $this->store($definition, $status, $this->newest($definition->id)));
+        return $this->transaction(fn (): SavedVersion => $this->store($definition, $status, $this->lockedNewest($definition->id)), 3);
     }
 
     public function saveIf(WorkflowDefinition $definition, DefinitionStatus $status, ?string $revision): ?SavedVersion
@@ -191,16 +211,19 @@ readonly class DatabaseWorkflowRepository implements
      * Nach den Regeln von 4.0 gespeichert, schaltet ein neuerer Entwurf den Ablauf aus: Er trägt `active`, die
      * aktive Version darunter nicht mehr. So bleibt er aus, ob die Migration 4.1.0-001 gelaufen ist oder nicht.
      *
+     * @param bool $locked liest sperrend, also auch in einer Transaktion der Host-App den neuesten Stand
+     *
      * @return array<string, mixed>|null
      */
-    private function startable(string $id): ?array
+    private function startable(string $id, bool $locked = false): ?array
     {
-        $row = $this->one($this->governing($id), ['version', 'status', 'active', 'definition']);
+        $lock = static fn (Builder $q): Builder => $locked ? $q->sharedLock() : $q;
+        $row = $this->one($lock($this->governing($id)), ['version', 'status', 'active', 'definition']);
         if ($row === null || self::status($row) !== DefinitionStatus::Active) {
             return null;
         }
         $off = Rows::int($row, 'active') !== 1
-            && $this->definitions()->where('id', $id)->where('version', '>', Rows::int($row, 'version'))->exists();
+            && $this->one($lock($this->definitions()->where('id', $id)->where('version', '>', Rows::int($row, 'version'))->limit(1)), ['version']) !== null;
 
         return $off ? null : $row;
     }
@@ -219,7 +242,8 @@ readonly class DatabaseWorkflowRepository implements
     }
 
     /**
-     * Wie {@see self::newest()}. Schreibt, statt nur sperrend zu lesen, wie {@see LocksInstances}.
+     * Wie {@see self::newest()}. Schreibt, statt nur sperrend zu lesen, wie {@see LocksInstances}. Jede
+     * Änderung an einem Ablauf beginnt so: Alle sperren die Versionen in derselben Reihenfolge.
      *
      * @return array<string, mixed>|null
      */
@@ -399,10 +423,10 @@ readonly class DatabaseWorkflowRepository implements
 
     public function deleteVersion(string $id, int $version): ?VersionDeleteBlock
     {
-        // Prüfen und löschen in einer Transaktion mit Sperre auf der neuesten Zeile: sonst
-        // könnte dazwischen eine neue Version entstehen (aus 2.x übernommen).
+        // Prüfen und löschen in einer Transaktion mit Sperre: Sonst könnte dazwischen eine neue
+        // Version oder ein Durchlauf entstehen.
         return $this->transaction(function () use ($id, $version): ?VersionDeleteBlock {
-            $newest = $this->one($this->definitions()->where('id', $id)->orderByDesc('version')->limit(1)->lockForUpdate(), ['version']);
+            $newest = $this->lockedNewest($id);
             $exists = $this->definitions()->where('id', $id)->where('version', $version)->exists();
             if ($newest === null || !$exists) {
                 return VersionDeleteBlock::NotFound;
@@ -420,7 +444,7 @@ readonly class DatabaseWorkflowRepository implements
             $this->definitions()->where('id', $id)->where('version', $version)->delete();
 
             return null;
-        });
+        }, 3);
     }
 
     public function discardDraft(string $id, string $revision): ?DraftDiscardBlock

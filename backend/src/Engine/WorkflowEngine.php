@@ -11,6 +11,7 @@ use WorkflowEngine\Approval\ApprovalDenial;
 use WorkflowEngine\Approval\ApprovalGate;
 use WorkflowEngine\Approval\ApprovalState;
 use WorkflowEngine\Contracts\ActionResult;
+use WorkflowEngine\Contracts\DefinitionLockInterface;
 use WorkflowEngine\Contracts\ExpressionEvaluatorInterface;
 use WorkflowEngine\Contracts\InstanceLockInterface;
 use WorkflowEngine\Contracts\PermanentFailureInterface;
@@ -116,8 +117,7 @@ class WorkflowEngine implements WorkflowStarterInterface
         ?string $subjectId = null,
         ?Actor $startedBy = null,
     ): WorkflowInstance {
-        $def = $this->repo->findDefinition($definitionId);
-        $instance = $this->create($def, $context, $subjectType, $subjectId, $startedBy);
+        [$instance, $def] = $this->create($definitionId, $context, $subjectType, $subjectId, $startedBy);
         $created = clone $instance;
         try {
             $this->advance($instance, $def);
@@ -157,7 +157,7 @@ class WorkflowEngine implements WorkflowStarterInterface
     ): WorkflowInstance {
         $context[ContextKeys::START_PENDING] = true;
 
-        return $this->create($this->repo->findDefinition($definitionId), $context, $subjectType, $subjectId, $startedBy);
+        return $this->create($definitionId, $context, $subjectType, $subjectId, $startedBy)[0];
     }
 
     /**
@@ -178,9 +178,25 @@ class WorkflowEngine implements WorkflowStarterInterface
     }
 
     /**
+     * Legt den Durchlauf mit der Version an, die in diesem Moment startet (#113).
+     *
+     * @param array<string, mixed> $context
+     *
+     * @return array{WorkflowInstance, WorkflowDefinition}
+     */
+    private function create(string $definitionId, array $context, ?string $subjectType, ?string $subjectId, ?Actor $startedBy): array
+    {
+        $create = fn (WorkflowDefinition $def): array => [$this->createOn($def, $context, $subjectType, $subjectId, $startedBy), $def];
+
+        return $this->repo instanceof DefinitionLockInterface
+            ? $this->repo->withStartable($definitionId, $create)
+            : $create($this->repo->findDefinition($definitionId));
+    }
+
+    /**
      * @param array<string, mixed> $context
      */
-    private function create(WorkflowDefinition $def, array $context, ?string $subjectType, ?string $subjectId, ?Actor $startedBy): WorkflowInstance
+    private function createOn(WorkflowDefinition $def, array $context, ?string $subjectType, ?string $subjectId, ?Actor $startedBy): WorkflowInstance
     {
         // Nur dieser Weg setzt die Person, nie der Kontext des Aufrufers.
         unset($context[ContextKeys::STARTED_BY]);
