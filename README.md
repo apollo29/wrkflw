@@ -47,7 +47,8 @@ Schritte in [`docs/migration-v3.md`](docs/migration-v3.md).
 cd frontend && npm ci && npx ng serve demo          # mit Ersatz-Backend im Browser
 ```
 
-Mit Engine und MariaDB (Beispieldaten 9.13): [`docs/demo.md`](docs/demo.md).
+Mit Engine und MariaDB (Beispieldaten 9.13) und ohne Framework, nur Web Components:
+[`docs/demo.md`](docs/demo.md).
 
 ## Entwickeln
 

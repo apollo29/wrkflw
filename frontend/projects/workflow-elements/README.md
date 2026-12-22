@@ -2,7 +2,8 @@
 
 Web Components der Workflow-Engine für Hosts mit und ohne Framework (Blade, Hotwire, Lit,
 Angular). Fertige ESM-Bundles, der Host baut nichts. Hintergrund:
-`docs/adr/0019-client-architektur-v4.md`.
+`docs/adr/0019-client-architektur-v4.md`. Eine lauffähige Host-App ohne Framework beschreibt
+`docs/demo.md`.
 
 | Datei | Import | Elemente |
 | --- | --- | --- |

@@ -11,6 +11,9 @@ import { join } from 'node:path';
  */
 const port = Number(process.env['E2E_PORT'] ?? 4320);
 const apiPort = Number(process.env['E2E_API_PORT'] ?? 8080);
+const hostPort = Number(process.env['E2E_HOST_PORT'] ?? 8081);
+/** Demo ohne Framework (`backend/demo/host`): Seiten, API und Bundles aus einem Server. */
+export const DEMO_HOST = `http://127.0.0.1:${hostPort}`;
 const executablePath = process.env['PW_CHROMIUM_PATH'] || undefined;
 export const MAIL_LOG =
   process.env['WF_DEMO_MAIL_LOG'] ?? join(tmpdir(), 'wrkflw-demo-e2e-mails.jsonl');
@@ -45,6 +48,15 @@ export default defineConfig({
       url: `http://127.0.0.1:${apiPort}/workflows`,
       env,
       // php -S meldet jede Anfrage auf stderr; Fehler zeigt der Test selbst.
+      stderr: 'ignore',
+      reuseExistingServer: !process.env['CI'],
+      timeout: 30_000,
+    },
+    {
+      command: `php -S 127.0.0.1:${hostPort} ../backend/demo/host/index.php`,
+      // Die Startseite braucht keine Datenbank; den Seed macht der Server darüber.
+      url: DEMO_HOST,
+      env,
       stderr: 'ignore',
       reuseExistingServer: !process.env['CI'],
       timeout: 30_000,
