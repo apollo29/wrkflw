@@ -77,6 +77,8 @@ final class Uploads implements FormUploadInterface
   sie die Host-App.
 - Lehnt `store()` eine von mehreren Dateien ab, sind alle nochmals zu wählen. Schon gespeicherte
   räumt die Host-App auf.
+- Darf ein Knopf Pflichtfelder überspringen (`skipRequired`, etwa «Abbrechen»), hält ihn eine
+  abgelehnte Datei nicht auf; sie fehlt dann.
 - Ohne `FormUploadInterface` steht am Feld nur ein Hinweis; ein Pflichtfeld lässt sich dann nicht
   ausfüllen.
 
@@ -127,7 +129,7 @@ Knöpfe, die Pflichtfelder überspringen dürfen (`skipRequired`).
 
 | Lage | Antwort |
 | --- | --- |
-| Angenommen, auch der zweite Klick eines Doppelklicks | `accepted`, 303 |
+| Angenommen, auch der zweite Klick eines Doppelklicks (Absenden oder «Zurück») | `accepted`, 303 |
 | Angabe fehlt oder abgelehnt | 422, Meldung am Feld, Eingaben bleiben (ausser Dateien und Bestätigungscode) |
 | Durchlauf ist inzwischen weiter | 409 mit dem aktuellen Schritt; nichts übernommen |
 | Token fehlt oder ist abgelaufen | 403 mit neuem Formular; nichts übernommen |

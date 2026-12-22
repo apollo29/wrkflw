@@ -178,6 +178,49 @@ final class StepFormsTest extends TestCase
         self::assertSame('7', self::attr($first, '//input[@name="wf_f0"]', 'value'));
     }
 
+    public function testADoubleClickOnBackGoesBackOnce(): void
+    {
+        $id = $this->start();
+        $this->submit($id, ['wf_f0' => '7', 'wf_event' => 'senden']);
+        $back = ['wf_step' => 'zwei', 'wf_back' => '1', 'wf_key' => str_repeat('c', 32)];
+        $this->submit($id, $back);
+        $again = $this->submit($id, $back);
+
+        self::assertInstanceOf(FormResult::class, $again);
+        self::assertSame([303, $id], [$again->status, $again->instanceId]);
+        self::assertSame('formular', $this->api->h->reload($id)->currentStep);
+    }
+
+    public function testARejectedFileDoesNotBlockAButtonThatSkipsRequiredFields(): void
+    {
+        $id = $this->start();
+        $result = $this->submit($id, ['wf_event' => 'verwerfen'], ['wf_f2' => 'bild.png']);
+
+        self::assertInstanceOf(FormResult::class, $result);
+        self::assertTrue($result->accepted);
+        self::assertTrue($this->api->h->reload($id)->isFinished());
+        self::assertArrayNotHasKey('beleg', $this->api->h->reload($id)->context);
+    }
+
+    public function testADoubleClickStoresTheFileOnceEvenIfTheStepRepeats(): void
+    {
+        $this->api->h->define(['id' => 'schleife', 'name' => 'S', 'startStep' => 'formular', 'steps' => [
+            'formular' => [
+                'type' => 'interactive',
+                'ui' => ['fields' => [['name' => 'beleg', 'type' => 'file']]],
+                'transitions' => [['to' => 'formular', 'event' => 'weitere'], ['to' => 'ende', 'event' => 'fertig']],
+            ],
+            'ende' => [],
+        ]]);
+        $id = $this->start('schleife');
+        foreach ([1, 2] as $_) {
+            $result = $this->submit($id, ['wf_event' => 'weitere'], ['wf_f0' => 'a.pdf']);
+            self::assertInstanceOf(FormResult::class, $result);
+            self::assertTrue($result->accepted);
+        }
+        self::assertCount(1, $this->uploaded);
+    }
+
     public function testOnlyOfferedEventsAndFieldsCount(): void
     {
         $id = $this->start();

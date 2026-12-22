@@ -380,12 +380,26 @@ final class WorkflowEngine implements WorkflowStarterInterface
      * Führt «Ein Schritt zurück» aus und gibt den Durchlauf zurück, der danach wartet.
      * Das kann der Eltern-Ablauf sein, wenn dieser Kind-Ablauf kein Ziel mehr hat: das
      * Kind wird dann abgebrochen, ohne den Eltern-Ablauf über sein Ende zu wecken.
+     *
+     * @param string|null $eventId derselbe Schlüssel wirkt einmal (Doppelklick), wie bei
+     *                             {@see handleEvent()}
      */
-    public function goBack(string $instanceId): WorkflowInstance
+    public function goBack(string $instanceId, ?string $eventId = null): WorkflowInstance
     {
         $instance = $this->load($instanceId);
+        if ($eventId !== null && $this->idempotency->isApplied($instance, $eventId)) {
+            while ($instance->status === InstanceStatus::Cancelled && ($parent = $this->parentOf($instance)) !== null) {
+                $instance = $parent;
+            }
+
+            return $instance;
+        }
         if (!$this->canGoBack($instance)) {
             throw new InvalidStateException("Von Schritt '{$instance->currentStep}' aus gibt es kein Zurück.");
+        }
+
+        if ($eventId !== null) {
+            $this->idempotency->markApplied($instance, $eventId);
         }
 
         return $this->stepBack($instance);

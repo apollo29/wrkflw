@@ -116,7 +116,12 @@ paths:
     post:
       tags: [Instanzen]
       summary: Ein Schritt zurück
-      parameters: [{ $ref: '#/components/parameters/InstanceId' }]
+      description: |
+        Hat ein Unter-Ablauf kein Ziel mehr, wird er abgebrochen, und der Eltern-Ablauf geht
+        zurück. Die Antwort nennt dann dessen `id`; dort geht es weiter.
+      parameters:
+        - { $ref: '#/components/parameters/InstanceId' }
+        - { name: Idempotency-Key, in: header, description: Derselbe Schlüssel wirkt einmal (Doppelklick), schema: { type: string } }
       responses:
         '200': { description: Neuer Stand, content: { application/json: { schema: { $ref: '#/components/schemas/InstanceBrief' } } } }
         '404': { $ref: '#/components/responses/Error' }

@@ -130,7 +130,7 @@ final readonly class InstanceHandler
 
     public function back(ApiRequest $request): ApiResult
     {
-        return ApiResult::ok(self::brief($this->s->engine->goBack($request->arg('id'))));
+        return ApiResult::ok(self::brief($this->s->engine->goBack($request->arg('id'), $request->idempotencyKey)));
     }
 
     public function cancel(ApiRequest $request): ApiResult

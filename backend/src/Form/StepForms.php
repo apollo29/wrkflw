@@ -9,6 +9,7 @@ use WorkflowEngine\Api\ApiError;
 use WorkflowEngine\Api\ApiRequest;
 use WorkflowEngine\Api\WorkflowApi;
 use WorkflowEngine\Engine\IdempotencyGuard;
+use WorkflowEngine\Engine\RequiredFieldCheck;
 
 /**
  * Schritte als gewöhnliche HTML-Formulare, ohne JavaScript (ADR 19).
@@ -81,14 +82,18 @@ final readonly class StepForms
 
         $key = $post[self::KEY] ?? null;
         $key = is_string($key) && preg_match('/^[a-f0-9]{32}$/D', $key) === 1 ? $key : self::newKey();
-        if (!$step->isForm() || ($post[self::STEP] ?? null) !== $step->name) {
-            // Der zweite Klick eines Doppelklicks kommt an, wenn der Schritt schon erledigt ist.
-            return $this->isApplied($instanceId, $key)
-                ? new FormResult(303, '', true, $instanceId)
-                : $this->page($step, $access, $url, 409, $this->messages->get('form.stepChanged'));
+        // Der zweite Klick eines Doppelklicks kommt an, wenn der Schritt schon erledigt ist. Vor
+        // dem Upload prüfen, sonst bliebe seine Datei ungenutzt liegen.
+        $repeated = $this->isApplied($instanceId, $key);
+        if ($repeated && !isset($post[self::BACK])) {
+            return new FormResult(303, '', true, $instanceId);
+        }
+        if (!$repeated && (!$step->isForm() || ($post[self::STEP] ?? null) !== $step->name)) {
+            return $this->page($step, $access, $url, 409, $this->messages->get('form.stepChanged'));
         }
 
-        if (isset($post[self::BACK]) && $step->canGoBack) {
+        // Wiederholt nennt die Engine den Durchlauf, der weitergeht, und tut sonst nichts.
+        if (isset($post[self::BACK]) && ($repeated || $step->canGoBack)) {
             return $this->send('POST /instances/{id}/back', $step, $access, $url, new FormInput($key));
         }
 
@@ -98,7 +103,7 @@ final readonly class StepForms
             return $this->page($step, $access, $url, 422, $this->messages->get('form.noEvent'), $input);
         }
         if ($input->errors === []) {
-            $input = $this->store($step, $files, $input);
+            $input = $this->store($step, $files, $input, $this->skipsRequired($step, $event));
         }
 
         return $input->errors !== []
@@ -168,8 +173,9 @@ final readonly class StepForms
 
     /**
      * @param array<mixed> $files
+     * @param bool         $optional «Abbrechen» oder «Später»: Eine abgelehnte Datei fehlt dann einfach
      */
-    private function store(FormStep $step, array $files, FormInput $input): FormInput
+    private function store(FormStep $step, array $files, FormInput $input, bool $optional): FormInput
     {
         $stored = $errors = [];
         foreach ($step->fields as $i => $field) {
@@ -184,7 +190,7 @@ final readonly class StepForms
             }
             if ($result->value !== null) {
                 $stored[$field->name] = $result->value;
-            } elseif ($result->rejection !== null) {
+            } elseif ($result->rejection !== null && !$optional) {
                 $errors[$field->name] = $result->rejection;
             }
         }
@@ -325,6 +331,16 @@ final readonly class StepForms
         $instance = $this->api->services()->workflows->findInstance($instanceId);
 
         return $instance !== null && (new IdempotencyGuard())->isApplied($instance, $key);
+    }
+
+    /** Darf dieses Ereignis Pflichtfelder überspringen (`skipRequired`, ADR 15)? */
+    private function skipsRequired(FormStep $step, string $event): bool
+    {
+        $workflows = $this->api->services()->workflows;
+        $instance = $workflows->findInstance($step->instanceId);
+        $definition = $instance === null ? null : $workflows->findDefinition($instance->definitionId, $instance->definitionVersion);
+
+        return $definition !== null && $definition->hasStep($step->name) && !RequiredFieldCheck::appliesTo($definition->step($step->name), $event);
     }
 
     private static function newKey(): string

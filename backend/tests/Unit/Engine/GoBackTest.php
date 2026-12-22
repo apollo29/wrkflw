@@ -71,6 +71,20 @@ final class GoBackTest extends TestCase
         $this->h->engine->goBack($id);
     }
 
+    /** Ein Doppelklick auf «Zurück» geht nur einen Schritt zurück. */
+    public function testTheSameKeyGoesBackOnce(): void
+    {
+        $step = static fn (string $to): array => ['type' => 'interactive', 'ui' => ['back' => true], 'transitions' => [['to' => $to, 'event' => 'submit']]];
+        $this->h->define(['id' => 'drei', 'name' => 'D', 'startStep' => 'a', 'steps' => ['a' => $step('b'), 'b' => $step('c'), 'c' => $step('d'), 'd' => []]]);
+        $id = $this->h->engine->start('drei')->id;
+        $this->h->engine->handleEvent($id, 'submit');
+        $this->h->engine->handleEvent($id, 'submit');
+
+        self::assertSame('b', $this->h->engine->goBack($id, 'k1')->currentStep);
+        self::assertSame('b', $this->h->engine->goBack($id, 'k1')->currentStep);
+        self::assertSame('a', $this->h->engine->goBack($id, 'k2')->currentStep);
+    }
+
     public function testWithoutTargetInTheChildTheChildIsCancelledAndTheParentGoesBack(): void
     {
         $this->h->define([
@@ -90,7 +104,9 @@ final class GoBackTest extends TestCase
         $childId = (string) $this->h->reload($parentId)->awaitedChildId();
 
         self::assertTrue($this->h->engine->canGoBack($this->h->reload($childId)));
-        $parent = $this->h->engine->goBack($childId);
+        $parent = $this->h->engine->goBack($childId, 'k');
+        // Der zweite Klick kommt noch beim abgebrochenen Kind an.
+        self::assertSame($parentId, $this->h->engine->goBack($childId, 'k')->id);
 
         self::assertSame($parentId, $parent->id);
         self::assertSame('frage', $parent->currentStep);
