@@ -34,9 +34,8 @@ final class DocsTest extends TestCase
         $this->actingAs($alex)->postJson($path . '/events', $weiter)->assertNotFound();
         $this->actingAs($kim)->getJson($path . '/current-step')->assertOk()->assertJsonPath('step', 'verbuchen');
         $this->actingAs($kim)->postJson($path . '/events', $weiter)->assertOk()->assertJsonPath('status', 'completed');
-        // Direkt danach zeigt der Runner den neuen Stand; absenden darf Kim dort nichts mehr.
-        $this->actingAs($kim)->getJson($path . '/current-step')->assertOk()->assertJsonPath('finished', true);
-        $this->actingAs($kim)->postJson($path . '/events', $weiter)->assertForbidden();
+        // Der Runner macht daraus direkt nach dem Absenden «Gespeichert».
+        $this->actingAs($kim)->getJson($path . '/current-step')->assertNotFound();
         $this->actingAs($alex)->getJson($path . '/current-step')->assertOk()->assertJsonPath('finished', true);
     }
 

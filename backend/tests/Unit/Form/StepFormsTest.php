@@ -357,6 +357,30 @@ final class StepFormsTest extends TestCase
         self::assertSame(['Abgelaufen.'], self::texts($dom, '//div[@role="alert"]'));
     }
 
+    /** Darf die Person den Durchlauf danach nicht mehr sehen, bleibt nur diese Seite, ohne jede Angabe. */
+    public function testTheConfirmation(): void
+    {
+        $dom = $this->dom($this->forms()->sent(self::URL));
+        self::assertSame(['Gespeichert'], self::texts($dom, '//h2'));
+        self::assertSame(['Hier gibt es nichts mehr zu tun.'], self::texts($dom, '//p'));
+        self::assertSame([], self::texts($dom, '//a'));
+    }
+
+    /** Der zweite Klick kommt an, wenn die Person den Durchlauf schon nicht mehr sehen darf. */
+    public function testTheKeyProvesThatThePersonHasSent(): void
+    {
+        $id = $this->start();
+        $post = ['_token' => (new FixedCsrf())->token(), 'wf_key' => str_repeat('a', 32), 'wf_step' => 'formular', 'wf_event' => 'verwerfen'];
+        self::assertFalse($this->forms()->wasSent($id, $post));
+        self::assertTrue($this->submit($id, ['wf_event' => 'verwerfen', 'wf_key' => $post['wf_key']])->accepted ?? null);
+
+        self::assertTrue($this->forms()->wasSent($id, $post));
+        foreach ([['wf_key' => str_repeat('b', 32)], ['wf_key' => 'a'], ['wf_key' => null], ['_token' => 'falsch'], ['_token' => null]] as $wrong) {
+            self::assertFalse($this->forms()->wasSent($id, $wrong + $post));
+        }
+        self::assertFalse($this->forms()->wasSent('fehlt', $post));
+    }
+
     /** `<wf-runner>` lädt eine Datei hoch, bevor das Formular abgeht: ein Aufruf je Feld. */
     public function testASingleFileForTheRunner(): void
     {

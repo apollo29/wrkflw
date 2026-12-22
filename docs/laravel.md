@@ -86,21 +86,20 @@ Formular weder sehen noch absenden, die übrigen Schritte schon:
 
 <!-- Beispiel: internes Formular. laravel/tests/DocsTest.php führt es aus. -->
 ```php
-$id = fn (User $user): string => app(ActorResolverInterface::class)->actor($user)->id;
+$rule = function (User $user, WorkflowInstance $instance): bool {
+    if ($instance->currentStep === 'verbuchen') {
+        return (bool) $user->is_accountant;
+    }
 
-Gate::define('wrkflw.view', fn (User $user, WorkflowInstance $instance): bool => $instance->currentStep === 'verbuchen'
-    ? (bool) $user->is_accountant
-    : $instance->startedBy() === $id($user) || in_array($id($user), $instance->submitters(), true));
-
-Gate::define('wrkflw.continue', fn (User $user, WorkflowInstance $instance): bool => $instance->currentStep === 'verbuchen'
-    ? (bool) $user->is_accountant
-    : $instance->startedBy() === $id($user));
+    return $instance->startedBy() === app(ActorResolverInterface::class)->actor($user)->id;
+};
+Gate::define('wrkflw.view', $rule);
+Gate::define('wrkflw.continue', $rule);
 ```
 
 - **Beide Regeln setzen.** `wrkflw.view` verbirgt das Formular, `wrkflw.continue` lässt die Buchhaltung absenden.
-- **`submitters()` nicht vergessen:** Nach dem Absenden zeigt die Seite den nächsten Stand. Wer nur `verbuchen` sehen
-  dürfte, bekäme dort «Nicht gefunden», obwohl alles gespeichert ist. Folgt nochmals ein Formular von Alex, sieht die
-  Buchhaltung es, kann es aber nicht absenden.
+- Nach dem Absenden darf die Buchhaltung den Durchlauf nicht mehr sehen. Runner und Formular ohne JavaScript zeigen ihr
+  dann einmal «Gespeichert» (`runner.sent.title`, `runner.sent.text`), ohne Angaben zum Durchlauf; danach gilt wieder 404.
 - Danach sieht Alex den Durchlauf wieder, samt den Angaben der Buchhaltung. Was Alex nie sehen darf, im Feld als
   `sensitive` kennzeichnen.
 - Der Durchlauf ist immer der oberste. Steht das interne Formular in einem Unter-Ablauf, steht in `currentStep` der

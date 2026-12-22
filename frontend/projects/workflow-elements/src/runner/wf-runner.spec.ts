@@ -259,6 +259,70 @@ describe('<wf-runner>', () => {
     expect(text()).toContain('abgeschlossen');
   });
 
+  const gone = (status: number) => new WfApiError(status, 'not_found', 'Nicht gefunden');
+
+  it.each([403, 404])(
+    'bestätigt nach dem Senden, wenn die Person den Durchlauf nicht mehr sehen darf (%i)',
+    async (status) => {
+      const api = fakeApi(STEP);
+      await mount(api);
+      api.currentStep.mockRejectedValue(gone(status));
+      await click('submit');
+      await settle();
+      expect($('h2').textContent).toBe('Gespeichert');
+      expect(text()).toContain('Hier gibt es nichts mehr zu tun.');
+      expect($('[aria-live]').textContent).toBe('Gespeichert');
+      expect(text()).not.toContain('Antrag prüfen');
+      expect(el.renderRoot.querySelector('[role="alert"], button, form')).toBeNull();
+      expect(el.shadowRoot?.activeElement).toBe($('h2'));
+
+      // Nur direkt danach; später gilt wieder die Antwort der API.
+      await el.refresh();
+      await settle();
+      expect($('[role="alert"]').textContent).toContain('Nicht gefunden');
+      expect(text()).not.toContain('Gespeichert');
+    },
+  );
+
+  it('bestätigt auch, wenn der Schritt der anderen Person erst nach dem Hintergrundlauf kommt', async () => {
+    const running: CurrentStep = { ...DONE, status: 'running', finished: false };
+    const api = fakeApi(STEP, running);
+    await mount(api);
+    await click('submit');
+    await settle();
+    api.currentStep.mockRejectedValue(gone(404));
+    await vi.advanceTimersByTimeAsync(2100);
+    await el.updateComplete;
+    expect($('h2').textContent).toBe('Gespeichert');
+  });
+
+  it('bestätigt nichts, was nicht gesendet wurde oder abgelehnt ist', async () => {
+    const api = fakeApi(STEP);
+    api.currentStep.mockRejectedValue(gone(404));
+    await mount(api);
+    expect(text()).toContain('Nicht gefunden');
+
+    el.remove();
+    const other = fakeApi(STEP);
+    other.sendEvent.mockRejectedValue(gone(404));
+    await mount(other);
+    await click('submit');
+    expect(text()).toContain('Nicht gefunden');
+    expect(text()).not.toContain('Gespeichert');
+
+    // Ein Schritt weiter als das eigene Absenden: Das nächste 404 hat damit nichts mehr zu tun.
+    el.remove();
+    const third = fakeApi(STEP, { ...STEP, step: 'zwei' });
+    await mount(third);
+    await click('submit');
+    await settle();
+    third.currentStep.mockRejectedValue(gone(404));
+    await el.refresh();
+    await settle();
+    expect(text()).toContain('Nicht gefunden');
+    expect(text()).not.toContain('Gespeichert');
+  });
+
   it('eine neue instance-id zeigt den anderen Durchlauf', async () => {
     const api = fakeApi(STEP, { ...STEP, instanceId: 'i-2' });
     await mount(api);

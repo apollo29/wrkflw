@@ -31,6 +31,7 @@ use WorkflowEngine\Laravel\Support\Settings;
 final readonly class FormPages
 {
     private const string ID = ApiRoutes::PARAMETER_PREFIX . 'id';
+    private const string SENT = 'wrkflw.sent';
 
     public function __construct(
         private StepForms $forms,
@@ -46,8 +47,12 @@ final readonly class FormPages
         $id = self::id($request);
         $user = self::user($request);
 
-        return $this->respond($request, $id, InstanceGuard::view($this->access, $user, $id)
-            ?? $this->forms->show($id, $this->of($user), $this->url($request, $id)));
+        $denied = InstanceGuard::view($this->access, $user, $id);
+        if ($denied !== null && $request->hasSession() && $request->session()->get(self::SENT) === $id) {
+            return $this->respond($request, $id, $this->forms->sent($this->url($request, $id)));
+        }
+
+        return $this->respond($request, $id, $denied ?? $this->forms->show($id, $this->of($user), $this->url($request, $id)));
     }
 
     public function submit(Request $request): Response|RedirectResponse
@@ -57,8 +62,12 @@ final readonly class FormPages
         // Laravel macht aus einem geleerten Feld null; damit bliebe der alte Wert stehen.
         $post = array_map(static fn (mixed $value): mixed => $value ?? '', $request->request->all());
 
-        return $this->respond($request, $id, InstanceGuard::continue($this->access, $user, $id)
-            ?? $this->forms->submit($id, $this->of($user), $post, $request->allFiles(), $this->url($request, $id)));
+        $denied = InstanceGuard::continue($this->access, $user, $id);
+        if ($denied !== null && $this->forms->wasSent($id, $post)) {
+            return $this->accepted($request, $id); // der zweite Klick eines Doppelklicks
+        }
+
+        return $this->respond($request, $id, $denied ?? $this->forms->submit($id, $this->of($user), $post, $request->allFiles(), $this->url($request, $id)));
     }
 
     /** Für `uploadFile` von `<wf-runner>`; das CSRF-Token prüft die Middleware wie bei der API. */
@@ -90,12 +99,22 @@ final readonly class FormPages
             throw new HttpException($result->status, $result->message);
         }
         if ($result->accepted) {
-            return new RedirectResponse($this->url($request, $result->instanceId ?? $id), 303);
+            return $this->accepted($request, $result->instanceId ?? $id);
         }
         $view = $this->settings->text('forms.view')
             ?? throw new HttpException(404); // Diese Seite hat die App nicht eingerichtet.
 
         return $this->responses->view($view, ['form' => new HtmlString($result->html), 'instanceId' => $id], $result->status, FormResult::HEADERS);
+    }
+
+    /** Merkt es sich für die nächste Seite: Darf die Person den Durchlauf nicht mehr sehen, steht dort die Bestätigung. */
+    private function accepted(Request $request, string $id): RedirectResponse
+    {
+        if ($request->hasSession()) {
+            $request->session()->flash(self::SENT, $id);
+        }
+
+        return new RedirectResponse($this->url($request, $id), 303);
     }
 
     private function of(Authenticatable $user): Access

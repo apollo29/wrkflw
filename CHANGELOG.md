@@ -97,6 +97,9 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 - **Laravel-Integration, Beispiel und Abnahme (#46):** `laravel/example` ist eine kleine App mit Formular in Blade,
   Wartezeit über den Scheduler und Mail über die Queue. `tools/laravel-app.sh` setzt sie in eine frische
   Laravel-13-App; die CI spielt den Ablauf ohne JavaScript und im Browser durch.
+- **Bestätigung nach dem Absenden (#46):** Darf eine Person den Durchlauf nach dem eigenen Absenden nicht mehr sehen,
+  zeigen `<wf-runner>` und die Formulare ohne JavaScript in Laravel «Gespeichert» statt «Nicht gefunden». Neue Texte
+  `runner.sent.title` und `runner.sent.text`; eigene Hosts nutzen `StepForms::sent()` und `wasSent()`.
 - **Person entfernen (#46, ADR 21):** `ActorEraser::forget()`, in Laravel `php artisan wrkflw:forget user:7`, entfernt
   eine gelöschte Person aus Durchläufen, Verlauf, Freigaben und Protokoll: Die startende Person entfällt, sonst
   stehen ein Pseudonym und «Gelöschte Person». Kommentare nur auf Wunsch. Eigene Ablagen erfüllen dafür

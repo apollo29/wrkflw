@@ -22,8 +22,8 @@ Route::view('/spesen/{id}', 'spesen')->middleware('auth');
 
 // Nur zum Ausprobieren: eine echte App hat ihre eigene Anmeldung.
 if (app()->environment('local')) {
-    Route::get('/anmelden', function (Request $request) {
-        Auth::login(User::firstOrFail());
+    Route::get('/anmelden/{name?}', function (Request $request, string $name = 'alex') {
+        Auth::login(User::where('email', "{$name}@example.org")->firstOrFail());
         $request->session()->regenerate();
 
         return redirect('/');

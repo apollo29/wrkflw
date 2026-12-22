@@ -26,6 +26,8 @@ final readonly class FormMessages
         'runner.waitingSub' => 'Wartet auf einen Unter-Ablauf – es geht automatisch weiter.',
         'runner.waitingApproval' => 'Wartet auf eine Freigabe – es geht danach automatisch weiter.',
         'runner.refresh' => 'Aktualisieren',
+        'runner.sent.title' => 'Gespeichert',
+        'runner.sent.text' => 'Hier gibt es nichts mehr zu tun.',
         'runner.back' => 'Ein Schritt zurück',
         'runner.yes' => 'Ja',
         'runner.no' => 'Nein',

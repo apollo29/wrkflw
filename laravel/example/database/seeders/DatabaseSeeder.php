@@ -15,6 +15,7 @@ class DatabaseSeeder extends Seeder
     public function run(WorkflowRepositoryInterface $workflows): void
     {
         User::factory()->create(['name' => 'Alex', 'email' => 'alex@example.org']);
+        User::factory()->create(['name' => 'Kim, Buchhaltung', 'email' => 'kim@example.org']);
 
         $workflows->save(DefinitionParser::fromArray([
             'id' => 'spesen',
@@ -27,7 +28,15 @@ class DatabaseSeeder extends Seeder
                         ['name' => 'zweck', 'label' => 'Zweck', 'required' => true],
                         ['name' => 'betrag', 'label' => 'Betrag', 'type' => 'number', 'required' => true],
                     ]],
-                    'transitions' => [['to' => 'warten', 'event' => 'einreichen', 'label' => 'Einreichen']],
+                    'transitions' => [['to' => 'verbuchen', 'event' => 'einreichen', 'label' => 'Einreichen']],
+                ],
+                'verbuchen' => [
+                    'type' => 'interactive',
+                    'ui' => ['title' => 'Spesen verbuchen', 'fields' => [
+                        ['name' => 'zweck', 'label' => 'Zweck', 'type' => 'display'],
+                        ['name' => 'konto', 'label' => 'Konto', 'required' => true],
+                    ]],
+                    'transitions' => [['to' => 'warten', 'event' => 'verbuchen', 'label' => 'Verbuchen']],
                 ],
                 'warten' => ['type' => 'timer', 'delaySeconds' => 1, 'transitions' => [['to' => 'mail']]],
                 'mail' => [

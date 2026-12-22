@@ -19,6 +19,7 @@ use Symfony\Component\HttpFoundation\Response;
 use WorkflowEngine\Contracts\Template;
 use WorkflowEngine\Contracts\TemplateRepositoryInterface;
 use WorkflowEngine\Contracts\TemplateType;
+use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Laravel\Form\PageSanitizer;
 use WorkflowEngine\Laravel\Http\FormRoutes;
 use WorkflowEngine\Laravel\Tests\Support\DiskUploads;
@@ -102,6 +103,37 @@ final class FormTest extends TestCase
         $this->upload($id)->assertForbidden();
         self::assertSame('eingabe', $this->saved($id)?->currentStep);
         self::assertSame([], DiskUploads::$seen);
+    }
+
+    /** Danach ist jemand anderes dran: eine Bestätigung statt «Nicht gefunden», ohne Angaben zum Durchlauf. */
+    public function testWhoMayNotSeeTheNextStepGetsAConfirmation(): void
+    {
+        Gate::define('wrkflw.view', static fn (Person $p, WorkflowInstance $i): bool => $i->currentStep === 'eingabe');
+        Gate::define('wrkflw.continue', static fn (Person $p, WorkflowInstance $i): bool => $i->currentStep === 'eingabe');
+        $id = $this->start();
+        $url = "/wrkflw/formular/{$id}";
+        $page = $this->get($url)->assertOk();
+        $this->send($id, $page, ['wf_f0' => '12', 'wf_event' => 'weiter'])->assertStatus(303)->assertRedirect($url);
+        self::assertSame('zwei', $this->saved($id)?->currentStep);
+
+        $done = $this->get($url)->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertSee('Meine App')->assertSee('Gespeichert');
+        foreach (['Prüfen', 'zwei', '<form', 'Antrag'] as $secret) {
+            $done->assertDontSee($secret, false);
+        }
+        $this->get($url)->assertNotFound(); // nur direkt danach
+
+        // Der zweite Klick eines Doppelklicks.
+        $this->send($id, $page, ['wf_f0' => '99', 'wf_event' => 'weiter'])->assertStatus(303);
+        $this->get($url)->assertOk()->assertSee('Gespeichert');
+        self::assertSame('12', $this->saved($id)->context['betrag'] ?? null);
+
+        // Ein anderes Formular oder ein fremder Durchlauf bekommt nichts bestätigt.
+        $this->send($id, $page, ['wf_key' => str_repeat('0', 32), 'wf_event' => 'weiter'])->assertNotFound();
+        $this->get($url)->assertNotFound();
+        $other = $this->start();
+        $first = $this->get("/wrkflw/formular/{$other}");
+        $this->send($other, $first, ['wf_event' => 'weiter'])->assertStatus(303);
+        $this->get($url)->assertNotFound();
     }
 
     public function testWithoutLogin(): void
