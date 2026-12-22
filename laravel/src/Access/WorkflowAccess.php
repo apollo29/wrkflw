@@ -6,9 +6,11 @@ namespace WorkflowEngine\Laravel\Access;
 
 use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\QueryException;
 use WorkflowEngine\Api\Access;
 use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
 use WorkflowEngine\Instance\WorkflowInstance;
+use WorkflowEngine\Laravel\Support\Reportable;
 
 /**
  * Fragt die Regeln der Host-App (ADR 20). Für eigene Seiten mit einem Durchlauf: Anders als
@@ -64,11 +66,15 @@ final readonly class WorkflowAccess
     /** Der oberste Ablauf; null, wenn er oder einer dazwischen fehlt. */
     private function root(string $instanceId): ?WorkflowInstance
     {
-        $instance = $this->workflows->findInstance($instanceId);
-        while (($parentId = $instance?->parentId()) !== null) {
-            $instance = $this->workflows->findInstance($parentId);
-        }
+        try {
+            $instance = $this->workflows->findInstance($instanceId);
+            while (($parentId = $instance?->parentId()) !== null) {
+                $instance = $this->workflows->findInstance($parentId);
+            }
 
-        return $instance;
+            return $instance;
+        } catch (QueryException $e) {
+            throw Reportable::of($e);
+        }
     }
 }

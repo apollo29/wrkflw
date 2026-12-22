@@ -9,8 +9,8 @@ use WorkflowEngine\Rest\Actor;
 
 /**
  * Macht aus der angemeldeten Person den Actor der Engine. Seine ID steht an Durchläufen,
- * Freigaben und im Protokoll. Sie muss je Person fest und eindeutig sein: Kommen Personen aus
- * mehreren Tabellen, genügt die Vorgabe `user:<Schlüssel>` nicht.
+ * Freigaben und im Protokoll, auch nach Jahren. Sie muss je Person fest und eindeutig sein und darf
+ * höchstens 64 Zeichen lang sein.
  */
 interface ActorResolverInterface
 {

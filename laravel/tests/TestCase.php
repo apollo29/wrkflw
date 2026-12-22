@@ -6,6 +6,7 @@ namespace WorkflowEngine\Laravel\Tests;
 
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Database\Connection;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Migrations\Migrator;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Artisan;
@@ -14,6 +15,7 @@ use WorkflowEngine\Definition\DefinitionParser;
 use WorkflowEngine\Definition\DefinitionStatus;
 use WorkflowEngine\Engine\WorkflowEngine;
 use WorkflowEngine\Instance\WorkflowInstance;
+use WorkflowEngine\Laravel\Tests\Support\Person;
 use WorkflowEngine\Laravel\Tests\Support\RecordingAction;
 use WorkflowEngine\Laravel\WrkflwServiceProvider;
 use WorkflowEngine\Persistence\DatabaseWorkflowRepository;
@@ -30,6 +32,7 @@ abstract class TestCase extends \Orchestra\Testbench\TestCase
     {
         RecordingAction::$calls = [];
         parent::setUp();
+        Relation::morphMap(['user' => Person::class], false);
         $this->migrate();
     }
 

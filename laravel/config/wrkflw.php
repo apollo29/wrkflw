@@ -34,7 +34,7 @@ return [
     ],
 
     // Wer handelt: Klasse mit WorkflowEngine\Laravel\Access\ActorResolverInterface.
-    // null = ID `user:<Schlüssel>`, Name aus dem Attribut `name`.
+    // null = ID aus Morph-Name und Schlüssel des Benutzermodells (`user:7`), Name aus dem Attribut `name`.
     'actor' => null,
 
     // Verwaltung der REST-Datenquellen (nur mit dem Gate `wrkflw.admin`).

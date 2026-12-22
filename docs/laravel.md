@@ -116,14 +116,38 @@ abort_unless($access->mayView($request->user(), $id), 404);              // Work
 'uploads' => App\Wrkflw\Uploads::class,                       // UploadHandlerCatalogInterface
 ```
 
-- **Actor:** Vorgabe ist die ID `user:<Schlüssel>` und der Name aus `name`. Melden sich Personen aus mehreren
-  Tabellen an, braucht es eine eigene Klasse, sonst teilen sich zwei Personen eine ID.
+- **Actor:** siehe nächster Abschnitt.
 - **Mandant in der Adresse:** `'api' => ['enabled' => false]` und eine eigene Gruppe:
 
 ```php
 Route::middleware(['web', 'auth', 'tenant'])->prefix('t/{tenant}/wrkflw')
     ->group(fn (Registrar $router) => WorkflowEngine\Laravel\Http\ApiRoutes::register($router));
 ```
+
+### Wer handelt: die ID der Person
+
+Die Vorgabe bildet die ID aus dem Morph-Namen des Benutzermodells (`getMorphClass()`) und dem Schlüssel, den
+Namen aus dem Attribut `name`. **Diese ID steht dauerhaft an Durchläufen, Freigaben und im Protokoll.** Darum vor
+dem ersten Durchlauf eine Morph-Map setzen:
+
+```php
+Relation::morphMap(['user' => User::class, 'customer' => Customer::class]);   // ergibt user:7 und customer:7
+```
+
+Ohne sie heisst die ID `App\Models\User:7`. Wird das Modell später umbenannt oder verschoben oder kommt die
+Morph-Map erst dann dazu, ändert sich die ID: Die Personen sehen ihre bisherigen Durchläufe nicht mehr, das
+Vier-Augen-Prinzip erkennt sie dort nicht wieder, und `wrkflw:forget` findet sie nur unter der alten ID.
+
+Personen aus mehreren Benutzertabellen mit je einem Modell bekommen so verschiedene IDs. Eine eigene Klasse
+unter `actor` braucht es, wenn die Vorgabe keine eindeutige ID bilden kann; dann lehnt sie mit einer Meldung ab:
+
+- Die Person ist kein Eloquent-Modell (`'driver' => 'database'`, eigener Provider).
+- Dasselbe Modell meldet Personen aus mehreren Tabellen oder Verbindungen an, oder zwei Modelle teilen sich
+  einen Morph-Namen.
+- Die ID wäre länger als 64 Zeichen, etwa bei einer UUID und langem Klassennamen. Dann genügt die Morph-Map.
+
+**Nicht erkennen kann sie das:** Mandanten mit je eigener Datenbank für Benutzer, aber einer gemeinsamen Ablage der
+Workflows. Dann den Mandanten in einer eigenen Klasse in die ID nehmen.
 
 ## Hintergrundlauf und Queue
 
@@ -284,12 +308,13 @@ Die Engine speichert, wer einen Durchlauf gestartet, etwas eingereicht oder ents
 anonymisiert die App ein Konto, entfernt sie die Person auch hier ([ADR 21](adr/0021-person-entfernen.md)):
 
 ```bash
-php artisan wrkflw:forget user:7                    # ID wie in `actor`, bei UserActor `user:` und der Schlüssel
+php artisan wrkflw:forget user:7                    # Morph-Name und Schlüssel, ohne Morph-Map 'App\Models\User:7'
 php artisan wrkflw:forget user:7 --clear-comments   # auch ihre Kommentare an Freigaben leeren
 ```
 
 ```php
-$report = app(\WorkflowEngine\Privacy\ActorEraser::class)->forget('user:7');   // Anzahl je Ort
+$id = app(ActorResolverInterface::class)->actor($user)->id;   // bevor die App das Konto löscht
+$report = app(\WorkflowEngine\Privacy\ActorEraser::class)->forget($id);   // Anzahl je Ort
 ```
 
 1. **Zuerst das Konto sperren.** Ein Absenden, das gerade läuft, kann die ID sonst neu eintragen. Im Zweifel den
