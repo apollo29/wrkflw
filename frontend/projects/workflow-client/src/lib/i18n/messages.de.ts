@@ -1,4 +1,7 @@
+import { MESSAGES_ACTIONS_DE } from './messages.actions.de';
+import { MESSAGES_OVERVIEW_DE } from './messages.overview.de';
 import { MESSAGES_RUNNER_DE } from './messages.runner.de';
+import { MESSAGES_TEMPLATES_DE } from './messages.templates.de';
 
 /**
  * Deutscher Nachrichtenkatalog. Jeder sichtbare Text der Library steht hier; Templates
@@ -7,7 +10,10 @@ import { MESSAGES_RUNNER_DE } from './messages.runner.de';
  * Die Host-App ersetzt Texte über `provideWorkflowAdmin({ messages: { … } })`.
  */
 export const MESSAGES_DE = {
+  ...MESSAGES_ACTIONS_DE,
   ...MESSAGES_RUNNER_DE,
+  ...MESSAGES_OVERVIEW_DE,
+  ...MESSAGES_TEMPLATES_DE,
 
   // Navigation und Shell
   'app.title': 'Workflows',
@@ -19,33 +25,6 @@ export const MESSAGES_DE = {
   'nav.publications': 'Veröffentlichungen',
   'nav.backToWorkflows': '← Alle Workflows',
   'page.placeholder': 'Dieser Bereich folgt in Phase {phase}.',
-
-  // Allgemeine Aktionen
-  'action.save': 'Speichern',
-  'action.cancel': 'Abbrechen',
-  'action.close': 'Schliessen',
-  'action.delete': 'Löschen',
-  'action.undo': 'Rückgängig',
-  'action.redo': 'Wiederholen',
-  'action.retry': 'Erneut versuchen',
-  'action.refresh': 'Aktualisieren',
-  'action.add': 'Hinzufügen',
-  'action.open': 'Öffnen',
-
-  // Ungespeicherte Änderungen (E-08)
-  'dialog.unsaved.title': 'Ungespeicherte Änderungen',
-  'dialog.unsaved.text':
-    'Es gibt Änderungen, die noch nicht gespeichert sind. Was soll damit geschehen?',
-  'dialog.unsaved.discard': 'Verwerfen',
-  'dialog.unsaved.stay': 'Im Editor bleiben',
-  'dialog.unsaved.saveAndLeave': 'Speichern und verlassen',
-  'dialog.unsaved.saveFailed': 'Speichern hat nicht geklappt. Die Änderungen sind noch da.',
-  'state.unsaved': 'Ungespeicherte Änderungen',
-
-  // Status einer Definition
-  'status.definition.active': 'Aktiv',
-  'status.definition.draft': 'Entwurf',
-  'status.definition.inactive': 'Inaktiv',
 
   // Schritt-Arten
   'step.kind.automatic': 'Automatisch',
@@ -384,92 +363,6 @@ export const MESSAGES_DE = {
   'validation.workflow_input_missing':
     'Ein Pflichtfeld des Startkontexts ist weder zugeordnet noch als Variable vorhanden.',
 
-  // HTML-Editor (9.11)
-  'html.toolbar': 'Formatierung',
-  'html.bold': 'Fett',
-  'html.italic': 'Kursiv',
-  'html.underline': 'Unterstrichen',
-  'html.strike': 'Durchgestrichen',
-  'html.bulletList': '• Liste',
-  'html.orderedList': '1. Liste',
-  'html.quote': 'Zitat',
-  'html.alignLeft': 'Linksbündig',
-  'html.alignCenter': 'Zentriert',
-  'html.alignRight': 'Rechtsbündig',
-  'html.link': 'Link',
-  'html.undo': 'Rückgängig',
-  'html.redo': 'Wiederholen',
-  'html.clear': 'Formatierung entfernen',
-  'html.placeholder': 'Platzhalter',
-  'html.placeholder.choose': 'Platzhalter…',
-  'html.placeholder.custom': 'eigener Platzhalter',
-  'html.placeholder.insert': 'einfügen',
-  'html.image': 'Bild',
-  'html.imageUrl': 'Bild-URL',
-  'html.button': 'Button',
-  'html.rule': 'Trenner',
-  'html.columns': '2 Spalten',
-  'html.table': 'Tabelle',
-  'html.rowAdd': 'Zeile +',
-  'html.rowDelete': 'Zeile −',
-  'html.colAdd': 'Spalte +',
-  'html.colDelete': 'Spalte −',
-  'html.headerRow': 'Kopfzeile',
-  'html.tableDelete': 'Tabelle entfernen',
-  'html.source': 'HTML',
-  'html.preview': 'Vorschau',
-  'html.previewTitle': 'Vorschau mit Beispielwerten',
-  'html.sample': '[Beispielwert {name}]',
-  'html.unlink': 'Link entfernen',
-  'html.url': 'Adresse',
-  'html.urlInvalid':
-    'Bitte eine Adresse mit https:// (bei Links auch mailto:) oder einen Platzhalter angeben.',
-  'html.text': 'Text',
-  'html.apply': 'Übernehmen',
-
-  // Übersicht (9.2, E-60 bis E-68)
-  'overview.label': 'Alle Workflows',
-  'overview.search': 'Suche nach Name oder ID',
-  'overview.filter': 'Filter nach Status',
-  'overview.filter.all': 'Alle',
-  'overview.new': '+ Neuer Workflow',
-  'overview.col.preview': 'Vorschau',
-  'overview.col.workflow': 'Workflow',
-  'overview.col.version': 'Version',
-  'overview.col.status': 'Status',
-  'overview.col.steps': 'Schritte',
-  'overview.col.runs': 'Durchläufe',
-  'overview.col.changed': 'Geändert',
-  'overview.col.versions': 'Versionen',
-  'overview.runs': '{running} laufend · {total} gesamt',
-  'overview.runs.none': 'keine Durchläufe',
-  'overview.runs.older': '{running} laufend auf v{version}',
-  'overview.steps.meta': '{n} Schritte · geändert {date}',
-  'overview.older': '{n} ältere',
-  'overview.older.long': '{n} ältere Versionen',
-  'overview.older.title': 'Ältere Versionen · öffnen schreibgeschützt',
-  'overview.older.loading': 'Versionen werden geladen …',
-  'overview.archive': 'Archiv',
-  'overview.version.view': 'Ansehen',
-  'overview.version.runs.running': '{n} laufend',
-  'overview.version.runs.done': '{n} abgeschlossen',
-  'overview.version.changed': 'geändert {date}',
-  'overview.version.remove': 'Version v{version} entfernen',
-  'overview.version.removeLocked': 'Version v{version} entfernen – gesperrt',
-  'overview.version.locked': 'Gesperrt: {reason}',
-  'overview.version.referenced': 'Ein abgeschlossener Durchlauf verweist noch darauf.',
-  'overview.version.referencedRunning': 'Ein laufender Durchlauf verweist noch darauf.',
-  'overview.version.confirm.title': 'Version v{version} entfernen?',
-  'overview.version.confirm.text':
-    'Die Version {id} v{version} wird endgültig entfernt. Das lässt sich nicht rückgängig machen.',
-  'overview.version.removed': '{id} v{version} entfernt.',
-  'overview.thumb.alt': '{steps} Schritte, {branches} Verzweigung(en)',
-  'overview.thumb.altNone': '{steps} Schritte, keine Verzweigung',
-  'overview.empty': 'Noch keine Workflows.',
-  'overview.noMatch': 'Keine Workflows gefunden.',
-  'overview.footer':
-    '{n} Workflows. Ein Klick auf eine Zeile öffnet den Editor mit der neuesten Version.',
-
   // Instanzen
   'instances.label': 'Durchläufe',
   'instances.filter': 'Filter nach Status',
@@ -496,39 +389,6 @@ export const MESSAGES_DE = {
   'instances.cancel.confirm': 'Abbrechen',
   'instances.cancel.keep': 'Weiterlaufen lassen',
   'instances.cancelled': 'Durchlauf abgebrochen.',
-
-  // Vorlagen (9.11, E-40 bis E-43)
-  'templates.label': 'Vorlagen',
-  'templates.type': 'Art der Vorlage',
-  'templates.type.email': 'E-Mail',
-  'templates.type.page': 'Seite',
-  'templates.new': '+ Vorlage',
-  'templates.empty': 'Noch keine Vorlagen.',
-  'templates.none': 'Wähle links eine Vorlage oder lege mit «+ Vorlage» eine neue an.',
-  'templates.formLabel': 'Vorlage {id}',
-  'templates.id': 'ID',
-  'templates.id.placeholder': 'antrag-ok',
-  'templates.id.fixed': 'Die ID bleibt nach dem ersten Speichern fest.',
-  'templates.name': 'Name',
-  'templates.subject': 'Betreff',
-  'templates.body': 'Inhalt',
-  'templates.bodyPage': 'Seiteninhalt',
-  'templates.hint':
-    'Platzhalter-Vorschläge kommen aus den Abläufen, die diese Vorlage verwenden. Tabellen tragen Rahmen und Abstände direkt im HTML und Spaltenbreiten in Prozent, damit sie auch in E-Mail-Programmen halten.',
-  'templates.previewSubject': 'Betreff: {subject}',
-  'templates.usage': 'Verwendet in {n} Schritt(en):',
-  'templates.usage.none': 'Wird derzeit von keinem Workflow verwendet.',
-  'templates.usage.loading': 'Verwendung wird geladen …',
-  'templates.saved': 'Gespeichert: {id}.',
-  'templates.deleted': 'Gelöscht: {id}.',
-  'templates.idMissing': 'Bitte eine ID angeben.',
-  'templates.idInvalid':
-    'Die ID besteht aus Buchstaben, Ziffern, _, . und - (höchstens 100 Zeichen).',
-  'templates.delete.title': 'Vorlage {id} löschen?',
-  'templates.delete.text': 'Die Vorlage wird endgültig gelöscht.',
-  'templates.delete.textUsed':
-    'Die Vorlage wird noch von {n} Schritt(en) verwendet; das Löschen wird deshalb abgelehnt.',
-  'templates.switch.text': 'Die Änderungen an dieser Vorlage sind noch nicht gespeichert.',
 
   // Veröffentlichungen: öffentliche Adressen für den Start von Workflows
   'publications.label': 'Veröffentlichungen',

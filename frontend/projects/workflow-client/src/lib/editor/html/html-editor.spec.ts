@@ -3,7 +3,8 @@ import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideWorkflowAdmin } from '../../config/config';
 import { emailifyHtml, placeholderMatches, previewHtml } from './email-extensions';
-import { safeHref, safeImageSrc, WfHtmlEditor } from './html-editor';
+import { safeHref, safeImageSrc } from './html-document';
+import { WfHtmlEditor } from './html-editor';
 
 // jsdom misst nichts; ProseMirror fragt beim Scrollen zur Auswahl nach Rechtecken.
 const emptyRects = (): DOMRectList =>
