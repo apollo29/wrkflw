@@ -38,6 +38,8 @@ use WorkflowEngine\Rest\AuditEntry;
  * Die Engine. Operationen:
  *
  * - `start()`       neuen Durchlauf anlegen und bis zum ersten Halt laufen lassen
+ * - `prepareStart()`, `continueStart()`  derselbe Start in zwei Teilen, für eine Host-App mit
+ *                   offener Transaktion (#46)
  * - `advance()`     automatische und fällige Schritte abarbeiten (auch vom Cron-Lauf)
  * - `handleEvent()` ein Ereignis (Knopfdruck) auf einen wartenden Durchlauf anwenden
  * - `goBack()`      «Ein Schritt zurück» (F-56)
@@ -106,7 +108,56 @@ final class WorkflowEngine implements WorkflowStarterInterface
         ?string $subjectId = null,
     ): WorkflowInstance {
         $def = $this->repo->findDefinition($definitionId);
+        $instance = $this->create($def, $context, $subjectType, $subjectId);
+        $this->advance($instance, $def);
 
+        return $instance;
+    }
+
+    /**
+     * Erster Teil eines Starts: Legt den Durchlauf an, ohne eine Aktion auszuführen. Gedacht für
+     * eine offene Transaktion der Host-App; bei einem Rollback ist nichts geschehen. Nach dem
+     * Commit folgt {@see continueStart()}. Bleibt das aus, etwa nach einem Absturz, übernimmt der
+     * Hintergrundlauf den Durchlauf nach Ablauf der Lease.
+     *
+     * @param array<string, mixed> $context
+     *
+     * @throws NotFoundException
+     * @throws MissingInputException
+     */
+    public function prepareStart(
+        string $definitionId,
+        array $context = [],
+        ?string $subjectType = null,
+        ?string $subjectId = null,
+    ): WorkflowInstance {
+        $context[ContextKeys::START_PENDING] = true;
+
+        return $this->create($this->repo->findDefinition($definitionId), $context, $subjectType, $subjectId);
+    }
+
+    /**
+     * Zweiter Teil: Lässt einen mit {@see prepareStart()} angelegten Durchlauf bis zum ersten Halt
+     * laufen. Ist er schon gelaufen oder abgebrochen, ändert sich nichts. Nicht in einer offenen
+     * Transaktion aufrufen, sonst wirken Aktionen vor dem Commit nach aussen.
+     *
+     * @throws NotFoundException auch nach einem Rollback
+     */
+    public function continueStart(string $instanceId): WorkflowInstance
+    {
+        $instance = $this->load($instanceId);
+        if (self::startPending($instance)) {
+            $this->advance($instance);
+        }
+
+        return $instance;
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     */
+    private function create(WorkflowDefinition $def, array $context, ?string $subjectType, ?string $subjectId): WorkflowInstance
+    {
         $missing = $def->missingInputs($context);
         if ($missing !== []) {
             throw new MissingInputException($def->id, $missing);
@@ -129,8 +180,6 @@ final class WorkflowEngine implements WorkflowStarterInterface
             'contextKeys' => array_keys(ContextKeys::stripInternal($context)),
         ]);
 
-        $this->advance($instance, $def);
-
         return $instance;
     }
 
@@ -141,6 +190,9 @@ final class WorkflowEngine implements WorkflowStarterInterface
     public function advance(WorkflowInstance $instance, ?WorkflowDefinition $def = null): void
     {
         if ($instance->isFinished() || $this->notYetDue($instance)) {
+            return;
+        }
+        if (self::startPending($instance) && !$this->takeStart($instance)) {
             return;
         }
         // Der Hintergrundlauf belegt mehrere auf einmal; unterdessen kann einer abgebrochen sein.
@@ -515,6 +567,33 @@ final class WorkflowEngine implements WorkflowStarterInterface
 
             return true;
         });
+    }
+
+    private static function startPending(WorkflowInstance $instance): bool
+    {
+        return isset($instance->context[ContextKeys::START_PENDING]);
+    }
+
+    /**
+     * Übernimmt einen angelegten Start (#46). Nach einer langen Transaktion ist die Lease beim
+     * Commit schon abgelaufen; dann wollen ihn die Host-App und der Hintergrundlauf zugleich
+     * starten. Nur wer den Eintrag unter der Sperre entfernt, führt die Aktionen aus.
+     */
+    private function takeStart(WorkflowInstance $instance): bool
+    {
+        [$saved, $taken] = $this->exclusively($instance->id, function () use ($instance): array {
+            $saved = $this->load($instance->id);
+            if ($saved->isFinished() || !self::startPending($saved)) {
+                return [$saved, false];
+            }
+            unset($saved->context[ContextKeys::START_PENDING]);
+            $this->repo->saveInstance($saved); // beginnt auch die Lease neu
+
+            return [$saved, true];
+        });
+        self::adopt($instance, $saved);
+
+        return $taken;
     }
 
     private static function adopt(WorkflowInstance $instance, WorkflowInstance $saved): void

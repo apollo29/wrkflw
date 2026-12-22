@@ -30,6 +30,9 @@ final class ContextKeys
     /** Namen heikler Felder, eigene und die verknüpfter Abläufe; die API gibt sie nicht aus (ADR 18). */
     public const string SENSITIVE = '__sensitive';
 
+    /** Angelegt, aber noch nicht gelaufen; wer den Durchlauf startet, entfernt den Eintrag (#46). */
+    public const string START_PENDING = '__startPending';
+
     private function __construct()
     {
     }
