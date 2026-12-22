@@ -21,6 +21,8 @@ use WorkflowEngine\Api\Routes;
 use WorkflowEngine\Contracts\Template;
 use WorkflowEngine\Contracts\TemplateRepositoryInterface;
 use WorkflowEngine\Contracts\TemplateType;
+use WorkflowEngine\Definition\DefinitionParser;
+use WorkflowEngine\Definition\DefinitionStatus;
 use WorkflowEngine\Laravel\Access\WorkflowStart;
 use WorkflowEngine\Laravel\Http\ApiFormat;
 use WorkflowEngine\Laravel\Http\ApiRoutes;
@@ -143,6 +145,18 @@ final class ApiTest extends TestCase
         $this->api('POST', '/templates/info', ['name' => 'Info'], ['X-CSRF-TOKEN' => 'richtig'])->assertCreated();
     }
 
+    /** Drosselung und Sitzung der App bleiben wirksam, auch wenn die Antwort neu geschrieben wird. */
+    public function testHeadersOfTheAppSurvive(): void
+    {
+        $cookie = $this->laravel()->make(Repository::class)->get('session.cookie');
+        self::assertIsString($cookie);
+        $this->api('GET', '/approvals')->assertStatus(401)->assertCookie($cookie);
+
+        $this->register('knapp', ['web', 'throttle:1,1']);
+        $this->getJson('/knapp/approvals')->assertStatus(401);
+        $this->getJson('/knapp/approvals')->assertStatus(429)->assertJsonPath('error.code', 'too_many_requests')->assertHeader('Retry-After');
+    }
+
     /** `redirect()->back()` der App darf nach einem Aufruf der API nicht dort landen. */
     public function testTheApiIsNeverThePreviousPage(): void
     {
@@ -224,6 +238,12 @@ final class ApiTest extends TestCase
         $this->api('GET', '/data-sources/connections')->assertNotFound();
         $this->api('GET', '/upload-handlers')->assertOk()->assertJsonPath('handlers.0.key', 'pdf');
         $this->define('antrag', self::FORM);
+        $this->repo()->save(DefinitionParser::fromArray(['id' => 'person', 'inputs' => [['name' => 'person']], 'startStep' => 'eingabe', 'steps' => self::FORM]), DefinitionStatus::Active);
+        $config->set('wrkflw.publications.protected_inputs', ['person']);
+        $this->laravel()->forgetScopedInstances();
+        $this->api('POST', '/publications', ['name' => 'x', 'definitionId' => 'person', 'title' => 'X', 'urlInputs' => ['person']])
+            ->assertStatus(422)
+            ->assertJsonPath('error.details.fields.urlInputs.0', "'person' darf nicht aus der Adresse kommen.");
         $this->api('POST', '/publications', ['name' => 'antrag', 'definitionId' => 'antrag', 'title' => 'Antrag'])
             ->assertCreated()
             ->assertJsonPath('url', 'https://app.example.org/w/antrag');

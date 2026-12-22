@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Laravel\Tests;
 
+use Illuminate\Contracts\Auth\Access\Gate as GateContract;
 use Illuminate\Contracts\Config\Repository;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Testing\TestResponse;
 use WorkflowEngine\Api\Routes;
@@ -159,8 +161,26 @@ final class AccessTest extends TestCase
 
         $alex = $this->engine()->start('antrag', startedBy: new Actor('user:7', 'Alex'))->id;
         $this->as($this->alex, 'GET', "/instances/{$alex}")->assertOk();
+        // Auch in einer Transaktion der App, wo erst nach dem Commit etwas läuft.
+        DB::beginTransaction();
+        $later = $this->engine()->start('antrag', startedBy: new Actor('user:7', 'Alex'))->id;
+        DB::commit();
+        self::assertSame('user:7', $this->saved($later)?->startedBy());
         self::assertTrue(Gate::forUser($this->alex)->allows('wrkflw.view', $this->saved($alex)));
         self::assertFalse(Gate::forUser($this->kim)->allows('wrkflw.view', $this->saved($alex)));
+    }
+
+    /** Die Vorgabe überschreibt keine Regel, auch wenn ein Provider der App früher dran ist. */
+    public function testAnEarlierRuleStays(): void
+    {
+        $gate = new \Illuminate\Auth\Access\Gate($this->laravel(), static fn (): null => null);
+        $gate->define('wrkflw.view', static fn (): bool => true);
+        $this->laravel()->forgetInstance(GateContract::class);
+        $this->laravel()->bind(GateContract::class, static fn (): GateContract => $gate);
+        $instance = $this->engine()->start('antrag');
+
+        self::assertTrue($this->service(GateContract::class)->forUser($this->kim)->allows('wrkflw.view', $instance));
+        self::assertFalse($this->service(GateContract::class)->forUser($this->kim)->allows('wrkflw.continue', $instance));
     }
 
     public function testOnlyPageTemplatesWithoutAdmin(): void
