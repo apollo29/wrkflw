@@ -13,12 +13,14 @@ trait RunsWorkers
 {
     /**
      * @param list<array{string, string, list<string>}> $calls Befehl, Person, IDs je Prozess
+     * @param (\Closure(): void)|null                   $meanwhile läuft kurz nach dem gemeinsamen Start
      *
      * @return list<list<string>>
      */
-    private function workers(array $calls): array
+    private function workers(array $calls, ?\Closure $meanwhile = null): array
     {
-        $start = (string) (microtime(true) + 0.5);
+        $startsAt = microtime(true) + 0.5;
+        $start = (string) $startsAt;
         $workers = [];
         foreach ($calls as [$decision, $person, $ids]) {
             $process = proc_open(
@@ -28,6 +30,11 @@ trait RunsWorkers
             );
             self::assertIsResource($process);
             $workers[] = [$process, $pipes[1], $pipes[2]];
+        }
+
+        if ($meanwhile !== null) {
+            time_sleep_until($startsAt + 0.5);
+            $meanwhile();
         }
 
         $results = [];

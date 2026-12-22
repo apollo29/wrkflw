@@ -62,6 +62,12 @@ final class CancelConcurrencyTest extends IntegrationTestCase
             yield "Kind wird fertig, {$label}" => [[$cancel(0), $cancel(1), ["event{$suffix}", 'weiter', 2]]];
             yield "Kind scheitert, {$label}" => [[$cancel(1), ["event{$suffix}", 'scheitern', 2]]];
             yield "Kind geht zurück, {$label}" => [[$cancel(0), $cancel(1), ["back{$suffix}", 'k1', 2]]];
+
+            $inHost = static fn (int $level): array => ["cancel-im-host{$suffix}", '-', $level];
+            yield "drei Ebenen im Host, {$label}" => [[$inHost(0), $inHost(1), $inHost(2)]];
+            yield "Mitte im Host, {$label}" => [[$cancel(0), $inHost(1)]];
+            yield "unten im Host, {$label}" => [[$cancel(1), $inHost(2)]];
+            yield "Kind wird im Host fertig, {$label}" => [[$cancel(0), ["event-im-host{$suffix}", 'weiter', 2]]];
         }
     }
 
@@ -86,6 +92,9 @@ final class CancelConcurrencyTest extends IntegrationTestCase
             $label = "Lauf {$i}: " . implode(' / ', array_column($results, $i)) . ' → ' . implode(', ', array_column($status, 'value'));
             foreach ($processes as $n => [$command, , $level]) {
                 $result = $results[$n][$i];
+                if (str_contains($command, '-im-host') && in_array($result, ['DeadlockException', 'QueryException'], true)) {
+                    continue; // Der Host sieht den Deadlock und wiederholt selbst; gespeichert ist nichts.
+                }
                 if (!str_starts_with($command, 'cancel')) {
                     self::assertMatchesRegularExpression('/^(ok|InvalidStateException|\S+ start)$/', $result, $label);
                     continue;
@@ -106,6 +115,42 @@ final class CancelConcurrencyTest extends IntegrationTestCase
                 }
                 self::assertNotContains(HistoryKind::Transition, array_slice($kinds, (int) array_search(HistoryKind::Cancelled, $kinds, true)), $label);
             }
+        }
+    }
+
+    /**
+     * Der Host darf die Engine in seiner Transaktion aufrufen. Dort legt auf MySQL und MariaDB das
+     * erste Lesen den Stand fest; unter der Sperre muss trotzdem der neueste gelten.
+     */
+    #[DataProvider('hostCalls')]
+    public function testACancelHoldsAgainstACallInATransactionOfTheHost(string $command, string $argument, int $level): void
+    {
+        if ($this->connection()->getDriverName() === 'sqlite') {
+            self::markTestSkipped('SQLite lässt nur eine schreibende Transaktion zu; dort gibt es diesen Ablauf nicht.');
+        }
+        $line = $this->startLine();
+        $db = $this->connection();
+        $db->beginTransaction();
+        $this->h->engine->cancel($line[0]);
+
+        // Der andere Prozess liest den alten Stand, wartet auf die Sperre und bekommt sie nach dem Commit.
+        $results = $this->workers([[$command, $argument, [$line[$level]]]], static fn () => $db->commit());
+
+        self::assertSame([['InvalidStateException']], $results);
+        foreach ($line as $id) {
+            self::assertSame(InstanceStatus::Cancelled, $this->reload($id)->status);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, string, int}>
+     */
+    public static function hostCalls(): iterable
+    {
+        foreach (['' => 'mit Freigaben', '-ohne-freigaben' => 'ohne Freigaben'] as $suffix => $label) {
+            yield "Abbruch der Mitte, {$label}" => ["cancel-im-host{$suffix}", '-', 1];
+            yield "Abbruch unten, {$label}" => ["cancel-im-host{$suffix}", '-', 2];
+            yield "Ereignis unten, {$label}" => ["event-im-host{$suffix}", 'weiter', 2];
         }
     }
 

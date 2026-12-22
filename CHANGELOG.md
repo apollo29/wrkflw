@@ -187,7 +187,8 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   (nie doppelt belegt). `claimDue()` wiederholt die Transaktion jetzt bis zu fünfmal.
 - **Abbruch (#62):** Ein Abbruch, der Erfolg meldet, gilt jetzt immer. Bisher lief ein Eltern-Ablauf oft
   weiter, wenn gleichzeitig sein Unter-Ablauf abgebrochen wurde, fertig wurde oder scheiterte; ebenso
-  ein Ablauf, der während einer Aktion abgebrochen wurde (ADR 18, Nachtrag).
+  ein Ablauf, der während einer Aktion abgebrochen wurde (ADR 18, Nachtrag). Das gilt auch, wenn der
+  Host die Engine in seiner eigenen Transaktion aufruft.
 - **Unter-Ablauf (#66):** Endete er, bevor der Eltern-Ablauf auf ihn wartete, blieb dieser dauerhaft stehen.
 
 ### Veraltet

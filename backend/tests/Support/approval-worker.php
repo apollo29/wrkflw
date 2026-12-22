@@ -7,12 +7,14 @@ declare(strict_types=1);
  * ein anderer Prozess, je Freigabe zu einem gemeinsamen Zeitpunkt, und gibt je Freigabe das
  * Ergebnis (`ok` oder den Namen der Ausnahme) als JSON aus.
  *
- * Aufruf: php approval-worker.php <approve|reject|cancel|event|back>[-ohne-freigaben] <Person> <Startzeitpunkt (microtime)> <id,id,…>
+ * Aufruf: php approval-worker.php <approve|reject|cancel|event|back>[-im-host][-ohne-freigaben] <Person> <Startzeitpunkt (microtime)> <id,id,…>
  * Bei `cancel`, `event` und `back` sind es IDs von Durchläufen. Statt der Person steht bei `event` das
  * Ereignis und bei `back` der Schlüssel; `back` nennt Durchlauf und Schritt, an dem es weitergeht.
+ * Mit `-im-host` ruft der Prozess die Engine in einer eigenen Transaktion auf, wie es ein Host tun darf.
  * Verbindung aus WF_DB_DSN / WF_DB_USER / WF_DB_PASS.
  */
 
+use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Persistence\DatabaseConnection;
 use WorkflowEngine\Rest\Actor;
 use WorkflowEngine\Tests\Support\DatabaseApprovalEngine;
@@ -23,7 +25,8 @@ $args = $_SERVER['argv'] ?? [];
 $arg = static fn (int $i): string => is_array($args) && is_string($args[$i] ?? null) ? $args[$i] : '';
 [$decision, $person, $start, $ids] = [$arg(1), $arg(2), (float) $arg(3), explode(',', $arg(4))];
 $withApprovals = !str_ends_with($decision, '-ohne-freigaben');
-$decision = str_replace('-ohne-freigaben', '', $decision);
+$inHost = str_contains($decision, '-im-host');
+$decision = str_replace(['-im-host', '-ohne-freigaben'], '', $decision);
 $env = static fn (string $name, string $default): string => is_string($v = getenv($name)) && $v !== '' ? $v : $default;
 
 $db = DatabaseConnection::fromDsn($env('WF_DB_DSN', ''), $env('WF_DB_USER', 'root'), $env('WF_DB_PASS', ''));
@@ -36,7 +39,7 @@ foreach ($ids as $index => $id) {
         usleep(100);
     }
     try {
-        $instance = match ($decision) {
+        $call = static fn (): WorkflowInstance => match ($decision) {
             'approve' => $engine->approve((int) $id, new Actor($person, $person)),
             'reject' => $engine->reject((int) $id, new Actor($person, $person)),
             'back' => $engine->goBack($id, $person),
@@ -44,6 +47,7 @@ foreach ($ids as $index => $id) {
             'cancel' => $engine->cancel($id),
             default => throw new LogicException("Unbekannter Befehl '{$decision}'."),
         };
+        $instance = $inHost ? $db->transaction($call) : $call();
         $out[] = $decision === 'back' ? "{$instance->id} {$instance->currentStep}" : 'ok';
     } catch (\Throwable $e) {
         $out[] = (new \ReflectionClass($e))->getShortName();

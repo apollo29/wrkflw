@@ -123,5 +123,9 @@ Ein Abbruch, der Erfolg meldet, gilt; ein beendeter Durchlauf läuft nie weiter.
   alles, bevor der erste Stand gelesen wird: Auf MariaDB und MySQL gälte sonst der Stand des
   ersten Lesens auch für die später gesperrten Zeilen.
 - **Kind, das während des Abbruchs startet:** wird gleich mit abgebrochen.
+- **Transaktion des Hosts:** Dort hat oft schon ein früheres Lesen den Stand festgelegt. Die Ablage
+  liest einen Durchlauf in einer Transaktion darum sperrend und erhält so immer den neuesten Stand.
+  Die Reihenfolge der Sperren ist dort nicht gesichert, weil sie bis zum Ende der Transaktion gelten;
+  ein Deadlock kommt als Ausnahme beim Host an.
 - `CancelConcurrencyTest` prüft das mit zwei und drei Prozessen über drei Ebenen, mit und ohne
-  Freigaben.
+  Freigaben, mit und ohne Transaktion des Hosts.

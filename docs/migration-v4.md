@@ -293,6 +293,15 @@ Wer `ApprovalRepositoryInterface` oder `InstanceLockInterface` selbst umsetzt: A
 `exclusively()` liegen ineinander, für denselben und für verschiedene Durchläufe (#62). Mit
 Transaktionen heisst das Savepoints, wie sie `illuminate/database` von selbst setzt. Eine Ablage ohne
 `InstanceLockInterface` und ohne Freigaben schützt gleichzeitige Aufrufe nicht voreinander.
+`findInstance()` muss in einer Transaktion den neuesten Stand liefern, auf MySQL und MariaDB also
+sperrend lesen (`lockForUpdate()`).
+
+Ruft der Host die Engine in einer eigenen Transaktion auf, gelten ihre Sperren bis zu deren Ende, auch
+nach blossem Lesen eines Durchlaufs. Die Reihenfolge «Eltern-Ablauf vor Kind» ist dann nicht
+gesichert: Bei gleichzeitigen Aufrufen kann die Datenbank mit einem Deadlock abbrechen. Gespeichert ist
+dann nichts; der Host wiederholt seine Transaktion, etwa mit `DB::transaction($work, 3)`.
+Aktionen, die dabei schon nach aussen gewirkt haben (Mails, API-Aufrufe), laufen dann nochmals. Wo
+möglich, die Engine darum ausserhalb einer Transaktion aufrufen.
 
 ### Bekannte Fehler in 3.x, behoben in 4.0
 
