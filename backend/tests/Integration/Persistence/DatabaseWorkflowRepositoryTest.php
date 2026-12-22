@@ -16,6 +16,8 @@ use WorkflowEngine\Instance\InstanceFilter;
 use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Persistence\DatabaseWorkflowRepository;
+use WorkflowEngine\Persistence\SchemaMigrator;
+use WorkflowEngine\Tests\Support\ArrayLogger;
 use WorkflowEngine\Tests\Support\FrozenClock;
 use WorkflowEngine\Tests\Support\IntegrationTestCase;
 
@@ -218,6 +220,68 @@ final class DatabaseWorkflowRepositoryTest extends IntegrationTestCase
 
         self::assertSame(2, $this->repo->save(self::def('fertig'), DefinitionStatus::Inactive)->version);
         $this->assertSwitchedOff();
+    }
+
+    /** Code 4.1, Migration noch nicht gelaufen: Was ein Entwurf unter 4.0 ausgeschaltet hat, bleibt aus. */
+    public function testADraftSavedBefore41KeepsTheWorkflowOff(): void
+    {
+        $this->saveLike40(1, DefinitionStatus::Active);
+        $this->saveLike40(2, DefinitionStatus::Draft);
+        $this->assertSwitchedOff();
+
+        // Auch wenn jemand daran weiterarbeitet, ob der Entwurf überschrieben wird oder nicht.
+        self::assertSame(2, $this->repo->save(self::def('drei'), DefinitionStatus::Draft)->version);
+        $this->assertSwitchedOff();
+        $this->instance(2, InstanceStatus::Completed);
+        self::assertSame(3, $this->repo->save(self::def('vier'), DefinitionStatus::Draft)->version);
+        $this->assertSwitchedOff();
+
+        // Die Migration ändert daran nichts, sie macht es nur sichtbar.
+        $this->connection()->table('wf_schema_version')->where('name', '4.1.0-001-draft-off')->delete();
+        $logger = new ArrayLogger();
+        (new SchemaMigrator($this->connection(), logger: $logger))->migrate();
+        self::assertSame([['definitionId' => 'antrag', 'version' => 2]], array_column($logger->records, 'context'));
+        $this->assertSwitchedOff();
+
+        self::assertSame(4, $this->repo->save(self::def('vier'), DefinitionStatus::Active)->version);
+        self::assertSame(4, $this->repo->findDefinition('antrag')->version);
+        $this->repo->save(self::def('fünf'), DefinitionStatus::Draft);
+        self::assertSame(4, $this->repo->findDefinition('antrag')->version);
+        self::assertSame(4, $this->repo->listDefinitions()[0]->activeVersion);
+    }
+
+    /** Migration gelaufen, zurück auf 4.0.1, dort ein Entwurf gespeichert, wieder 4.1. */
+    public function testADraftSavedDuringADowngradeKeepsTheWorkflowOff(): void
+    {
+        self::assertSame([], (new SchemaMigrator($this->connection()))->pending());
+        $this->repo->save(self::def(), DefinitionStatus::Active);
+        $this->saveLike40(2, DefinitionStatus::Draft);
+
+        self::assertSame([], (new SchemaMigrator($this->connection()))->migrate());
+        $this->assertSwitchedOff();
+
+        $this->repo->save(self::def(), DefinitionStatus::Active);
+        self::assertSame(3, $this->repo->findDefinition('antrag')->version);
+    }
+
+    /** Von der Host-App selbst eingefügt, ohne `active`: Die neueste Version startet wie bis 4.0. */
+    public function testTheNewestActiveVersionStartsWithoutTheFlag(): void
+    {
+        $this->repo->save(self::def(), DefinitionStatus::Active);
+        $this->connection()->table('wf_definition')->update(['active' => 0]);
+
+        self::assertSame(1, $this->repo->findDefinition('antrag')->version);
+        self::assertSame(1, $this->repo->listDefinitions()[0]->activeVersion);
+    }
+
+    /** Eine neue Version, wie 4.0 sie speicherte: `active` trägt immer die neueste. */
+    private function saveLike40(int $version, DefinitionStatus $status): void
+    {
+        $this->connection()->table('wf_definition')->where('id', 'antrag')->update(['active' => 0]);
+        $this->connection()->table('wf_definition')->insert([
+            'id' => 'antrag', 'version' => $version, 'name' => 'Antrag prüfen', 'definition' => DefinitionRevision::json(self::def()),
+            'active' => 1, 'status' => $status->value, 'created_at' => '2026-01-01 00:00:00', 'updated_at' => '2026-01-01 00:00:00',
+        ]);
     }
 
     public function testOnlyDraftsCannotBeStarted(): void

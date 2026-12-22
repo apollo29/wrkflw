@@ -34,6 +34,8 @@ export const MESSAGES_EDITOR_DE = {
     'Entwurf: wird nicht gestartet. Eine aktive Version bleibt daneben in Betrieb.',
   'editor.status.inactive.hint':
     'Inaktiv: schaltet den Workflow aus, auch seine früheren aktiven Versionen.',
+  'editor.status.inactive.hint.draft':
+    'Inaktiv: schaltet den Workflow aus, auch die aktive v{version}. Gespeichert wird der Inhalt dieses Entwurfs, nicht jener von v{version}.',
   'editor.state.active': 'Neue Durchläufe nutzen diese Version.',
   'editor.state.activeIs': 'Aktiv ist v{version}: Damit starten neue Durchläufe.',
   'editor.state.off': 'Keine Version ist aktiv, der Workflow lässt sich nicht starten.',

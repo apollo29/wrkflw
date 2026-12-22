@@ -394,7 +394,7 @@ export class WfEditor extends WfElement {
             : f.select({
                 id: 'definition-status',
                 label: t('editor.status.label'),
-                hint: t(`editor.status.${store.status}.hint`),
+                hint: this.#statusHint(store),
                 value: store.status,
                 options: (['active', 'draft', 'inactive'] as const).map((s) => ({
                   value: s,
@@ -427,6 +427,13 @@ export class WfEditor extends WfElement {
         >
       </div>
     </header>`;
+  }
+
+  #statusHint({ status, version, activeVersion }: EditorStore): string {
+    // Neben einem Entwurf ersetzt «Inaktiv» die aktive Fassung nicht nur im Status, auch im Inhalt.
+    return status === 'inactive' && activeVersion != null && activeVersion !== version
+      ? this.t('editor.status.inactive.hint.draft', { version: activeVersion })
+      : this.t(`editor.status.${status}.hint`);
   }
 
   /** Was die gezeigte Fassung bedeutet und womit neue Durchläufe starten. */

@@ -98,8 +98,8 @@ readonly class DatabaseWorkflowRepository implements
     public function findDefinition(string $id, ?int $version = null): WorkflowDefinition
     {
         if ($version === null) {
-            $row = $this->one($this->governing($id), ['version', 'status', 'definition']);
-            if ($row === null || self::status($row) !== DefinitionStatus::Active) {
+            $row = $this->one($this->governing($id), ['version', 'status', 'active', 'definition']);
+            if ($row === null || self::status($row) !== DefinitionStatus::Active || $this->isOffByOldDraft($id, $row)) {
                 throw new NotFoundException($row === null && !$this->definitions()->where('id', $id)->exists()
                     ? "Workflow '{$id}' nicht gefunden."
                     : "Workflow '{$id}' ist nicht aktiv und lässt sich nicht starten.");
@@ -161,6 +161,18 @@ readonly class DatabaseWorkflowRepository implements
     private function governing(string $id): Builder
     {
         return $this->definitions()->where('id', $id)->where('status', '<>', DefinitionStatus::Draft->value)->orderByDesc('version')->limit(1);
+    }
+
+    /**
+     * Nach den Regeln von 4.0 gespeichert, schaltet ein neuerer Entwurf den Ablauf aus: Er trägt `active`, die
+     * aktive Version darunter nicht mehr. So bleibt er aus, ob die Migration 4.1.0-001 gelaufen ist oder nicht.
+     *
+     * @param array<string, mixed> $governing
+     */
+    private function isOffByOldDraft(string $id, array $governing): bool
+    {
+        return Rows::int($governing, 'active') !== 1
+            && $this->definitions()->where('id', $id)->where('version', '>', Rows::int($governing, 'version'))->exists();
     }
 
     /**
@@ -258,11 +270,12 @@ readonly class DatabaseWorkflowRepository implements
             }
         }
 
-        // Neben einem neueren Entwurf: die massgebende Version, wenn sie aktiv ist.
+        // Neben einem neueren Entwurf: die massgebende Version, wenn sie aktiv ist (siehe isOffByOldDraft()).
         $beside = [];
         foreach (Rows::all($this->table('wf_definition as d')
             ->select(['d.id', 'd.version', 'd.definition'])
             ->where('d.status', DefinitionStatus::Active->value)
+            ->where('d.active', 1)
             ->whereExists($this->newerVersion())
             ->whereNotExists($this->newerVersion(ignoreDrafts: true))
             ->get()) as $row) {

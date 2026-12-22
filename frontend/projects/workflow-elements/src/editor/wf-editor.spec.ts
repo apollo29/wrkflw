@@ -335,8 +335,12 @@ describe('<wf-editor>', () => {
     await settle();
     expect(state()).toBe('Entwurf Aktiv ist v3: Damit starten neue Durchläufe.');
     await set('definition-status', 'inactive');
+    expect($('#definition-status-hint').textContent).toContain(
+      'auch die aktive v3. Gespeichert wird der Inhalt dieses Entwurfs',
+    );
     await el.save();
     await settle();
+    expect($('#definition-status-hint').textContent).toContain('früheren aktiven Versionen');
     expect(state()).toContain('Inaktiv Keine Version ist aktiv');
   });
 

@@ -74,6 +74,13 @@ Engine und Client gehören in dasselbe Deployment. Zuerst auf einer Kopie der Da
 
    Einschalten: im Editor öffnen, prüfen und als «Aktiv» speichern.
 
+   Eigene Abfragen auf `wf_definition`: Bis 4.0 trug die neueste Version `active` = 1, ab 4.1 jene, die über Starts
+   bestimmt. Ein Entwurf daneben hat 0. Startbar ist die Version mit `active = 1 AND status = 'active'`.
+
+   Zurück von 4.1 auf 4.0.1 geht ohne Eingriff in die Datenbank. Dort ist aber jeder Ablauf aus, der einen Entwurf
+   neben der aktiven Version hat, bis ihn jemand «Aktiv» speichert oder 4.1 wieder läuft. Ein Entwurf, den 4.0.1 neu
+   anlegt, schaltet den Ablauf auch danach unter 4.1 aus.
+
    Liegt das Paket als Subtree oder Symlink (`path`-Repository) im Projekt, findet das Skript den Autoloader der App
    unter Umständen nicht («Class … not found»). Dann vorgeben:
 

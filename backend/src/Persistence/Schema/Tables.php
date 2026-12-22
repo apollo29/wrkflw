@@ -227,7 +227,7 @@ final readonly class Tables
         // Vollständige Definition als JSON (Format wie 2.x, F-114).
         $t->json('definition');
         // Genau eine je id: seit 4.1 die Version, die über Starts bestimmt, sonst der erste Entwurf (ADR 3).
-        // Bis 4.0 die neueste; daran erkennt die Migration 4.1.0-001 Entwürfe von damals.
+        // Bis 4.0 die neueste; daran erkennen Start und Migration 4.1.0-001 Entwürfe von damals.
         $t->boolean('active')->default(true);
         // active | inactive | draft (F-10)
         $t->string('status', 16)->default('active');
