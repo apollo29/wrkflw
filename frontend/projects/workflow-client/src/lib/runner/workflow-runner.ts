@@ -45,14 +45,14 @@ interface FileState {
   readonly message?: string;
 }
 
+/** «Zurück» als noch nicht bestätigte Handlung. */
+const BACK = 'back:';
+
 /**
  * Generische Darstellung eines Durchlaufs (F-50, F-85): der interaktive Schritt mit
  * Seitenvorlage, Feldern und einem Knopf je Ereignis, sonst Warte- und Endzustände.
  * Ereignisse tragen einen Idempotenz-Schlüssel (Q-04).
  */
-/** «Zurück» als noch nicht bestätigte Handlung. */
-const BACK = 'back:';
-
 @Component({
   selector: 'wf-workflow-runner',
   imports: [WfBanner, WfButton, WfField, WfPill, WfTranslatePipe],

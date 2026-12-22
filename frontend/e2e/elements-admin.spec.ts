@@ -330,6 +330,30 @@ test.describe('Vorlagen ohne Framework', () => {
     expect(errors).toEqual([]);
   });
 
+  test('eine Rückfrage direkt nach der vorigen bleibt offen', async ({ page }) => {
+    const { errors } = await serve(page, TEMPLATES);
+    await page.getByRole('button', { name: 'Antrag geprüft' }).click();
+    await page.getByRole('textbox', { name: 'Name' }).fill('Offen');
+    const dialog = page.getByRole('dialog');
+    await page.evaluate("document.querySelector('wf-templates').templateId = 'a'");
+    await expect(dialog).toBeVisible();
+    // Der Host wechselt erneut, bevor der Browser das Schliessen des ersten Dialogs meldet.
+    await page.evaluate(`(async () => {
+      const el = document.querySelector('wf-templates');
+      el.shadowRoot.querySelector('[data-cancel]').click();
+      while (el.templateId === 'a') await Promise.resolve();
+      el.templateId = 'b';
+    })()`);
+    await page.waitForTimeout(200);
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    expect(await page.evaluate("document.querySelector('wf-templates').templateId")).toBe(
+      'antrag-ok',
+    );
+    expect(errors).toEqual([]);
+  });
+
   test('neu anlegen, ungespeichert wechseln, löschen', async ({ page }) => {
     const { errors, templates } = await serve(page, TEMPLATES);
     await page.getByRole('button', { name: '+ Vorlage' }).click();

@@ -70,6 +70,7 @@ export const MESSAGES_TEMPLATES_DE = {
   'templates.usage': 'Verwendet in {n} Schritt(en):',
   'templates.usage.none': 'Wird derzeit von keinem Workflow verwendet.',
   'templates.usage.loading': 'Verwendung wird geladen …',
+  'templates.usage.failed': 'Wo die Vorlage verwendet wird, liess sich nicht laden.',
   'templates.saved': 'Gespeichert: {id}.',
   'templates.deleted': 'Gelöscht: {id}.',
   'templates.idMissing': 'Bitte eine ID angeben.',
@@ -79,5 +80,7 @@ export const MESSAGES_TEMPLATES_DE = {
   'templates.delete.text': 'Die Vorlage wird endgültig gelöscht.',
   'templates.delete.textUsed':
     'Die Vorlage wird noch von {n} Schritt(en) verwendet; das Löschen wird deshalb abgelehnt.',
+  'templates.delete.textUnknown':
+    'Wo die Vorlage verwendet wird, ist nicht bekannt. Verwendet sie noch ein Schritt, wird das Löschen abgelehnt; sonst wird sie endgültig gelöscht.',
   'templates.switch.text': 'Die Änderungen an dieser Vorlage sind noch nicht gespeichert.',
 } as const;

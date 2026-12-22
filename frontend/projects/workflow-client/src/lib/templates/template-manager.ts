@@ -173,6 +173,17 @@ const EMPTY: Draft = { id: '', name: '', subject: '', body: '' };
         <div class="wf-tpl__usage" data-testid="templates-usage">
           @if (usageLoading()) {
             <span class="wf-hint">{{ 'templates.usage.loading' | wfT }}</span>
+          } @else if (usageFailed()) {
+            <span role="alert">{{ 'templates.usage.failed' | wfT }}</span>
+            <button
+              type="button"
+              wfButton
+              variant="text"
+              size="sm"
+              (click)="loadUsage(saved()!.id)"
+            >
+              {{ 'action.retry' | wfT }}
+            </button>
           } @else if (usage().length > 0) {
             <span>{{ 'templates.usage' | wfT: { n: usage().length } }}</span>
             <ul>
@@ -247,6 +258,7 @@ export class WfTemplateManager implements WfUnsavedChanges {
   protected readonly idError = signal<string | null>(null);
   protected readonly usage = signal<readonly UsageRow[]>([]);
   protected readonly usageLoading = signal(false);
+  protected readonly usageFailed = signal(false);
   protected readonly placeholders = signal<readonly string[]>([]);
   protected readonly samples = signal<Readonly<Record<string, string>>>({});
   private definitions: readonly DefinitionSummary[] | null = null;
@@ -323,8 +335,9 @@ export class WfTemplateManager implements WfUnsavedChanges {
   }
 
   /** Verwendung mit Ablaufnamen; Platzhalter-Vorschläge aus den verwendenden Abläufen (9.14). */
-  private async loadUsage(id: string): Promise<void> {
+  protected async loadUsage(id: string): Promise<void> {
     this.usageLoading.set(true);
+    this.usageFailed.set(false);
     try {
       const [usage, definitions] = await Promise.all([
         firstValueFrom(this.api.templates.usage(id)).then((r) => r.usage),
@@ -365,6 +378,7 @@ export class WfTemplateManager implements WfUnsavedChanges {
       this.samples.set(samples);
     } catch {
       this.usage.set([]);
+      this.usageFailed.set(true);
     } finally {
       this.usageLoading.set(false);
     }
@@ -421,6 +435,7 @@ export class WfTemplateManager implements WfUnsavedChanges {
     this.draft.set(EMPTY);
     this.saved.set(EMPTY);
     this.usage.set([]);
+    this.usageFailed.set(false);
     this.placeholders.set([]);
     this.samples.set({});
     this.message.set(null);
@@ -490,7 +505,11 @@ export class WfTemplateManager implements WfUnsavedChanges {
       text:
         n > 0
           ? this.i18n.t('templates.delete.textUsed', { n })
-          : this.i18n.t('templates.delete.text'),
+          : this.i18n.t(
+              this.usageLoading() || this.usageFailed()
+                ? 'templates.delete.textUnknown'
+                : 'templates.delete.text',
+            ),
       cancelValue: false,
       actions: [
         { value: false, label: this.i18n.t('action.cancel') },

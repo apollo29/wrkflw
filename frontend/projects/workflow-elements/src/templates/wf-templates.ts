@@ -48,7 +48,7 @@ interface Edit {
   draft: Draft;
   idError: string | null;
   /** `null`, solange sie lädt. */
-  usage: readonly UsageRow[] | null;
+  usage: readonly UsageRow[] | 'failed' | null;
   suggestions: TemplateSuggestions;
 }
 
@@ -163,6 +163,9 @@ export class WfTemplates extends WfElement {
       this.#id = this.templateId || null;
       this.#edit = null;
       void this.#loadTemplate();
+    } else if (this.#edit !== null && !this.#edit.isNew) {
+      // Das Umhängen hat das Laden abgebrochen.
+      this.#reloadUsage(this.#edit);
     }
     void this.refresh();
   }
@@ -319,21 +322,34 @@ export class WfTemplates extends WfElement {
     this.requestUpdate();
   }
 
+  #reloadUsage(edit: Edit): void {
+    const api = this.#api;
+    if (api !== null) {
+      this.#load?.abort();
+      const load = (this.#load = new AbortController());
+      edit.usage = null;
+      this.requestUpdate();
+      void this.#loadUsage(api, edit, load.signal);
+    }
+  }
+
   /** Verwendung mit Ablaufnamen; Vorschläge für Platzhalter aus den verwendenden Abläufen (9.14). */
   async #loadUsage(api: WfTemplatesApi, edit: Edit, signal: AbortSignal): Promise<void> {
     try {
       const [{ usage }, { definitions }] = await Promise.all([
         api.templateUsage(edit.saved.id, signal),
-        api.definitions(signal),
+        // Ohne die Namen stehen die IDs da.
+        api.definitions(signal).catch(() => ({ definitions: [] })),
       ]);
       const byId = new Map(definitions.map((d) => [d.id, d]));
       edit.usage = usage.map((u) => {
         const d = byId.get(u.definitionId);
         return { ...u, name: d?.name ?? u.definitionId, latest: d?.version === u.version };
       });
-      if (!signal.aborted) {
-        this.requestUpdate();
+      if (signal.aborted) {
+        return;
       }
+      this.requestUpdate();
       const versions = new Map(usage.map((u) => [`${u.version}|${u.definitionId}`, u]));
       const loaded = await Promise.all(
         [...versions.values()].map((u) =>
@@ -341,15 +357,19 @@ export class WfTemplates extends WfElement {
           api.definitionVersion(u.definitionId, u.version, signal).catch(() => null),
         ),
       );
+      if (signal.aborted) {
+        return;
+      }
       edit.suggestions = templateSuggestions(
         loaded.filter((d): d is DefinitionVersion => d !== null),
       );
     } catch {
-      edit.usage ??= [];
+      if (signal.aborted) {
+        return;
+      }
+      edit.usage ??= 'failed';
     }
-    if (!signal.aborted) {
-      this.requestUpdate();
-    }
+    this.requestUpdate();
   }
 
   // ------------------------------------------------------------ Bearbeiten
@@ -448,10 +468,15 @@ export class WfTemplates extends WfElement {
   async #remove(edit: Edit): Promise<void> {
     const api = this.#api;
     const { id } = edit.saved;
-    const n = edit.usage?.length ?? 0;
+    const { usage } = edit;
+    const unknown = usage === null || usage === 'failed';
     const ok = await this.#confirm.ask({
       title: this.t('templates.delete.title', { id }),
-      text: n > 0 ? this.t('templates.delete.textUsed', { n }) : this.t('templates.delete.text'),
+      text: unknown
+        ? this.t('templates.delete.textUnknown')
+        : usage.length > 0
+          ? this.t('templates.delete.textUsed', { n: usage.length })
+          : this.t('templates.delete.text'),
       confirm: this.t('action.delete'),
       cancel: this.t('action.cancel'),
     });
@@ -657,7 +682,7 @@ export class WfTemplates extends WfElement {
         )}
         <p class="hint" part="hint">${this.t('templates.hint')}</p>
       </div>
-      <div class="usage" part="usage">${this.#renderUsage(usage)}</div>
+      <div class="usage" part="usage">${this.#renderUsage(edit, usage)}</div>
       <div class="actions" part="actions">
         <button
           type="submit"
@@ -703,7 +728,20 @@ export class WfTemplates extends WfElement {
     </div>`;
   }
 
-  #renderUsage(usage: readonly UsageRow[] | null): TemplateResult {
+  #renderUsage(edit: Edit, usage: Edit['usage']): TemplateResult {
+    if (usage === 'failed') {
+      return html`<div class="banner" part="banner" role="alert">
+        <span>${this.t('templates.usage.failed')}</span>
+        <button
+          type="button"
+          part="button"
+          data-usage-retry
+          @click=${() => this.#reloadUsage(edit)}
+        >
+          ${this.t('runner.retry')}
+        </button>
+      </div>`;
+    }
     if (usage === null || usage.length === 0) {
       return html`<p class="hint" part="hint">
         ${this.t(usage === null ? 'templates.usage.loading' : 'templates.usage.none')}

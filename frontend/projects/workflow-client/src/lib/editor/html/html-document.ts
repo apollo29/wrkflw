@@ -1,5 +1,4 @@
 import { Editor, getSchema, type JSONContent } from '@tiptap/core';
-import Image from '@tiptap/extension-image';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import TextAlign from '@tiptap/extension-text-align';
 import { DOMParser as SchemaParser, type Schema } from '@tiptap/pm/model';
@@ -9,6 +8,7 @@ import {
   Column,
   Columns,
   EmailButton,
+  EmailImage,
   emailifyHtml,
   parseHtml,
   PlaceholderHighlight,
@@ -92,7 +92,7 @@ export function createHtmlEditor(options: HtmlEditorOptions): Editor {
   const extensions = [
     StarterKit.configure({ link: { openOnClick: false, autolink: true } }),
     TextAlign.configure({ types: ['heading', 'paragraph'] }),
-    Image.configure({
+    EmailImage.configure({
       inline: false,
       allowBase64: false,
       HTMLAttributes: { style: 'max-width:100%;height:auto;' },
