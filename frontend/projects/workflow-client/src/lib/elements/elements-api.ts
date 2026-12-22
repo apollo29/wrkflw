@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import type { WfInstancesApi } from '@apollo29/workflow-elements/admin';
+import type { WfInstancesApi, WfPublicationsApi } from '@apollo29/workflow-elements/admin';
 import type { WfEditorApi } from '@apollo29/workflow-elements/editor';
 import type {
   WfApprovalApi,
@@ -68,7 +68,8 @@ export function elementsConfig(): WfElementsConfig {
     WfOverviewApi &
     WfTemplatesApi &
     WfEditorApi &
-    WfInstancesApi = {
+    WfInstancesApi &
+    WfPublicationsApi = {
     currentStep: (id, signal) => request(() => api.instances.currentStep(id), signal),
     sendEvent: (id, event, payload, key) =>
       request(() => api.instances.sendEvent(id, event, payload, key)),
@@ -102,6 +103,12 @@ export function elementsConfig(): WfElementsConfig {
       ),
     instanceHistory: (id, signal) => request(() => api.instances.history(id), signal),
     cancelInstance: (id) => request(() => api.instances.cancel(id)),
+    capabilities: (signal) => request(() => api.catalogs.capabilities(), signal),
+    publications: (signal) => request(() => api.publications.list(), signal),
+    publication: (name, signal) => request(() => api.publications.get(name), signal),
+    createPublication: (body) => request(() => api.publications.create(body)),
+    updatePublication: (name, body) => request(() => api.publications.update(name, body)),
+    deletePublication: (name) => request(() => api.publications.delete(name)),
   };
   return {
     api: access,

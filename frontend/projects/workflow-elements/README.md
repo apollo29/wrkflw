@@ -10,7 +10,7 @@ Angular). Fertige ESM-Bundles, der Host baut nichts. Hintergrund:
 | `wf-elements.js` | `@apollo29/workflow-elements` | `<wf-runner>`, `<wf-approvals>`, `<wf-approval>`, `<wf-overview>` |
 | `wf-templates.js` | `@apollo29/workflow-elements/templates` | `<wf-templates>` mit HTML-Editor (TipTap), fünfmal so gross |
 | `wf-editor.js` | `@apollo29/workflow-elements/editor` | `<wf-editor>`; lädt bei Bedarf `wf-templates.js` nach |
-| `wf-admin.js` | `@apollo29/workflow-elements/admin` | `<wf-instances>`; nur für die Verwaltung |
+| `wf-admin.js` | `@apollo29/workflow-elements/admin` | `<wf-instances>`, `<wf-publication-manager>`; nur für die Verwaltung |
 
 ## Einbinden
 
@@ -211,6 +211,33 @@ auch fremde, und kann sie abbrechen. Mindestens `GET /instances`, `GET /instance
 | `::part` | `card`, `title`, `bar`, `filters`, `button`, `button-filter`, `button-more`, `button-history`, `button-danger`, `table`, `row`, `name`, `pill`, `link`, `history`, `subtitle`, `list`, `item`, `text`, `hint`, `error`, `notice`, `actions`, `dialog`, `dialog-title`, `banner` |
 
 Die Farbe je Schritt-Art kommt aus `GET /workflows`; lässt der Guard das nicht zu, fehlt nur die Farbe.
+
+## `<wf-publication-manager>`
+
+```html
+<script type="module" src="/vendor/wrkflw/wf-admin.js" nonce="{{ $nonce }}"></script>
+<wf-publication-manager api-base="/api/wrkflw" publication="anmeldung"></wf-publication-manager>
+```
+
+Workflows unter einer öffentlichen Adresse: anlegen, Startangaben fest vorgeben oder aus der Adresse
+erlauben, Adresse kopieren, abschalten, löschen. `publication` ist der Name der offenen Veröffentlichung;
+das Element führt ihn nach. Ein Hinweis nennt die Schritte, die Daten schreiben, denn über die Adresse
+lösen sie auch Unbekannte aus.
+
+`/publications` verlangt das Admin-Recht der Engine-API; ohne es steht statt der Seite eine Meldung mit
+«Erneut versuchen». Hat der Host keine öffentlichen Adressen eingerichtet (`publications` in `ApiServices`),
+erklärt das Element, was fehlt; es fragt dafür `GET /capabilities`. Workflows und Startangaben liest es über
+`GET /workflows` und `GET /workflows/{def}/versions/{version}`.
+
+| | |
+| --- | --- |
+| Attribute | `api-base`, `publication` (Name, leer = nur die Liste) |
+| Property | `dirty`: Es gibt ungespeicherte Änderungen |
+| Methoden | `save(): Promise<boolean>`; `refresh()`, offene Eingaben bleiben |
+| Ereignis | `wf-publication-change`; `detail`: `{publication}`, `null` ohne Auswahl und beim Anlegen |
+| `::part` | `card`, `title`, `layout`, `list`, `item`, `link`, `pill`, `hint`, `button`, `button-new`, `button-primary`, `button-danger`, `form`, `subtitle`, `field`, `field-label`, `input`, `checkbox`, `error`, `inputs`, `group`, `note`, `text`, `notice`, `actions`, `dialog`, `dialog-title`, `banner` |
+
+Ungespeicherte Änderungen schützt es wie `<wf-templates>`.
 
 ## Gestalten
 

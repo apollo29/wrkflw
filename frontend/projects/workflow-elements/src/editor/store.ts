@@ -11,7 +11,6 @@ import type {
   UploadHandler,
   ValidationError,
 } from '../../../workflow-client/src/lib/api/models';
-import type { WfMessageParams } from '../../../workflow-client/src/lib/i18n/format-message';
 import {
   contextVariables,
   type ContextVariable,
@@ -39,6 +38,7 @@ import {
 } from '../../../workflow-client/src/lib/editor/model/operations';
 import type { StepKind } from '../../../workflow-client/src/lib/ui/step-kinds';
 import { WfApiError, type WfEditorApi } from '../api';
+import type { Translate } from '../form/fields';
 
 /** Prüfung beim Server, nach der letzten Änderung (ms). */
 export const VALIDATE_DEBOUNCE_MS = 400;
@@ -49,7 +49,7 @@ export type EditorKind = StepKind | 'approval';
 export const kindOf = (step: EditorStep): EditorKind =>
   step.type === 'approval' ? 'approval' : stepKind(step);
 
-export type Translate = (key: string, params?: WfMessageParams) => string;
+export type { Translate };
 
 export interface EditorIssue {
   readonly code: string;

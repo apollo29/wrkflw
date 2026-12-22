@@ -224,6 +224,87 @@ test.describe('<wf-instances> gegen das echte Backend', () => {
   });
 });
 
+test.describe('<wf-publication-manager> gegen das echte Backend', () => {
+  test('anlegen, Regeln des Servers, vergebener Name, ändern, löschen', async ({ page }) => {
+    const saved = await page.request.post('/api/workflows/el-oeffentlich', {
+      data: {
+        definition: {
+          id: 'el-oeffentlich',
+          startStep: 'warten',
+          inputs: [
+            { name: 'team', label: 'Team', required: true },
+            { name: 'saison', label: 'Saison', required: true },
+          ],
+          steps: {
+            warten: { type: 'interactive', transitions: [{ to: 'ende', event: 'weiter' }] },
+            ende: { type: 'automatic', transitions: [] },
+          },
+        },
+        name: 'Öffentlich',
+        status: 'active',
+      },
+    });
+    expect(saved.ok()).toBe(true);
+    const get = () => page.request.get('/api/publications/el-anmeldung');
+
+    await open(page, '<wf-publication-manager api-base="/api"></wf-publication-manager>');
+    const create = async () => {
+      await page.getByRole('button', { name: '+ Veröffentlichung' }).click();
+      await page.getByRole('textbox', { name: 'Name' }).fill('el-anmeldung');
+      await page.getByRole('combobox', { name: 'Workflow' }).selectOption('el-oeffentlich');
+      await page
+        .getByRole('group', { name: 'Team' })
+        .getByRole('checkbox', { name: 'Aus Adresse erlaubt' })
+        .check();
+      await page
+        .getByRole('group', { name: 'Saison' })
+        .getByRole('textbox', { name: 'Fester Wert' })
+        .fill('2026/27');
+    };
+    const save = page.getByRole('button', { name: 'Speichern' });
+    await create();
+    // Diese Regel kennt nur der Server; seine Meldung steht am Feld.
+    const title = page.getByRole('textbox', { name: 'Titel' });
+    await title.evaluate((el: HTMLInputElement) => el.removeAttribute('maxlength'));
+    await title.fill('x'.repeat(300));
+    await save.click();
+    await expect(title).toHaveAttribute('aria-invalid', 'true');
+    await expect(title).toBeFocused();
+    await title.fill('<b>Anmeldung</b>');
+    await save.click();
+    await expect(page.getByText('Gespeichert: el-anmeldung.')).toBeVisible();
+    expect(await (await get()).json()).toMatchObject({
+      title: '<b>Anmeldung</b>',
+      active: false,
+      validUntil: null,
+      fixedInputs: { saison: '2026/27' },
+      urlInputs: ['team'],
+    });
+
+    await create();
+    await save.click();
+    await expect(page.getByRole('textbox', { name: 'Name' })).toHaveAccessibleDescription(
+      /Diesen Namen gibt es schon/,
+    );
+
+    await open(
+      page,
+      '<wf-publication-manager api-base="/api" publication="el-anmeldung"></wf-publication-manager>',
+    );
+    await expect(title).toHaveValue('<b>Anmeldung</b>');
+    await page.getByLabel('Gültig bis').fill('2030-07-31');
+    await page.getByRole('switch', { name: 'Aktiv' }).check();
+    await save.click();
+    await expect(page.getByText('Gespeichert: el-anmeldung.')).toBeVisible();
+    expect(await (await get()).json()).toMatchObject({ active: true, validUntil: '2030-07-31' });
+
+    await page.getByRole('button', { name: 'Löschen' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Löschen' }).click();
+    await expect(page.getByText('Gelöscht: el-anmeldung.')).toBeVisible();
+    expect((await get()).status()).toBe(404);
+  });
+});
+
 for (const theme of ['hell', 'dunkel'] as const) {
   for (const width of [320, 1280]) {
     test(`axe: Vorlagen, Instanzen und Editor ${theme}, ${width} px`, async ({ page }) => {

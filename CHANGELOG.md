@@ -56,6 +56,9 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
   für seinen Inhalt anpassen (Migrationsleitfaden Kapitel 7).
 - **Angular-Client, Instanzen (#76, ADR 19):** `<wf-instance-list>` zeigt `<wf-instances>`. Selektor, Route und
   `?status=…` bleiben; eigenes CSS und eigene Tests für den Inhalt anpassen (Migrationsleitfaden Kapitel 7).
+- **Angular-Client, Veröffentlichungen (#76, ADR 19):** `<wf-publications>` zeigt `<wf-publication-manager>`.
+  Selektor, Route und `?name=…` bleiben; eigenes CSS und eigene Tests für den Inhalt anpassen
+  (Migrationsleitfaden Kapitel 7).
 - **Veraltet (#45):** `EditorStore` und `WfHtmlEditor` im Angular-Client; sie entfallen in 5.0. `EditorStore`
   schützt nicht vor fremden Änderungen.
 
@@ -121,6 +124,9 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 - **Instanzen ohne Angular (#76, ADR 19):** `<wf-instances>` mit eigenem Einstieg `wf-admin.js` für die
   Verwaltung, ohne TipTap: Filter nach Status, Verlauf und Abbrechen mit Rückfrage. Nur für die Verwaltung
   freigeben: Die API verlangt für `/instances*` kein Admin-Recht. Ereignis `wf-instances-change`.
+- **Veröffentlichungen ohne Angular (#76, ADR 19):** `<wf-publication-manager>` in `wf-admin.js`: anlegen,
+  Startangaben festlegen, Adresse kopieren, löschen, mit Schutz vor ungespeicherten Änderungen. Ereignis
+  `wf-publication-change`.
 - **Composer-Paket (#45):** ohne `backend/demo`; die Demo startet nur im Repository.
 - **Demo ohne Framework (#45):** `backend/demo/host`, eine kleine Host-App mit allen Web Components,
   CSRF-Schutz, strenger Content-Security-Policy und Rechten je Route. Der Seed bringt den Ablauf `spesen`

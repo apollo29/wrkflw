@@ -65,6 +65,16 @@ describe('elementsConfig', () => {
     const { api, http } = setup();
     const { signal } = new AbortController();
     const template = { name: 'A', type: 'email', subject: '', body: '' } as const;
+    const publication = {
+      name: 'a b',
+      definitionId: 'a',
+      title: '',
+      description: '',
+      active: false,
+      validUntil: null,
+      fixedInputs: {},
+      urlInputs: [],
+    };
     const calls: [Promise<unknown>, string, string][] = [
       [api.definitions!(signal), 'GET', '/api/workflows'],
       [api.versions!('a b', signal), 'GET', '/api/workflows/a%20b/versions'],
@@ -91,6 +101,12 @@ describe('elementsConfig', () => {
       ],
       [api.instanceHistory!('a b', signal), 'GET', '/api/instances/a%20b/history'],
       [api.cancelInstance!('a b'), 'POST', '/api/instances/a%20b/cancel'],
+      [api.capabilities!(signal), 'GET', '/api/capabilities'],
+      [api.publications!(signal), 'GET', '/api/publications'],
+      [api.publication!('a b', signal), 'GET', '/api/publications/a%20b'],
+      [api.createPublication!(publication), 'POST', '/api/publications'],
+      [api.updatePublication!('a b', publication), 'PUT', '/api/publications/a%20b'],
+      [api.deletePublication!('a b'), 'DELETE', '/api/publications/a%20b'],
     ];
     for (const [answer, method, url] of calls) {
       http.expectOne((q) => q.method === method && q.urlWithParams === url).flush({ url });

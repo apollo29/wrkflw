@@ -79,18 +79,6 @@ export const editorStyles = css`
     gap: var(--wfb-space-6, 1.5rem);
     min-width: 0;
   }
-  .columns {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--wfb-space-4, 1rem);
-  }
-  .wide {
-    grid-column: 1 / -1;
-  }
-  .field {
-    align-content: start;
-    min-width: 0;
-  }
   .head {
     display: flex;
     flex-wrap: wrap;
@@ -102,49 +90,13 @@ export const editorStyles = css`
   .head > .field {
     flex: 1 1 10rem;
   }
-  .box,
-  fieldset {
-    margin: 0;
-    padding: var(--wfb-space-3, 0.75rem);
-    border: 1px solid var(--wfb-border, ButtonBorder);
-    border-radius: var(--wfb-radius-sm, 0.375rem);
-    min-width: 0;
-  }
-  .box:not(.columns),
-  fieldset:not(.columns) {
-    display: grid;
-    gap: var(--wfb-space-3, 0.75rem);
-  }
-  legend {
-    padding-inline: var(--wfb-space-1, 0.25rem);
-  }
   .checks {
     display: flex;
     flex-wrap: wrap;
     gap: 0 var(--wfb-space-4, 1rem);
   }
-  label.check {
-    display: flex;
-    align-items: center;
-    gap: var(--wfb-space-2, 0.5rem);
-    min-height: 2.75rem;
-  }
-  input[type='checkbox'] {
-    flex: none;
-    width: 1.25rem;
-    height: 1.25rem;
-    margin: 0;
-    accent-color: var(--wfb-primary, auto);
-  }
-  textarea {
-    min-height: 6rem;
-    resize: vertical;
-  }
   textarea.json {
     min-height: 32rem;
-  }
-  .mono {
-    font-family: var(--wfb-font-mono, inherit);
   }
   pre {
     max-width: 100%;
@@ -177,9 +129,6 @@ export const editorStyles = css`
   button[aria-pressed='true'] {
     border-color: var(--wfb-primary, Highlight);
     box-shadow: inset 0 0 0 1px var(--wfb-primary, Highlight);
-  }
-  .add {
-    justify-self: start;
   }
   .remove {
     justify-self: end;
@@ -233,10 +182,6 @@ export const editorStyles = css`
   }
   .step .open[aria-current] {
     text-decoration: none;
-  }
-  li:has([aria-current='true']) {
-    padding-inline-start: var(--wfb-space-2, 0.5rem);
-    border-inline-start: 3px solid var(--wfb-primary, Highlight);
   }
   .dot {
     flex: none;
