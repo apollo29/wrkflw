@@ -61,22 +61,24 @@ async function decide(page: Page, button: 'Freigeben' | 'Ablehnen', comment: str
 const mails = (): string => (existsSync(MAIL_LOG) ? readFileSync(MAIL_LOG, 'utf8') : '');
 
 test('Spesen: einreichen, zwei Stufen freigeben, Mail geht hinaus', async ({ page }) => {
+  // Eindeutig, damit der Test auch wiederholt auf derselben Datenbank läuft.
+  const purpose = `Hotel ${Date.now()}`;
   await as(page, 'team');
-  await submitExpenses(page, 'Hotel Basel');
+  await submitExpenses(page, purpose);
   const run = page.url();
   expect(run).toMatch(/\/durchlauf\/[0-9a-f-]{36}$/);
 
   await as(page, 'leitung');
-  await openApproval(page, 'Hotel Basel');
+  await openApproval(page, purpose);
   await expect(page.getByText('CH93-GEHEIM')).toHaveCount(0);
   await decide(page, 'Freigeben', 'In Ordnung');
-  expect(mails()).not.toContain('Hotel Basel');
+  expect(mails()).not.toContain(purpose);
 
   await as(page, 'finanzen');
-  await openApproval(page, 'Hotel Basel');
+  await openApproval(page, purpose);
   await expect(page.getByText('In Ordnung')).toBeVisible();
   await decide(page, 'Freigeben', '');
-  expect(mails()).toContain('Spesen auszahlen: Hotel Basel');
+  expect(mails()).toContain(`Spesen auszahlen: ${purpose}`);
 
   await as(page, 'team');
   await page.goto(run);
@@ -91,6 +93,7 @@ test('Ablehnen beendet den Durchlauf', async ({ page }) => {
   await as(page, 'leitung');
   await openApproval(page, 'Zirkus');
   await decide(page, 'Ablehnen', 'Privat');
+  await as(page, 'team');
   await page.goto(run);
   await expect(page.getByText('Die Freigabe wurde abgelehnt.')).toBeVisible();
   expect(errors).toEqual([]);
@@ -103,6 +106,46 @@ test('Vier Augen: wer eingereicht hat, gibt nicht frei', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Freigeben' })).toHaveCount(0);
 });
 
+test('Ein fremder Durchlauf ist nicht zu sehen und nicht abzusenden', async ({ page }) => {
+  await as(page, 'team');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Spesen erfassen' }).click();
+  await expect(page.getByRole('textbox', { name: 'Zweck' })).toBeVisible();
+  const run = page.url();
+  const api = `/api/instances/${run.split('/').at(-1)}`;
+  const step = async (path = api) => {
+    const response = await page.request.get(`${path}/current-step`);
+    return { status: response.status(), body: await response.text() };
+  };
+  const post = async (path: string, data: object) => {
+    const token = await page.locator('meta[name=csrf-token]').getAttribute('content');
+    const headers = { 'X-CSRF-Token': token ?? '' };
+    return (await page.request.post(`${api}/${path}`, { data, headers })).status();
+  };
+  expect((await step()).status).toBe(200);
+
+  // Auch die Administration nicht: Ein offenes Formular zeigt heikle Werte.
+  for (const person of ['leitung', 'finanzen', 'admin'] as const) {
+    await as(page, person);
+    const missing = await step('/api/instances/00000000-0000-4000-8000-000000000000');
+    expect(missing.status, person).toBe(404);
+    expect(await step(), person).toEqual(missing);
+    expect(await post('events', { event: 'einreichen', payload: {} }), person).toBe(404);
+    expect(await post('back', {}), person).toBe(404);
+    const response = await page.goto(run);
+    expect(response?.status(), person).toBe(404);
+    await expect(page.locator('wf-runner')).toHaveCount(0);
+  }
+
+  // Unverändert: Alex reicht danach selbst ein.
+  await as(page, 'team');
+  await page.goto(run);
+  await page.getByRole('textbox', { name: 'Zweck' }).fill('Eigene Angabe');
+  await page.getByLabel('Betrag in Franken').fill('5');
+  await page.getByRole('button', { name: 'Einreichen' }).click();
+  await expect(page.getByRole('button', { name: 'Einreichen' })).toHaveCount(0);
+});
+
 test('Rechte und CSRF: Seiten und API weisen ab', async ({ page }) => {
   await as(page, 'team');
   await expect(page.getByRole('link', { name: 'Workflows' })).toHaveCount(0);
@@ -112,6 +155,9 @@ test('Rechte und CSRF: Seiten und API weisen ab', async ({ page }) => {
     ['/api/workflows', 403],
     ['/api/instances', 403],
     ['/api/approvals', 200],
+    ['/api/templates/antrag-info', 200],
+    ['/api/templates/antrag-ok', 404],
+    ['/gibt-es-nicht', 404],
   ] as const) {
     expect((await page.request.get(url)).status(), url).toBe(status);
   }

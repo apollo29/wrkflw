@@ -15,6 +15,8 @@ services:
     volumes:
       # Das Schema legt `php bin/migrate.php` über den Schema-Builder an (ADR 17).
       - mariadb-data:/var/lib/mysql
+      # Legt zusätzlich workflow_demo und workflow_test an.
+      - ./init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 5s

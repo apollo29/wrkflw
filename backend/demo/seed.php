@@ -145,7 +145,7 @@ $start('A-1024');
 
 // Eine offene Freigabe für die Leitung, eingereicht vom Team
 $engine->handleEvent(
-    $engine->start('spesen')->id,
+    $engine->start('spesen', [], 'person', 'team')->id,
     'einreichen',
     ['zweck' => 'Bahnfahrt nach Bern', 'betrag' => 86, 'iban' => 'CH93 0076 2011 6238 5295 7'],
     actor: new Actor('team', DemoApprovers::PEOPLE['team']['name']),

@@ -59,7 +59,7 @@ composer test && composer stan && composer cs
 bash ../tools/check-core.sh   # Kern ohne Slim (ADR 16)
 
 # MariaDB für Integrationstests (Port 3307)
-docker compose -f docker/docker-compose.yml up -d
+docker compose -f docker/docker-compose.yml up -d --wait mariadb
 WF_DB_DSN='mysql:host=127.0.0.1;port=3307;dbname=workflow_test;charset=utf8mb4' WF_DB_PASS=root composer test
 
 # Frontend

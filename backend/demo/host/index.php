@@ -9,7 +9,8 @@ declare(strict_types=1);
  *   php -S 127.0.0.1:8081 demo/host/index.php
  *
  * Zeigt, was der Host beiträgt: Anmeldung (hier nur eine Auswahl ohne Passwort), CSRF-Schutz,
- * strenge Content-Security-Policy, Rechte je Seite und je Route. Nur für die Entwicklung.
+ * strenge Content-Security-Policy, Rechte je Seite und je Route, und wem ein
+ * Durchlauf gehört. Nur für die Entwicklung, nie erreichbar betreiben.
  *
  * Umgebung wie `demo/services.php`, dazu:
  *   WF_DEMO_ELEMENTS   Ordner der Bundles (Standard: frontend/dist/workflow-elements)
@@ -18,10 +19,15 @@ declare(strict_types=1);
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Psr\Http\Server\RequestHandlerInterface;
+use Slim\Exception\HttpNotFoundException;
 use Slim\Factory\AppFactory;
+use Slim\Routing\RouteContext;
 use WorkflowEngine\Api\Access;
+use WorkflowEngine\Contracts\TemplateType;
+use WorkflowEngine\Exception\NotFoundException;
 use WorkflowEngine\Http\AccessResolverInterface;
 use WorkflowEngine\Http\ApiFactory;
+use WorkflowEngine\Http\ErrorMapper;
 use WorkflowEngine\Rest\Actor;
 
 require_once dirname(__DIR__) . '/services.php';
@@ -50,6 +56,7 @@ final readonly class DemoSession implements AccessResolverInterface
     public function change(string $personId): void
     {
         session_regenerate_id(true);
+        unset($_SESSION['csrf']); // neue Person, neues Token
         $_SESSION['person'] = isset(DemoApprovers::PEOPLE[$personId]) ? $personId : 'team';
     }
 
@@ -96,6 +103,19 @@ function wf_host_arg(Request $request, string $name): string
 
 $session = new DemoSession();
 $services = wf_demo_services()['services'];
+
+/**
+ * Gehört der Durchlauf der angemeldeten Person? Das prüft die Engine nicht, nur der Host kennt die
+ * Personen. Bei einem Unter-Ablauf zählt, wem der oberste Ablauf gehört.
+ */
+$owns = static function (string $instanceId) use ($services, $session): bool {
+    $instance = $services->workflows->findInstance($instanceId);
+    while (($parentId = $instance?->parentId()) !== null) {
+        $instance = $services->workflows->findInstance($parentId);
+    }
+
+    return $instance?->subjectType === 'person' && $instance->subjectId === $session->personId();
+};
 $app = AppFactory::create();
 
 $page = static function (Response $response, string $title, string $body, int $status = 200) use ($session): Response {
@@ -136,6 +156,7 @@ $page = static function (Response $response, string $title, string $body, int $s
             </form>
           </header>
           <main>
+            <noscript><p>Diese Demo braucht JavaScript.</p></noscript>
             <h1>{$heading}</h1>
             {$body}
           </main>
@@ -147,6 +168,7 @@ $page = static function (Response $response, string $title, string $body, int $s
         ->withStatus($status)
         ->withHeader('Content-Type', 'text/html; charset=utf-8')
         ->withHeader('Cache-Control', 'no-store')
+        ->withHeader('X-Content-Type-Options', 'nosniff')
         ->withHeader('Content-Security-Policy', "default-src 'none'; script-src 'self' 'nonce-{$nonce}'; style-src 'self'; connect-src 'self'; img-src 'self' https:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
 };
 
@@ -170,14 +192,13 @@ $app->post('/person', static function (Request $request, Response $response) use
 
 $app->post('/durchlauf', static fn (Request $request, Response $response): Response => $redirect(
     $response,
-    '/durchlauf/' . rawurlencode($services->engine->start('spesen')->id),
+    // Die Person gehört als Bezug an den Durchlauf, siehe $owns.
+    '/durchlauf/' . rawurlencode($services->engine->start('spesen', [], 'person', $session->personId())->id),
 ));
 
-$app->get('/durchlauf/{id}', static fn (Request $request, Response $response): Response => $page(
-    $response,
-    'Durchlauf',
-    wf_host_element('wf-runner', ['instance-id' => wf_host_arg($request, 'id')]),
-));
+$app->get('/durchlauf/{id}', static fn (Request $request, Response $response): Response => $owns(wf_host_arg($request, 'id'))
+    ? $page($response, 'Durchlauf', wf_host_element('wf-runner', ['instance-id' => wf_host_arg($request, 'id')]))
+    : $page($response, 'Nicht gefunden', '<p>Diesen Durchlauf gibt es nicht.</p>', 404));
 
 $app->get('/freigaben', static fn (Request $request, Response $response): Response => $page(
     $response,
@@ -239,7 +260,7 @@ foreach ($files as $url => $file) {
         }
         $response->getBody()->write((string) file_get_contents($file));
 
-        return $response->withHeader('Content-Type', match (pathinfo($file, PATHINFO_EXTENSION)) {
+        return $response->withHeader('X-Content-Type-Options', 'nosniff')->withHeader('Content-Type', match (pathinfo($file, PATHINFO_EXTENSION)) {
             'css' => 'text/css; charset=utf-8',
             'ico' => 'image/x-icon',
             default => 'text/javascript; charset=utf-8',
@@ -247,7 +268,8 @@ foreach ($files as $url => $file) {
     });
 }
 
-// 4. API: ohne Admin-Recht nur, was Durchlauf und Freigaben brauchen
+// 4. API: ohne Admin-Recht nur, was Durchlauf und Freigaben brauchen. Der Guard kennt nur die Route;
+//    wem ein Durchlauf gehört und welche Vorlagen offen sind, prüft Punkt 5.
 $allowed = [
     'GET /instances/{id}/current-step',
     'POST /instances/{id}/events',
@@ -260,7 +282,21 @@ $allowed = [
 ];
 ApiFactory::mount($app, '/api', $services, $session, static fn (string $route, Access $access): bool => $access->admin || in_array($route, $allowed, true));
 
-// 5. CSRF-Schutz für Seiten und API: Feld im Formular oder Header der Elemente. 419 wie Laravel;
+// 5. Fremde Durchläufe und Vorlagen für Mails: 404, als gäbe es sie nicht. Das gilt auch für die
+//    Administration, denn ein offenes Formular zeigt heikle Werte.
+$app->add(static function (Request $request, RequestHandlerInterface $handler) use ($app, $owns, $services, $session): Response {
+    $route = RouteContext::fromRequest($request)->getRoute();
+    $id = $route?->getArgument('id') ?? '';
+    $visible = match ($route?->getPattern()) {
+        '/api/instances/{id}/current-step', '/api/instances/{id}/events', '/api/instances/{id}/back' => $owns($id),
+        '/api/templates/{id}' => $session->access()->admin || $services->templates->findTemplate($id)?->type === TemplateType::Page,
+        default => true,
+    };
+
+    return $visible ? $handler->handle($request) : ErrorMapper::respond(new NotFoundException('Nicht gefunden.'), $app->getResponseFactory()->createResponse());
+});
+
+// 6. CSRF-Schutz für Seiten und API: Feld im Formular oder Header der Elemente. 419 wie Laravel;
 //    die Elemente bitten dann, die Seite neu zu laden.
 $app->add(static function (Request $request, RequestHandlerInterface $handler) use ($app, $session): Response {
     if (!in_array($request->getMethod(), ['GET', 'HEAD'], true)) {
@@ -279,5 +315,8 @@ $app->add(static function (Request $request, RequestHandlerInterface $handler) u
 });
 $app->addBodyParsingMiddleware();
 $app->addRoutingMiddleware();
-$app->addErrorMiddleware(false, true, false);
+$app->addErrorMiddleware(false, true, false)->setErrorHandler(
+    HttpNotFoundException::class,
+    static fn (): Response => $page($app->getResponseFactory()->createResponse(), 'Nicht gefunden', '<p>Diese Seite gibt es nicht.</p>', 404),
+);
 $app->run();
