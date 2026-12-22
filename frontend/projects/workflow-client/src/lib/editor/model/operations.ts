@@ -206,7 +206,10 @@ export function setKind(model: EditorModel, name: string, kind: StepKind): Edito
   });
 }
 
-/** Dauer eines Timers setzen; ersetzt `until`, das in der Engine sonst vorginge. */
+/**
+ * Dauer eines Timers setzen. `until` fällt dabei weg: Die Engine nimmt `delaySeconds` zuerst,
+ * der Ausdruck bliebe als wirkungslose Angabe zurück, die der Editor nicht zeigt.
+ */
 export function setDelay(step: EditorStep, delaySeconds: number): EditorStep {
   const { until: _until, ...rest } = step;
   return { ...rest, delaySeconds };
