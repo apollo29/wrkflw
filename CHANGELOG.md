@@ -94,6 +94,9 @@ Hauptversion «host-neutral» (#47) auf dem Integrationsbranch `v4`. Umstieg:
 - **Wer hat gestartet (#46):** `WorkflowEngine::start()` und `prepareStart()` nehmen `startedBy`,
   `WorkflowInstance::startedBy()` nennt die Actor-ID. Die REST-API setzt sie selbst. `WorkflowApi` nimmt eine
   Funktion `report` für Fehler, die zu 500 werden.
+- **Laravel-Integration, Beispiel und Abnahme (#46):** `laravel/example` ist eine kleine App mit Formular in Blade,
+  Wartezeit über den Scheduler und Mail über die Queue. `tools/laravel-app.sh` setzt sie in eine frische
+  Laravel-13-App; die CI spielt den Ablauf ohne JavaScript und im Browser durch.
 - **Person entfernen (#46, ADR 21):** `ActorEraser::forget()`, in Laravel `php artisan wrkflw:forget user:7`, entfernt
   eine gelöschte Person aus Durchläufen, Verlauf, Freigaben und Protokoll: Die startende Person entfällt, sonst
   stehen ein Pseudonym und «Gelöschte Person». Kommentare nur auf Wunsch. Eigene Ablagen erfüllen dafür

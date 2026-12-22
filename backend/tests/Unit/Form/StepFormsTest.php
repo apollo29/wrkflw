@@ -389,6 +389,12 @@ final class StepFormsTest extends TestCase
         }
         self::assertInstanceOf(ApiError::class, $this->forms()->upload($id, null, 'formular', 'beleg', 'a.pdf'));
         self::assertInstanceOf(ApiError::class, $this->forms()->upload('fehlt', $max, 'formular', 'beleg', 'a.pdf'));
+        // Nach dem Ende nennt der Durchlauf noch den letzten Schritt.
+        $this->submit($id, ['wf_event' => 'verwerfen']);
+        $last = $this->api->h->reload($id)->currentStep;
+        $result = $this->forms()->upload($id, $max, $last, 'beleg', 'a.pdf');
+        self::assertInstanceOf(FormUploadResult::class, $result);
+        self::assertSame('Der Ablauf ist inzwischen weiter. Hier ist der aktuelle Stand; die Angaben wurden nicht übernommen.', $result->rejection);
         self::assertSame([], $this->uploaded);
     }
 

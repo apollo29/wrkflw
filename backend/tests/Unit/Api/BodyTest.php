@@ -124,6 +124,73 @@ final class BodyTest extends TestCase
     }
 
     /**
+     * Jedes Feld aus `docs/openapi.yaml`, damit keines ungeprüft bleibt. `*` steht für einen freien Namen,
+     * `0` für einen Listeneintrag.
+     *
+     * @return iterable<string, array{string, list<string>}>
+     */
+    public static function fields(): iterable
+    {
+        $condition = ['create', 'revision'];
+        $connection = ['id', 'name', 'baseUrl', 'authType', 'authHeader', 'secret'];
+        $model = [
+            'name', 'label', 'connection', 'idField', 'listPath', 'subset', 'subset.*',
+            'operations', 'operations.*', 'operations.*.method', 'operations.*.path',
+            'fields', 'fields.0', 'fields.0.name', 'fields.0.label', 'fields.0.type', 'fields.0.path', 'fields.0.writable',
+        ];
+        $endpoint = [
+            'name', 'label', 'connection', 'method', 'path', 'requestSchema',
+            'responseFields', 'responseFields.0', 'responseFields.0.name', 'responseFields.0.path',
+        ];
+        $trigger = [
+            'id', 'name', 'model', 'definitionId', 'intervalMinutes', 'lockDays', 'active', 'inputs', 'inputs.*',
+            'conditions', 'conditions.0', 'conditions.0.field', 'conditions.0.operator', 'conditions.0.value',
+        ];
+        $publication = [
+            'name', 'definitionId', 'title', 'description', 'active', 'validUntil',
+            'fixedInputs', 'fixedInputs.*', 'urlInputs', 'urlInputs.0',
+        ];
+        foreach ([
+            'POST /workflows/{def}/instances' => ['context', 'subjectType', 'subjectId'],
+            'POST /instances/{id}/events' => ['event', 'payload'],
+            'POST /workflows/validate' => ['definition', 'name'],
+            'POST /workflows/{def}' => ['definition', 'name', 'status', ...$condition],
+            'POST /templates/{id}' => ['name', 'type', 'subject', 'body', ...$condition],
+            'POST /approvals/{id}/approve' => ['comment'],
+            'POST /approvals/{id}/reject' => ['comment'],
+            'POST /data-sources/connections' => $connection,
+            'PUT /data-sources/connections/{id}' => $connection,
+            'PUT /data-sources/connections/{id}/secret' => ['secret'],
+            'POST /data-sources/models' => $model,
+            'PUT /data-sources/models/{name}' => $model,
+            'POST /data-sources/models/sample' => ['id', 'model', ...array_map(static fn (string $f): string => "model.{$f}", $model)],
+            'POST /data-sources/endpoints' => $endpoint,
+            'PUT /data-sources/endpoints/{name}' => $endpoint,
+            'POST /data-sources/triggers' => $trigger,
+            'PUT /data-sources/triggers/{id}' => $trigger,
+            'POST /publications' => $publication,
+            'PUT /publications/{name}' => $publication,
+        ] as $route => $fields) {
+            yield $route => [$route, $fields];
+        }
+    }
+
+    /**
+     * @param list<string> $fields
+     */
+    #[DataProvider('fields')]
+    public function testEveryFieldIsChecked(string $route, array $fields): void
+    {
+        foreach ($fields as $field) {
+            $body = new \stdClass(); // passt zu keinem Typ
+            foreach (array_reverse(explode('.', $field)) as $part) {
+                $body = $part === '0' ? [$body] : [$part => $body];
+            }
+            self::assertSame([$field], array_keys(BodyFields::of($route)?->errors($body) ?? []), $field);
+        }
+    }
+
+    /**
      * @param array<string, mixed> $body
      */
     #[DataProvider('wrongTypes')]

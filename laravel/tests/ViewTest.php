@@ -10,6 +10,7 @@ use Illuminate\Foundation\Vite;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Route;
 use Illuminate\View\ViewException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use WorkflowEngine\Laravel\Tests\Support\DiskUploads;
@@ -109,6 +110,18 @@ final class ViewTest extends TestCase
             $this->settings($own)['locale'] ?? null,
             $this->settings($own)['messages'] ?? null,
         ]);
+    }
+
+    /** Ohne Token scheiterte jede schreibende Anfrage; ohne den Unterordner fände niemand die API. */
+    public function testTokenAndSubfolderOfTheRequest(): void
+    {
+        $this->set('forms.uploads', DiskUploads::class);
+        Route::middleware('web')->get('/seite', static fn (): string => Blade::render('<x-wrkflw::scripts /><x-wrkflw::runner instance-id="1" />'));
+        $html = (string) $this->withServerVariables(['SCRIPT_NAME' => '/app/index.php', 'SCRIPT_FILENAME' => '/srv/app/index.php'])
+            ->withSession(['_token' => 'token-1'])->get('http://localhost/app/seite')->assertOk()->getContent();
+
+        self::assertSame(['csrf' => 'token-1', 'uploadUrl' => '/app/wrkflw/formular/{id}/datei'], $this->settings($html));
+        self::assertStringContainsString('api-base="/app/wrkflw/api"', $html);
     }
 
     /** Nach einem Update des Pakets müssen die Dateien neu veröffentlicht werden. */

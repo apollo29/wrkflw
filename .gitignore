@@ -23,6 +23,7 @@ node_modules/
 /frontend/test-results/
 /frontend/playwright-report/
 /frontend/playwright-report-echt/
+/frontend/playwright-report-laravel/
 
 # Umgebung & lokale Konfiguration
 .env

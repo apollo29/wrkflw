@@ -36,7 +36,10 @@ function page(): PageConfig {
   return content ? (JSON.parse(content) as PageConfig) : {};
 }
 
-/** Setzt Werte kodiert ein; so bleibt jeder ein einzelner Teil der Adresse. */
+/**
+ * Setzt Werte kodiert ein; so bleibt jeder ein einzelner Teil der Adresse. Ausnahme sind `.` und `..`,
+ * die ein Browser auch kodiert als Ordner liest: Die Adresse wird kürzer, die Herkunft bleibt.
+ */
 function fill(url: string, values: Readonly<Record<string, unknown>>): string {
   return url.replace(/\{(\w+)\}/g, (all, name: string) =>
     name in values ? encodeURIComponent(String(values[name] ?? '')) : all,

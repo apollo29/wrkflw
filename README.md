@@ -76,6 +76,10 @@ npx ng build workflow-client && npm run api:check   # öffentliche API unveränd
 npx ng build demo
 npx playwright test           # E2E gegen die Demo (Ersatz-Backend)
 npx playwright test -c playwright.echt.config.ts   # E2E gegen Engine + MariaDB
+
+# Abnahme in einer frischen Laravel-App (laravel/example), ohne JavaScript und im Browser
+tools/laravel-app.sh /tmp/spesen && tools/laravel-abnahme.sh /tmp/spesen
+cd frontend && WF_LARAVEL_APP=/tmp/spesen npx playwright test -c playwright.laravel.config.ts
 ```
 
 Voraussetzungen: PHP 8.4 (mit `pdo_mysql`, `sodium`), Composer 2, Node 22.

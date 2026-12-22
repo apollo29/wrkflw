@@ -18,6 +18,8 @@ php artisan migrate
 - Die Tabellen liegen auf der Standardverbindung der App. Eine andere nennt `WF_DB_CONNECTION`.
 - `migrate:rollback` lässt die Tabellen mit den Durchläufen stehen.
 
+Eine ganze App mit Formular, Wartezeit und Mail steht in [`laravel/example`](../laravel/example/README.md).
+
 Danach liefert der Container die Engine:
 
 ```php
@@ -84,18 +86,21 @@ Formular weder sehen noch absenden, die übrigen Schritte schon:
 
 <!-- Beispiel: internes Formular. laravel/tests/DocsTest.php führt es aus. -->
 ```php
-$rule = function (User $user, WorkflowInstance $instance): bool {
-    if ($instance->currentStep === 'verbuchen') {
-        return (bool) $user->is_accountant;
-    }
+$id = fn (User $user): string => app(ActorResolverInterface::class)->actor($user)->id;
 
-    return $instance->startedBy() === app(ActorResolverInterface::class)->actor($user)->id;
-};
-Gate::define('wrkflw.view', $rule);
-Gate::define('wrkflw.continue', $rule);
+Gate::define('wrkflw.view', fn (User $user, WorkflowInstance $instance): bool => $instance->currentStep === 'verbuchen'
+    ? (bool) $user->is_accountant
+    : $instance->startedBy() === $id($user) || in_array($id($user), $instance->submitters(), true));
+
+Gate::define('wrkflw.continue', fn (User $user, WorkflowInstance $instance): bool => $instance->currentStep === 'verbuchen'
+    ? (bool) $user->is_accountant
+    : $instance->startedBy() === $id($user));
 ```
 
 - **Beide Regeln setzen.** `wrkflw.view` verbirgt das Formular, `wrkflw.continue` lässt die Buchhaltung absenden.
+- **`submitters()` nicht vergessen:** Nach dem Absenden zeigt die Seite den nächsten Stand. Wer nur `verbuchen` sehen
+  dürfte, bekäme dort «Nicht gefunden», obwohl alles gespeichert ist. Folgt nochmals ein Formular von Alex, sieht die
+  Buchhaltung es, kann es aber nicht absenden.
 - Danach sieht Alex den Durchlauf wieder, samt den Angaben der Buchhaltung. Was Alex nie sehen darf, im Feld als
   `sensitive` kennzeichnen.
 - Der Durchlauf ist immer der oberste. Steht das interne Formular in einem Unter-Ablauf, steht in `currentStep` der
@@ -319,8 +324,8 @@ Mit Trusted Types zusätzlich `trusted-types lit-html dompurify`, in Vorlagen un
 
 `<x-wrkflw::scripts>` gehört in den `<head>` jeder Seite, dann stimmt das CSRF-Token nach jeder Navigation. Neue Elemente
 lädt das Skript selbst nach, auch aus einem Turbo-Frame. Nach einem Update des Pakets lädt die nächste Navigation die ganze
-Seite neu (`data-turbo-track`, `data-navigate-track`). Geprüft ist das mit Turbo; mit `wire:navigate` von Livewire ist es
-noch nicht getestet.
+Seite neu (`data-turbo-track`, `data-navigate-track`). Automatisch getestet ist das mit Turbo; `wire:navigate` ist mit
+Livewire 4.4 von Hand ausprobiert, samt Zurück und Upload.
 
 ## Hintergrundlauf und Queue
 

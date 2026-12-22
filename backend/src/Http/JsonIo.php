@@ -9,7 +9,6 @@ use Psr\Http\Message\ServerRequestInterface;
 use WorkflowEngine\Api\ApiError;
 use WorkflowEngine\Api\ApiRequest;
 use WorkflowEngine\Api\ApiResult;
-use WorkflowEngine\Api\BodyError;
 
 /**
  * Liest den Body einer PSR-7-Anfrage und schreibt Ergebnisse der Anwendungsschicht in eine Antwort.
@@ -34,9 +33,6 @@ final class JsonIo
         // Felder eines Formulars liest PHP selbst; sie zählen nie als Body der API.
         if (is_array($parsed) && $parsed !== [] && !str_contains(strtolower($type), 'form')) {
             return $parsed;
-        }
-        if (is_object($parsed) && $raw === '') {
-            return BodyError::Unreadable;
         }
 
         return ApiRequest::decodeBody($raw, $type, $parsed !== null && $parsed !== [] || $request->getUploadedFiles() !== []);

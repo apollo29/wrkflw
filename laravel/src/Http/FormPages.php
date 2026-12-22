@@ -90,7 +90,7 @@ final readonly class FormPages
             throw new HttpException($result->status, $result->message);
         }
         if ($result->accepted) {
-            return $this->responses->redirectTo($this->url($request, $result->instanceId ?? $id), 303);
+            return new RedirectResponse($this->url($request, $result->instanceId ?? $id), 303);
         }
         $view = $this->settings->text('forms.view')
             ?? throw new HttpException(404); // Diese Seite hat die App nicht eingerichtet.
@@ -103,12 +103,17 @@ final readonly class FormPages
         return $this->access->of($user);
     }
 
-    /** Dieselbe Route samt Angaben einer eigenen Gruppe, etwa dem Mandanten. */
+    /**
+     * Dieselbe Route samt Angaben einer eigenen Gruppe, etwa dem Mandanten. Ohne Host: Hinter einem Proxy,
+     * den Laravel nicht kennt, stimmte dessen Schema oft nicht.
+     */
     private function url(Request $request, string $id): string
     {
         $route = self::route($request);
 
-        return $this->urls->toRoute($route, [...$route->originalParameters(), self::ID => $id], true);
+        $url = $this->urls->toRoute($route, [...$route->originalParameters(), self::ID => $id], true);
+
+        return (string) parse_url($url, PHP_URL_PATH);
     }
 
     private static function user(Request $request): Authenticatable
