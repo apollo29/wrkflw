@@ -92,6 +92,31 @@ final class MailTest extends TestCase
         self::assertSame(1, DB::table('jobs')->count());
     }
 
+    /**
+     * Engine und Queue auf eigener Verbindung: Eine fremde Transaktion hält die Mail weder auf noch
+     * nimmt sie sie bei ihrem Rollback mit, auch nicht mit `after_commit` in der Queue der App.
+     */
+    public function testARollbackOnAForeignConnectionKeepsTheMail(): void
+    {
+        $this->laravel()->make(Repository::class)->set('queue.connections.database.after_commit', true);
+        DB::connection('andere')->beginTransaction();
+        $id = $this->engine()->start('mail', ['mail' => 'alex@example.org'])->id;
+        DB::connection('andere')->rollBack();
+
+        self::assertSame(InstanceStatus::Completed, $this->saved($id)?->status);
+        self::assertSame(1, DB::table('jobs')->count());
+    }
+
+    public function testAnUnreachableQueueLeavesNoDetailsInTheInstance(): void
+    {
+        $this->laravel()->make(Repository::class)->set('queue.connections.database.table', 'fehlt');
+        $id = $this->engine()->start('mail', ['mail' => 'alex@example.org'])->id;
+
+        $saved = $this->saved($id);
+        self::assertSame(InstanceStatus::WaitingTimer, $saved?->status);
+        self::assertSame('Die E-Mail liess sich nicht in die Queue einreihen (QueryException).', $saved->lastError);
+    }
+
     /** Endgültig gescheitert: Laravel-Ereignis für die Host-App, ohne Betreff und Inhalt. */
     public function testAFinallyFailedMailRaisesAnEvent(): void
     {

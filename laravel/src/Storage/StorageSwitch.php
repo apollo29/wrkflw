@@ -21,7 +21,7 @@ final class StorageSwitch
     private ?WorkflowStorage $current = null;
 
     /**
-     * @param list<string> $services Dienste des Pakets, die an der Ablage hängen
+     * @param list<string> $services Dienste, die an der Ablage hängen
      *
      * @internal
      */
@@ -61,8 +61,12 @@ final class StorageSwitch
 
     private function forget(): void
     {
+        $bindings = $this->app->getBindings();
         foreach ($this->services as $service) {
-            $this->app->forgetInstance($service);
+            // Ein fertiges Objekt ohne Bindung (`instance()`) käme nicht wieder.
+            if (isset($bindings[$service])) {
+                $this->app->forgetInstance($service);
+            }
         }
     }
 }

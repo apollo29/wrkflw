@@ -68,6 +68,10 @@ final class ApiEntryTest extends TestCase
         yield 'Ausgabe über geöffnete Puffer' => ['ob_start(); echo "Hallo"; ob_start(); echo "Welt"; return 1;', 'configuration', 500];
         yield 'mehr als ein Puffer voll' => ['echo str_repeat("x", 100000); return 1;', 'configuration', 500];
         yield 'Host schliesst alle Puffer' => ['while (ob_get_level() > 0) { ob_end_clean(); } return $services;', null, 200];
+        yield 'eigene Variablen, gültig' => ['$error = []; $level = "debug"; $output = $access = $key = $bootstrap = $fail = 1; echo "Hallo"; return $services;', null, 200];
+        yield 'eigene Variablen, ungültig' => ['$error = []; $level = "debug"; $output = $access = $key = $bootstrap = $fail = 1; echo "Hallo"; return 1;', 'configuration', 500];
+        yield 'eigene Variablen, Ausnahme' => ['$error = $level = $fail = 1; throw new \RuntimeException("geheimer Pfad");', 'configuration', 500];
+        yield 'globale Variable in einer Funktion' => ['$dienste = $services; function dienste(): mixed { global $dienste; return $dienste; } return dienste();', null, 200];
         yield 'Ausnahme' => ['throw new \RuntimeException("geheimer Pfad");', 'configuration', 500];
         yield 'Ausgabe, dann Ausnahme' => ['echo "Hallo"; throw new \RuntimeException("geheimer Pfad");', 'configuration', 500];
         yield 'Klasse fehlt' => ['return new \App\Fehlt();', 'configuration', 500];

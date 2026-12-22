@@ -24,10 +24,14 @@ use WorkflowEngine\Exception\WorkflowException;
 use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Laravel\Engine\TransactionAwareEngine;
 use WorkflowEngine\Laravel\Exception\ConfigurationException;
+use WorkflowEngine\Laravel\Storage\WorkflowStorage;
 use WorkflowEngine\Laravel\Tests\Support\BossApprovers;
+use WorkflowEngine\Laravel\Tests\Support\BrokenTrigger;
 use WorkflowEngine\Laravel\Tests\Support\RecordingAction;
 use WorkflowEngine\Rest\Actor;
 use WorkflowEngine\Rest\RestOptions;
+use WorkflowEngine\Security\BlockedUrlException;
+use WorkflowEngine\Security\UrlGuard;
 
 final class WiringTest extends TestCase
 {
@@ -75,6 +79,34 @@ final class WiringTest extends TestCase
 
         self::assertSame($seen[0], $seen[1]);
         self::assertNotSame($seen[0], $seen[2]);
+    }
+
+    /** Octane klont die gestartete App je Anfrage samt eigener Konfiguration; der Start hinterlässt nichts. */
+    public function testTheFirstRequestReadsItsOwnConfiguration(): void
+    {
+        $this->refreshApplication();
+        $config = clone $this->laravel()->make(Repository::class);
+        $config->set('wrkflw.storage.prefix', 'ta_');
+        $this->laravel()->instance('config', $config);
+
+        self::assertSame('ta_', $this->service(WorkflowStorage::class)->names->prefix);
+    }
+
+    public function testTheLogChannelIsConfigurable(): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'wf_log_');
+        self::assertIsString($file);
+        try {
+            $config = $this->laravel()->make(Repository::class);
+            $config->set('logging.channels.ablauf', ['driver' => 'single', 'path' => $file]);
+            $config->set('wrkflw.log.channel', 'ablauf');
+            $config->set('wrkflw.triggers', [BrokenTrigger::class]);
+            $this->service(WorkflowRunner::class)->tick();
+
+            self::assertNotSame('', file_get_contents($file));
+        } finally {
+            unlink($file);
+        }
     }
 
     /**
@@ -147,6 +179,14 @@ final class WiringTest extends TestCase
         self::assertFalse($options->allowWrites);
         self::assertSame(['*.example.org'], $options->allowedHosts);
         self::assertSame(100, $options->maxResults);
+
+        // Durchgesetzt wird die Liste nur hier.
+        try {
+            $this->service(UrlGuard::class)->check('https://fremd.example.com/');
+            self::fail('Der fremde Host blieb unbemerkt.');
+        } catch (BlockedUrlException $e) {
+            self::assertStringContainsString('nicht freigegeben', $e->getMessage());
+        }
     }
 
     /**

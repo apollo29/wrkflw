@@ -43,7 +43,9 @@ darum `TransactionAwareEngine`:
 | `start()` | legt den Durchlauf an (`prepareStart()`), lässt ihn nach dem äussersten Commit laufen |
 | Ereignis, Zurück, Entscheid, Abbruch, `advance()`, `continueStart()` | `OpenTransactionException`; sie nennt `DB::afterCommit()` |
 
-- Als offen zählt nur eine Transaktion auf der Verbindung der Engine. Gefragt wird der
+- Als offen zählt eine Transaktion auf der Verbindung der Engine oder dort, wo die Queue der Mails ihre
+  Jobs ablegt. Sonst nähme der Rollback einer Transaktion der App eingereihte Mails mit, während der
+  Durchlauf weiterliefe. `start()` wartet, bis keine davon mehr offen ist. Gefragt wird der
   Transaktions-Verwalter von Laravel, nicht `transactionLevel()`: So zählt die Transaktion nicht, die
   `RefreshDatabase` um jeden Test legt.
 - Ein Fehler beim Weiterlaufen nach dem Commit geht an den Exception-Handler, nicht an den Aufrufer.
@@ -56,6 +58,9 @@ darum `TransactionAwareEngine`:
 - Mails gehen als verschlüsselter Job in die Queue (`WorkflowMail`), ohne den Kontext des Durchlaufs.
   Für die Engine ist die Mail damit erledigt. Es wiederholt immer nur eine Stelle: die Queue die
   Zustellung, die Engine alle übrigen Aktionen.
+- Eingereiht wird sofort, nicht mit `ShouldQueueAfterCommit`: Das wartet auf jede offene Transaktion, auch
+  auf unbeteiligten Verbindungen, und verwirft die Mail still bei deren Rollback.
+- Nimmt die Queue die Mail nicht an, wiederholt die Engine. Am Durchlauf steht nur die Art des Fehlers.
 - Adressen prüft der Adapter vor dem Einreihen. Eine ungültige lässt den Durchlauf sofort fehlschlagen.
 - Eine endgültig gescheiterte Mail meldet das Laravel-Ereignis `WorkflowMailFailed`, ohne Betreff und
   Inhalt.

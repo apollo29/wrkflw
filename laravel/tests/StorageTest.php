@@ -7,9 +7,11 @@ namespace WorkflowEngine\Laravel\Tests;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use WorkflowEngine\Contracts\ApprovalListenerInterface;
 use WorkflowEngine\Laravel\Storage\StorageLocatorInterface;
 use WorkflowEngine\Laravel\Storage\StorageSwitch;
 use WorkflowEngine\Laravel\Tests\Support\RecordingAction;
+use WorkflowEngine\Laravel\Tests\Support\StorageListener;
 use WorkflowEngine\Laravel\Tests\Support\TenantLocator;
 use WorkflowEngine\Persistence\Schema\Migrations;
 use WorkflowEngine\Persistence\SchemaMigrator;
@@ -101,6 +103,23 @@ final class StorageTest extends TestCase
 
         self::assertSame(['a', 'a2'], DB::table('wf_definition')->orderBy('id')->pluck('id')->all());
         self::assertSame(['b', 'b2'], DB::table('b_definition')->orderBy('id')->pluck('id')->all());
+    }
+
+    /** Eine Bindung der Host-App, die an der Ablage hängt, wechselt mit. */
+    public function testTheApprovalListenerFollowsTheSwitch(): void
+    {
+        $this->laravel()->scoped(ApprovalListenerInterface::class, StorageListener::class);
+        StorageListener::$prefixes = [];
+        $switch = $this->service(StorageSwitch::class);
+        foreach (['a_', 'b_'] as $prefix) {
+            $switch->using(null, $prefix, function () use ($prefix): void {
+                $this->artisanOk("wrkflw:migrate --prefix={$prefix}");
+                $this->define('antrag', ['ok' => ['type' => 'approval', 'role' => 'leitung', 'transitions' => [['to' => 'ende']]], 'ende' => []]);
+                $this->engine()->start('antrag');
+            });
+        }
+
+        self::assertSame(['a_', 'b_'], StorageListener::$prefixes);
     }
 
     public function testALocatorOfTheAppChoosesPerRequest(): void

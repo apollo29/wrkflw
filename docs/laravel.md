@@ -52,6 +52,8 @@ Prozesse arbeitet der Scheduler die Queue ab, dann genügt der eine Cron:
 
 - Mails kommen so bis zu einer Minute später an. Das betrifft auch Bestätigungscodes. Wer sie sofort
   braucht, setzt `WF_QUEUE_CONNECTION=sync`; die Person wartet dann auf den Mailserver.
+- Wird `wrkflw:run` beendet (etwa beim Deployment), während eine Aktion läuft, wiederholt der nächste Lauf
+  diese Aktion nach Ablauf der Lease.
 - `wrkflw:run` endet mit Code 1, wenn ein Durchlauf oder Trigger scheiterte. Einzelheiten stehen im Log
   und im Verlauf.
 
@@ -90,7 +92,13 @@ Hat der Formularschritt eine Aktion und stirbt der Prozess, während sie läuft,
 nochmals aus. Davor schützt die `eventId` nicht; solche Aktionen wiederholbar machen
 ([Migrationsleitfaden](migration-v4.md), Kapitel 4).
 
-Als offen zählt nur eine Transaktion auf der Verbindung der Engine. `RefreshDatabase` in Tests stört nicht.
+Als offen zählt eine Transaktion auf der Verbindung der Engine und auf der Verbindung, in der die Queue ihre
+Jobs ablegt (Treiber `database`, auch hinter `failover`): Deren Rollback nähme eingereihte Mails still mit.
+Andere Verbindungen und `RefreshDatabase` in Tests stören nicht.
+
+**Engine auf eigener Verbindung** (`WF_DB_CONNECTION`): Der Durchlauf gehört dann nicht zur Transaktion der
+App. Rollt sie zurück, gibt es ihn trotzdem, und der Hintergrundlauf führt ihn nach Ablauf der Lease aus
+(Standard: 5 Minuten). Soll ein Start mit den eigenen Daten verschwinden, braucht beides dieselbe Verbindung.
 
 ## Mails
 
@@ -140,6 +148,7 @@ Verbindung und Präfix je Mandant liefert eine eigene Klasse:
   `php artisan wrkflw:migrate --connection=… --prefix=…`.
 - Den Hintergrundlauf je Mandant trägt die App selbst ein (`runner.schedule = false`), mit
   `wrkflw:run --connection=… --prefix=…`.
+- Ein eigener `ApprovalListenerInterface` wechselt mit, andere eigene Dienste nicht.
 - Im Code wechselt `StorageSwitch::using($connection, $prefix, fn () => …)`. Dienste darin neu aus dem
   Container holen.
 

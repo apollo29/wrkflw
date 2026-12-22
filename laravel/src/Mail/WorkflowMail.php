@@ -8,7 +8,7 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
-use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Symfony\Component\Mime\Address;
 
@@ -16,8 +16,12 @@ use Symfony\Component\Mime\Address;
  * Eine Mail aus einem Ablauf, als Job in der Queue. Der Inhalt kann einen Bestätigungscode
  * enthalten, darum ist der Job verschlüsselt. Er trägt nur die fertige Mail, nicht den Kontext
  * des Durchlaufs.
+ *
+ * Eingereiht wird sofort, nie erst nach einem Commit: Aktionen laufen ohnehin ausserhalb der
+ * Transaktionen, die zählen (`OpenTransactions`). Mit `ShouldQueueAfterCommit` nähme der Rollback
+ * einer unbeteiligten Transaktion die Mail still mit.
  */
-final class WorkflowMail extends Mailable implements ShouldQueueAfterCommit, ShouldBeEncrypted
+final class WorkflowMail extends Mailable implements ShouldQueue, ShouldBeEncrypted
 {
     use Queueable;
 
@@ -63,6 +67,7 @@ final class WorkflowMail extends Mailable implements ShouldQueueAfterCommit, Sho
         $this->tries = $tries;
         $this->backoff = $backoff;
         $this->announceFailure = $announceFailure;
+        $this->beforeCommit(); // auch wenn die Queue der App `after_commit` setzt
     }
 
     /** Ruft die Queue auf, wenn alle Versuche gescheitert sind. */

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Laravel\Tests;
 
+use Illuminate\Contracts\Config\Repository;
 use Illuminate\Foundation\Testing\DatabaseTransactionsManager as TestTransactionsManager;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
@@ -11,6 +12,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use WorkflowEngine\Engine\WorkflowEngine;
 use WorkflowEngine\Exception\NotFoundException;
 use WorkflowEngine\Instance\InstanceStatus;
+use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Laravel\Exception\OpenTransactionException;
 use WorkflowEngine\Laravel\Tests\Support\RecordingAction;
 use WorkflowEngine\Rest\Actor;
@@ -104,6 +106,81 @@ final class TransactionTest extends TestCase
         self::assertSame(2, RecordingAction::count());
     }
 
+    /** Die Tabelle `jobs` liegt bei der Host-App: Deren Rollback nähme eingereihte Mails mit. */
+    public function testATransactionOnTheConnectionOfTheQueueCountsToo(): void
+    {
+        $form = $this->engine()->start('formular')->id;
+        $this->laravel()->make(Repository::class)->set('queue.connections.database.connection', 'andere');
+        $this->laravel()->forgetScopedInstances();
+
+        DB::connection('andere')->beginTransaction();
+        $id = $this->engine()->start('kurz')->id;
+        self::assertSame(0, RecordingAction::count());
+        try {
+            $this->engine()->handleEvent($form, 'weiter');
+            self::fail('Die Transaktion der Queue blieb unbemerkt.');
+        } catch (OpenTransactionException) {
+        }
+        DB::connection('andere')->commit();
+        self::assertSame(1, RecordingAction::count());
+        self::assertSame(InstanceStatus::Completed, $this->saved($id)?->status);
+
+        // Beide offen, in beiden Reihenfolgen: Erst nach dem letzten Commit geht es weiter.
+        foreach ([[null, 'andere'], ['andere', null]] as $i => [$first, $second]) {
+            DB::connection($first)->beginTransaction();
+            DB::connection($second)->beginTransaction();
+            $this->engine()->start('kurz');
+            DB::connection($second)->commit();
+            self::assertSame($i + 1, RecordingAction::count());
+            DB::connection($first)->commit();
+            self::assertSame($i + 2, RecordingAction::count());
+        }
+    }
+
+    /** Der Durchlauf liegt nicht in der zurückgerollten Transaktion; der Hintergrundlauf übernimmt ihn. */
+    public function testARollbackOnTheConnectionOfTheQueueOnlyDelaysTheStart(): void
+    {
+        $this->laravel()->make(Repository::class)->set('queue.connections.database.connection', 'andere');
+        DB::connection('andere')->beginTransaction();
+        $id = $this->engine()->start('kurz')->id;
+        DB::connection('andere')->rollBack();
+        self::assertSame(InstanceStatus::Running, $this->saved($id)?->status);
+
+        $this->travel(6)->minutes();
+        $this->artisanOk('wrkflw:run');
+        self::assertSame(InstanceStatus::Completed, $this->saved($id)->status);
+        self::assertSame(1, RecordingAction::count());
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, bool}>
+     */
+    public static function queues(): iterable
+    {
+        yield 'database' => [['driver' => 'database', 'connection' => 'andere', 'table' => 'jobs', 'queue' => 'default'], true];
+        yield 'failover' => [['driver' => 'failover', 'connections' => ['sync', 'eigene2']], true];
+        yield 'failover auf sich selbst' => [['driver' => 'failover', 'connections' => ['eigene']], false];
+        yield 'redis' => [['driver' => 'redis', 'connection' => 'andere'], false];
+        yield 'sync' => [['driver' => 'sync'], false];
+    }
+
+    /**
+     * @param array<string, mixed> $queue
+     */
+    #[DataProvider('queues')]
+    public function testOnlyAQueueInADatabaseCounts(array $queue, bool $counts): void
+    {
+        $config = $this->laravel()->make(Repository::class);
+        $config->set('queue.connections.eigene2', ['driver' => 'database', 'connection' => 'andere', 'table' => 'jobs', 'queue' => 'default']);
+        $config->set('queue.connections.eigene', $queue);
+        $config->set('wrkflw.mail.queue_connection', 'eigene');
+
+        DB::connection('andere')->beginTransaction();
+        $this->engine()->start('kurz');
+        self::assertSame($counts ? 0 : 1, RecordingAction::count());
+        DB::connection('andere')->rollBack();
+    }
+
     public function testAFailureAfterTheCommitIsReportedAndDoesNotReachTheCaller(): void
     {
         Exceptions::fake();
@@ -130,6 +207,7 @@ final class TransactionTest extends TestCase
         yield 'cancel' => [static fn (WorkflowEngine $e, string $id) => $e->cancel($id)];
         yield 'approve' => [static fn (WorkflowEngine $e) => $e->approve(1, $actor)];
         yield 'reject' => [static fn (WorkflowEngine $e) => $e->reject(1, $actor)];
+        yield 'advance' => [static fn (WorkflowEngine $e, string $id) => $e->advance(new WorkflowInstance($id, 'formular', 1, 'eingabe', InstanceStatus::WaitingEvent))];
         yield 'continueStart' => [static fn (WorkflowEngine $e, string $id) => $e->continueStart($id)];
     }
 

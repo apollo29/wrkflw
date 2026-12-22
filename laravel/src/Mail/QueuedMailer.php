@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Laravel\Mail;
 
-use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Mail\Factory;
-use Illuminate\Contracts\Mail\MailQueue;
+use Illuminate\Contracts\Mail\MailQueue as QueueingMailer;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Exception\ExceptionInterface;
 use WorkflowEngine\Contracts\EmailMessage;
@@ -23,13 +22,12 @@ final readonly class QueuedMailer implements MailerInterface
     public function __construct(
         private Factory $mail,
         private Settings $settings,
-        private Repository $config,
+        private MailQueue $queue,
     ) {
     }
 
     public function send(EmailMessage $message): void
     {
-        $connection = $this->settings->text('mail.queue_connection');
         $recipients = self::addresses(preg_split('/[,;]/', $message->to) ?: []);
         if ($recipients === []) {
             throw new InvalidAddressException('Die E-Mail hat keinen Empfänger.');
@@ -44,23 +42,19 @@ final readonly class QueuedMailer implements MailerInterface
             blindCopies: self::addresses($message->bcc),
             tries: max(1, $this->settings->int('mail.tries', 5)),
             backoff: $this->settings->ints('mail.backoff', [60, 300, 900, 3600]),
-            announceFailure: !$this->isSync($connection),
+            announceFailure: !$this->queue->isSync(),
         );
-        $mail->onConnection($connection)->onQueue($this->settings->text('mail.queue'));
+        $mail->onConnection($this->settings->text('mail.queue_connection'))->onQueue($this->settings->text('mail.queue'));
 
         $mailer = $this->mail->mailer($this->settings->text('mail.mailer'));
-        if (!$mailer instanceof MailQueue) {
+        if (!$mailer instanceof QueueingMailer) {
             throw new \LogicException('Der Mailer von Laravel kann keine Mails einreihen.');
         }
-        $mailer->queue($mail);
-    }
-
-    /** Ohne Queue (`sync`) geht die Mail sofort hinaus, und ein Fehler kommt zur Engine zurück. */
-    private function isSync(?string $connection): bool
-    {
-        $connection ??= $this->config->get('queue.default');
-
-        return is_string($connection) && $this->config->get("queue.connections.{$connection}.driver") === 'sync';
+        try {
+            $mailer->queue($mail);
+        } catch (\Throwable $e) {
+            throw $this->queue->isSync() ? $e : MailNotQueuedException::because($e);
+        }
     }
 
     /**

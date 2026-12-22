@@ -61,6 +61,7 @@ use WorkflowEngine\Laravel\Console\RunCommand;
 use WorkflowEngine\Laravel\Engine\OpenTransactions;
 use WorkflowEngine\Laravel\Engine\TransactionAwareEngine;
 use WorkflowEngine\Laravel\Exception\ConfigurationException;
+use WorkflowEngine\Laravel\Mail\MailQueue;
 use WorkflowEngine\Laravel\Mail\QueuedMailer;
 use WorkflowEngine\Laravel\Security\LaravelSecretStore;
 use WorkflowEngine\Laravel\Storage\ConfigStorageLocator;
@@ -113,7 +114,8 @@ final class WrkflwServiceProvider extends ServiceProvider
         $this->app->scoped(StorageSwitch::class, static fn (Application $app): StorageSwitch => new StorageSwitch(
             $app,
             $app->make(DatabaseManager::class),
-            array_keys($services),
+            // Den Listener bindet die Host-App; er liest oft aus der Ablage.
+            [...array_keys($services), ApprovalListenerInterface::class],
         ));
 
         // Erst füllen, wenn das Verzeichnis im Container liegt: So darf eine Aktion der Host-App
@@ -123,7 +125,8 @@ final class WrkflwServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        $settings = $this->app->make(Settings::class);
+        // Nicht aus dem Container: Octane klont die gestartete App samt allem, was darin schon liegt.
+        $settings = new Settings($this->app->make(Repository::class));
         if ($settings->bool('storage.migrations', true)) {
             $this->loadMigrationsFrom(self::path('database/migrations'));
         }
@@ -274,10 +277,11 @@ final class WrkflwServiceProvider extends ServiceProvider
 
                 return new LaravelSecretStore($app->make(Encrypter::class), is_string($cipher) ? $cipher : 'AES-256-CBC');
             },
+            MailQueue::class => static fn (Application $app): MailQueue => new MailQueue($app->make(Settings::class), $app->make(Repository::class)),
             MailerInterface::class => static fn (Application $app): MailerInterface => new QueuedMailer(
                 $app->make(MailFactory::class),
                 $app->make(Settings::class),
-                $app->make(Repository::class),
+                $app->make(MailQueue::class),
             ),
             ApproverResolverInterface::class => static function (Application $app): ApproverResolverInterface {
                 $class = $app->make(Settings::class)->text('approvers') ?? NoApprovers::class;
@@ -352,7 +356,7 @@ final class WrkflwServiceProvider extends ServiceProvider
                 $app->bound(ApprovalListenerInterface::class) ? $app->make(ApprovalListenerInterface::class) : null,
             ),
             WorkflowEngine::class => static fn (Application $app): WorkflowEngine => new TransactionAwareEngine(
-                new OpenTransactions($app->make(WorkflowStorage::class)->connection, self::transactions($app)),
+                self::openTransactions($app),
                 $app->make(ExceptionHandler::class),
                 $app->make(WorkflowRepositoryInterface::class),
                 $app->make(ActionRegistry::class),
@@ -385,6 +389,17 @@ final class WrkflwServiceProvider extends ServiceProvider
                 return $runner;
             },
         ];
+    }
+
+    private static function openTransactions(Application $app): OpenTransactions
+    {
+        $engine = $app->make(WorkflowStorage::class)->connection->getName();
+        $queue = $app->make(MailQueue::class);
+
+        return new OpenTransactions(
+            static fn (): array => [...($engine === null ? [] : [$engine]), ...$queue->databases()],
+            self::transactions($app),
+        );
     }
 
     private static function transactions(Application $app): DatabaseTransactionsManager

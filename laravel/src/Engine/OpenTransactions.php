@@ -4,20 +4,24 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Laravel\Engine;
 
-use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseTransactionRecord;
 use Illuminate\Database\DatabaseTransactionsManager;
 
 /**
- * Ob auf der Verbindung der Engine eine Transaktion der Host-App offen ist. Fragt den
- * Verwalter von Laravel statt `transactionLevel()`: So zählt die Transaktion nicht, die
+ * Ob eine Transaktion der Host-App offen ist, die zählt: auf der Verbindung der Engine oder dort,
+ * wo die Queue der Mails ihre Jobs ablegt. Deren Rollback nähme eingereihte Mails still mit.
+ *
+ * Fragt den Verwalter von Laravel statt `transactionLevel()`: So zählt die Transaktion nicht, die
  * `RefreshDatabase` um jeden Test der Host-App legt.
  *
  * @internal
  */
 final readonly class OpenTransactions
 {
-    public function __construct(private Connection $connection, private DatabaseTransactionsManager $manager)
+    /**
+     * @param \Closure(): list<string> $connections Namen der Verbindungen, die zählen
+     */
+    public function __construct(private \Closure $connections, private DatabaseTransactionsManager $manager)
     {
     }
 
@@ -27,23 +31,26 @@ final readonly class OpenTransactions
     }
 
     /**
-     * Führt `$work` nach dem Commit der äussersten Transaktion aus; nach einem Rollback nie.
-     * Ohne offene Transaktion sofort. Anders als `DB::afterCommit()` nur nach dieser
-     * Verbindung, auch wenn zuletzt auf einer anderen eine Transaktion begann.
+     * Führt `$work` aus, wenn keine Transaktion mehr offen ist, die zählt; nach dem Rollback einer
+     * davon nicht. Ohne offene Transaktion sofort. Anders als bei `DB::afterCommit()` stört es
+     * nicht, wenn zuletzt auf einer unbeteiligten Verbindung eine Transaktion begann.
      *
      * @param \Closure(): void $work
      */
     public function afterCommit(\Closure $work): void
     {
         $transaction = $this->innermost();
-        $transaction === null ? $work() : $transaction->addCallback($work);
+        $transaction === null ? $work() : $transaction->addCallback(fn () => $this->afterCommit($work));
     }
 
     private function innermost(): ?DatabaseTransactionRecord
     {
-        $name = $this->connection->getName();
+        $open = $this->manager->callbackApplicableTransactions();
+        if ($open->isEmpty()) {
+            return null;
+        }
+        $names = ($this->connections)();
 
-        return $this->manager->callbackApplicableTransactions()
-            ->last(static fn (DatabaseTransactionRecord $t): bool => $t->connection === $name);
+        return $open->last(static fn (DatabaseTransactionRecord $t): bool => in_array($t->connection, $names, true));
     }
 }
