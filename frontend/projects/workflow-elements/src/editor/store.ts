@@ -76,6 +76,8 @@ export interface EditorMessage {
 /** Auswahllisten; `complete: false`, solange eine fehlt. Dann entfällt, was sie voraussetzt. */
 export interface EditorCatalogs {
   readonly complete: boolean;
+  /** `/actions` ist da, auch wenn eine andere Liste fehlt; sonst gilt keine Aktion als abgeschaltet. */
+  readonly actionsLoaded: boolean;
   readonly actions: readonly ActionInfo[];
   readonly models: readonly ModelInfo[];
   readonly writableModels: readonly ModelInfo[];
@@ -93,6 +95,7 @@ export interface EditorCatalogs {
 
 export const EMPTY_CATALOGS: EditorCatalogs = {
   complete: false,
+  actionsLoaded: false,
   actions: [],
   models: [],
   writableModels: [],
@@ -108,6 +111,7 @@ export const EMPTY_CATALOGS: EditorCatalogs = {
 /** Lädt alle Listen; eine fehlende bleibt leer. */
 export async function loadCatalogs(api: WfEditorApi, signal: AbortSignal): Promise<EditorCatalogs> {
   let complete = true;
+  let actionsLoaded = false;
   const list = async <T>(load: () => Promise<readonly T[]>): Promise<readonly T[]> => {
     try {
       return await load();
@@ -142,7 +146,11 @@ export async function loadCatalogs(api: WfEditorApi, signal: AbortSignal): Promi
     endpoints,
     host,
   ] = await Promise.all([
-    list(async () => (await api.actions(signal)).actions),
+    list(async () => {
+      const { actions } = await api.actions(signal);
+      actionsLoaded = true;
+      return actions;
+    }),
     list(async () => (await api.dataModels(false, signal)).models),
     list(async () => (await api.dataModels(true, signal)).models),
     list(async () => (await api.uploadHandlers(signal)).handlers),
@@ -154,6 +162,7 @@ export async function loadCatalogs(api: WfEditorApi, signal: AbortSignal): Promi
   ]);
   return {
     complete,
+    actionsLoaded,
     actions,
     models,
     writableModels,
@@ -286,9 +295,9 @@ export class EditorStore {
     if (kind === 'tasks') {
       return this.catalogs.tasks;
     }
-    const { complete, actions } = this.catalogs;
+    const { actionsLoaded, actions } = this.catalogs;
     return (
-      !complete ||
+      !actionsLoaded ||
       kind === 'approval' ||
       requiredActions(kind).every((key) => actions.some((a) => a.key === key))
     );
@@ -368,9 +377,9 @@ export class EditorStore {
       catalogs: EditorCatalogs,
       serverErrors: readonly ValidationError[],
     ): readonly EditorIssue[] => {
-      const { complete, actions, definitions, roles } = catalogs;
+      const { complete, actionsLoaded, actions, definitions, roles } = catalogs;
       const local = localChecks(model, {
-        hasAction: (key) => !complete || actions.some((a) => a.key === key),
+        hasAction: (key) => !actionsLoaded || actions.some((a) => a.key === key),
         ...(complete
           ? {
               actionFields: (key: string) => actions.find((a) => a.key === key)?.fields ?? [],
