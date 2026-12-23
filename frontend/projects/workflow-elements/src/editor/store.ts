@@ -138,16 +138,16 @@ export async function loadCatalogs(api: WfEditorApi, signal: AbortSignal): Promi
     endpoints,
     host,
   ] = await Promise.all([
-      list(async () => (await api.actions(signal)).actions),
-      list(async () => (await api.dataModels(false, signal)).models),
-      list(async () => (await api.dataModels(true, signal)).models),
-      list(async () => (await api.uploadHandlers(signal)).handlers),
-      list(async () => (await api.templates('email', signal)).templates),
-      list(async () => (await api.templates('page', signal)).templates),
-      list(async () => (await api.definitions(signal)).definitions),
-      list(async () => (await api.apiEndpoints(signal)).endpoints),
-      settings(),
-    ]);
+    list(async () => (await api.actions(signal)).actions),
+    list(async () => (await api.dataModels(false, signal)).models),
+    list(async () => (await api.dataModels(true, signal)).models),
+    list(async () => (await api.uploadHandlers(signal)).handlers),
+    list(async () => (await api.templates('email', signal)).templates),
+    list(async () => (await api.templates('page', signal)).templates),
+    list(async () => (await api.definitions(signal)).definitions),
+    list(async () => (await api.apiEndpoints(signal)).endpoints),
+    settings(),
+  ]);
   return {
     complete,
     actions,

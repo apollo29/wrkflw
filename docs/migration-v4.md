@@ -609,6 +609,11 @@ Ebenso freiwillig, ab 4.1:
   wie bisher auf einer eben überschriebenen oder ausgeschalteten Version beginnen. Wer Abläufe löschen lässt, setzt
   ihn ebenfalls um.
 
+### Was der Editor anbietet (ab 4.1, #109)
+
+Karten und Schritt-Arten, deren Aktion nicht registriert ist, zeigt der Editor nicht mehr. Wer mit einem Guard nur bestimmte
+Routen erlaubt und Rollen liefert, nimmt `GET /roles` dazu. Alle Einstellungen: [Vorgaben für den Editor](editor-vorgaben.md).
+
 ### Abläufe löschen (ab 4.1, #115)
 
 Übersicht und Editor bieten «Workflow löschen» bei ausgeschalteten Abläufen ohne laufende Durchläufe an, die REST-API

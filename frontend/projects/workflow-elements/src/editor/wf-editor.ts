@@ -493,16 +493,16 @@ export class WfEditor extends WfElement {
             : store.draftsOnly
               ? f.hint(t('editor.draftsOnly'))
               : f.select({
-                id: 'definition-status',
-                label: t('editor.status.label'),
-                hint: this.#statusHint(store),
-                value: store.status,
-                options: (['active', 'draft', 'inactive'] as const).map((s) => ({
-                  value: s,
-                  label: t(`status.definition.${s}`),
-                })),
-                set: (status) => store.setStatus(status as DefinitionStatus),
-              })
+                  id: 'definition-status',
+                  label: t('editor.status.label'),
+                  hint: this.#statusHint(store),
+                  value: store.status,
+                  options: (['active', 'draft', 'inactive'] as const).map((s) => ({
+                    value: s,
+                    label: t(`status.definition.${s}`),
+                  })),
+                  set: (status) => store.setStatus(status as DefinitionStatus),
+                })
         }
       </div>
       <div class="actions" part="actions">

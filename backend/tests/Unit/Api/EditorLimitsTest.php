@@ -17,6 +17,9 @@ use WorkflowEngine\Contracts\ActionResult;
 use WorkflowEngine\Contracts\ConfigurableActionInterface;
 use WorkflowEngine\Contracts\Role;
 use WorkflowEngine\Contracts\RoleCatalogInterface;
+use WorkflowEngine\Definition\DefinitionParser;
+use WorkflowEngine\Definition\DefinitionRevision;
+use WorkflowEngine\Definition\DefinitionStatus;
 use WorkflowEngine\Definition\Step;
 use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Tests\Support\CoreApiHarness;
@@ -76,6 +79,23 @@ final class EditorLimitsTest extends TestCase
 
         self::assertTrue(self::body($api->handle('GET /capabilities', self::request()))['draftsOnly'] ?? null);
         self::assertSame(201, $api->handle('POST /workflows/{def}', self::save('draft'))->status);
+    }
+
+    /** Der Weg aus docs/editor-vorgaben.md: Die Host-App veröffentlicht den Entwurf selbst. */
+    public function testTheHostAppPublishesTheDraft(): void
+    {
+        $s = (new CoreApiHarness())->services;
+        $definitions = $s->definitions;
+        $definitions->save(DefinitionParser::fromArray(['id' => 'neu'] + self::DEFINITION), DefinitionStatus::Draft);
+
+        $latest = $definitions->versions('neu')[0];
+        $json = (string) $definitions->findJson('neu', $latest->version);
+        $definition = DefinitionParser::fromJson($json);
+        self::assertTrue($s->validator->check($definition)->isValid());
+        $saved = $definitions->saveIf($definition, DefinitionStatus::Active, DefinitionRevision::of($latest->version, $latest->status, $json));
+
+        self::assertSame(DefinitionStatus::Active, $saved?->status);
+        self::assertSame($saved->version, $s->workflows->findDefinition('neu')->version);
     }
 
     public function testARemovedActionIsGoneEverywhere(): void

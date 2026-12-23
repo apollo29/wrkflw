@@ -154,6 +154,8 @@ async function serve(
         return json({ templates: [] });
       case '/api/api-endpoints':
         return json({ endpoints: [] });
+      case '/api/capabilities':
+        return json({ dataSources: false });
       default:
         return route.fulfill({ status: 404, json: { error: { code: 'not_found', message: '' } } });
     }

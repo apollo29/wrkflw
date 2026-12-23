@@ -40,6 +40,7 @@ const LISTS = {
   '/data-models': { models: [] },
   '/data-models?writable=1': { models: [] },
   '/upload-handlers': { handlers: [] },
+  '/capabilities': { dataSources: false },
   '/templates?type=email': { templates: [] },
   '/templates?type=page': { templates: [] },
   '/workflows': { definitions: [] },

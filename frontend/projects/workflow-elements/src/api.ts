@@ -29,6 +29,7 @@ import type {
   TemplateSummary,
   TemplateType,
   Trigger,
+  RoleInfo,
   UploadHandler,
   Usage,
   ValidationError,
@@ -224,6 +225,7 @@ export interface WfElementsApi
     WfInstancesApi,
     WfPublicationsApi,
     WfDataSourcesApi {
+  capabilities(signal: AbortSignal): Promise<Capabilities>;
   definition: WfEditorApi['definition'];
 }
 

@@ -164,7 +164,7 @@ export function localChecks(model: EditorModel, ctx: CheckContext): LocalCheck[]
         out.push({ code: 'workflow_input_missing', step: step.name, severity: 'error' });
       }
     }
-    if (kind === 'api-call') {
+    if (kind === 'api-call' && ctx.hasAction('api_call')) {
       out.push(...apiCallChecks(step.name, step.config, ctx));
     }
     if (step.type === 'approval' && step.role && ctx.hasRole?.(step.role) === false) {
