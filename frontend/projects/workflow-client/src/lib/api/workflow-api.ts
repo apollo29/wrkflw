@@ -140,6 +140,12 @@ export class WorkflowApi {
     /** Antwortet mit der Version darunter; 409 `stale`, wenn jemand den Stand inzwischen geändert hat. */
     discardDraft: (id: string, revision: string): Observable<DefinitionVersion> =>
       this.send('POST', apiPath('workflows', id, 'discard-draft'), { revision }),
+    /**
+     * Löscht den Workflow mit allen Versionen; beendete Durchläufe bleiben lesbar. 409 `stale` oder
+     * `not_deletable` mit den Gründen in `details`.
+     */
+    delete: (id: string, revision: string): Observable<void> =>
+      this.send('DELETE', apiPath('workflows', id), undefined, { revision }),
     deleteVersion: (id: string, version: number): Observable<void> =>
       this.send('DELETE', apiPath('workflows', id, 'versions', version)),
   };

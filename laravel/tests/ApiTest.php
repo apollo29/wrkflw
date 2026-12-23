@@ -17,6 +17,8 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
 use WorkflowEngine\Api\Routes;
+use WorkflowEngine\Contracts\AdminTriggerRepositoryInterface;
+use WorkflowEngine\Contracts\PublicationRepositoryInterface;
 use WorkflowEngine\Contracts\Template;
 use WorkflowEngine\Contracts\TemplateRepositoryInterface;
 use WorkflowEngine\Contracts\TemplateType;
@@ -28,6 +30,8 @@ use WorkflowEngine\Laravel\Http\ApiFormat;
 use WorkflowEngine\Laravel\Http\ApiRoutes;
 use WorkflowEngine\Laravel\Tests\Support\PdfUploads;
 use WorkflowEngine\Laravel\Tests\Support\Person;
+use WorkflowEngine\Publication\Publication;
+use WorkflowEngine\Rest\AdminTrigger;
 
 /** Die REST-API als Laravel-Routen: Übersetzung, Fehlerformat, Sitzung. Rechte siehe AccessTest. */
 final class ApiTest extends TestCase
@@ -272,6 +276,32 @@ final class ApiTest extends TestCase
 
         $this->api('GET', '/instances/geheime-id')->assertStatus(500)->assertExactJson(['error' => ['code' => 'internal_error', 'message' => 'Interner Serverfehler.']]);
         Exceptions::assertReported(static fn (DatabaseFailure $e): bool => !str_contains((string) $e, 'geheime-id'));
+    }
+
+    /** Trigger und Veröffentlichungen zählen auch, wenn ihre Verwaltung abgeschaltet ist. */
+    public function testDeletingAWorkflowSeesTriggersAndPublications(): void
+    {
+        $this->admin();
+        $this->laravel()->make(Repository::class)->set('wrkflw.data_sources', false);
+        $this->laravel()->forgetScopedInstances();
+        $this->repo()->save(DefinitionParser::fromArray(['id' => 'antrag', 'startStep' => 'eingabe', 'steps' => self::FORM]), DefinitionStatus::Inactive);
+        $triggers = $this->service(AdminTriggerRepositoryInterface::class);
+        $triggers->saveTrigger(new AdminTrigger('neue', 'Neue Anträge', 'antrag', [], 'antrag', []));
+        $this->service(PublicationRepositoryInterface::class)->savePublication(new Publication('anmeldung', 'antrag', '', '', false, null, [], []));
+
+        $revision = $this->api('GET', '/workflows/antrag')->assertJsonPath('deletable', true)->json('revision');
+        self::assertIsString($revision);
+        $path = "/workflows/antrag?revision={$revision}";
+        $this->api('DELETE', $path)
+            ->assertStatus(409)
+            ->assertJsonPath('error.code', 'not_deletable')
+            ->assertJsonPath('error.details.triggers.0.name', 'Neue Anträge')
+            ->assertJsonPath('error.details.publications', ['anmeldung']);
+
+        $triggers->deleteTrigger('neue');
+        $this->service(PublicationRepositoryInterface::class)->deletePublication('anmeldung');
+        $this->api('DELETE', $path)->assertNoContent();
+        $this->api('GET', '/workflows/antrag')->assertNotFound();
     }
 
     public function testOptionalParts(): void

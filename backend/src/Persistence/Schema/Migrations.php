@@ -126,6 +126,10 @@ final class Migrations
                     }
                 }
             },
+            // 4.1: Abläufe löschen (#115). Bestehende Zeilen behalten null.
+            '4.1.0-002-definition-deleted' => static function (Builder $schema, Tables $tables): void {
+                $tables->addColumnIfMissing('wf_definition', 'deleted_at', static fn (Blueprint $t) => $t->dateTime('deleted_at')->nullable()->after('updated_at'));
+            },
         ];
     }
 

@@ -233,6 +233,8 @@ final readonly class Tables
         $t->string('status', 16)->default('active');
         $t->dateTime('created_at')->useCurrent();
         $t->dateTime('updated_at')->useCurrent();
+        // Gelöschter Ablauf (4.1, ADR 3): bleibt stehen für seine Durchläufe und die Nummer.
+        $t->dateTime('deleted_at')->nullable();
         $t->primary(['id', 'version']);
     }
 

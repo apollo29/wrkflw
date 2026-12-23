@@ -394,6 +394,9 @@ const isDiscardable = (db: Db, id: string, list: StoredVersion[]): boolean =>
   list.at(-1)!.status === 'draft' &&
   runs(db, id, list.at(-1)!.version).total === 0;
 
+const isDeletable = (db: Db, id: string, list: StoredVersion[]): boolean =>
+  !activeOf(list) && runs(db, id).running === 0;
+
 function versionView(db: Db, id: string, list: StoredVersion[], v: StoredVersion) {
   return {
     id,
@@ -402,6 +405,8 @@ function versionView(db: Db, id: string, list: StoredVersion[], v: StoredVersion
     readOnly: v !== list.at(-1),
     activeVersion: activeOf(list)?.version ?? null,
     discardable: v === list.at(-1) && isDiscardable(db, id, list),
+    deletable: v === list.at(-1) && isDeletable(db, id, list),
+    totalInstances: runs(db, id).total,
     updatedAt: v.updatedAt,
     revision: versionRevision(v),
     definition: v.definition,
@@ -584,6 +589,7 @@ function workflows(
             .reverse(),
           structure: structure(latest.definition),
           activeVersion: active?.version ?? null,
+          deletable: isDeletable(db, id, list),
           activeInputs: active ? structure(active.definition).inputs : null,
         };
       }),
@@ -687,6 +693,8 @@ function workflows(
         revision: versionRevision(saved),
         activeVersion: activeOf(versions)?.version ?? null,
         discardable: isDiscardable(db, id, versions),
+        deletable: isDeletable(db, id, versions),
+        totalInstances: runs(db, id).total,
         validation: errors,
       },
       201,
@@ -698,6 +706,18 @@ function workflows(
   }
   if (req.method === 'GET' && path.length === 2) {
     return ok(versionView(db, id, list, list.at(-1)!));
+  }
+  if (req.method === 'DELETE' && path.length === 2) {
+    if (req.params.get('revision') !== versionRevision(list.at(-1)!)) {
+      return fail(409, 'stale', 'Der Workflow wurde inzwischen geändert.');
+    }
+    const refusal = deleteRefusal(db, id, list);
+    if (refusal) {
+      return fail(409, 'not_deletable', 'Der Workflow lässt sich nicht löschen.', refusal);
+    }
+    delete defs[id];
+    persist(db);
+    return ok(null, 204);
   }
   if (req.method === 'POST' && path[2] === 'discard-draft') {
     if (body['revision'] !== versionRevision(list.at(-1)!)) {
@@ -757,6 +777,37 @@ function workflows(
     }
   }
   return fail(404, 'not_found', 'Diese Adresse gibt es in der Demo nicht.');
+}
+
+/** Vereinfacht wie `WorkflowRemover` der Engine. */
+function deleteRefusal(db: Db, id: string, list: StoredVersion[]): object | null {
+  const running = runs(db, id).running;
+  const failed = db.instances.filter((i) => i.definitionId === id && i.status === 'failed').length;
+  const workflows = Object.entries(db.definitions)
+    .filter(([other]) => other !== id)
+    .flatMap(([definitionId, versions]) => {
+      const v = versions.at(-1)!;
+      const steps = (v.definition['steps'] ?? {}) as Record<string, Record<string, unknown>>;
+      return Object.entries(steps)
+        .filter(
+          ([, s]) =>
+            s['action'] === 'start_workflow' &&
+            (s['config'] as Record<string, unknown> | undefined)?.['workflowId'] === id,
+        )
+        .map(([step]) => ({ definitionId, version: v.version, step }));
+    });
+  const publications = db.publications.filter((p) => p.definitionId === id).map((p) => p.name);
+  const triggers = db.sources.triggers
+    .filter((t) => t.definitionId === id)
+    .map(({ id: key, name }) => ({ id: key, name }));
+  const reason = activeOf(list)
+    ? 'active'
+    : running + failed > 0
+      ? 'open_instances'
+      : workflows.length + publications.length + triggers.length > 0
+        ? 'used'
+        : null;
+  return reason && { reason, running, failed, workflows, triggers, publications };
 }
 
 /** Wo eine Vorlage verwendet wird: `config.templateId` und `ui.template` (wie die Engine). */

@@ -11,6 +11,7 @@ import type {
 import { thumbnailLayout } from '../../../workflow-client/src/lib/overview/thumbnail';
 import { WfApiError, type WfOverviewApi } from '../api';
 import { ConfirmController } from '../confirm';
+import { deleteQuestion, deleteRefusal, type WfDefinitionDeletedDetail } from '../delete-workflow';
 import { WfElement } from '../element';
 import { baseStyles, listStyles } from '../styles';
 import { fillUrl } from '../urls';
@@ -31,7 +32,9 @@ interface Versions {
  *
  * Wohin es weitergeht, bestimmt der Host mit Adressen; ohne sie stehen nur Texte da:
  * `editor-url="/workflows/{id}"`, `version-url="/workflows/{id}/v/{version}"`,
- * `new-url="/workflows/neu"`.
+ * `new-url="/workflows/neu"`. `hide-delete` blendet «Workflow löschen» aus.
+ *
+ * @fires wf-definition-deleted - gelöscht, {@link WfDefinitionDeletedDetail}
  */
 export class WfOverview extends WfElement {
   static override readonly styles = [baseStyles, listStyles, overviewStyles];
@@ -40,11 +43,14 @@ export class WfOverview extends WfElement {
     editorUrl: { attribute: 'editor-url' },
     versionUrl: { attribute: 'version-url' },
     newUrl: { attribute: 'new-url' },
+    hideDelete: { type: Boolean, attribute: 'hide-delete' },
   };
 
   declare editorUrl: string | null;
   declare versionUrl: string | null;
   declare newUrl: string | null;
+  /** Blendet «Workflow löschen» aus. */
+  declare hideDelete: boolean;
 
   readonly #confirm = new ConfirmController(this);
   #api: WfOverviewApi | null = null;
@@ -54,6 +60,7 @@ export class WfOverview extends WfElement {
   #all: readonly DefinitionSummary[] | null = null;
   #error: string | null = null;
   #notice: { readonly ok: boolean; readonly text: string } | null = null;
+  #deleting = false;
   #query = '';
   #filter: Filter = 'all';
   /** Aufgeklappte Abläufe. */
@@ -64,6 +71,7 @@ export class WfOverview extends WfElement {
     this.editorUrl = null;
     this.versionUrl = null;
     this.newUrl = null;
+    this.hideDelete = false;
   }
 
   protected override get loaded(): boolean {
@@ -92,6 +100,14 @@ export class WfOverview extends WfElement {
       this.#error = this.errorText(WfApiError.from(error));
     }
     this.requestUpdate();
+  }
+
+  /** Meldet einen Workflow als gelöscht, etwa wenn der Host vom Editor hierher führt. */
+  showDeleted(name: string): void {
+    this.#notice = { ok: true, text: this.t('workflow.delete.done', { name }) };
+    this.requestUpdate();
+    this.moveFocus('h2');
+    this.#showNotice();
   }
 
   protected override forget(): void {
@@ -173,6 +189,75 @@ export class WfOverview extends WfElement {
     await Promise.all([this.#loadVersions(id), this.refresh()]);
     // Der Knopf ist mit seiner Zeile verschwunden.
     this.moveFocus(`[data-toggle="${CSS.escape(id)}"]`, 'h2');
+    this.#showNotice();
+  }
+
+  /** Löscht den Ablauf mit allen Versionen, nach Rückfrage zum Stand von jetzt. */
+  async #delete({ id, name }: DefinitionSummary): Promise<void> {
+    const { signal } = this.#life;
+    const api = this.#api;
+    if (api?.deleteDefinition === undefined || api.definition === undefined || this.#deleting) {
+      return;
+    }
+    this.#deleting = true;
+    this.#notice = null;
+    this.requestUpdate();
+    let deleted = false;
+    try {
+      const { revision, totalInstances } = await api.definition(id, signal);
+      const t = this.t.bind(this);
+      if (
+        signal.aborted ||
+        !(await this.#confirm.ask(deleteQuestion(t, name, totalInstances ?? 0)))
+      ) {
+        return;
+      }
+      await api.deleteDefinition(id, revision ?? '');
+      deleted = true;
+    } catch (e) {
+      const error = WfApiError.from(e);
+      // Schon weg, etwa weil die Antwort eines ersten Versuchs verloren ging.
+      deleted = error.status === 404;
+      if (!deleted) {
+        const text = deleteRefusal(this.t.bind(this), error) ?? this.errorText(error);
+        this.#notice = { ok: false, text };
+      }
+    } finally {
+      this.#deleting = false;
+      this.requestUpdate();
+    }
+    if (deleted) {
+      this.emit<WfDefinitionDeletedDetail>('wf-definition-deleted', { definitionId: id, name });
+    }
+    if (signal.aborted) {
+      this.#notice = null;
+      return;
+    }
+    if (deleted) {
+      this.#notice = { ok: true, text: this.t('workflow.delete.done', { name }) };
+      this.#open.delete(id);
+    }
+    await this.refresh();
+    // Der Knopf ist mit seiner Zeile verschwunden; nach einer Ablehnung kann er es auch sein.
+    this.moveFocus(`[data-delete="${CSS.escape(id)}"]`, 'h2');
+    this.#showNotice();
+  }
+
+  /** Die Meldung steht über der Liste, der Knopf vielleicht weit unten. */
+  #showNotice(): void {
+    void this.updateComplete.then(() =>
+      this.renderRoot.querySelector('[data-notice]')?.scrollIntoView?.({ block: 'nearest' }),
+    );
+  }
+
+  #canDelete(d: DefinitionSummary): boolean {
+    return (
+      d.deletable === true &&
+      !this.hideDelete &&
+      this.settings.hideDelete !== true &&
+      this.#api?.deleteDefinition !== undefined &&
+      this.#api.definition !== undefined
+    );
   }
 
   #visible(all: readonly DefinitionSummary[]): readonly DefinitionSummary[] {
@@ -198,14 +283,15 @@ export class WfOverview extends WfElement {
 
   protected override render(): TemplateResult {
     const all = this.#all;
+    const notice = this.#notice;
     return html`
       ${this.renderBanner(this.#error, () => this.refresh())}
       ${
-        this.#notice === null
+        notice === null
           ? nothing
-          : this.#notice.ok
-            ? html`<p part="notice" role="status">${this.#notice.text}</p>`
-            : html`<div class="banner" part="banner" role="alert">${this.#notice.text}</div>`
+          : notice.ok
+            ? html`<p part="notice" role="status" data-notice>${notice.text}</p>`
+            : html`<div class="banner" part="banner" role="alert" data-notice>${notice.text}</div>`
       }
       <section
         class="card"
@@ -343,6 +429,21 @@ export class WfOverview extends WfElement {
           }
         </span>
       </div>
+      ${
+        this.#canDelete(d)
+          ? html`<button
+              type="button"
+              class="link open"
+              part="button button-delete"
+              data-delete=${d.id}
+              aria-label=${`${d.name}: ${this.t('workflow.delete')}`}
+              aria-disabled=${this.#deleting ? 'true' : nothing}
+              @click=${() => void this.#delete(d)}
+            >
+              ${this.t('workflow.delete')}
+            </button>`
+          : nothing
+      }
       ${
         d.olderVersions === 0
           ? nothing
