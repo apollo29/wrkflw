@@ -45,20 +45,21 @@ Wird 4.1.0.
 - **Nur Entwürfe, nur ansehen (#109):** `draftsOnly` (Laravel `editor.drafts_only`) nimmt am Server nur Entwürfe an, und das Feld
   «Status» fehlt. `readonly` zeigt auch die neueste Version schreibgeschützt. Leitfaden:
   [`docs/editor-vorgaben.md`](docs/editor-vorgaben.md).
-- **Feldarten Datum, Zahl und Auswahl (#106, ADR 27):** im Editor wählbar, die Optionen einer Auswahl mit Wert und
-  Beschriftung ohne JSON. Der Server prüft die Werte zusammen mit den Pflichtfeldern, meldet alle Fehler am Feld und
-  speichert Ungültiges nicht. Das gilt auch für Startwerte dieser Felder, etwa aus einem öffentlichen Link. Gleich in Web
-  Component, Angular und Formular ohne JavaScript; die Freigabe zeigt Datum und Beschriftung lesbar. Vertrag der Schritt-UI 1.1: [`docs/schritt-ui.md`](docs/schritt-ui.md).
 - **Eigener Weg nach einer abgelehnten Freigabe (#116, ADR 29):** ein Übergang mit dem Ereignis `reject`, je Stufe einer, etwa für eine
   Absage. Der Grund steht den Schritten in `rejection` zur Verfügung, und der Durchlauf endet weiterhin als «abgelehnt». Ohne diesen
-  Übergang bleibt alles wie bisher. `GET /approvals/{id}` nennt `rejectContinues`, `FormWithApproval` nimmt `afterRejection`; im Editor heisst die Angabe «Nach einer Ablehnung». Erst
+  Übergang bleibt alles wie bisher. `GET /approvals/{id}` nennt `rejectContinues`, `FormWithApproval` nimmt `afterRejection`; im Editor heisst
+  die Angabe «Nach einer Ablehnung». Erst
   veröffentlichen, wenn alle Prozesse auf 4.1 sind. Leitfaden: [`docs/freigaben.md`](docs/freigaben.md#eigener-weg-nach-einer-ablehnung).
+- **Feldarten Datum, Zahl und Auswahl (#106, ADR 27):** im Editor wählbar, die Optionen einer Auswahl mit Wert und
+  Beschriftung ohne JSON. Der Server prüft die Werte zusammen mit den Pflichtfeldern, meldet alle Fehler am Feld und
+  speichert Ungültiges nicht. Das gilt auch für Startwerte dieser Felder, etwa aus einem öffentlichen Link. Gleich in Web Component, Angular und Formular ohne JavaScript; die Freigabe zeigt Datum und
+  Beschriftung lesbar. Vertrag der Schritt-UI 1.1: [`docs/schritt-ui.md`](docs/schritt-ui.md).
 - **Schritt mit mehreren gleichzeitig offenen Aufgaben (#107, ADR 26):** Schrittart `tasks`, je Aufgabe Titel, Rolle und Frist. Wer die
   Rolle hat, erledigt sie mit freiwilligem Kommentar; nach der letzten geht der Durchlauf weiter. Dazu
   `WorkflowEngine::completeTask()`, `TaskGate`, drei Routen, der Stand «1 von 3» in Übersicht und `current-step` und in Laravel alles
   ohne Einrichten. Die Migration `4.1.0-003-task` legt `wf_task` an. Solche Abläufe erst veröffentlichen, wenn alle Prozesse auf 4.1
-  sind; 4.0 kann sie nicht lesen. Leitfaden: [`docs/aufgaben.md`](docs/aufgaben.md). Im Editor gibt es dafür die
-  Karte «Aufgaben», sobald die Host-App sie eingerichtet hat.
+  sind; 4.0 kann sie nicht lesen. Im Editor gibt es dafür die Karte «Aufgaben», sobald die Host-App sie eingerichtet hat.
+  Leitfaden: [`docs/aufgaben.md`](docs/aufgaben.md).
 - **Fehlgeschlagene Durchläufe fortsetzen (#17, ADR 25):** `WorkflowEngine::resume()`, `POST /instances/{id}/resume` und
   «Fortsetzen» in der Übersicht. Die gescheiterte Aktion läuft nochmals, mit frischer Zahl an Versuchen; der Verlauf nennt
   die Person (`resumed`). In Laravel mit eigener Regel `wrkflw.resume`, vorgegeben ist `wrkflw.admin`. Einzelheiten:
