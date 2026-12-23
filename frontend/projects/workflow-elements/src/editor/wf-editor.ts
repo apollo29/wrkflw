@@ -207,7 +207,7 @@ export class WfEditor extends WfElement {
   /** Löscht den Workflow nach Rückfrage; danach führt nur noch der Weg zur Übersicht weiter. */
   async #delete(store: EditorStore): Promise<void> {
     const id = store.savedId ?? '';
-    const name = store.model.name.trim() || id;
+    const name = store.savedName.trim() || id;
     const ok = await this.#confirm.ask(deleteQuestion(this.#translate, name, store.totalInstances));
     if (!ok || this.#store !== store || !(await store.delete())) {
       return;
@@ -218,7 +218,7 @@ export class WfEditor extends WfElement {
       this.requestUpdate();
       this.moveFocus('h2');
     }
-    this.emit<WfDefinitionDeletedDetail>('wf-definition-deleted', { definitionId: id });
+    this.emit<WfDefinitionDeletedDetail>('wf-definition-deleted', { definitionId: id, name });
   }
 
   /** Holt die Auswahllisten neu, etwa nach einer neuen Vorlage; der Workflow bleibt, wie er ist. */

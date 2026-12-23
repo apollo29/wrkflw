@@ -111,6 +111,7 @@ export function elementsConfig(): WfElementsConfig {
       ),
     instanceHistory: (id, signal) => request(() => api.instances.history(id), signal),
     cancelInstance: (id) => request(() => api.instances.cancel(id)),
+    resumeInstance: (id) => request(() => api.instances.resume(id)),
     capabilities: (signal) => request(() => api.catalogs.capabilities(), signal),
     publications: (signal) => request(() => api.publications.list(), signal),
     publication: (name, signal) => request(() => api.publications.get(name), signal),

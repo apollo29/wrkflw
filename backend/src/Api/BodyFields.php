@@ -64,6 +64,7 @@ final class BodyFields
             // Ohne Angaben; ein unlesbarer Body ist trotzdem ein Fehler.
             'POST /instances/{id}/back',
             'POST /instances/{id}/cancel',
+            'POST /instances/{id}/resume',
             'POST /data-sources/connections/{id}/test',
             'POST /data-sources/triggers/{id}/check-now' => [],
             default => str_starts_with($route, 'DELETE ') ? [] : throw new \LogicException("Felder von '{$route}' fehlen in BodyFields."),

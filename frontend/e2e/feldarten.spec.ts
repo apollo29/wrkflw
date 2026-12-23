@@ -109,7 +109,7 @@ async function serve(page: Page, body: string) {
         contentType: 'text/html',
         body: `<!doctype html><html lang="de"><head><meta charset="utf-8">
           <meta name="viewport" content="width=device-width"><title>Host</title>
-          <style>${TOKENS} body { margin: 0; padding: 8px; }</style>
+          <style>${TOKENS} body { margin: 0; padding: 8px; background: var(--wfb-bg); color: var(--wfb-text); }</style>
           <script type="module" src="/app.js"></script></head>
           <body class="wf"><main><h1>Host</h1>${body}</main></body></html>`,
       });
@@ -137,11 +137,24 @@ async function serve(page: Page, body: string) {
         if (request.method() === 'POST') {
           const body = request.postDataJSON() as { definition: Record<string, any> };
           saved.push(body.definition);
-          return json({ id: 'spesen', version: 2 }, 201);
+          return json({ id: 'spesen', version: 2, status: 'active', validation: [] });
         }
-        return json({ ...definition, version: 1, status: 'active' });
+        return json({
+          id: 'spesen',
+          version: 1,
+          status: 'active',
+          readOnly: false,
+          updatedAt: '',
+          definition,
+        });
+      case '/api/workflows':
+        return json({ definitions: [] });
+      case '/api/actions':
+        return json({ actions: [] });
+      case '/api/data-models':
+        return json({ models: [] });
       default:
-        return json([]);
+        return json({ templates: [], endpoints: [], uploadHandlers: [], handlers: [] });
     }
   });
   await page.goto(`${HOST}/`);
@@ -159,7 +172,8 @@ async function looks(page: Page, name: string): Promise<void> {
   for (const width of [1280, 320]) {
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.setViewportSize({ width, height: 800 });
-      await page.emulateMedia({ colorScheme });
+      const theme = colorScheme === 'dark' ? 'dunkel' : 'hell';
+      await page.locator('body').evaluate((body, value) => (body.dataset['theme'] = value), theme);
       await check(page);
       const dir = process.env['WF_BILDER'];
       if (dir) {
@@ -227,7 +241,7 @@ test.describe('Feldarten Datum, Zahl und Auswahl', () => {
   });
 
   test('Editor: Auswahl ohne JSON zusammenstellen', async ({ page }) => {
-    const { errors, saved } = await serve(page, '<wf-editor workflow-id="spesen"></wf-editor>');
+    const { errors, saved } = await serve(page, '<wf-editor definition-id="spesen"></wf-editor>');
     await page.locator('#field-0-type').selectOption('Auswahl');
     const add = page.getByRole('button', { name: '+ Option' });
     await add.focus();

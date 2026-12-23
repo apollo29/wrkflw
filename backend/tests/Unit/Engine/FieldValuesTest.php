@@ -10,7 +10,7 @@ use WorkflowEngine\Engine\RequiredFieldCheck;
 use WorkflowEngine\Exception\InputRejectedException;
 use WorkflowEngine\Tests\Support\EngineHarness;
 
-/** Datum, Zahl und Auswahl: Der Server prüft, was er speichert (#106, ADR 25). */
+/** Datum, Zahl und Auswahl: Der Server prüft, was er speichert (#106, ADR 26). */
 final class FieldValuesTest extends TestCase
 {
     private const array FIELDS = [

@@ -47,6 +47,8 @@ final readonly class DefinitionHandler
 
     public function list(ApiRequest $request): ApiResult
     {
+        $canDelete = $this->canDelete();
+
         return ApiResult::ok([
             'definitions' => array_map(fn (DefinitionSummary $d): array => [
                 'id' => $d->id,
@@ -61,7 +63,7 @@ final readonly class DefinitionHandler
                 'olderRunning' => $d->olderRunning,
                 // Eine eigene Ablage der Host-App füllt beide erst, wenn sie die Regel von 4.1 kennt.
                 'activeVersion' => $d->activeVersion ?? ($d->status->isStartable() ? $d->version : null),
-                'deletable' => $this->isDeletable($d->activeVersion ?? ($d->status->isStartable() ? $d->version : null), $d->runningInstances),
+                'deletable' => $canDelete && self::isDeletable($d->activeVersion ?? ($d->status->isStartable() ? $d->version : null), $d->runningInstances),
                 'activeInputs' => $d->activeInputs ?? ($d->status->isStartable() ? $d->structure['inputs'] ?? null : null),
             ], $this->s->definitions->listDefinitions()),
         ]);
@@ -141,7 +143,7 @@ final readonly class DefinitionHandler
             'newVersion' => $saved->newVersion,
             'revision' => DefinitionRevision::of($saved->version, $saved->status, DefinitionRevision::json($definition)),
             'activeVersion' => $active,
-            'deletable' => $this->isDeletable($active, array_sum(array_column($versions, 'runningInstances'))),
+            'deletable' => $this->canDelete() && self::isDeletable($active, array_sum(array_column($versions, 'runningInstances'))),
             'totalInstances' => array_sum(array_column($versions, 'totalInstances')),
             'discardable' => $this->isDiscardable($versions),
             'validation' => $report->toArray(),
@@ -304,9 +306,15 @@ final readonly class DefinitionHandler
     }
 
     /** Ob sich Löschen anbieten lässt. Was sonst noch im Weg steht, sagt erst der Versuch. */
-    private function isDeletable(?int $activeVersion, int $running): bool
+    private static function isDeletable(?int $activeVersion, int $running): bool
     {
-        return $activeVersion === null && $running === 0 && $this->remover() !== null;
+        return $activeVersion === null && $running === 0;
+    }
+
+    /** Ob die Ablage löschen kann; ohne die Migration 4.1.0-002 nicht. */
+    private function canDelete(): bool
+    {
+        return $this->remover()?->isReady() ?? false;
     }
 
     /**
@@ -337,7 +345,7 @@ final readonly class DefinitionHandler
             // Ältere Versionen sind schreibgeschützt (E-65).
             'readOnly' => $version->version !== $versions[0]->version,
             'activeVersion' => $active,
-            'deletable' => $version->version === $versions[0]->version && $this->isDeletable($active, array_sum(array_column($versions, 'runningInstances'))),
+            'deletable' => $version->version === $versions[0]->version && $this->canDelete() && self::isDeletable($active, array_sum(array_column($versions, 'runningInstances'))),
             'totalInstances' => array_sum(array_column($versions, 'totalInstances')),
             'discardable' => $version->version === $versions[0]->version && $this->isDiscardable($versions),
             'updatedAt' => ApiResult::time($version->updatedAt),

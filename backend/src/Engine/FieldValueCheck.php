@@ -9,7 +9,7 @@ use WorkflowEngine\Definition\Step;
 use WorkflowEngine\Form\FieldOptions;
 
 /**
- * Datum, Zahl und Auswahl an interaktiven Schritten (ADR 25).
+ * Datum, Zahl und Auswahl an interaktiven Schritten (ADR 26).
  *
  *  - `date`: `JJJJ-MM-TT`, ein Tag, den es gibt.
  *  - `number`: gespeichert als Zahl; Komma oder Punkt vor den Nachkommastellen. Was sich nicht genau

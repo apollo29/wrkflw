@@ -100,6 +100,35 @@ final class AccessTest extends TestCase
         $this->as($this->sascha, 'POST', '/workflows/antrag/instances')->assertForbidden();
     }
 
+    /** Fortsetzen darf, wer verwaltet; die App kann es enger oder weiter fassen, auch je Durchlauf. */
+    public function testResumingHasItsOwnRule(): void
+    {
+        $failed = function (?string $type = null): string {
+            $id = $this->start($this->alex, $type, $type === null ? null : 'a');
+            $this->db()->table('wf_instance')->where('id', $id)->update(['status' => 'failed']);
+
+            return $id;
+        };
+        $unknown = '00000000-0000-4000-8000-000000000000';
+        $id = $failed();
+        $this->as($this->alex, 'POST', "/instances/{$id}/resume")->assertForbidden();
+        $this->as($this->alex, 'POST', "/instances/{$unknown}/resume")->assertForbidden();
+
+        $this->allowAdmin();
+        $this->as($this->sascha, 'POST', "/instances/{$unknown}/resume")->assertNotFound();
+        $this->as($this->sascha, 'POST', "/instances/{$id}/resume")->assertOk()->assertJson(['status' => 'waiting_event']);
+        $this->as($this->sascha, 'POST', "/instances/{$id}/resume")->assertConflict();
+        $entry = $this->db()->table('wf_history')->where('instance_id', $id)->where('kind', 'resumed')->sole();
+        self::assertIsString($entry->detail);
+        self::assertSame(['actorId' => 'user:1'], json_decode($entry->detail, true));
+
+        // Eine Regel der App gilt anstelle der Vorgabe, bei einem Unter-Ablauf für den obersten.
+        Gate::define('wrkflw.resume', static fn (Person $p, WorkflowInstance $i): bool => $p->name === 'Kim' && $i->subjectType === 'team');
+        $this->as($this->sascha, 'POST', '/instances/' . $failed('team') . '/resume')->assertForbidden();
+        $this->as($this->kim, 'POST', '/instances/' . $failed('team') . '/resume')->assertOk();
+        $this->as($this->kim, 'POST', '/instances/' . $failed() . '/resume')->assertForbidden();
+    }
+
     /** Was die Regel zum Start sieht, ist, was gestartet wird; interne Schlüssel kommen nie an. */
     public function testTheStartRuleSeesTheWholeStart(): void
     {

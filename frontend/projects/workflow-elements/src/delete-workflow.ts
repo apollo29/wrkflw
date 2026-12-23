@@ -7,6 +7,7 @@ type Translate = (key: string, params?: Record<string, string | number>) => stri
 /** Nutzlast von `wf-definition-deleted`. */
 export interface WfDefinitionDeletedDetail {
   readonly definitionId: string;
+  readonly name: string;
 }
 
 /** Rückfrage vor dem Löschen; sie sagt, was von den Durchläufen bleibt. */
@@ -27,6 +28,9 @@ export function deleteRefusal(t: Translate, { code, details }: WfApiError): stri
   const reason = code === 'not_deletable' ? details['reason'] : null;
   if (reason === 'active') {
     return t('workflow.delete.active');
+  }
+  if (reason === 'not_ready') {
+    return t('workflow.delete.notReady');
   }
   if (reason === 'open_instances') {
     const open = (['running', 'failed'] as const)

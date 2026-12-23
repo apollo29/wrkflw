@@ -25,7 +25,7 @@ use WorkflowEngine\Rest\Actor;
  *   Nach einem Rollback gibt es ihn nicht, und nichts ging nach aussen.
  * - Ist nur dort eine Transaktion offen, wo die Queue der Mails ihre Jobs ablegt, wirft auch
  *   `start()`: Der Rollback nähme die Mails mit, den Durchlauf nicht.
- * - Alles andere (Ereignis, Zurück, Entscheid, Abbruch) wirft {@see OpenTransactionException}.
+ * - Alles andere (Ereignis, Zurück, Entscheid, Abbruch, Fortsetzen) wirft {@see OpenTransactionException}.
  *
  * Der Container liefert diese Klasse für {@see WorkflowEngine}.
  */
@@ -107,6 +107,20 @@ final class TransactionAwareEngine extends WorkflowEngine
         $this->refuse('cancel');
 
         return parent::cancel($instanceId);
+    }
+
+    public function resume(string $instanceId, ?Actor $actor = null): WorkflowInstance
+    {
+        $this->refuse('resume');
+
+        return parent::resume($instanceId, $actor);
+    }
+
+    public function wakeParent(string $parentId): bool
+    {
+        $this->refuse('wakeParent');
+
+        return parent::wakeParent($parentId);
     }
 
     public function approve(int $approvalId, Actor $actor, ?string $comment = null): WorkflowInstance

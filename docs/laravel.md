@@ -48,6 +48,7 @@ ist sie zu, bis auf die eigenen Durchläufe und Freigaben:
 | `wrkflw.start` | einen Ablauf starten | niemand, auch die Verwaltung nicht |
 | `wrkflw.view` | einen Durchlauf samt offenem Formular sehen | wer ihn gestartet hat |
 | `wrkflw.continue` | absenden und zurückgehen (setzt `wrkflw.view` voraus) | wer ihn gestartet hat |
+| `wrkflw.resume` | einen fehlgeschlagenen Durchlauf fortsetzen (seit 4.1, [Betrieb](betrieb.md#fehlgeschlagene-durchläufe-fortsetzen)) | wer `wrkflw.admin` hat |
 
 ```php
 // AppServiceProvider::boot()
@@ -365,14 +366,14 @@ Prozesse arbeitet der Scheduler die Queue ab, dann genügt der eine Cron:
 - Wird `wrkflw:run` beendet (etwa beim Deployment), während eine Aktion läuft, wiederholt der nächste Lauf
   diese Aktion nach Ablauf der Lease.
 - `wrkflw:run` endet mit Code 1, wenn ein Durchlauf oder Trigger scheiterte. Einzelheiten stehen im Log
-  und im Verlauf, bei einem unlesbaren Durchlauf (falscher Schlüssel) nur im Log.
+  und im Verlauf, bei einem unlesbaren Durchlauf (falscher Schlüssel) nur im Log; die Übersicht zeigt ihn als nicht lesbar.
 
 ## Offene Transaktionen
 
 | In `DB::transaction()` | Verhalten |
 | --- | --- |
 | `start()` | Der Durchlauf ist gespeichert und hat eine ID. Schritte und Mails folgen nach dem Commit; nach einem Rollback ist nichts geschehen |
-| `handleEvent()`, `goBack()`, `cancel()`, `approve()`, `reject()` | `OpenTransactionException` |
+| `handleEvent()`, `goBack()`, `cancel()`, `resume()`, `approve()`, `reject()` | `OpenTransactionException` |
 
 Ein Ereignis gehört hinter den Commit:
 

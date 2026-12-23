@@ -496,21 +496,22 @@ describe('<wf-editor>', () => {
       await open();
       el.overviewUrl = '/workflows';
       await click('[data-delete]');
-      expect($('dialog').textContent).toContain('Sein beendeter Durchlauf bleibt samt Verlauf');
+      expect($('dialog').textContent).toContain('Sein Durchlauf bleibt samt Verlauf');
       await click('dialog [data-cancel]');
       expect(deleteDefinition).not.toHaveBeenCalled();
 
       await set('definition-name', 'Vertan');
       await click('[data-delete]');
+      expect($('dialog').textContent).toContain('«Alles <b>drin</b>» löschen?');
       await click('dialog [data-confirm]');
       await settle();
       expect(deleteDefinition).toHaveBeenCalledExactlyOnceWith('alles', 'r4');
       expect(el.dirty).toBe(false);
-      expect($('h2').textContent).toContain('«Vertan» gelöscht.');
+      expect($('h2').textContent).toContain('«Alles <b>drin</b>» gelöscht.');
       expect((el.renderRoot as ShadowRoot).activeElement?.id).toBe('title');
       expect($('a[href="/workflows"]')).not.toBeNull();
       expect((el.renderRoot as ShadowRoot).querySelector('[data-save]')).toBeNull();
-      expect(deleted).toEqual([{ definitionId: 'alles' }]);
+      expect(deleted).toEqual([{ definitionId: 'alles', name: 'Alles <b>drin</b>' }]);
     });
 
     it('behält alles, wenn es nicht geht', async () => {
@@ -530,7 +531,7 @@ describe('<wf-editor>', () => {
       await click('[data-delete]');
       await click('dialog [data-confirm]');
       await settle();
-      expect(deleted).toEqual([{ definitionId: 'alles' }]);
+      expect(deleted).toEqual([{ definitionId: 'alles', name: 'Alles <b>drin</b>' }]);
     });
 
     it('steht nur da, wo Engine, Anbindung und Host es wollen', async () => {

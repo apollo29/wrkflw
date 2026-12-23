@@ -43,6 +43,10 @@ export interface InstanceSummary {
   readonly lastError: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
+  /** Fehlgeschlagen und nicht gelöscht: lässt sich fortsetzen (Engine ab 4.1). */
+  readonly resumable?: boolean;
+  /** Seit wann der Hintergrundlauf nicht weiterkommt, weil sich der Inhalt nicht lesen lässt (Engine ab 4.1). */
+  readonly blockedSince?: string | null;
 }
 
 export interface InstanceFilter {

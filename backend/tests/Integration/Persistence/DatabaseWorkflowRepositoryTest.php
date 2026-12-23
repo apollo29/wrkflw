@@ -17,6 +17,7 @@ use WorkflowEngine\Definition\DefinitionUsage;
 use WorkflowEngine\Definition\DraftDiscardBlock;
 use WorkflowEngine\Definition\VersionDeleteBlock;
 use WorkflowEngine\Definition\WorkflowDefinition;
+use WorkflowEngine\Definition\WorkflowRemover;
 use WorkflowEngine\Engine\SymfonyExpressionEvaluator;
 use WorkflowEngine\Engine\WorkflowEngine;
 use WorkflowEngine\Exception\NotFoundException;
@@ -25,6 +26,7 @@ use WorkflowEngine\Instance\InstanceFilter;
 use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Persistence\DatabaseWorkflowRepository;
+use WorkflowEngine\Persistence\Schema\Tables;
 use WorkflowEngine\Persistence\SchemaMigrator;
 use WorkflowEngine\Tests\Support\ArrayLogger;
 use WorkflowEngine\Tests\Support\FrozenClock;
@@ -635,6 +637,16 @@ final class DatabaseWorkflowRepositoryTest extends IntegrationTestCase
         self::assertCount(1, $this->repo->versions('antrag'));
         self::assertSame(1, $this->repo->listDefinitions()[0]->totalInstances);
         self::assertSame([], $this->repo->templateUsage('x'));
+
+        self::assertFalse($this->repo->canDeleteDefinitions());
+        $this->repo->save(self::def(), DefinitionStatus::Inactive);
+        self::assertSame(DefinitionDeleteBlock::NotReady, $this->repo->deleteDefinition('antrag', $this->revision()));
+        $refusal = (new WorkflowRemover($this->repo))->delete('antrag', $this->revision());
+        self::assertStringContainsString('erst nach der Datenbank-Migration 4.1.0-002', (string) $refusal?->message());
+        self::assertNotSame([], $this->repo->versions('antrag'));
+        (new Tables($this->connection()->getSchemaBuilder()))->addColumnIfMissing('wf_definition', 'deleted_at', static fn (Blueprint $t) => $t->dateTime('deleted_at')->nullable());
+        self::assertTrue($this->repo->canDeleteDefinitions());
+        self::assertNull($this->repo->deleteDefinition('antrag', $this->revision()));
     }
 
     public function testInstanceListAndCounts(): void

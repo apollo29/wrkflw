@@ -35,8 +35,9 @@ final readonly class DefinitionDeleteRefusal
             DefinitionDeleteBlock::Active => 'Der Workflow ist aktiv. Bitte zuerst als «Inaktiv» speichern.',
             DefinitionDeleteBlock::OpenInstances => 'Es gibt noch offene Durchläufe: ' . implode(', ', array_filter([
                 $this->running > 0 ? "{$this->running} laufend oder wartend" : null,
-                $this->failed > 0 ? "{$this->failed} fehlgeschlagen" : null,
+                $this->failed > 0 ? "{$this->failed} fehlgeschlagen (fortsetzen oder abbrechen)" : null,
             ])) . '.',
+            DefinitionDeleteBlock::NotReady => 'Löschen geht erst nach der Datenbank-Migration 4.1.0-002 (bin/migrate.php, in Laravel php artisan migrate).',
             DefinitionDeleteBlock::Used => 'Der Workflow wird noch verwendet: ' . implode(', ', [
                 ...array_map(static fn (DefinitionUsage $u): string => "Workflow {$u->definitionId} v{$u->version} ({$u->step})", $this->workflows),
                 ...array_map(static fn (AdminTrigger $t): string => "Trigger {$t->id}", $this->triggers),

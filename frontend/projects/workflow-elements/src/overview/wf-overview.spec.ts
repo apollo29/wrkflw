@@ -275,7 +275,7 @@ describe('<wf-overview>', () => {
       $('[data-delete]').click();
       await settle();
       expect($('dialog').textContent).toContain('«Ablauf a» löschen?');
-      expect($('dialog').textContent).toContain('4 beendeten Durchläufe bleiben samt Verlauf');
+      expect($('dialog').textContent).toContain('4 Durchläufe bleiben samt Verlauf');
       $('[data-cancel]').click();
       await settle();
       expect(api.deleteDefinition).not.toHaveBeenCalled();
@@ -288,14 +288,14 @@ describe('<wf-overview>', () => {
       expect(api.deleteDefinition).toHaveBeenCalledExactlyOnceWith('a', 'r3');
       expect($('[part=notice]').textContent).toBe('«Ablauf a» gelöscht.');
       expect(items()).toEqual(['b']);
-      expect(deleted).toEqual([{ definitionId: 'a' }]);
+      expect(deleted).toEqual([{ definitionId: 'a', name: 'Ablauf a' }]);
     });
 
     it.each([
       [{ reason: 'active' }, 'Der Workflow ist aktiv.'],
       [
         { reason: 'open_instances', running: 2, failed: 1 },
-        'Es gibt noch offene Durchläufe (2 laufend oder wartend, 1 fehlgeschlagen).',
+        'Es gibt noch offene Durchläufe: 2 laufend oder wartend, 1 fehlgeschlagen (fortsetzen oder abbrechen).',
       ],
       [
         {

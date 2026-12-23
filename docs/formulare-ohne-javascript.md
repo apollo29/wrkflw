@@ -144,6 +144,12 @@ ersetzt `new FormMessages(['runner.back' => 'Zurück'])`.
 Pflichtfelder tragen « *» und `aria-required`, aber kein `required`: Der Browser sperrte sonst auch
 Knöpfe, die Pflichtfelder überspringen dürfen (`skipRequired`).
 
+Datum, Zahl und Auswahl (ab 4.1) prüft der Server ([Schritt-UI](schritt-ui.md#datum-zahl-und-auswahl-ab-11)). Eine Zahl
+ist ein Textfeld mit Zahlentastatur. Ein ungültiges Datum erscheint nach der Ablehnung in einem Textfeld, weil ein
+Datumsfeld es nicht zeigte. Ein nur halb ausgefülltes Datum hält der Browser selbst zurück, auch bei «Abbrechen». Eigene
+Vorlagen kennen dafür `$field->type` `date`, `number` und `select` mit `$field->choices`; wer nur die bisherigen Arten
+behandelt, zeigt sie als Textfeld.
+
 ## Verhalten
 
 | Lage | Antwort |

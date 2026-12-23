@@ -137,8 +137,8 @@ schützen, genügt dann nicht.
 | | |
 | --- | --- |
 | Attribute | `api-base`, `editor-url`, `version-url`, `new-url`, `hide-delete` |
-| Methode | `refresh()` |
-| Ereignis | `wf-definition-deleted` nach «Workflow löschen»; `detail`: `{definitionId}` |
+| Methoden | `refresh()`; `showDeleted(name)` meldet einen Workflow als gelöscht, z. B. nach dem Löschen im Editor |
+| Ereignis | `wf-definition-deleted` nach «Workflow löschen»; `detail`: `{definitionId, name}` |
 | `::part` | `card`, `title`, `link`, `link-new`, `filters`, `field`, `field-label`, `input`, `list`, `item`, `row`, `thumbnail`, `name`, `pill`, `older`, `text`, `hint`, `error`, `notice`, `actions`, `button`, `button-older`, `button-remove`, `button-delete`, `button-danger`, `dialog`, `dialog-title`, `banner` |
 
 ## `<wf-templates>`
@@ -186,7 +186,7 @@ Element sie nach. `version` zeigt eine ältere Fassung, schreibgeschützt.
 | Attribute | `api-base`, `definition-id`, `version`, `overview-url`, `hide-delete` |
 | Property | `dirty` (nur lesen): Es gibt ungespeicherte Änderungen |
 | Methoden | `save()`; `refresh()` holt die Auswahllisten neu, z. B. nach einer neuen Vorlage |
-| Ereignis | `wf-definition-saved`; `detail`: `{definitionId, version, status, created}`; bei `created` passt der Host die Adresse der Seite an. `wf-definition-discarded` nach «Entwurf verwerfen»; `detail`: `{definitionId, version, status}` der Version darunter. `wf-definition-deleted` nach «Workflow löschen»; `detail`: `{definitionId}`; das Element zeigt danach nur noch den Weg zur Übersicht |
+| Ereignis | `wf-definition-saved`; `detail`: `{definitionId, version, status, created}`; bei `created` passt der Host die Adresse der Seite an. `wf-definition-discarded` nach «Entwurf verwerfen»; `detail`: `{definitionId, version, status}` der Version darunter. `wf-definition-deleted` nach «Workflow löschen»; `detail`: `{definitionId, name}`; das Element zeigt danach nur noch den Weg zur Übersicht |
 | `::part` | `actions`, `banner`, `button`, `button-danger`, `button-delete`, `button-primary`, `button-remove`, `button-order`, `button-step`, `card`, `checkbox`, `detail`, `dialog`, `dialog-title`, `error`, `field`, `field-label`, `flow`, `flow-frame`, `group`, `head`, `hint`, `input`, `issues`, `item`, `layout`, `link`, `list`, `notice`, `pill`, `source`, `subtitle`, `text`, `tile`, `title`, `variables`; vom HTML-Editor dieselben wie bei `<wf-templates>` |
 
 `wf-templates.js` liegt in derselben Version daneben. Das Element lädt es erst, wenn eine Aktion ein
@@ -204,12 +204,17 @@ anbindet, ergänzt dafür `discardDraft()`.
 <wf-instances api-base="/api/wrkflw" status="failed" instance-url="/durchlaeufe/{id}"></wf-instances>
 ```
 
-Alle Durchläufe mit Filter nach Status, Verlauf und Abbrechen. `status` nennt den Filter, leer heisst
+Alle Durchläufe mit Filter nach Status, Verlauf, Abbrechen und Fortsetzen. `status` nennt den Filter, leer heisst
 alle; das Element führt ihn nach. `instance-url` ist die Seite des Hosts zu einem wartenden Durchlauf,
 etwa mit `<wf-runner>`; ohne sie fehlt «Bearbeiten».
 
-**Nur für die Verwaltung.** `GET /instances`, `GET /instances/{id}/history` und `POST /instances/{id}/cancel`
-verlangen ohne Guard das Admin-Recht. Ein eigener Guard lässt sie ebenfalls nur für die Verwaltung zu: Sie zeigen
+Bei einem fehlgeschlagenen Durchlauf stehen unter «Verlauf» die Knöpfe «Fortsetzen» und «Durchlauf abbrechen»
+(seit 4.1), beide mit Rückfrage. Die Rückfrage sagt, dass die gescheiterte Aktion nochmals läuft. Sie erscheinen, wenn die
+Engine `resumable` meldet; wer die API selbst anbindet, ergänzt für «Fortsetzen» `resumeInstance()`. Lässt sich der Inhalt
+eines Durchlaufs nicht lesen, nennt die Liste seit wann (`blockedSince`).
+
+**Nur für die Verwaltung.** `GET /instances`, `GET /instances/{id}/history`, `POST /instances/{id}/cancel` und
+`POST /instances/{id}/resume` verlangen ohne Guard das Admin-Recht. Ein eigener Guard lässt sie ebenfalls nur für die Verwaltung zu: Sie zeigen
 alle Durchläufe, auch fremde, und brechen sie ab.
 
 | | |
@@ -217,7 +222,7 @@ alle Durchläufe, auch fremde, und brechen sie ab.
 | Attribute | `api-base`, `status` (`running`, `waiting_event`, `waiting_timer`, `completed`, `failed`, `cancelled`, `rejected`), `instance-url` |
 | Methode | `refresh()`; ein offener Verlauf bleibt offen |
 | Ereignis | `wf-instances-change`; `detail`: `{status}`, `null` für alle |
-| `::part` | `card`, `title`, `bar`, `filters`, `button`, `button-filter`, `button-more`, `button-history`, `button-danger`, `table`, `row`, `name`, `pill`, `link`, `history`, `subtitle`, `list`, `item`, `text`, `hint`, `error`, `notice`, `actions`, `dialog`, `dialog-title`, `banner` |
+| `::part` | `card`, `title`, `bar`, `filters`, `button`, `button-filter`, `button-more`, `button-history`, `button-danger`, `button-resume`, `table`, `row`, `name`, `pill`, `link`, `history`, `subtitle`, `list`, `item`, `text`, `hint`, `error`, `notice`, `actions`, `dialog`, `dialog-title`, `banner` |
 
 Die Farbe je Schritt-Art kommt aus `GET /workflows`; fehlt das Recht dazu, fehlt nur die Farbe.
 

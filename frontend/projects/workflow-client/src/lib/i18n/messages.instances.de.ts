@@ -24,7 +24,18 @@ export const MESSAGES_INSTANCES_DE = {
     'Der Durchlauf {id} wird beendet und lässt sich nicht fortsetzen. Unter-Abläufe, auf die er wartet, werden mit abgebrochen.',
   'instances.cancel.confirm': 'Abbrechen',
   'instances.cancel.keep': 'Weiterlaufen lassen',
+  'instances.cancel.keepFailed': 'So lassen',
   'instances.cancelled': 'Durchlauf abgebrochen.',
+  'instances.resume': 'Fortsetzen',
+  'instances.resume.title': 'Durchlauf fortsetzen?',
+  'instances.resume.text':
+    'Der Durchlauf {id} geht am Schritt {step} weiter. Dessen Aktion läuft nochmals. Hat sie vor dem Fehler schon etwas bewirkt, etwa eine Mail verschickt oder Daten geschrieben, geschieht das ein zweites Mal.',
+  'instances.resume.confirm': 'Fortsetzen',
+  'instances.resume.keep': 'Nicht fortsetzen',
+  'instances.resumed': 'Durchlauf fortgesetzt.',
+  'instances.resumed.failed':
+    'Der Schritt ist wieder fehlgeschlagen. Die Meldung steht beim Durchlauf.',
+  'instances.blocked': 'Inhalt nicht lesbar seit {since}. Näheres steht im Log.',
   'instances.edit': 'Bearbeiten',
 
   // Verlauf (history-text.ts)
@@ -47,6 +58,7 @@ export const MESSAGES_INSTANCES_DE = {
   'history.back': 'Ein Schritt zurück → {to}',
   'history.cancelled': 'Abgebrochen',
   'history.cancelled_parent': 'Abgebrochen mit dem übergeordneten Ablauf',
+  'history.resumed': 'Fortgesetzt in {step}',
   'history.complete': 'Abgeschlossen',
   'history.other': '{kind} in {step}',
 } as const;

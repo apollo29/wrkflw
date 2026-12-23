@@ -237,6 +237,8 @@ final class TransactionTest extends TestCase
         yield 'handleEvent' => [static fn (WorkflowEngine $e, string $id) => $e->handleEvent($id, 'weiter')];
         yield 'goBack' => [static fn (WorkflowEngine $e, string $id) => $e->goBack($id)];
         yield 'cancel' => [static fn (WorkflowEngine $e, string $id) => $e->cancel($id)];
+        yield 'resume' => [static fn (WorkflowEngine $e, string $id) => $e->resume($id, $actor)];
+        yield 'wakeParent' => [static fn (WorkflowEngine $e, string $id) => $e->wakeParent($id)];
         yield 'approve' => [static fn (WorkflowEngine $e) => $e->approve(1, $actor)];
         yield 'reject' => [static fn (WorkflowEngine $e) => $e->reject(1, $actor)];
         yield 'advance' => [static fn (WorkflowEngine $e, string $id) => $e->advance(new WorkflowInstance($id, 'formular', 1, 'eingabe', InstanceStatus::WaitingEvent))];
