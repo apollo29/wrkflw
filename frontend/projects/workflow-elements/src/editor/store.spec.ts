@@ -84,6 +84,36 @@ describe('EditorStore', () => {
     expect(store.errors.map((e) => e.code)).toEqual(['action_unknown', 'action_unknown']);
   });
 
+  it('sagt beim Löschen, was dadurch offen bleibt oder wegfällt (ADR 29)', () => {
+    const store = open({
+      ...LOADED,
+      definition: {
+        ...DEFINITION,
+        steps: {
+          a: { type: 'automatic', action: 'log', transitions: [{ to: 'chef' }] },
+          chef: {
+            type: 'approval',
+            approval: { stages: [] },
+            transitions: [{ event: 'reject', to: 'absage' }],
+          },
+          absage: { type: 'automatic', action: 'log', transitions: [] },
+        },
+      },
+    });
+
+    store.remove('absage');
+    expect(store.message?.text).toBe(
+      'editor.step.deleted {"name":"absage"} editor.step.deleted.rejection {"steps":"«chef»"}',
+    );
+    store.message!.undo!();
+
+    store.remove('chef');
+    expect(store.message?.text).toBe(
+      'editor.step.deleted {"name":"chef"} editor.step.deleted.open {"steps":"«a»"}',
+    );
+    expect(store.model.steps[0]!.transitions).toEqual([]);
+  });
+
   it('löscht mit «Rückgängig», samt Auswahl', () => {
     const store = open();
     store.remove('a');

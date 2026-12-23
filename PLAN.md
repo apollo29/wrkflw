@@ -1,7 +1,7 @@
 # Plan: wrkflw v3 – Neubau von Engine und Client auf Branch `v3`
 
 > **Stand:** Alle Phasen dieses Plans sind mit 3.0.0 erledigt; er bleibt als Beleg stehen. Pfade und Pakete darin
-> gelten für 3.0. Aktuell ist 4.0.1 auf Branch `v4`, siehe [4.0](#40--host-neutral-47).
+> gelten für 3.0. Aktuell ist 4.1.1 auf Branch `v4`, siehe [4.1](#41--daten-betrieb-und-editor-110).
 
 ## Context
 Grundlage ist `docs/wrkflw-anforderungen.md` (coach-admin, Stand 31.10.2026) mit dem
@@ -169,6 +169,23 @@ Auf Branch `v4`, geplant und abgenommen über Issues statt Phasen. Tags `v4.0.0`
 
 Nicht enthalten: #25, #26, #29, #72, #74. Umstieg: `docs/migration-v4.md`. Aktuelles Repo-Layout und Befehle:
 `CLAUDE.md`.
+
+## 4.1 – Daten, Betrieb und Editor (#110)
+
+Rückwärtskompatibel, auf Branch `v4`. Tags `v4.1.0` / `client-v4.1.0`, die richtigen Versionsangaben
+und der Leitfaden kamen mit 4.1.1.
+
+| Teil | Issue | ADR |
+| --- | --- | --- |
+| Entwurf neben der aktiven Version, verwerfen, Abläufe löschen | #108, #114, #115, #113 | 3 |
+| Inhalte verschlüsseln, Subjekte löschen und umhängen | #103, #104, #105 | 22–24 |
+| Fehlgeschlagene Durchläufe fortsetzen | #17 | 25 |
+| Schritt mit mehreren Aufgaben | #107 | 26 |
+| Feldarten Datum, Zahl und Auswahl | #106 | 27 |
+| Vorgaben der Host-App für den Editor | #109 | 28 |
+| Eigener Weg nach einer Ablehnung | #116 | 29 |
+
+Nicht enthalten: #25, #26, #29, #72, #74, #121, #124. Umstieg: `docs/migration-v4.1.md`.
 
 ## Verifikation
 - Je Phase: `composer test`, `composer stan`, `composer cs` (Integration gegen

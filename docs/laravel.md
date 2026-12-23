@@ -8,7 +8,7 @@ Transaktionen, die REST-API und ihre Rechte, Blade-Komponenten und Formulare ohn
 
 ```bash
 composer config repositories.wrkflw vcs https://github.com/apollo29/wrkflw
-composer require apollo29/workflow-engine:^4.0
+composer require apollo29/workflow-engine:^4.1.1
 php artisan vendor:publish --tag=wrkflw-config   # config/wrkflw.php, nur für Änderungen nötig
 php artisan migrate
 ```

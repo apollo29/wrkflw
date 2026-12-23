@@ -24,6 +24,7 @@ import {
   EditorStep,
   fromDefinition,
   orderedStepNames,
+  removalMessages,
   removeStep,
   toDefinition,
 } from '../model/definition-mapping';
@@ -364,7 +365,9 @@ export class EditorStore {
       this.selected.set(orderedStepNames(this.model())[0] ?? null);
     }
     this.toasts.show({
-      message: this.i18n.t('editor.step.deleted', { name }),
+      message: removalMessages(before, this.model(), name)
+        .map(({ key, params }) => this.i18n.t(key, params))
+        .join(' '),
       actionLabel: this.i18n.t('action.undo'),
       onAction: () => {
         this.model.set(before);

@@ -7,6 +7,8 @@ Einzelheiten.
 Wer noch auf 2.x ist, passt zuerst den Code nach [migration-v3.md](migration-v3.md) an und liest danach hier
 weiter. Die Datenbank hebt 4.0 direkt von 2.x, der Zwischenhalt bei 3.x ist nicht nötig.
 
+Wer schon auf 4.0 ist, liest nur [migration-v4.1.md](migration-v4.1.md).
+
 ## Ablauf
 
 ### Voraussetzungen
@@ -56,7 +58,7 @@ Engine und Client gehören in dasselbe Deployment. Zuerst auf einer Kopie der Da
    ```
 
 5. **Datenbank heben.** Von 3.7.0 her erscheint `Angewendet: 4.0.0-001-approval`, ab 4.1 dazu
-   `4.1.0-001-draft-off` (setzt Entwürfe über einer aktiven Version auf «Inaktiv», [ADR 3](adr/0003-definition-versioning.md)) und
+   `4.1.0-003-task` (neue Tabelle), `4.1.0-001-draft-off` (setzt Entwürfe über einer aktiven Version auf «Inaktiv», [ADR 3](adr/0003-definition-versioning.md)) und
    `4.1.0-002-definition-deleted` (neue Spalte `wf_definition.deleted_at`, überall leer); ein zweiter
    Aufruf meldet, dass nichts zu tun ist.
 
@@ -81,10 +83,7 @@ Engine und Client gehören in dasselbe Deployment. Zuerst auf einer Kopie der Da
    Wer Abläufe löscht (ab 4.1, Kapitel 6), ergänzt `deleted_at IS NULL`: Versionen mit beendeten Durchläufen bleiben
    gekennzeichnet stehen. Wer nichts löscht, merkt von der Spalte nichts.
 
-   Zurück von 4.1 auf 4.0.1 geht ohne Eingriff in die Datenbank. Dort ist aber jeder Ablauf aus, der einen Entwurf
-   neben der aktiven Version hat, bis ihn jemand «Aktiv» speichert oder 4.1 wieder läuft. Ein Entwurf, den 4.0.1 neu
-   anlegt, schaltet den Ablauf auch danach unter 4.1 aus. Gelöschte Abläufe mit beendeten Durchläufen erscheinen auf
-   4.0.1 wieder in der Übersicht, als «Inaktiv»: Sie starten nicht. Dort nicht wieder einschalten.
+   Zurück von 4.1 auf 4.0.1: [Leitfaden](migration-v4.1.md#zurück-auf-401).
 
    Liegt das Paket als Subtree oder Symlink (`path`-Repository) im Projekt, findet das Skript den Autoloader der App
    unter Umständen nicht («Class … not found»). Dann vorgeben:

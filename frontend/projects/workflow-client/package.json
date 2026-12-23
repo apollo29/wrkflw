@@ -1,6 +1,6 @@
 {
   "name": "@apollo29/workflow-client",
-  "version": "4.0.1",
+  "version": "4.1.1",
   "peerDependencies": {
     "@angular/common": "^22.2.0",
     "@angular/core": "^22.2.0",
@@ -8,7 +8,7 @@
     "@angular/router": "^22.2.0"
   },
   "dependencies": {
-    "@apollo29/workflow-elements": "4.0.1",
+    "@apollo29/workflow-elements": "4.1.1",
     "@tiptap/core": "^3.32.2",
     "@tiptap/pm": "^3.32.2",
     "@tiptap/starter-kit": "^3.32.2",

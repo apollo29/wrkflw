@@ -653,7 +653,8 @@ export function toDefinition(model: EditorModel): Record<string, unknown> {
  * Deshalb: hatte der gelöschte Schritt genau ein Ziel, erben die eingehenden
  * Übergänge dieses Ziel (A→B→C wird A→C). Gab es mehrere, wäre jede Wahl
  * geraten — dann fallen die eingehenden Übergänge weg und der Autor entscheidet
- * selbst.
+ * selbst. Der Weg nach einer Ablehnung (ADR 29) ist nie ein Ersatz: Sonst bekäme
+ * jede Person die Absage. Was dadurch offen bleibt, nennt {@link removalMessages}.
  */
 export function removeStep(model: EditorModel, index: number): EditorModel {
   const geloescht = model.steps[index];
@@ -678,15 +679,91 @@ export function removeStep(model: EditorModel, index: number): EditorModel {
     ...model,
     steps,
     startStep:
-      model.startStep === geloescht.name ? (ersatz ?? steps[0]?.name ?? '') : model.startStep,
+      model.startStep === geloescht.name ? (ersatz ?? newStart(geloescht, steps)) : model.startStep,
   };
 }
 
 /** Das eindeutige Ziel des gelöschten Schritts, sonst null. */
 function bridgeTarget(step: EditorStep, vorhanden: Set<string>): string | null {
-  const ziele = new Set(step.transitions.map((t) => t.to).filter((to) => vorhanden.has(to)));
+  const ziele = new Set(
+    step.transitions
+      .filter((t) => !isRejectionOf(step, t))
+      .map((t) => t.to)
+      .filter((to) => vorhanden.has(to)),
+  );
 
   return ziele.size === 1 ? [...ziele][0] : null;
+}
+
+/** Ohne Ersatz der erste Schritt, der nicht die Absage des gelöschten ist. */
+function newStart(geloescht: EditorStep, steps: EditorStep[]): string {
+  const absagen = new Set(
+    geloescht.transitions.filter((t) => isRejectionOf(geloescht, t)).map((t) => t.to),
+  );
+
+  return (steps.find((s) => !absagen.has(s.name)) ?? steps[0])?.name ?? '';
+}
+
+/** Ein Knopf an einem anderen Schritt darf ebenfalls `reject` heissen. */
+const isRejectionOf = (step: EditorStep, t: EditorTransition): boolean =>
+  step.type === 'approval' && isRejection(t);
+
+/** Text im Nachrichtenkatalog samt Platzhaltern. */
+export interface RemovalMessage {
+  key: `editor.step.deleted${'' | '.open' | '.rejection' | '.start'}`;
+  params: Record<string, string>;
+}
+
+/**
+ * Was nach {@link removeStep} zu melden ist: dass der Schritt weg ist, und was
+ * die Person dadurch neu entscheiden muss.
+ */
+export function removalMessages(
+  before: EditorModel,
+  after: EditorModel,
+  name: string,
+): RemovalMessage[] {
+  const messages: RemovalMessage[] = [{ key: 'editor.step.deleted', params: { name } }];
+  const removed = before.steps.find((s) => s.name === name);
+  if (removed === undefined) {
+    return messages;
+  }
+
+  const left = new Map(after.steps.map((s) => [s.name, s]));
+  // Schritte, deren Übergang auf den gelöschten ersatzlos wegfiel.
+  const dropped = (rejection: boolean): string =>
+    before.steps
+      .filter((step) => {
+        const kind = (t: EditorTransition): boolean => isRejectionOf(step, t) === rejection;
+        const kept = left.get(step.name)?.transitions.filter(kind).length;
+
+        return (
+          kept !== undefined &&
+          step.transitions.some((t) => kind(t) && t.to === name) &&
+          kept < step.transitions.filter(kind).length
+        );
+      })
+      .map((step) => `«${step.name}»`)
+      .join(', ');
+
+  // Ging es nach dem gelöschten Schritt nicht weiter, ist das Ende davor gewollt.
+  const open = removed.transitions.some((t) => left.has(t.to)) ? dropped(false) : '';
+  if (open !== '') {
+    messages.push({ key: 'editor.step.deleted.open', params: { steps: open } });
+  }
+  const rejection = dropped(true);
+  if (rejection !== '') {
+    messages.push({ key: 'editor.step.deleted.rejection', params: { steps: rejection } });
+  }
+  if (
+    before.startStep === name &&
+    after.startStep !== '' &&
+    bridgeTarget(removed, new Set(left.keys())) === null
+  ) {
+    messages.push({ key: 'editor.step.deleted.start', params: { name: after.startStep } });
+  }
+
+  return messages;
 }
 
 /** Reihenfolge der Schritte ab dem Start-Step (BFS) für die Ablauf-Vorschau. */

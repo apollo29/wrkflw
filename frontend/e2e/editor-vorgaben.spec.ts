@@ -265,6 +265,33 @@ test.describe('Vorgaben der Host-App im Editor', () => {
     expect(errors).toEqual([]);
   });
 
+  test('Löschen führt nie in die Absage und sagt, was offen ist (#116)', async ({ page }) => {
+    const { errors } = await serve(page);
+    await step(page, 'freigabe').click();
+    await page.getByRole('combobox', { name: 'Weiter mit' }).selectOption('crm');
+    const removeStep = (name: string) =>
+      page.getByRole('button', { name: `${name} löschen`, exact: true }).click();
+    const notice = page.locator('wf-editor [part=notice]');
+    const undo = page.getByRole('button', { name: 'Rückgängig' });
+
+    await removeStep('crm');
+    await expect(notice).toContainText(
+      'Bei «freigabe» ist damit auch der Weg nach einer Ablehnung',
+    );
+    await undo.click();
+
+    // Nur der Weg nach einer Ablehnung bleibt übrig, dann geht die Freigabe selbst.
+    await page
+      .locator('[data-transition]')
+      .first()
+      .getByRole('button', { name: 'Übergang entfernen' })
+      .click();
+    await removeStep('freigabe');
+    await expect(notice).toContainText('fehlt jetzt ein Weg');
+    await views(page, 'loeschen', 116);
+    expect(errors).toEqual([]);
+  });
+
   test('nur Entwürfe: kein Status, gespeichert wird ein Entwurf', async ({ page }) => {
     const { errors, saved } = await serve(page, '', true);
     await expect(page.getByText('Speichern legt einen Entwurf ab.')).toBeVisible();

@@ -96,7 +96,8 @@ eine Absage ([ADR 29](adr/0029-weg-nach-ablehnung.md)): ein Übergang mit dem Er
 - **Hat die Freigabe nur diesen Weg,** schliesst das Freigeben den Durchlauf ab.
 - Ein Formularfeld namens `rejection` lehnt die Prüfung in solchen Abläufen ab.
 - Im Editor heisst die Angabe an der Freigabe «Nach einer Ablehnung»: Vorgabe ist «Der Ablauf endet», sonst ein Schritt, auf Wunsch
-  mit Bedingung. Die Vorschau zeigt den Weg als «Abgelehnt».
+  mit Bedingung. Die Vorschau zeigt den Weg als «Abgelehnt». Wer eine Freigabe löscht, führt damit nie alle in die Absage: Der
+  Editor lässt den Weg davor offen und nennt den Schritt.
 
 Aus PHP: `FormWithApproval::definition(…, afterRejection: ['absage' => ['action' => 'send_email', 'config' => [/* … */]]])`.
 
