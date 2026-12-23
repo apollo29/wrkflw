@@ -14,7 +14,7 @@ zoneless, Signals; Angular ≥ 22.2.
 ```
 
 ```bash
-npm install @apollo29/workflow-client@^4.1.0
+npm install @apollo29/workflow-client@^4.1.1
 ```
 
 Client und Engine gehören zur selben Hauptversion; beide zusammen aktualisieren. Umstieg von 3.x:

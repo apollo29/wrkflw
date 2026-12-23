@@ -9,7 +9,37 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 
 ## [Unreleased]
 
+## [4.1.1] – 2026-12-23
+
+Vervollständigt 4.1.0: richtige Versionsangaben, Leitfaden zum Umstieg und eine Korrektur im Editor. Wer von 4.0 kommt, geht direkt
+auf 4.1.1. Was 4.1 bringt und was zu tun ist, steht unter
+[4.1.0](https://github.com/apollo29/wrkflw/blob/v4.1.1/CHANGELOG.md#410--2026-12-23), Schritt für Schritt und mit Rückweg im
+[Leitfaden 4.0 → 4.1](https://github.com/apollo29/wrkflw/blob/v4.1.1/docs/migration-v4.1.md).
+
+**Von 4.1.0 her:** Engine und Client aktualisieren, in Laravel dazu `php artisan vendor:publish --tag=wrkflw-assets --force`, falls das
+nicht von selbst läuft. Eine Migration braucht es nicht.
+
+### Behoben
+
+- **Versionsangaben:** `Version::ENGINE`, `CLIENT_VERSION` und die OpenAPI-Beschreibung nannten in 4.1.0 noch 4.0.1. Betroffen ist nur,
+  wer sie selbst anzeigt oder vergleicht; Engine und Client taten es nicht.
+- **Gelöschte Freigabe im Editor (#116):** Hatte sie nur noch den Weg nach einer Ablehnung, führte der Schritt davor danach alle in die
+  Absage. Jetzt bleibt sein Weg offen. **Wer mit 4.1.0 eine solche Freigabe gelöscht hat,** prüft den Ablauf in der Vorschau.
+- **Schritt löschen:** Der Editor nennt, wo dadurch ein Weg oder der Weg nach einer Ablehnung fehlt und womit der Ablauf neu beginnt.
+- **Leitfaden zur Verschlüsselung:** Ohne Laravel braucht auch `DatabaseTaskRepository` den Verschlüsseler. **Wer nach dem Leitfaden von
+  4.1.0 eingerichtet hat,** ergänzt ihn; sonst liegen Kommentare an Aufgaben lesbar in der Datenbank
+  ([`docs/betrieb.md`](https://github.com/apollo29/wrkflw/blob/v4.1.1/docs/betrieb.md#inhalte-verschlüsseln)).
+
+### Installieren und zurück
+
+- `composer require apollo29/workflow-engine:^4.1.1`, mit Angular dazu `npm install @apollo29/workflow-client@^4.1.1`. Beide npm-Pakete
+  kommen aus GitHub Packages (Token mit `read:packages`); die Dateien hängen auch am Release `client-v4.1.1`.
+- Zurück auf 4.0.1 geht ohne Eingriff in die Datenbank, solange die Verschlüsselung nie eingeschaltet war. Was sonst zu
+  beachten ist: [Leitfaden](https://github.com/apollo29/wrkflw/blob/v4.1.1/docs/migration-v4.1.md#zurück-auf-401).
+
 ## [4.1.0] – 2026-12-23
+
+**Bitte direkt 4.1.1 nehmen:** 4.1.0 hat alle Funktionen, nennt sich im Code aber noch 4.0.1.
 
 Der Editor kann mehr und zeigt nur, was die Host-App erlaubt: Aufgaben, Datum, Zahl und Auswahl, Entwürfe neben der aktiven
 Version. Dazu kommt, was Datenschutz und Betrieb brauchen: Inhalte verschlüsseln, löschen und umhängen, fehlgeschlagene Durchläufe
@@ -17,7 +47,7 @@ fortsetzen.
 
 **Rückwärtskompatibel; Neues bleibt aus, bis es jemand nutzt.** Einzige Ausnahme: Felder mit `type` `date`, `number` oder
 `select`, die jemand von Hand geschrieben hat, prüft neu der Server (Punkt 7). Schritt für Schritt und mit Rückweg:
-[Leitfaden 4.0 → 4.1](https://github.com/apollo29/wrkflw/blob/v4.1.0/docs/migration-v4.1.md).
+[Leitfaden 4.0 → 4.1](https://github.com/apollo29/wrkflw/blob/v4.1.1/docs/migration-v4.1.md).
 
 ### Was zu tun ist
 
@@ -34,7 +64,7 @@ fortsetzen.
    an der neuen Spalte `deleted_at`; wer nichts löscht, merkt davon nichts.
 4. **Wer verknüpfte Abläufe einsetzt:** Eltern-Abläufe, die auf einen schon beendeten Unter-Ablauf warten, gehen mit dem ersten
    Hintergrundlauf nach dem Update weiter und können dabei Mails verschicken. Wer sie vorher ansehen will, findet die Abfrage
-   in [`docs/betrieb.md`](https://github.com/apollo29/wrkflw/blob/v4.1.0/docs/betrieb.md#verlorene-rückgaben-von-unter-abläufen).
+   in [`docs/betrieb.md`](https://github.com/apollo29/wrkflw/blob/v4.1.1/docs/betrieb.md#verlorene-rückgaben-von-unter-abläufen).
 5. **Wer einen eigenen Guard oder eigene Regeln je Route hat:** `POST /instances/{id}/resume` einordnen, wie den Abbruch. Dazu kommen
    `GET /tasks`, `GET /instances/{id}/tasks` und `POST /tasks/{id}/complete`, sobald Aufgaben eingerichtet sind (in Laravel immer).
 6. **Laravel: zuerst migrieren, dann den neuen Code ausliefern** oder den Wartungsmodus nutzen. Ohne die Tabelle `wf_task` scheitern
@@ -42,7 +72,7 @@ fortsetzen.
 7. **Wer Felder mit `type` `date`, `number` oder `select` von Hand geschrieben hat** (der Editor bot sie nicht an): Der Server
    prüft sie neu, und Zahlen stehen als Zahl im Kontext. Abfrage zum Finden und was anzupassen ist, etwa bei
    Telefon- und Kundennummern mit führender Null (Typ `text`):
-   [`docs/migration-v4.md`](https://github.com/apollo29/wrkflw/blob/v4.1.0/docs/migration-v4.md#datum-zahl-und-auswahl-ab-41-106).
+   [`docs/migration-v4.md`](https://github.com/apollo29/wrkflw/blob/v4.1.1/docs/migration-v4.md#datum-zahl-und-auswahl-ab-41-106).
 
 ### Neu
 
@@ -52,26 +82,26 @@ fortsetzen.
   `RoleCatalogInterface` (Laravel `roles`) ist die Rolle einer Freigabe eine Auswahl; REST: `GET /roles`.
 - **Nur Entwürfe, nur ansehen (#109):** `draftsOnly` (Laravel `editor.drafts_only`) nimmt am Server nur Entwürfe an, und das Feld
   «Status» fehlt. `readonly` zeigt auch die neueste Version schreibgeschützt. Leitfaden:
-  [`docs/editor-vorgaben.md`](https://github.com/apollo29/wrkflw/blob/v4.1.0/docs/editor-vorgaben.md).
+  [`docs/editor-vorgaben.md`](https://github.com/apollo29/wrkflw/blob/v4.1.1/docs/editor-vorgaben.md).
 - **Eigener Weg nach einer abgelehnten Freigabe (#116, ADR 29):** ein Übergang mit dem Ereignis `reject`, je Stufe einer, etwa für eine
   Absage. Der Grund steht den Schritten in `rejection` zur Verfügung, und der Durchlauf endet weiterhin als «abgelehnt». Ohne diesen
   Übergang bleibt alles wie bisher. `GET /approvals/{id}` nennt `rejectContinues`, `FormWithApproval` nimmt `afterRejection`; im Editor heisst
-  die Angabe «Nach einer Ablehnung». Erst veröffentlichen, wenn alle Prozesse auf 4.1 sind. Leitfaden: [`docs/freigaben.md`](https://github.com/apollo29/wrkflw/blob/v4.1.0/docs/freigaben.md#eigener-weg-nach-einer-ablehnung).
+  die Angabe «Nach einer Ablehnung». Erst veröffentlichen, wenn alle Prozesse auf 4.1 sind. Leitfaden: [`docs/freigaben.md`](https://github.com/apollo29/wrkflw/blob/v4.1.1/docs/freigaben.md#eigener-weg-nach-einer-ablehnung).
 - **Feldarten Datum, Zahl und Auswahl (#106, ADR 27):** im Editor wählbar, die Optionen einer Auswahl mit Wert und
   Beschriftung ohne JSON. Der Server prüft die Werte zusammen mit den Pflichtfeldern, meldet alle Fehler am Feld und
   speichert Ungültiges nicht. Das gilt auch für Startwerte dieser Felder, etwa aus einem öffentlichen Link. Gleich in Web
   Component, Angular und Formular ohne JavaScript; die Freigabe zeigt Datum und Beschriftung lesbar. Vertrag der Schritt-UI 1.1:
-  [`docs/schritt-ui.md`](https://github.com/apollo29/wrkflw/blob/v4.1.0/docs/schritt-ui.md).
+  [`docs/schritt-ui.md`](https://github.com/apollo29/wrkflw/blob/v4.1.1/docs/schritt-ui.md).
 - **Schritt mit mehreren gleichzeitig offenen Aufgaben (#107, ADR 26):** Schrittart `tasks`, je Aufgabe Titel, Rolle und Frist. Wer die
   Rolle hat, erledigt sie mit freiwilligem Kommentar; nach der letzten geht der Durchlauf weiter. Dazu
   `WorkflowEngine::completeTask()`, `TaskGate`, drei Routen, der Stand «1 von 3» in Übersicht und `current-step` und in Laravel alles
   ohne Einrichten. Die Migration `4.1.0-003-task` legt `wf_task` an. Solche Abläufe erst veröffentlichen, wenn alle Prozesse auf 4.1
   sind; 4.0 kann sie nicht lesen. Im Editor gibt es dafür die Karte «Aufgaben», sobald die Host-App sie eingerichtet hat.
-  Leitfaden: [`docs/aufgaben.md`](https://github.com/apollo29/wrkflw/blob/v4.1.0/docs/aufgaben.md).
+  Leitfaden: [`docs/aufgaben.md`](https://github.com/apollo29/wrkflw/blob/v4.1.1/docs/aufgaben.md).
 - **Fehlgeschlagene Durchläufe fortsetzen (#17, ADR 25):** `WorkflowEngine::resume()`, `POST /instances/{id}/resume` und
   «Fortsetzen» in der Übersicht. Die gescheiterte Aktion läuft nochmals, mit frischer Zahl an Versuchen; der Verlauf nennt
   die Person (`resumed`). In Laravel mit eigener Regel `wrkflw.resume`, vorgegeben ist `wrkflw.admin`. Einzelheiten:
-  [`docs/betrieb.md`](https://github.com/apollo29/wrkflw/blob/v4.1.0/docs/betrieb.md#fehlgeschlagene-durchläufe-fortsetzen).
+  [`docs/betrieb.md`](https://github.com/apollo29/wrkflw/blob/v4.1.1/docs/betrieb.md#fehlgeschlagene-durchläufe-fortsetzen).
 - **Nicht lesbare Durchläufe in der Übersicht (#17):** «Inhalt nicht lesbar seit …», bisher nur im Log. REST: `blockedSince` und
   `resumable` in der Liste. Eigene Ablagen brauchen dafür `BlockedInstancesInterface`.
 - **Entwurf neben der aktiven Version (#108, ADR 3):** Starts nehmen die aktive Version, auch wenn es einen neueren
@@ -92,18 +122,17 @@ fortsetzen.
   verschlüsselt. In Laravel genügt `WF_ENCRYPT=true` (`storage.encrypt`); verwendet wird der `APP_KEY`. Jeder Inhalt
   ist an seine Stelle gebunden; in einen anderen Durchlauf kopiert, gilt er nicht. Eine eigene
   Migration braucht es dafür nicht. Einschalten verschlüsselt nichts nachträglich: Alte, beendete Durchläufe und alte
-  Verlaufszeilen bleiben im Klartext. Vor dem Einschalten [`docs/betrieb.md`](https://github.com/apollo29/wrkflw/blob/v4.1.0/docs/betrieb.md) lesen, auch zum
+  Verlaufszeilen bleiben im Klartext. Vor dem Einschalten [`docs/betrieb.md`](https://github.com/apollo29/wrkflw/blob/v4.1.1/docs/betrieb.md) lesen, auch zum
   Wechsel des Schlüssels.
 - **Alle Inhalte eines Subjekts löschen (#104, ADR 23):** `SubjectEraser::erase()`, in Laravel `wrkflw:erase-subject`, leert alle
   Durchläufe zu einem Subjekt und bricht laufende ab, auch in einer Transaktion der App. Eigene Ablagen brauchen dafür
-  `SubjectEraserInterface`, `SubjectInstancesInterface` und `SubjectApprovalsInterface`. Einzelheiten: [`docs/betrieb.md`](https://github.com/apollo29/wrkflw/blob/v4.1.0/docs/betrieb.md).
+  `SubjectEraserInterface`, `SubjectInstancesInterface` und `SubjectApprovalsInterface`. Einzelheiten: [`docs/betrieb.md`](https://github.com/apollo29/wrkflw/blob/v4.1.1/docs/betrieb.md).
 - **Durchläufe auf ein anderes Subjekt umhängen (#105, ADR 24):** `SubjectMover::move()`, in Laravel `wrkflw:move-subject`,
   etwa wenn die App doppelte Datensätze zusammenführt. Laufende gehen normal weiter. Eigene Ablagen brauchen dafür
-  `SubjectMoverInterface`. Einzelheiten: [`docs/betrieb.md`](https://github.com/apollo29/wrkflw/blob/v4.1.0/docs/betrieb.md).
+  `SubjectMoverInterface`. Einzelheiten: [`docs/betrieb.md`](https://github.com/apollo29/wrkflw/blob/v4.1.1/docs/betrieb.md).
 
 ### Geändert
 
-- **Schritt löschen:** Fällt dabei ein Weg ersatzlos weg, sagt der Editor, wo er fehlt, und nennt einen neuen Start-Schritt.
 - **Eigener `ApprovalListenerInterface` (#116):** Bei einer Ablehnung mit eigenem Weg ist der Durchlauf in `decided()` noch nicht
   «abgelehnt». Massgebend ist `$approval->state`. Ohne solche Abläufe ändert sich nichts.
 - **`cancel()` geht auch bei einem fehlgeschlagenen Durchlauf (#17);** bisher kam 409. Danach ist er «abgebrochen».
@@ -142,13 +171,6 @@ fortsetzen.
   richtigen Schlüssel geht er weiter; den Schlüssel darum getrennt von der Datenbank sichern.
 - Unverändert gegenüber 4.0: «Zurück» des Browsers im Angular-Client (#72) und die Prüfung eingereichter Dateien durch die
   Host-App (#74).
-
-### Installieren und zurück
-
-- `composer require apollo29/workflow-engine:^4.1`, mit Angular dazu `npm install @apollo29/workflow-client@^4.1.0`. Beide npm-Pakete
-  kommen aus GitHub Packages (Token mit `read:packages`); die Dateien hängen auch am Release `client-v4.1.0`.
-- Zurück auf 4.0.1 geht ohne Eingriff in die Datenbank, solange die Verschlüsselung nie eingeschaltet war. Was sonst zu
-  beachten ist: [Leitfaden](https://github.com/apollo29/wrkflw/blob/v4.1.0/docs/migration-v4.1.md#zurück-auf-401).
 
 ## [4.0.1] – 2026-12-22
 

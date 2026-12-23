@@ -87,4 +87,41 @@ cp "$SKRIPT" "$TMP/flach/scripts/version.sh"
 REPO="$TMP/flach" pruefe "flacher Klon bricht ab" Abbruch naechste patch
 REPO="$TMP/flach" pruefe "flacher Klon, npm" Abbruch npm-tag 2.1.0
 
+# Vor dem Tag: Jede Versionsangabe im Code muss zur Nummer passen.
+VOLL="$TMP/voll"
+git init -q -b main "$VOLL"
+CLIENT="$VOLL/frontend/projects/workflow-client"
+ELEMENTE="$VOLL/frontend/projects/workflow-elements"
+mkdir -p "$VOLL/scripts" "$VOLL/backend/src" "$VOLL/docs" "$CLIENT/src/lib" "$ELEMENTE"
+cp "$SKRIPT" "$VOLL/scripts/version.sh"
+fuelle() { # <Version>
+  echo "    public const string ENGINE = '$1';" > "$VOLL/backend/src/Version.php"
+  printf 'info:\n  version: %s\n' "$1" > "$VOLL/docs/openapi.yaml"
+  echo "export const CLIENT_VERSION = '$1';" > "$CLIENT/src/lib/version.ts"
+  printf '{\n  "version": "%s",\n  "dependencies": {\n    "@apollo29/workflow-elements": "%s"\n  }\n}\n' "$1" "$1" > "$CLIENT/package.json"
+  printf '{\n  "version": "%s"\n}\n' "$1" > "$ELEMENTE/package.json"
+  printf '## [Unreleased]\n\n## [%s] – heute\n\nText\n' "$1" > "$VOLL/CHANGELOG.md"
+  git -C "$VOLL" add -A
+  git -C "$VOLL" commit -q --allow-empty -m "$1"
+}
+bereit() { REPO="$VOLL" pruefe "$1" "$2" bereit 4.1.1; }
+fuelle 4.1.1
+bereit "bereit fuer den Tag" "4.1.1 ist bereit."
+for datei in backend/src/Version.php docs/openapi.yaml frontend/projects/workflow-client/src/lib/version.ts \
+  frontend/projects/workflow-client/package.json frontend/projects/workflow-elements/package.json CHANGELOG.md; do
+  sed -i 's/4\.1\.1/4.0.1/' "$VOLL/$datei"
+  git -C "$VOLL" commit -q -am alt
+  bereit "alte Version in $datei" Abbruch
+  fuelle 4.1.1
+done
+sed -i 's/Unreleased\]/&\n\nNoch offen/' "$VOLL/CHANGELOG.md"
+git -C "$VOLL" commit -q -am offen
+bereit "Unreleased hat Inhalt" Abbruch
+fuelle 4.1.1
+echo x >> "$VOLL/CHANGELOG.md"
+bereit "nicht committet" Abbruch
+fuelle 4.1.1
+git -C "$VOLL" tag client-v4.1.1
+bereit "Tag gibt es schon" Abbruch
+
 exit "$FEHLER"

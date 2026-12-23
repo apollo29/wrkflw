@@ -4,6 +4,10 @@
 trotzdem einen Blick: die Datenbank, ausgeschaltete Abläufe und von Hand geschriebene Feldarten, die neu der Server prüft. Voraussetzungen und
 Abhängigkeiten sind dieselben wie bei 4.0.
 
+**Direkt auf 4.1.1 gehen.** 4.1.0 hat dieselben Funktionen und dieselbe Datenbank, nennt sich im Code aber noch 4.0.1. Wer es schon
+installiert hat, aktualisiert Engine und Client auf 4.1.1, in Laravel auch die Dateien der Oberfläche (Schritt 5); eine Migration
+braucht es nicht.
+
 Von 3.x her zuerst [migration-v4.md](migration-v4.md) lesen; die Datenbank hebt 4.1 auch von dort in einem Zug.
 
 ## Was betrifft mich?
@@ -41,8 +45,8 @@ Zuerst auf einer Kopie der Datenbank durchspielen.
 3. **Engine und Client zusammen aktualisieren:**
 
    ```bash
-   composer require apollo29/workflow-engine:^4.1
-   npm install @apollo29/workflow-client@^4.1.0     # nur mit Angular
+   composer require apollo29/workflow-engine:^4.1.1
+   npm install @apollo29/workflow-client@^4.1.1     # nur mit Angular
    ```
 
    Slim-Apps nennen `slim/slim` und `slim/psr7` schon selbst; daran ändert sich nichts.
