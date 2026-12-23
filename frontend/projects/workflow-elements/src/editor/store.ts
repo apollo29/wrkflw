@@ -6,6 +6,7 @@ import type {
   DefinitionVersion,
   JsonObject,
   ModelInfo,
+  RoleInfo,
   SavedDefinition,
   TemplateSummary,
   UploadHandler,
@@ -36,6 +37,7 @@ import {
   nameError,
   nextStepName,
   renameStep,
+  requiredActions,
   setKind,
   stepKind,
   updateStep,
@@ -73,6 +75,8 @@ export interface EditorMessage {
 /** Auswahllisten; `complete: false`, solange eine fehlt. Dann entfällt, was sie voraussetzt. */
 export interface EditorCatalogs {
   readonly complete: boolean;
+  /** `/actions` ist da, auch wenn eine andere Liste fehlt; sonst gilt keine Aktion als abgeschaltet. */
+  readonly actionsLoaded: boolean;
   readonly actions: readonly ActionInfo[];
   readonly models: readonly ModelInfo[];
   readonly writableModels: readonly ModelInfo[];
@@ -80,10 +84,15 @@ export interface EditorCatalogs {
   readonly templates: readonly TemplateSummary[];
   readonly definitions: readonly DefinitionSummary[];
   readonly endpoints: readonly ApiEndpointInfo[];
+  /** `null`: Die Host-App liefert keine Liste, die Rolle ist ein Textfeld. */
+  readonly roles: readonly RoleInfo[] | null;
+  /** Der Server nimmt nur Entwürfe an. */
+  readonly draftsOnly: boolean;
 }
 
 export const EMPTY_CATALOGS: EditorCatalogs = {
   complete: false,
+  actionsLoaded: false,
   actions: [],
   models: [],
   writableModels: [],
@@ -91,11 +100,14 @@ export const EMPTY_CATALOGS: EditorCatalogs = {
   templates: [],
   definitions: [],
   endpoints: [],
+  roles: null,
+  draftsOnly: false,
 };
 
 /** Lädt alle Listen; eine fehlende bleibt leer. */
 export async function loadCatalogs(api: WfEditorApi, signal: AbortSignal): Promise<EditorCatalogs> {
   let complete = true;
+  let actionsLoaded = false;
   const list = async <T>(load: () => Promise<readonly T[]>): Promise<readonly T[]> => {
     try {
       return await load();
@@ -104,19 +116,49 @@ export async function loadCatalogs(api: WfEditorApi, signal: AbortSignal): Promi
       return [];
     }
   };
-  const [actions, models, writableModels, uploadHandlers, email, page, definitions, endpoints] =
-    await Promise.all([
-      list(async () => (await api.actions(signal)).actions),
-      list(async () => (await api.dataModels(false, signal)).models),
-      list(async () => (await api.dataModels(true, signal)).models),
-      list(async () => (await api.uploadHandlers(signal)).handlers),
-      list(async () => (await api.templates('email', signal)).templates),
-      list(async () => (await api.templates('page', signal)).templates),
-      list(async () => (await api.definitions(signal)).definitions),
-      list(async () => (await api.apiEndpoints(signal)).endpoints),
-    ]);
+  /** Ältere Engines und Anbindungen kennen beides nicht; dann gilt, was bisher galt. */
+  const settings = async (): Promise<Pick<EditorCatalogs, 'roles' | 'draftsOnly'>> => {
+    const on = await api.capabilities?.(signal).catch(() => null);
+    const roles =
+      on?.roles === true && api.roles !== undefined
+        ? await api.roles(signal).then(
+            (r) => r.roles,
+            () => {
+              complete = false;
+              return null;
+            },
+          )
+        : null;
+    return { roles, draftsOnly: on?.draftsOnly === true };
+  };
+  const [
+    actions,
+    models,
+    writableModels,
+    uploadHandlers,
+    email,
+    page,
+    definitions,
+    endpoints,
+    host,
+  ] = await Promise.all([
+    list(async () => {
+      const { actions } = await api.actions(signal);
+      actionsLoaded = true;
+      return actions;
+    }),
+    list(async () => (await api.dataModels(false, signal)).models),
+    list(async () => (await api.dataModels(true, signal)).models),
+    list(async () => (await api.uploadHandlers(signal)).handlers),
+    list(async () => (await api.templates('email', signal)).templates),
+    list(async () => (await api.templates('page', signal)).templates),
+    list(async () => (await api.definitions(signal)).definitions),
+    list(async () => (await api.apiEndpoints(signal)).endpoints),
+    settings(),
+  ]);
   return {
     complete,
+    actionsLoaded,
     actions,
     models,
     writableModels,
@@ -124,6 +166,7 @@ export async function loadCatalogs(api: WfEditorApi, signal: AbortSignal): Promi
     templates: [...email, ...page],
     definitions,
     endpoints,
+    ...host,
   };
 }
 
@@ -172,7 +215,12 @@ export class EditorStore {
   #deletable: boolean;
   /** Durchläufe über alle Versionen; ohne die Angabe 0. */
   totalInstances: number;
-  readonly readOnly: boolean;
+  /** Ältere Version; nur die neueste lässt sich bearbeiten. */
+  readonly archived: boolean;
+  /** Die Host-App zeigt den Editor nur zum Lesen. */
+  locked = false;
+  /** Die Host-App veröffentlicht selbst; siehe {@link draftsOnly}. */
+  onlyDrafts = false;
 
   #catalogs = EMPTY_CATALOGS;
   #api: WfEditorApi | null = null;
@@ -203,7 +251,7 @@ export class EditorStore {
     this.#discardable = loaded?.discardable ?? false;
     this.#deletable = loaded?.deletable ?? false;
     this.totalInstances = loaded?.totalInstances ?? 0;
-    this.readOnly = loaded?.readOnly ?? false;
+    this.archived = loaded?.readOnly ?? false;
     this.#selected = orderedStepNames(this.model)[0] ?? null;
     this.#snapshot = canonical(toDefinition(this.model), this.status);
   }
@@ -224,6 +272,29 @@ export class EditorStore {
   }
 
   // ------------------------------------------------------------ Abgeleitet
+
+  get readOnly(): boolean {
+    return this.archived || this.locked;
+  }
+
+  get draftsOnly(): boolean {
+    return this.onlyDrafts || this.catalogs.draftsOnly;
+  }
+
+  /** Als was gespeichert wird. */
+  get target(): DefinitionStatus {
+    return this.draftsOnly ? 'draft' : this.status;
+  }
+
+  /** Lässt sich eine Art anlegen? Solange die Liste der Aktionen fehlt, jede. */
+  offers(kind: EditorKind): boolean {
+    const { actionsLoaded, actions } = this.catalogs;
+    return (
+      !actionsLoaded ||
+      kind === 'approval' ||
+      requiredActions(kind).every((key) => actions.some((a) => a.key === key))
+    );
+  }
 
   get isNew(): boolean {
     return this.savedId === null;
@@ -299,16 +370,18 @@ export class EditorStore {
       catalogs: EditorCatalogs,
       serverErrors: readonly ValidationError[],
     ): readonly EditorIssue[] => {
-      const { complete, actions, definitions } = catalogs;
+      const { complete, actionsLoaded, actions, definitions, roles } = catalogs;
       const local = localChecks(model, {
-        hasAction: (key) => !complete || actions.some((a) => a.key === key),
+        hasAction: (key) => !actionsLoaded || actions.some((a) => a.key === key),
         ...(complete
           ? {
+              actionFields: (key: string) => actions.find((a) => a.key === key)?.fields ?? [],
               startInputs: (id: string) =>
                 startInputsOf(definitions.find((d) => d.id === id)) ?? [],
               endpoint: (name: string) => this.endpoint(name),
             }
           : {}),
+        ...(roles === null ? {} : { hasRole: (role: string) => roles.some((r) => r.key === role) }),
       });
       const key = (e: { code: string; step: string | null; transition?: number | null }): string =>
         `${e.code}|${e.step}|${e.transition ?? ''}`;
@@ -338,7 +411,8 @@ export class EditorStore {
   );
   get dirty(): boolean {
     const json = this.view === 'json' ? this.jsonText : null;
-    return !this.readOnly && this.#current(this.model, this.status, json) !== this.#snapshot;
+    // Auch wenn die Host-App erst mitten im Bearbeiten sperrt, geht nichts still verloren.
+    return !this.archived && this.#current(this.model, this.status, json) !== this.#snapshot;
   }
 
   // ------------------------------------------------------------ Ändern
@@ -501,7 +575,7 @@ export class EditorStore {
       this.#fail(this.t('editor.message.jsonInvalidSwitch'));
       return;
     }
-    if (!this.readOnly) {
+    if (!this.archived) {
       this.model = fromDefinition(definition);
     }
     if (this.step === null) {
@@ -551,7 +625,7 @@ export class EditorStore {
     if (api === null || this.readOnly || this.saving) {
       return null;
     }
-    const { model, status, view, jsonText } = this;
+    const { model, target: status, view, jsonText } = this;
     const definition = view === 'json' ? parseObject(jsonText) : toDefinition(model);
     if (definition === null) {
       return this.#fail(this.t('editor.message.jsonInvalid'));
@@ -601,7 +675,7 @@ export class EditorStore {
           name: this.model.name === model.name ? name : this.model.name,
         };
       }
-      if (this.status === status) {
+      if (this.status === status || this.draftsOnly) {
         this.status = saved.status;
       }
       this.savedId = saved.id;

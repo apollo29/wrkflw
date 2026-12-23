@@ -52,6 +52,21 @@ describe('hideDelete', () => {
   });
 });
 
+describe('draftsOnly und editorReadOnly', () => {
+  it('gelten über die Einstellungen der Host-App für die Elemente, sonst fehlen sie', () => {
+    const limits = { draftsOnly: true, editorReadOnly: true };
+    const seen = (config: object) => {
+      TestBed.resetTestingModule().configureTestingModule({
+        providers: [provideHttpClient(), provideWorkflowAdmin({ apiBaseUrl: '/api', ...config })],
+      });
+      return TestBed.runInInjectionContext(elementsConfig);
+    };
+    expect(seen(limits)).toMatchObject(limits);
+    expect(seen({}).draftsOnly).toBeUndefined();
+    expect(seen({}).editorReadOnly).toBeUndefined();
+  });
+});
+
 describe('WfWorkflowOverview', () => {
   let http: HttpTestingController;
 

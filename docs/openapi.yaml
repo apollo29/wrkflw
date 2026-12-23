@@ -257,7 +257,8 @@ paths:
         «draft» überschreibt nur einen Entwurf, sonst entsteht daneben eine neue Version; die
         aktive bleibt in Betrieb (seit 4.1). «inactive» überschreibt, solange kein Durchlauf auf
         die aktuelle Version verweist, und schaltet den Workflow aus. Beide dürfen Prüffehler
-        enthalten (`validation`).
+        enthalten (`validation`). Speichert die Host-App hier nur Entwürfe (`capabilities.draftsOnly`),
+        ergibt jeder andere Status 422, auch der fehlende.
 
         Ohne `create` und `revision` gilt die letzte Speicherung. `create: true` legt nur neu an. Mit
         `revision` aus der gelesenen Fassung gilt die Anfrage nur, solange niemand sonst den Workflow
@@ -409,7 +410,7 @@ paths:
                       properties:
                         key: { type: string }
                         label: { type: string }
-                        fields: { type: array, items: { type: object, properties: { name: { type: string }, label: { type: string }, type: { type: string } } } }
+                        fields: { type: array, items: { type: object, properties: { name: { type: string }, label: { type: string }, type: { type: string }, options: { type: array, description: 'Auswahl bei `type: select` (seit 4.1)', items: { type: object, required: [value, label], properties: { value: { type: string }, label: { type: string } } } } } } }
         '403': { $ref: '#/components/responses/Error' }
 
   /data-models:
@@ -443,6 +444,22 @@ paths:
                   handlers: { type: array, items: { type: object, properties: { key: { type: string }, label: { type: string }, description: { type: string } } } }
         '403': { $ref: '#/components/responses/Error' }
 
+  /roles:
+    get:
+      tags: [Kataloge]
+      summary: Rollen der Host-App für Freigaben (seit 4.1)
+      description: Leer, wenn die Host-App keine Liste liefert (`capabilities.roles`); dann ist die Rolle im Editor ein Textfeld.
+      responses:
+        '200':
+          description: Rollen
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  roles: { type: array, items: { type: object, required: [key, label], properties: { key: { type: string }, label: { type: string } } } }
+        '403': { $ref: '#/components/responses/Error' }
+
   /capabilities:
     get:
       tags: [Kataloge]
@@ -464,6 +481,8 @@ paths:
                   publications: { type: boolean, description: 'Öffentliche Adressen für den Start von Workflows' }
                   approvals: { type: boolean, description: 'Freigaben: Schrittart `approval` und die Pfade unter /approvals (ADR 18)' }
                   tasks: { type: boolean, description: 'Aufgaben: Schrittart `tasks` und die Pfade unter /tasks (ADR 26, seit 4.1)' }
+                  roles: { type: boolean, description: 'Die Host-App liefert die Rollen für Freigaben (`/roles`, seit 4.1)' }
+                  draftsOnly: { type: boolean, description: 'Speichern nimmt nur `status: draft` an; veröffentlicht wird in der Host-App (seit 4.1)' }
         '403': { $ref: '#/components/responses/Error' }
 
   /api-endpoints:

@@ -31,7 +31,8 @@ use WorkflowEngine\Exception\NotFoundException;
  * Definitionen für Übersicht und Editor (E-60 bis E-66, F-10 bis F-13).
  *
  * «Aktiv» speichert nur eine fehlerfreie Definition. Entwurf und Inaktiv dürfen Fehler
- * enthalten, solange die Grundform stimmt; die Antwort nennt sie (`validation`).
+ * enthalten, solange die Grundform stimmt; die Antwort nennt sie (`validation`). Mit
+ * {@see ApiServices::$draftsOnly} nimmt das Speichern nur Entwürfe an.
  *
  * @internal Aufruf nur über {@see \WorkflowEngine\Api\WorkflowApi::handle()}: dort laufen
  *           Zugriff, Admin-Recht, Guard und das Fehlerformat (ADR 16).
@@ -120,6 +121,9 @@ final readonly class DefinitionHandler
         $id = $request->arg('def');
         $body = $request->body;
         $status = self::status($body);
+        if ($this->s->draftsOnly && $status !== DefinitionStatus::Draft) {
+            throw RequestValidationException::field('status', 'Hier lassen sich nur Entwürfe speichern; veröffentlicht wird in der Anwendung.');
+        }
         $condition = SaveCondition::fromBody($body);
         $definition = $this->parse($body, $id);
         RequestValidationException::limited('id', $id, self::ID_MAX);

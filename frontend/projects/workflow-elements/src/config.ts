@@ -64,6 +64,14 @@ export interface WfElementsConfig {
    * das nicht: Was erlaubt ist, entscheidet der Server.
    */
   readonly hideDelete?: boolean;
+  /**
+   * Der Editor speichert nur Entwürfe und zeigt keinen Status, wie das Attribut `drafts-only`; das Veröffentlichen übernimmt die
+   * Host-App. Durchsetzen muss es der Server (`draftsOnly` bzw. `editor.drafts_only`); ist er so
+   * eingestellt, richtet sich der Editor auch ohne diese Angabe danach.
+   */
+  readonly draftsOnly?: boolean;
+  /** Der Editor zeigt jeden Workflow schreibgeschützt, wie das Attribut `readonly`. Ein Schutz ist das nicht, siehe `hideDelete`. */
+  readonly editorReadOnly?: boolean;
   /** Ersetzt einzelne Texte des deutschen Katalogs oder alle. */
   readonly messages?: Partial<WfElementMessages>;
   /**

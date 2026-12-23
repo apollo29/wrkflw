@@ -9,6 +9,7 @@ import {
   optionRows,
   optionText,
 } from '../../../workflow-client/src/lib/editor/model/field-options';
+import { choiceUnknown } from '../../../workflow-client/src/lib/editor/model/local-checks';
 import { KIND_ACTIONS, setDelay } from '../../../workflow-client/src/lib/editor/model/operations';
 import { parseOptions } from '../../../workflow-client/src/lib/runner/runner-model';
 import {
@@ -20,6 +21,7 @@ import { dataCheck, dataWrite, otpRequest, otpVerify } from './data-forms';
 import { asText, byId, type Form, type Html, moved, named } from './form';
 import { kindIcon } from './icons';
 import { apiCall, startWorkflow } from './mapping';
+import { roleField } from './role';
 import { type EditorKind, kindOf } from './store';
 import { renderTransitions } from './transitions';
 
@@ -49,7 +51,9 @@ export function renderStep(f: Form, step: EditorStep, view: StepView): TemplateR
     store.updateStep(step.name, (s) => ({ ...s, ...change }));
   const issues = store.issues.filter((i) => i.step === step.name);
   const fixed = kind === 'approval' || (PAIRED_KINDS as readonly EditorKind[]).includes(kind);
-  const kinds: readonly EditorKind[] = fixed ? [kind] : SWITCHABLE_KINDS;
+  const kinds: readonly EditorKind[] = fixed
+    ? [kind]
+    : SWITCHABLE_KINDS.filter((k) => k === kind || store.offers(k));
 
   const commitName = (): void => {
     const name = view.draft.name ?? step.name;
@@ -115,9 +119,8 @@ function approval(
   patch: (change: Partial<EditorStep>) => void,
 ): TemplateResult {
   const { t } = f;
-  return html`${f.text({
+  return html`${roleField(f, {
     id: 'role',
-    label: t('editor.approval.role'),
     hint: t('editor.approval.role.hint'),
     value: step.role ?? '',
     set: (role) => patch({ role }),
@@ -314,7 +317,7 @@ function action(
     options: actions.map((a) => ({ value: a.key, label: a.label })),
     set: (key) => patch({ action: key === '' ? null : key, config: {} }),
   })}
-  ${(info?.fields ?? []).map(({ name, label, type }): Html => {
+  ${(info?.fields ?? []).map(({ name, label, type, options }): Html => {
     const id = `config-${name}`;
     const value = asText(step.config[name]);
     const set = (next: unknown): void => store.setConfig(step, name, next);
@@ -333,6 +336,16 @@ function action(
           value,
           none: t('editor.action.templateInline'),
           options: byId(templates.filter((x) => x.type === 'email')),
+          set,
+        });
+      case 'select':
+        return f.select({
+          id,
+          label,
+          error: choiceUnknown(options, value) ? t('editor.action.choice.unknown') : null,
+          value,
+          none: t('editor.action.choice.none'),
+          options: options ?? [],
           set,
         });
       case 'workflow-ref':

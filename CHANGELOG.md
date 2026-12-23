@@ -38,6 +38,13 @@ Wird 4.1.0.
 
 ### Neu
 
+- **Der Editor zeigt nur, was die Host-App erlaubt (#109, ADR 28):** Karten und Schritt-Arten ohne registrierte Aktion
+  erscheinen nicht; Vorhandenes bleibt lesbar, mit Hinweis. Eingebaute Aktionen schaltet `ActionRegistry::remove()` ab, in
+  Laravel `disabled_actions`. Einstellungen eigener Aktionen kennen `select` mit Wert und Beschriftung. Mit
+  `RoleCatalogInterface` (Laravel `roles`) ist die Rolle einer Freigabe eine Auswahl; REST: `GET /roles`.
+- **Nur Entwürfe, nur ansehen (#109):** `draftsOnly` (Laravel `editor.drafts_only`) nimmt am Server nur Entwürfe an, und das Feld
+  «Status» fehlt. `readonly` zeigt auch die neueste Version schreibgeschützt. Leitfaden:
+  [`docs/editor-vorgaben.md`](docs/editor-vorgaben.md).
 - **Eigener Weg nach einer abgelehnten Freigabe (#116, ADR 29):** ein Übergang mit dem Ereignis `reject`, je Stufe einer, etwa für eine
   Absage. Der Grund steht den Schritten in `rejection` zur Verfügung, und der Durchlauf endet weiterhin als «abgelehnt». Ohne diesen
   Übergang bleibt alles wie bisher. `GET /approvals/{id}` nennt `rejectContinues`, `FormWithApproval` nimmt `afterRejection`. Erst

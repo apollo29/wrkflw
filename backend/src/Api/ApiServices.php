@@ -7,6 +7,7 @@ namespace WorkflowEngine\Api;
 use WorkflowEngine\Action\ActionRegistry;
 use WorkflowEngine\Contracts\DefinitionRepositoryInterface;
 use WorkflowEngine\Contracts\InstanceQueryInterface;
+use WorkflowEngine\Contracts\RoleCatalogInterface;
 use WorkflowEngine\Contracts\TemplateRepositoryInterface;
 use WorkflowEngine\Contracts\UploadHandlerCatalogInterface;
 use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
@@ -21,6 +22,9 @@ use WorkflowEngine\Model\DataCatalog;
  * Routen `/publications/*`. Gibt es Trigger oder Veröffentlichungen ausserhalb dieser Teile, gehört ein
  * `remover` dazu, der sie kennt: Er verhindert das Löschen eines Ablaufs, der noch gebraucht wird. Die Routen `/approvals*` gibt es, wenn die Engine Freigaben kennt,
  * jene der Aufgaben ebenso.
+ *
+ * `roles` liefert dem Editor die Rollen zur Auswahl. Mit `draftsOnly` speichert die API nur Entwürfe; das
+ * Veröffentlichen übernimmt die Host-App (#109).
  */
 readonly class ApiServices
 {
@@ -37,6 +41,8 @@ readonly class ApiServices
         public ?DataSources $dataSources = null,
         public ?Publications $publications = null,
         public ?WorkflowRemover $remover = null,
+        public ?RoleCatalogInterface $roles = null,
+        public bool $draftsOnly = false,
     ) {
     }
 }
