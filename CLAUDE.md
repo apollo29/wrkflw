@@ -13,7 +13,7 @@ Coach-Admin (`fclaenggasse/coach-admin`, git subtree unter `packages/wrkflw/`) i
 - Visuelle Vorgabe: Design-Canvas «wrkflw Editor» (Link in `PLAN.md`).
 - Code aus `main` (2.x) wird gezielt übernommen: `git show main:<pfad>`, dann anpassen.
 - Releases nur über Tags `vX.Y.Z` (Engine samt Laravel-Integration, Composer) und `client-vX.Y.Z` (npm: Client
-  und Web Components in derselben Version).
+  und Web Components in derselben Version). Anleitung: `docs/veroeffentlichen.md`.
 
 ## Was das Projekt ist
 
@@ -101,6 +101,6 @@ backend/   src/{Contracts,Definition,Instance,Engine,Approval,Task,Action,Model,
 laravel/   src/  config/  database/migrations/  tests/      Laravel-Integration
 frontend/  projects/workflow-client/  projects/workflow-elements/  projects/demo/  e2e/
 docker/    docker-compose.yml
-docs/      adr/  schema/  schritt-ui.md  formulare-ohne-javascript.md  migration-v3.md  migration-v4.md  migration-v4.1.md  freigaben.md  aufgaben.md  betrieb.md  editor-vorgaben.md  branch-protection.md  laravel.md  crontab.example  openapi.yaml
+docs/      adr/  schema/  schritt-ui.md  formulare-ohne-javascript.md  migration-v3.md  migration-v4.md  migration-v4.1.md  freigaben.md  aufgaben.md  betrieb.md  editor-vorgaben.md  veroeffentlichen.md  branch-protection.md  laravel.md  crontab.example  openapi.yaml
 tools/     ci-scope.sh  check-local.sh  check-core.sh        tests/  ci-scope-test.sh
 ```

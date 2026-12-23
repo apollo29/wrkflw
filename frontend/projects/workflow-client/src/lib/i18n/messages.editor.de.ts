@@ -82,6 +82,10 @@ export const MESSAGES_EDITOR_DE = {
   'editor.steps.start': 'Start',
   'editor.steps.unreachable': 'vom Start aus nicht erreichbar',
   'editor.step.deleted': 'Schritt «{name}» gelöscht.',
+  'editor.step.deleted.open':
+    'Nach {steps} fehlt jetzt ein Weg, der hierher führte. Bitte neu verbinden.',
+  'editor.step.deleted.rejection': 'Bei {steps} ist damit auch der Weg nach einer Ablehnung weg.',
+  'editor.step.deleted.start': 'Der Ablauf beginnt jetzt mit «{name}».',
   'editor.startStep': 'Start-Schritt',
   'editor.inputs.title': 'Startkontext',
   'editor.inputs.add': '+ Angabe',

@@ -7,6 +7,7 @@ import {
   parseCondition,
   PreviewNode,
   previewFlow,
+  removalMessages,
   removeStep,
   toDefinition,
 } from './definition-mapping';
@@ -429,6 +430,79 @@ describe('definition-mapping', () => {
 
       expect(model.steps.map((s) => s.name)).toEqual(['a']);
       expect(model.steps[0].transitions).toEqual([]);
+    });
+
+    describe('Weg nach einer Ablehnung (ADR 29)', () => {
+      const ende = { type: 'automatic', transitions: [] };
+      function freigabe(uebergaenge: object[], start = 'formular'): EditorModel {
+        return fromDefinition({
+          id: 'f',
+          startStep: start,
+          steps: {
+            formular: { type: 'interactive', transitions: [{ event: 'submit', to: 'chef' }] },
+            chef: { type: 'approval', approval: { stages: [] }, transitions: uebergaenge },
+            absage: ende,
+            gut: ende,
+          },
+        } as Parameters<typeof fromDefinition>[0]);
+      }
+      const effekte = (vorher: EditorModel, name: string) => {
+        const index = vorher.steps.findIndex((s) => s.name === name);
+        const nachher = removeStep(vorher, index);
+        return { nachher, folgen: removalMessages(vorher, nachher, name).slice(1) };
+      };
+
+      it('führt das Formular nie in die Absage, wenn die Freigabe nur diesen Weg hat', () => {
+        const { nachher, folgen } = effekte(freigabe([{ event: 'reject', to: 'absage' }]), 'chef');
+
+        expect(nachher.steps[0].transitions).toEqual([]);
+        expect(folgen).toEqual([
+          { key: 'editor.step.deleted.open', params: { steps: '«formular»' } },
+        ]);
+      });
+
+      it('nimmt den Weg nach der Freigabe, wenn es beide gibt', () => {
+        const { nachher, folgen } = effekte(
+          freigabe([{ to: 'gut' }, { event: 'reject', to: 'absage' }]),
+          'chef',
+        );
+
+        expect(nachher.steps[0].transitions[0].to).toBe('gut');
+        expect(folgen).toEqual([]);
+      });
+
+      it('beginnt nicht mit der Absage, wenn die erste Freigabe geht', () => {
+        const model = freigabe([{ event: 'reject', to: 'absage' }], 'chef');
+        const vorher = { ...model, steps: model.steps.filter((s) => s.name !== 'formular') };
+        const { nachher, folgen } = effekte(vorher, 'chef');
+
+        expect(nachher.startStep).toBe('gut');
+        expect(folgen).toEqual([{ key: 'editor.step.deleted.start', params: { name: 'gut' } }]);
+      });
+
+      it('nennt die Freigabe, deren Ablehnungsweg mit dem Ziel wegfällt', () => {
+        const { nachher, folgen } = effekte(
+          freigabe([{ to: 'gut' }, { event: 'reject', to: 'absage' }]),
+          'absage',
+        );
+
+        expect(nachher.steps[1].transitions.map((t) => t.to)).toEqual(['gut']);
+        expect(folgen).toEqual([
+          { key: 'editor.step.deleted.rejection', params: { steps: '«chef»' } },
+        ]);
+      });
+
+      it('überbrückt einen Knopf, der zufällig «reject» heisst, wie bisher', () => {
+        const model = freigabe([{ event: 'reject', to: 'absage' }]);
+        model.steps[1] = { ...model.steps[1], type: 'interactive' };
+
+        expect(removeStep(model, 1).steps[0].transitions[0].to).toBe('absage');
+      });
+
+      it('meldet am normalen Ende des Ablaufs nichts', () => {
+        const { folgen } = effekte(kette(), 'd');
+        expect(folgen).toEqual([]);
+      });
     });
 
     it('leaves the model alone for an index that does not exist', () => {

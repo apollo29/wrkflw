@@ -23,12 +23,13 @@ eigene Bindung; sie gilt immer, unabhängig von `storage.encrypt`:
 $this->app->scoped(ContentCipherInterface::class, MeinCipher::class);
 ```
 
-**Ohne Laravel:** eine Klasse mit `WorkflowEngine\Contracts\ContentCipherInterface` schreiben und **allen vier**
+**Ohne Laravel:** eine Klasse mit `WorkflowEngine\Contracts\ContentCipherInterface` schreiben und **allen fünf**
 Ablagen mitgeben:
 
 ```php
 $workflows = new DatabaseWorkflowRepository($db, $clock, cipher: $cipher);
 $approvals = new DatabaseApprovalRepository($db, $clock, cipher: $cipher);
+$tasks = new DatabaseTaskRepository($db, $clock, cipher: $cipher);
 $store = new DatabaseDataSourceStore($db, $clock, cipher: $cipher);          // Protokoll
 $publications = new DatabasePublicationRepository($db, $clock, cipher: $cipher);
 ```

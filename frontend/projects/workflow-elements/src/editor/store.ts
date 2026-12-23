@@ -27,6 +27,7 @@ import {
   emptyStep,
   fromDefinition,
   orderedStepNames,
+  removalMessages,
   removeStep,
   toDefinition,
 } from '../../../workflow-client/src/lib/editor/model/definition-mapping';
@@ -545,7 +546,9 @@ export class EditorStore {
     }
     this.message = {
       ok: true,
-      text: this.t('editor.step.deleted', { name }),
+      text: removalMessages(model, this.model, name)
+        .map(({ key, params }) => this.t(key, params))
+        .join(' '),
       undo: () => {
         this.update(() => model);
         this.selected = selected;

@@ -81,7 +81,7 @@ verhält sich dort so:
 | --- | --- |
 | Verschlüsselung | **Verschlüsselte Inhalte sind nicht lesbar.** Es bleibt nur die Sicherung |
 | Aufgaben | Der Ablauf ist nicht lesbar. Seine Durchläufe vorher beenden oder abbrechen, dann ihn ersetzen |
-| Weg nach einer Ablehnung | Eine Ablehnung beendet den Durchlauf sofort; einer, der schon auf dem Weg ist, endet als `completed` |
+| Weg nach einer Ablehnung | Eine Ablehnung beendet den Durchlauf sofort; einer, der schon auf dem Weg ist, endet als `completed`. Hat die Freigabe nur diesen Weg, scheitert dort das Freigeben |
 | Entwurf neben der aktiven Version | Der Ablauf ist aus, bis ihn jemand als «Aktiv» speichert oder 4.1 wieder läuft |
 | gelöschte Abläufe | Jene mit beendeten Durchläufen erscheinen wieder, als «Inaktiv»; nicht einschalten |
 | Datum, Zahl und Auswahl | Der Server prüft nicht mehr; Zahlen bleiben als Zahl gespeichert |

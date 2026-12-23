@@ -103,6 +103,7 @@ fortsetzen.
 
 ### Geändert
 
+- **Schritt löschen:** Fällt dabei ein Weg ersatzlos weg, sagt der Editor, wo er fehlt, und nennt einen neuen Start-Schritt.
 - **Eigener `ApprovalListenerInterface` (#116):** Bei einer Ablehnung mit eigenem Weg ist der Durchlauf in `decided()` noch nicht
   «abgelehnt». Massgebend ist `$approval->state`. Ohne solche Abläufe ändert sich nichts.
 - **`cancel()` geht auch bei einem fehlgeschlagenen Durchlauf (#17);** bisher kam 409. Danach ist er «abgebrochen».
