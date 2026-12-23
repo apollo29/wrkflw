@@ -6,7 +6,6 @@ namespace WorkflowEngine\Api;
 
 use WorkflowEngine\Exception\ActionFailedException;
 use WorkflowEngine\Exception\ApprovalDeniedException;
-use WorkflowEngine\Exception\TaskDeniedException;
 use WorkflowEngine\Exception\ExpressionException;
 use WorkflowEngine\Exception\InputRejectedException;
 use WorkflowEngine\Exception\InvalidDefinitionException;
@@ -14,6 +13,7 @@ use WorkflowEngine\Exception\InvalidStateException;
 use WorkflowEngine\Exception\MissingInputException;
 use WorkflowEngine\Exception\NotFoundException;
 use WorkflowEngine\Exception\PublicationClosedException;
+use WorkflowEngine\Exception\TaskDeniedException;
 use WorkflowEngine\Model\DataModelException;
 use WorkflowEngine\Publication\PublicationValidationException;
 use WorkflowEngine\Rest\DataSourceValidationException;

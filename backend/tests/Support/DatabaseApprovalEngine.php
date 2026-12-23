@@ -12,6 +12,7 @@ use WorkflowEngine\Contracts\ActionInterface;
 use WorkflowEngine\Contracts\ActionResult;
 use WorkflowEngine\Contracts\ApprovalListenerInterface;
 use WorkflowEngine\Contracts\ContentCipherInterface;
+use WorkflowEngine\Contracts\TaskListenerInterface;
 use WorkflowEngine\Definition\Step;
 use WorkflowEngine\Engine\PlaceholderRenderer;
 use WorkflowEngine\Engine\SymfonyExpressionEvaluator;
@@ -47,6 +48,8 @@ final readonly class DatabaseApprovalEngine
         ?\Closure $duringAction = null,
         ?ApprovalListenerInterface $listener = null,
         ?ContentCipherInterface $cipher = null,
+        bool $withTasks = true,
+        ?TaskListenerInterface $taskListener = null,
     ) {
         $this->clock = new FrozenClock('2026-10-31 09:00:00');
         $this->workflows = new DatabaseWorkflowRepository($db, $this->clock, cipher: $cipher);
@@ -79,7 +82,7 @@ final readonly class DatabaseApprovalEngine
             new SymfonyExpressionEvaluator($this->clock),
             $this->clock,
             approvals: $withApprovals ? new ApprovalGate($this->approvals, $approvers, $this->audit, $listener) : null,
-            tasks: new TaskGate($this->tasks, $approvers, $this->audit),
+            tasks: $withTasks ? new TaskGate($this->tasks, $approvers, $this->audit, $taskListener) : null,
         );
     }
 

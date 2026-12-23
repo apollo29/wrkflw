@@ -76,6 +76,17 @@ export function describeHistory(entries: readonly HistoryEntry[], t: Translate):
       case 'wait_approval':
         line('history.wait_approval', { role: text(d['role']) });
         break;
+      case 'wait_tasks':
+        line('history.wait_tasks', { total: text(d['total']) });
+        break;
+      case 'task_done':
+        line('history.task_done', {
+          task: text(d['task']),
+          actor: text(d['actorName']) || text(d['actorId']),
+          done: text(d['done']),
+          total: text(d['total']),
+        });
+        break;
       case 'approved':
       case 'rejected':
         line(`history.${e.kind}`, { actor: text(d['actorName']) || text(d['actorId']) });

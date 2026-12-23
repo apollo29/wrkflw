@@ -72,7 +72,7 @@
       "type": "string",
       "enum": ["running", "waiting_event", "waiting_timer", "completed", "failed", "cancelled", "rejected"]
     },
-    "stepType": { "type": "string", "enum": ["automatic", "interactive", "timer", "approval"] },
+    "stepType": { "type": "string", "enum": ["automatic", "interactive", "timer", "approval", "tasks"] },
     "event": {
       "type": "object",
       "description": "Ein Knopf des Schritts, aus den Übergängen mit `event`.",
@@ -97,7 +97,17 @@
         "events": { "type": "array", "items": { "$ref": "#/$defs/event" }, "description": "Knöpfe in Anzeigereihenfolge; je Ereignis einer." },
         "canGoBack": { "type": "boolean" },
         "context": { "type": "object", "description": "Ohne interne Schlüssel und ohne Felder mit `sensitive: true` (auch in `subWorkflow.context`), ausser den Eingabefeldern des offenen Formulars." },
-        "approval": { "$ref": "#/$defs/stepApproval" }
+        "approval": { "$ref": "#/$defs/stepApproval" },
+        "tasks": { "$ref": "#/$defs/taskProgress" }
+      }
+    },
+    "taskProgress": {
+      "type": "object",
+      "description": "Stand der Aufgaben; nur solange der Durchlauf an einem Schritt der Art `tasks` wartet (ADR 26).",
+      "required": ["done", "total"],
+      "properties": {
+        "done": { "type": "integer", "minimum": 0 },
+        "total": { "type": "integer", "minimum": 1 }
       }
     },
     "stepApproval": {
@@ -235,6 +245,88 @@
           }
         }
       ]
+    },
+    "task": {
+      "type": "object",
+      "required": ["id", "instanceId", "step", "key", "title", "role", "openedAt", "dueAt", "overdue"],
+      "properties": {
+        "id": { "type": "integer" },
+        "instanceId": { "type": "string" },
+        "step": { "type": "string" },
+        "key": { "type": "string", "description": "Schlüssel in der Definition, eindeutig je Schritt." },
+        "title": { "type": "string" },
+        "role": { "type": "string" },
+        "openedAt": { "type": "string", "format": "date-time" },
+        "dueAt": { "type": ["string", "null"], "format": "date-time" },
+        "overdue": { "type": "boolean" }
+      }
+    },
+    "taskList": {
+      "type": "object",
+      "description": "«Meine Aufgaben» (`GET /tasks`): offene Aufgaben der eigenen Rollen, je mit dem Stand ihres Durchlaufs.",
+      "required": ["tasks", "total"],
+      "properties": {
+        "tasks": {
+          "type": "array",
+          "items": {
+            "allOf": [
+              { "$ref": "#/$defs/task" },
+              { "$ref": "#/$defs/taskProgress" },
+              {
+                "type": "object",
+                "required": ["definitionId", "definitionName", "subjectType", "subjectId"],
+                "properties": {
+                  "definitionId": { "type": "string" },
+                  "definitionName": { "type": "string" },
+                  "subjectType": { "type": ["string", "null"] },
+                  "subjectId": { "type": ["string", "null"] }
+                }
+              }
+            ]
+          }
+        },
+        "total": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "instanceTasks": {
+      "type": "object",
+      "description": "Alle Aufgaben eines Durchlaufs, älteste zuerst (`GET /instances/{id}/tasks`). `done` und `total` zählen nur die neueste Runde.",
+      "required": ["instanceId", "tasks", "done", "total"],
+      "properties": {
+        "instanceId": { "type": "string" },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "allOf": [
+              { "$ref": "#/$defs/task" },
+              {
+                "type": "object",
+                "required": ["round", "state", "canComplete", "doneAt"],
+                "properties": {
+                  "round": { "type": "integer", "minimum": 1, "description": "Jedes Erreichen eines Aufgaben-Schritts beginnt eine neue Runde." },
+                  "state": { "type": "string", "enum": ["open", "done", "skipped"] },
+                  "canComplete": { "type": "boolean", "description": "Ob die anfragende Person sie jetzt erledigen darf. Die Engine prüft beim Erledigen erneut." },
+                  "doneAt": { "type": ["string", "null"], "format": "date-time" },
+                  "doneBy": {
+                    "type": ["object", "null"],
+                    "description": "Nur für Admins.",
+                    "required": ["id", "name"],
+                    "properties": { "id": { "type": "string" }, "name": { "type": "string" } }
+                  },
+                  "comment": { "type": ["string", "null"], "description": "Nur für Admins." }
+                }
+              }
+            ]
+          }
+        },
+        "done": { "type": "integer", "minimum": 0 },
+        "total": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "completeTaskRequest": {
+      "type": "object",
+      "description": "Aufgabe erledigen (`POST /tasks/{id}/complete`).",
+      "properties": { "comment": { "type": ["string", "null"], "maxLength": 2000 } }
     },
     "decisionRequest": {
       "type": "object",

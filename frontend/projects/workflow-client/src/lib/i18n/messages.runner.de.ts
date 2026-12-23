@@ -27,6 +27,7 @@ export const MESSAGES_RUNNER_DE = {
   'runner.loading': 'Wird geladen …',
   'runner.interactive': 'Bitte ausfüllen',
   'runner.waitingSub': 'Wartet auf einen Unter-Ablauf – es geht automatisch weiter.',
+  'runner.waitingTasks': 'Wartet auf Aufgaben – sind alle erledigt, geht es automatisch weiter.',
   'runner.waitingApproval': 'Wartet auf eine Freigabe – es geht danach automatisch weiter.',
   'runner.refresh': 'Aktualisieren',
   'runner.retry': 'Erneut versuchen',

@@ -36,6 +36,7 @@ export const MESSAGES_INSTANCES_DE = {
   'instances.resumed.failed':
     'Der Schritt ist wieder fehlgeschlagen. Die Meldung steht beim Durchlauf.',
   'instances.blocked': 'Inhalt nicht lesbar seit {since}. Näheres steht im Log.',
+  'instances.tasks': '{done} von {total} Aufgaben erledigt',
   'instances.edit': 'Bearbeiten',
 
   // Verlauf (history-text.ts)
@@ -48,6 +49,8 @@ export const MESSAGES_INSTANCES_DE = {
   'history.wait_approval': 'Wartet in {step} auf die Freigabe durch {role}',
   'history.approved': '{step} freigegeben von {actor}',
   'history.rejected': '{step} abgelehnt von {actor}',
+  'history.wait_tasks': 'Wartet in {step} auf {total} Aufgaben',
+  'history.task_done': 'Aufgabe {task} in {step} erledigt von {actor} · {done} von {total}',
   'history.wait_subworkflow': 'Wartet in {step} auf einen Unter-Ablauf',
   'history.subworkflow_done': 'Unter-Ablauf beendet: {status}',
   'history.event': 'Ereignis {event} in {step} · Felder: {keys}',

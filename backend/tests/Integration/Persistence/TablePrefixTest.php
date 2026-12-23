@@ -26,6 +26,7 @@ use WorkflowEngine\Persistence\DatabaseConnection;
 use WorkflowEngine\Persistence\DatabaseDataSourceStore;
 use WorkflowEngine\Persistence\DatabaseOtpThrottle;
 use WorkflowEngine\Persistence\DatabasePublicationRepository;
+use WorkflowEngine\Persistence\DatabaseTaskRepository;
 use WorkflowEngine\Persistence\DatabaseTemplateRepository;
 use WorkflowEngine\Persistence\DatabaseTriggerLock;
 use WorkflowEngine\Persistence\DatabaseWorkflowRepository;
@@ -37,6 +38,8 @@ use WorkflowEngine\Publication\Publication;
 use WorkflowEngine\Rest\Actor;
 use WorkflowEngine\Rest\AdminTrigger;
 use WorkflowEngine\Rest\AuditEntry;
+use WorkflowEngine\Task\Task;
+use WorkflowEngine\Task\TaskState;
 use WorkflowEngine\Tests\Support\FrozenClock;
 use WorkflowEngine\Tests\Support\IntegrationTestCase;
 use WorkflowEngine\Tests\Support\RestFixtures;
@@ -85,10 +88,11 @@ final class TablePrefixTest extends IntegrationTestCase
             }
         }
 
-        // Die Fremdschlüssel hängen an der eigenen Tabelle: Verlauf und Freigaben gehen mit dem Durchlauf.
+        // Die Fremdschlüssel hängen an der eigenen Tabelle: Verlauf, Freigaben und Aufgaben gehen mit dem Durchlauf.
         $db->table($names->of('wf_instance'))->delete();
         self::assertSame(0, $db->table($names->of('wf_history'))->count());
         self::assertSame(0, $db->table($names->of('wf_approval'))->count());
+        self::assertSame(0, $db->table($names->of('wf_task'))->count());
     }
 
     #[DataProvider('prefixes')]
@@ -159,6 +163,16 @@ final class TablePrefixTest extends IntegrationTestCase
         $approvals->skipOpen('i-1');
         self::assertSame(ApprovalState::Approved, $approvals->findApproval($first->id)?->state);
         self::assertCount(2, $approvals->approvalsOf('i-1'));
+
+        $tasks = new DatabaseTaskRepository($db, $clock, $names);
+        [$task] = $tasks->exclusively('i-1', static fn (): array => $tasks->open([new Task(0, 'i-1', 's', 1, 1, 'k', 'Aufgabe', 'it', TaskState::Open, $now)]));
+        self::assertSame('Ablauf', $tasks->openFor(['it'])[0]->definitionName);
+        self::assertSame(1, $tasks->countOpenFor(['it']));
+        self::assertTrue($tasks->complete($task->done(new Actor('u-1', 'Ida'), null, $now)));
+        $tasks->skipOpen('i-1');
+        self::assertSame(TaskState::Done, $tasks->findTask($task->id)?->state);
+        self::assertSame(1, $tasks->progressOf(['i-1'])['i-1']->done);
+        self::assertCount(1, $tasks->tasksOf('i-1'));
 
         $templates = new DatabaseTemplateRepository($db, $names);
         $templates->saveTemplate(new Template('mail', 'Mail', TemplateType::Email, 'Betreff', 'Inhalt'));

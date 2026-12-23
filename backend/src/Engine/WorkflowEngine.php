@@ -36,11 +36,11 @@ use WorkflowEngine\Instance\HistoryKind;
 use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Rest\Actor;
+use WorkflowEngine\Rest\AuditEntry;
 use WorkflowEngine\Task\Task;
 use WorkflowEngine\Task\TaskGate;
 use WorkflowEngine\Task\TaskProgress;
 use WorkflowEngine\Task\TaskState;
-use WorkflowEngine\Rest\AuditEntry;
 
 /**
  * Die Engine. Operationen:

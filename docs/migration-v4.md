@@ -818,7 +818,7 @@ Protokoll. Löscht oder anonymisiert der Host eine Person, entfernt er sie hier 
 use WorkflowEngine\Privacy\ActorEraser;
 
 // Dieselben Ablagen wie für die Engine; das Protokoll ist meist DatabaseDataSourceStore
-$eraser = new ActorEraser($workflowRepository, $approvalRepository, $auditLog);
+$eraser = new ActorEraser($workflowRepository, $approvalRepository, $auditLog);   // ab 4.1 mit Aufgaben: …, $auditLog, $taskRepository
 $report = $eraser->forget($actorId);                        // zuerst das Konto sperren
 $report = $eraser->forget($actorId, clearComments: true);   // samt Kommentaren an Freigaben
 ```

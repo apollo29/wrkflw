@@ -19,7 +19,7 @@ info:
     **Rechte:** Setzt die Host-App keinen Guard, verlangt die Verwaltung das Admin-Recht (sonst 403):
     Workflows, Vorlagen, Kataloge, die Liste der Durchläufe, Verlauf und Abbrechen. Ohne Admin-Recht gehen
     Start, ein einzelner Durchlauf samt Schritt, Ereignis und Zurück, einzelne Seitenvorlagen
-    (Vorlagen für Mails: 404) und die Freigaben. Mit Guard entscheidet er je Route. Datenquellen und Veröffentlichungen verlangen das
+    (Vorlagen für Mails: 404) sowie Freigaben und Aufgaben. Mit Guard entscheidet er je Route. Datenquellen und Veröffentlichungen verlangen das
     Admin-Recht immer. Wem ein Durchlauf gehört, prüft die Host-App.
 servers:
   - url: http://localhost:8080
@@ -42,6 +42,10 @@ tags:
       Durchläufe, die auf einen Entscheid warten (ADR 18). Sichtbar ist, was zu den Rollen der
       anfragenden Person gehört; das Admin-Recht erlaubt nur das Ansehen. Hat die Host-App
       keine Freigaben eingerichtet, gibt es diese Pfade nicht.
+  - name: Aufgaben
+    description: >-
+      Schritte mit mehreren gleichzeitig offenen Aufgaben (ADR 26). Erledigen darf, wer die Rolle der
+      Aufgabe hat. Hat die Host-App keine Aufgaben eingerichtet, gibt es diese Pfade nicht.
 
 paths:
   /workflows/{def}/instances:
@@ -423,12 +427,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [dataSources, publications, approvals]
+                required: [dataSources, publications, approvals, tasks]
                 properties:
                   dataSources: { type: boolean, description: 'REST-Verbindungen, REST-Datenmodelle und Trigger ohne Code' }
                   apiEndpoints: { type: boolean, description: 'Endpunkte für den Schritt «API-Aufruf» (ADR 14)' }
                   publications: { type: boolean, description: 'Öffentliche Adressen für den Start von Workflows' }
                   approvals: { type: boolean, description: 'Freigaben: Schrittart `approval` und die Pfade unter /approvals (ADR 18)' }
+                  tasks: { type: boolean, description: 'Aufgaben: Schrittart `tasks` und die Pfade unter /tasks (ADR 26, seit 4.1)' }
         '403': { $ref: '#/components/responses/Error' }
 
   /api-endpoints:
@@ -923,6 +928,45 @@ paths:
         '409': { description: 'Schon entschieden oder nicht mehr offen (`invalid_state`)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { $ref: '#/components/responses/Error' }
 
+  /tasks:
+    get:
+      tags: [Aufgaben]
+      summary: Meine offenen Aufgaben (älteste Frist zuerst, ohne Frist am Schluss)
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200': { description: Liste, content: { application/json: { schema: { $ref: 'schema/step-ui.v1.json#/$defs/taskList' } } } }
+
+  /tasks/{id}/complete:
+    post:
+      tags: [Aufgaben]
+      summary: Aufgabe erledigen
+      description: >-
+        Nach der letzten offenen Aufgabe geht der Durchlauf weiter. Dieselbe Person ein zweites Mal (Doppelklick) hat keine
+        Wirkung und liefert den aktuellen Stand. Der Kommentar ist freiwillig; die API zeigt ihn nur Admins.
+      parameters: [{ $ref: '#/components/parameters/TaskId' }]
+      requestBody:
+        content: { application/json: { schema: { $ref: 'schema/step-ui.v1.json#/$defs/completeTaskRequest' } } }
+      responses:
+        '200': { description: Neuer Stand, content: { application/json: { schema: { $ref: '#/components/schemas/InstanceBrief' } } } }
+        '403': { description: 'Admin ohne die Rolle (`task_denied`); alle anderen ohne die Rolle erhalten 404', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { description: 'Schon von jemand anderem erledigt oder nicht mehr offen (`invalid_state`)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /instances/{id}/tasks:
+    get:
+      tags: [Aufgaben]
+      summary: Aufgaben eines Durchlaufs
+      description: >-
+        Für Admins, Personen mit der Rolle einer dieser Aufgaben und jene, die eingereicht haben; sonst 404 wie bei einer
+        unbekannten ID. Wer erledigt hat und den Kommentar dazu sehen nur Admins.
+      parameters: [{ $ref: '#/components/parameters/InstanceId' }]
+      responses:
+        '200': { description: Aufgaben, content: { application/json: { schema: { $ref: 'schema/step-ui.v1.json#/$defs/instanceTasks' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer }
@@ -934,6 +978,7 @@ components:
     ModelName: { name: name, in: path, required: true, schema: { type: string } }
     EndpointName: { name: name, in: path, required: true, schema: { type: string } }
     ApprovalId: { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    TaskId: { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
     PublicationName: { name: name, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' } }
   responses:
     Error:
@@ -950,7 +995,7 @@ components:
           properties:
             code:
               type: string
-              examples: [unauthorized, forbidden, approval_denied, not_found, method_not_allowed, validation_error, missing_input, input_rejected, action_failed, invalid_definition, invalid_state, not_deletable, in_use, exists, internal_error]
+              examples: [unauthorized, forbidden, approval_denied, task_denied, not_found, method_not_allowed, validation_error, missing_input, input_rejected, action_failed, invalid_definition, invalid_state, not_deletable, in_use, exists, internal_error]
             message: { type: string }
             details:
               type: object
@@ -993,6 +1038,7 @@ components:
         updatedAt: { type: string, format: date-time }
         resumable: { type: boolean, description: 'Fehlgeschlagen und nicht gelöscht: `POST /instances/{id}/resume` ist möglich (seit 4.1)' }
         blockedSince: { type: [string, 'null'], format: date-time, description: 'Seit wann der Hintergrundlauf nicht weiterkommt, weil sich der Inhalt nicht lesen oder speichern lässt (seit 4.1)' }
+        tasks: { $ref: 'schema/step-ui.v1.json#/$defs/taskProgress' }
     # Vertrag der Schritt-UI: eine Quelle für API und Oberflächen (ADR 19, docs/schritt-ui.md)
     CurrentStep: { $ref: 'schema/step-ui.v1.json#/$defs/currentStep' }
     Approval: { $ref: 'schema/step-ui.v1.json#/$defs/approval' }

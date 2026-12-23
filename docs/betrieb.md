@@ -54,6 +54,7 @@ Eine eigene Ablage der App muss selbst verschlüsseln. Die veralteten `Pdo…`-K
 | Fehlertext am Durchlauf | Bezug (`subject_type`, `subject_id`), Schritt, Status, Zeiten |
 | Einzelheiten im Verlauf | Art und Zeit des Eintrags, bei Entscheiden die ID der Person |
 | Kommentare an Freigaben | Titel, Rolle, Stufe, Frist, ID und Name der entscheidenden Person |
+| Kommentare an [Aufgaben](aufgaben.md) | Titel, Rolle, Frist, ID und Name der Person, die sie erledigt hat |
 | Einzelheiten im Protokoll | Person, Aktion, Objekt und Zeit |
 | feste Eingaben veröffentlichter Abläufe | Name, Titel und Beschreibung der Veröffentlichung, Definitionen, Vorlagen, Trigger |
 
@@ -180,7 +181,7 @@ Durchläufe enthalten ([ADR 23](adr/0023-inhalte-eines-subjekts-loeschen.md)):
 use WorkflowEngine\Privacy\SubjectEraser;
 
 // Dieselben Ablagen wie für die Engine; in Laravel app(SubjectEraser::class)
-$eraser = new SubjectEraser($workflowRepository, $approvalRepository, $auditLog);
+$eraser = new SubjectEraser($workflowRepository, $approvalRepository, $auditLog, $taskRepository);
 $report = $eraser->erase('person', '17', 'Löschbegehren');   // nur Anzahlen
 $ids = $eraser->related('person', '17');                     // siehe «Andere Subjekte»
 ```
@@ -190,9 +191,9 @@ In Laravel auch `php artisan wrkflw:erase-subject person 17 --reason=Löschbegeh
 
 | | Danach |
 | --- | --- |
-| Eingaben, Fehlertexte, Kommentare zu Freigaben samt Kopie im Protokoll | gelöscht |
+| Eingaben, Fehlertexte, Kommentare zu Freigaben samt Kopie im Protokoll, Kommentare zu Aufgaben | gelöscht |
 | Verlauf | bleibt mit Art, Schritt, Zeit und technischen Angaben, ohne Feldnamen und Meldungen |
-| Laufende Durchläufe, auch Unter-Abläufe | «abgebrochen», mit dem Grund im Verlauf; offene Freigaben geschlossen |
+| Laufende Durchläufe, auch Unter-Abläufe | «abgebrochen», mit dem Grund im Verlauf; offene Freigaben und Aufgaben geschlossen |
 | Beendete Durchläufe | Status und Zeiten unverändert |
 | Bezug, Definition, Version, IDs handelnder Personen | bleiben; Personen entfernt `forget` |
 
@@ -216,6 +217,8 @@ gestartete Unter-Abläufe in der Liste fehlen; nach dem Commit nennt `related()`
 
 **Nicht betroffen** sind wartende und gescheiterte Mails in der Queue, das Log, Sicherungen und die Tabellen der App.
 
+**Die Ablage der Aufgaben** muss mitgegeben sein, sobald es welche gibt, sonst bleiben ihre Kommentare stehen; in Laravel ist sie es.
+
 **Eigene Ablagen** müssen `SubjectEraserInterface` erfüllen, jene der Durchläufe `SubjectInstancesInterface`,
 jene der Freigaben `SubjectApprovalsInterface`. Sonst bricht der
 Aufruf ab, bevor sich etwas ändert.
@@ -236,7 +239,7 @@ In Laravel auch `php artisan wrkflw:move-subject person 17 person 42`. Für Durc
 `""`.
 
 Es ändert sich nur der Bezug, bei laufenden und beendeten Durchläufen samt Unter-Abläufen mit demselben Subjekt. Laufende
-gehen normal weiter, und Übersicht, Filter und Freigaben zeigen das neue Subjekt. Löschen über das neue Subjekt erfasst
+gehen normal weiter, und Übersicht, Filter, Freigaben und Aufgaben zeigen das neue Subjekt. Löschen über das neue Subjekt erfasst
 danach auch, was vom alten kam.
 
 1. **Zuerst neue Starts mit dem alten Subjekt verhindern**, auch durch Trigger. Der Aufruf lässt sich beliebig wiederholen.

@@ -219,7 +219,14 @@ export function stateMessageKey(step: CurrentStep, stillRunning = false): string
     return 'runner.stillRunning';
   }
   if (step.status === 'waiting_event' && !step.interactive) {
-    return step.type === 'approval' ? 'runner.waitingApproval' : 'runner.waitingSub';
+    switch (step.type) {
+      case 'approval':
+        return 'runner.waitingApproval';
+      case 'tasks':
+        return 'runner.waitingTasks';
+      default:
+        return 'runner.waitingSub';
+    }
   }
   return `status.instance.waitingText.${step.status}`;
 }

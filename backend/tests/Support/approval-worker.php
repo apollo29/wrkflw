@@ -98,7 +98,8 @@ foreach ($ids as $index => $id) {
             'advance' => $advance($claimed[$index] ?? throw new LogicException('Durchlauf fehlt.')),
             default => throw new LogicException("Unbekannter Befehl '{$decision}'."),
         };
-        $instance = $inHost ? $db->transaction($call) : $call();
+        // SQLite weist eine Transaktion ab, die nach dem Lesen schreibt, während eine andere schreibt; dort wiederholt der Host.
+        $instance = $inHost ? $db->transaction($call, $db->getDriverName() === 'sqlite' ? 1000 : 1) : $call();
         $out[] = $decision === 'back' ? "{$instance->id} {$instance->currentStep}" : 'ok';
     } catch (\Throwable $e) {
         $out[] = (new \ReflectionClass($e))->getShortName();

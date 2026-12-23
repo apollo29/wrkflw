@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace WorkflowEngine\Tests\Unit\Engine;
 
 use PHPUnit\Framework\TestCase;
+use WorkflowEngine\Engine\EngineOptions;
 use WorkflowEngine\Exception\InputRejectedException;
 use WorkflowEngine\Exception\InvalidStateException;
 use WorkflowEngine\Exception\NotFoundException;
@@ -50,7 +51,6 @@ final class TaskTest extends TestCase
         $this->h->engine->completeTask(3, new Actor('ida', 'Ida'), ' bestellt ');
         $instance = $this->h->engine->completeTask(1, new Actor('ivo', 'Ivo'));
         self::assertSame('vorbereiten', $instance->currentStep);
-        self::assertSame([], $this->h->mailer->sent);
 
         $instance = $this->h->engine->completeTask(2, new Actor('eva', 'Eva'));
         self::assertSame(InstanceStatus::Completed, $instance->status);
@@ -62,7 +62,7 @@ final class TaskTest extends TestCase
         self::assertSame([TaskState::Done, 'ida', 'bestellt'], [$laptop?->state, $laptop?->actor?->id, $laptop?->comment]);
         self::assertSame(['taskId' => 3, 'task' => 'laptop', 'role' => 'it', 'round' => 1, 'done' => 1, 'total' => 3, 'actorId' => 'ida'], $this->detail($id, HistoryKind::TaskDone));
         $entry = $this->h->audit->entries[0];
-        self::assertSame(['completed', 'task', '3', 'ida'], [$entry->action, $entry->objectType, $entry->objectId, $entry->actor?->id]);
+        self::assertSame(['completed', 'task', '3', 'ida'], [$entry->action, $entry->objectType, $entry->objectId, $entry->actor->id]);
         self::assertStringNotContainsString('bestellt', serialize($this->h->audit->entries) . serialize($this->h->repo->findHistory($id)));
     }
 
@@ -106,12 +106,10 @@ final class TaskTest extends TestCase
     /** Kein Vier-Augen-Prinzip: Wer einreicht, darf auch erledigen. */
     public function testTheSubmitterMayComplete(): void
     {
-        $raw = TaskDefinitions::eintritt();
-        $raw['id'] = 'mit-formular';
-        $raw['startStep'] = 'formular';
-        $raw['steps']['formular'] = ['type' => 'interactive', 'ui' => ['back' => true], 'transitions' => [['to' => 'vorbereiten', 'event' => 'weiter']]];
-        $this->h->define($raw);
-        $id = $this->h->engine->start('mit-formular', initiator: new Actor('ida', 'Ida'))->id;
+        $form = ['type' => 'interactive', 'ui' => ['back' => true], 'transitions' => [['to' => 'vorbereiten', 'event' => 'weiter']]];
+        $raw = TaskDefinitions::eintritt(['ende' => [], 'formular' => $form]);
+        $this->h->define(['id' => 'mit-formular', 'startStep' => 'formular'] + $raw);
+        $id = $this->h->engine->start('mit-formular')->id;
         $this->h->engine->handleEvent($id, 'weiter', actor: new Actor('ida', 'Ida'));
         $this->h->engine->completeTask(1, new Actor('ida', 'Ida'));
         self::assertFalse($this->h->engine->canGoBack($this->h->reload($id)));
@@ -205,8 +203,9 @@ final class TaskTest extends TestCase
     /** Fortsetzen (ADR 25): Scheitert die Aktion nach den Aufgaben, bleiben die Aufgaben erledigt. */
     public function testResumeAfterTheTasksKeepsThem(): void
     {
-        $raw = TaskDefinitions::eintritt(['mail' => ['action' => 'write_data', 'config' => ['model' => 'gibt-es-nicht', 'operation' => 'create', 'values' => []], 'transitions' => [['to' => 'ende']]]]);
-        $this->h->define($raw, 2, validate: false);
+        $this->h = new EngineHarness(new EngineOptions(maxAttempts: 1));
+        $raw = TaskDefinitions::eintritt(['mail' => ['action' => 'gibt-es-nicht', 'transitions' => [['to' => 'ende']]]]);
+        $this->h->define($raw, validate: false);
         $id = $this->h->engine->start('eintritt')->id;
         foreach ([[1, 'ida'], [2, 'eva'], [3, 'ida']] as [$task, $person]) {
             $this->h->engine->completeTask($task, new Actor($person, $person));

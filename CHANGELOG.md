@@ -28,10 +28,18 @@ Wird 4.1.0.
    Hintergrundlauf nach dem Update weiter und können dabei Mails verschicken. Wer sie vorher ansehen will, findet die Abfrage
    in [`docs/betrieb.md`](docs/betrieb.md#verlorene-rückgaben-von-unter-abläufen).
 
-5. **Wer einen eigenen Guard oder eigene Regeln je Route hat:** `POST /instances/{id}/resume` einordnen, wie den Abbruch.
+5. **Wer einen eigenen Guard oder eigene Regeln je Route hat:** `POST /instances/{id}/resume` einordnen, wie den Abbruch. Dazu kommen
+   `GET /tasks`, `GET /instances/{id}/tasks` und `POST /tasks/{id}/complete`, sobald Aufgaben eingerichtet sind (in Laravel immer).
+6. **Laravel: zuerst migrieren, dann den neuen Code ausliefern** oder den Wartungsmodus nutzen. Ohne die Tabelle `wf_task` scheitern
+   die Übersicht mit wartenden Durchläufen, Abbrechen und `wrkflw:forget`.
 
 ### Neu
 
+- **Schritt mit mehreren gleichzeitig offenen Aufgaben (#107, ADR 26):** Schrittart `tasks`, je Aufgabe Titel, Rolle und Frist. Wer die
+  Rolle hat, erledigt sie mit freiwilligem Kommentar; nach der letzten geht der Durchlauf weiter. Dazu
+  `WorkflowEngine::completeTask()`, `TaskGate`, drei Routen, der Stand «1 von 3» in Übersicht und `current-step` und in Laravel alles
+  ohne Einrichten. Die Migration `4.1.0-003-task` legt `wf_task` an. Solche Abläufe erst veröffentlichen, wenn alle Prozesse auf 4.1
+  sind; 4.0 kann sie nicht lesen. Leitfaden: [`docs/aufgaben.md`](docs/aufgaben.md).
 - **Fehlgeschlagene Durchläufe fortsetzen (#17, ADR 25):** `WorkflowEngine::resume()`, `POST /instances/{id}/resume` und
   «Fortsetzen» in der Übersicht. Die gescheiterte Aktion läuft nochmals, mit frischer Zahl an Versuchen; der Verlauf nennt
   die Person (`resumed`). In Laravel mit eigener Regel `wrkflw.resume`, vorgegeben ist `wrkflw.admin`. Einzelheiten:
@@ -62,6 +70,8 @@ Wird 4.1.0.
 ### Geändert
 
 - **`cancel()` geht auch bei einem fehlgeschlagenen Durchlauf (#17);** bisher kam 409. Danach ist er «abgebrochen».
+- **Neue Enum-Werte (#107):** `StepType::Tasks`, `ValidationCode::TasksInvalid`, `HistoryKind::WaitTasks` und `TaskDone`; im Client
+  kennt `StepType` den Wert `tasks`. Ein `match` ohne `default` im Host muss sie kennen.
 - **Neue Verlaufsart `HistoryKind::Resumed` (#17):** Ein `match` ohne `default` im Host muss sie kennen.
 - **Gelöschte Durchläufe (#104):** Löscht die App eine Zeile in `wf_instance`, legt ein laufender Schritt sie nicht wieder an.
 - **Entwurf (#108):** Er überschreibt nur noch einen Entwurf, nie eine aktive oder inaktive Version. «Inaktiv» schaltet

@@ -12,6 +12,7 @@ use WorkflowEngine\Contracts\AuditLogInterface;
 use WorkflowEngine\Contracts\ContentCipherInterface;
 use WorkflowEngine\Contracts\ContentPurpose;
 use WorkflowEngine\Contracts\PublicationRepositoryInterface;
+use WorkflowEngine\Contracts\TaskRepositoryInterface;
 use WorkflowEngine\Exception\ContentCipherException;
 use WorkflowEngine\Laravel\Storage\StorageSwitch;
 use WorkflowEngine\Laravel\Tests\Support\BossApprovers;
@@ -42,7 +43,13 @@ final class EncryptionTest extends TestCase
         $publications = $this->service(PublicationRepositoryInterface::class);
         $publications->savePublication(new Publication('a', 'antrag', 'A', '', true, null, ['name' => 'GEHEIM'], []));
 
+        $this->define('aufgaben', ['a' => ['type' => 'tasks', 'tasks' => [['key' => 'k', 'title' => 'T', 'role' => 'leitung']]]]);
+        $tasks = $this->service(TaskRepositoryInterface::class);
+        $task = $tasks->tasksOf($this->engine()->start('aufgaben')->id)[0]->id;
+        $this->engine()->completeTask($task, new Actor('chef', 'Kim'), 'GEHEIM-aufgabe');
+
         self::assertStringNotContainsString('GEHEIM', $this->raw());
+        self::assertSame('GEHEIM-aufgabe', $tasks->findTask($task)?->comment);
         self::assertSame(['name' => 'GEHEIM', 'iban' => 'GEHEIM-iban'], $this->saved($id)?->publicContext());
         self::assertSame('GEHEIM-kommentar', $approvals->approvalsOf($id)[0]->comment);
         self::assertSame('GEHEIM-kommentar', $this->service(AuditLogInterface::class)->entries('approval')[0]->detail['comment'] ?? null);

@@ -500,6 +500,16 @@ export class WfInstances extends WfElement {
                 : nothing
             }
             ${
+              i.tasks
+                ? html`<span class="hint" part="hint" data-tasks
+                    >${this.t('instances.tasks', {
+                      done: String(i.tasks.done),
+                      total: String(i.tasks.total),
+                    })}</span
+                  >`
+                : nothing
+            }
+            ${
               i.blockedSince
                 ? html`<span class="error" part="error" data-blocked
                     >${this.t('instances.blocked', { since: this.dateTime(i.blockedSince) })}</span

@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use WorkflowEngine\Definition\DefinitionParser;
 use WorkflowEngine\Definition\DefinitionStructure;
 use WorkflowEngine\Definition\ValidationCode;
+use WorkflowEngine\Definition\ValidationError;
 use WorkflowEngine\Exception\InvalidDefinitionException;
 use WorkflowEngine\Tests\Support\EngineHarness;
 use WorkflowEngine\Tests\Support\TaskDefinitions;
@@ -18,11 +19,14 @@ final class TaskStepsTest extends TestCase
 {
     public function testTheFormSurvivesParsing(): void
     {
-        $raw = TaskDefinitions::eintritt();
-        $definition = DefinitionParser::fromArray($raw);
+        $definition = DefinitionParser::fromArray(TaskDefinitions::eintritt());
         new EngineHarness()->validator->validate($definition);
 
-        self::assertSame($raw['steps']['vorbereiten']['tasks'], $definition->toArray()['steps']['vorbereiten']['tasks']);
+        self::assertSame([
+            ['key' => 'konto', 'title' => 'Konto anlegen', 'role' => 'it', 'dueDays' => 3],
+            ['key' => 'schluessel', 'title' => 'Schlüssel ausgeben', 'role' => 'empfang'],
+            ['key' => 'laptop', 'title' => 'Laptop bestellen', 'role' => 'it', 'dueDays' => 1],
+        ], $definition->step('vorbereiten')->toArray()['tasks']);
         self::assertSame('tasks', DefinitionStructure::of($definition)['steps'][0]['kind']);
     }
 
@@ -66,7 +70,7 @@ final class TaskStepsTest extends TestCase
             new EngineHarness()->validator->validate(DefinitionParser::fromArray(TaskDefinitions::eintritt(step: $step)));
             self::fail('Nicht gemeldet.');
         } catch (InvalidDefinitionException $e) {
-            $errors = array_values(array_filter($e->errors, static fn ($x): bool => $x->code === ValidationCode::TasksInvalid));
+            $errors = array_values(array_filter($e->report()->errors ?? [], static fn (ValidationError $x): bool => $x->code === ValidationCode::TasksInvalid));
             self::assertCount(1, $errors);
             self::assertStringContainsString($message, $errors[0]->message);
             self::assertSame('vorbereiten', $errors[0]->step);

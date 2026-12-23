@@ -33,6 +33,7 @@ use WorkflowEngine\Api\Publications;
 use WorkflowEngine\Api\WorkflowApi;
 use WorkflowEngine\Approval\ApprovalGate;
 use WorkflowEngine\Contracts\ActionInterface;
+use WorkflowEngine\Contracts\ActorEraserInterface;
 use WorkflowEngine\Contracts\AdminTriggerRepositoryInterface;
 use WorkflowEngine\Contracts\ApprovalListenerInterface;
 use WorkflowEngine\Contracts\ApprovalRepositoryInterface;
@@ -53,6 +54,10 @@ use WorkflowEngine\Contracts\RestConnectionRepositoryInterface;
 use WorkflowEngine\Contracts\RestEndpointRepositoryInterface;
 use WorkflowEngine\Contracts\RestModelRepositoryInterface;
 use WorkflowEngine\Contracts\SecretStoreInterface;
+use WorkflowEngine\Contracts\SubjectEraserInterface;
+use WorkflowEngine\Contracts\TaskListenerInterface;
+use WorkflowEngine\Contracts\TaskRepositoryInterface;
+use WorkflowEngine\Contracts\TaskSupervisorInterface;
 use WorkflowEngine\Contracts\TemplateRepositoryInterface;
 use WorkflowEngine\Contracts\TriggerLockInterface;
 use WorkflowEngine\Contracts\TriggerSourceInterface;
@@ -65,6 +70,7 @@ use WorkflowEngine\Engine\PlaceholderRenderer;
 use WorkflowEngine\Engine\SymfonyExpressionEvaluator;
 use WorkflowEngine\Engine\WorkflowEngine;
 use WorkflowEngine\Engine\WorkflowRunner;
+use WorkflowEngine\Exception\ErasureException;
 use WorkflowEngine\Form\FormMessages;
 use WorkflowEngine\Form\FormTemplateInterface;
 use WorkflowEngine\Form\FormUploadInterface;
@@ -115,6 +121,7 @@ use WorkflowEngine\Persistence\DatabaseDataSourceStore;
 use WorkflowEngine\Persistence\DatabaseOtpThrottle;
 use WorkflowEngine\Persistence\DatabasePublicationRepository;
 use WorkflowEngine\Persistence\DatabaseTablePersistence;
+use WorkflowEngine\Persistence\DatabaseTaskRepository;
 use WorkflowEngine\Persistence\DatabaseTemplateRepository;
 use WorkflowEngine\Persistence\DatabaseTriggerLock;
 use WorkflowEngine\Persistence\DatabaseWorkflowRepository;
@@ -133,6 +140,7 @@ use WorkflowEngine\Rest\RestPersistence;
 use WorkflowEngine\Security\SafeHttpClient;
 use WorkflowEngine\Security\SecretRotation;
 use WorkflowEngine\Security\UrlGuard;
+use WorkflowEngine\Task\TaskGate;
 
 /**
  * Verdrahtet die Engine in Laravel (ADR 20). Alle Dienste sind `scoped`, also neu je Anfrage und
@@ -153,9 +161,9 @@ final class WrkflwServiceProvider extends ServiceProvider
         $this->app->scoped(StorageSwitch::class, static fn (Application $app): StorageSwitch => new StorageSwitch(
             $app,
             $app->make(DatabaseManager::class),
-            // Beide bindet die Host-App: Der Listener liest oft aus der Ablage, und der Schlüssel kann je
+            // Diese bindet die Host-App: Ein Listener liest oft aus der Ablage, und der Schlüssel kann je
             // Mandant verschieden sein.
-            [...array_keys($services), ApprovalListenerInterface::class, ContentCipherInterface::class],
+            [...array_keys($services), ApprovalListenerInterface::class, TaskListenerInterface::class, TaskSupervisorInterface::class, ContentCipherInterface::class],
         ));
 
         // Vorgaben, die die App mit `Gate::define()` ersetzt; `wrkflw.admin` und `wrkflw.start` haben
@@ -330,6 +338,11 @@ final class WrkflwServiceProvider extends ServiceProvider
 
                 return new DatabaseApprovalRepository($s->connection, $app->make(LaravelClock::class), $s->names, self::cipher($app));
             },
+            TaskRepositoryInterface::class => static function (Application $app): TaskRepositoryInterface {
+                $s = $app->make(WorkflowStorage::class);
+
+                return new DatabaseTaskRepository($s->connection, $app->make(LaravelClock::class), $s->names, self::cipher($app));
+            },
             PublicationRepositoryInterface::class => static function (Application $app): PublicationRepositoryInterface {
                 $s = $app->make(WorkflowStorage::class);
 
@@ -435,6 +448,13 @@ final class WrkflwServiceProvider extends ServiceProvider
                 $app->make(AuditLogInterface::class),
                 $app->bound(ApprovalListenerInterface::class) ? $app->make(ApprovalListenerInterface::class) : null,
             ),
+            TaskGate::class => static fn (Application $app): TaskGate => new TaskGate(
+                $app->make(TaskRepositoryInterface::class),
+                $app->make(ApproverResolverInterface::class),
+                $app->make(AuditLogInterface::class),
+                $app->bound(TaskListenerInterface::class) ? $app->make(TaskListenerInterface::class) : null,
+                $app->bound(TaskSupervisorInterface::class) ? $app->make(TaskSupervisorInterface::class) : null,
+            ),
             WorkflowEngine::class => static fn (Application $app): WorkflowEngine => new TransactionAwareEngine(
                 self::openTransactions($app),
                 $app->make(ExceptionHandler::class),
@@ -444,6 +464,7 @@ final class WrkflwServiceProvider extends ServiceProvider
                 $app->make(LaravelClock::class),
                 $app->make(Settings::class)->engineOptions(),
                 $app->make(ApprovalGate::class),
+                $app->make(TaskGate::class),
             ),
             WorkflowStarterInterface::class => static fn (Application $app): WorkflowStarterInterface => $app->make(WorkflowEngine::class),
             WorkflowRunner::class => static function (Application $app): WorkflowRunner {
@@ -470,20 +491,30 @@ final class WrkflwServiceProvider extends ServiceProvider
             },
 
             // Dieselben Ablagen wie die Engine; eine eigene ohne den Port lehnt er laut ab (ADR 21).
-            ActorEraser::class => static fn (Application $app): ActorEraser => new ActorEraser(
-                $app->make(WorkflowRepositoryInterface::class),
-                $app->make(ApprovalRepositoryInterface::class),
-                $app->make(AuditLogInterface::class),
-            ),
+            ActorEraser::class => static function (Application $app): ActorEraser {
+                $tasks = $app->make(TaskRepositoryInterface::class);
+
+                return new ActorEraser(
+                    $app->make(WorkflowRepositoryInterface::class),
+                    $app->make(ApprovalRepositoryInterface::class),
+                    $app->make(AuditLogInterface::class),
+                    $tasks instanceof ActorEraserInterface ? $tasks : throw ErasureException::unsupported($tasks),
+                );
+            },
 
             SubjectMover::class => static fn (Application $app): SubjectMover => new SubjectMover($app->make(WorkflowRepositoryInterface::class)),
 
             // Ebenso für die Inhalte eines Subjekts (ADR 23).
-            SubjectEraser::class => static fn (Application $app): SubjectEraser => new SubjectEraser(
-                $app->make(WorkflowRepositoryInterface::class),
-                $app->make(ApprovalRepositoryInterface::class),
-                $app->make(AuditLogInterface::class),
-            ),
+            SubjectEraser::class => static function (Application $app): SubjectEraser {
+                $tasks = $app->make(TaskRepositoryInterface::class);
+
+                return new SubjectEraser(
+                    $app->make(WorkflowRepositoryInterface::class),
+                    $app->make(ApprovalRepositoryInterface::class),
+                    $app->make(AuditLogInterface::class),
+                    $tasks instanceof SubjectEraserInterface ? $tasks : throw ErasureException::cannotEraseSubject($tasks, SubjectEraserInterface::class),
+                );
+            },
 
             // ------------------------------------------------------------ API und Rechte
             ActorResolverInterface::class => static function (Application $app): ActorResolverInterface {

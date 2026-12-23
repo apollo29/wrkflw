@@ -37,12 +37,13 @@ use WorkflowEngine\Tests\Support\FlakyContentCipher;
 use WorkflowEngine\Tests\Support\InMemoryTriggerLock;
 use WorkflowEngine\Tests\Support\IntegrationTestCase;
 use WorkflowEngine\Tests\Support\SodiumContentCipher;
+use WorkflowEngine\Tests\Support\TaskDefinitions;
 use WorkflowEngine\Trigger\TriggerStart;
 
 /** Verschlüsselte Inhalte (ADR 22). Jeder heikle Wert der Tests enthält «GEHEIM». */
 final class ContentCipherTest extends IntegrationTestCase
 {
-    private const array TABLES = ['wf_approval', 'wf_audit', 'wf_history', 'wf_instance', 'wf_publication'];
+    private const array TABLES = ['wf_approval', 'wf_audit', 'wf_history', 'wf_instance', 'wf_publication', 'wf_task'];
 
     /**
      * Geht jeden Weg, der schreibt, und sucht nach jedem Schritt in ALLEN Tabellen, auch in
@@ -54,7 +55,7 @@ final class ContentCipherTest extends IntegrationTestCase
             self::assertSame([], $this->tablesWith('GEHEIM'), "Nach «{$path}» steht ein Wert lesbar in der Datenbank.");
         });
 
-        self::assertCount(14, $visited);
+        self::assertCount(15, $visited);
     }
 
     /** Gegenprobe: Ohne Port legt derselbe Weg an jedem dieser Orte etwas ab. */
@@ -70,6 +71,7 @@ final class ContentCipherTest extends IntegrationTestCase
         self::assertSame(['wf_approval', 'wf_audit'], $this->tablesWith('GEHEIM-nein'));
         self::assertSame(['wf_history', 'wf_instance'], $this->tablesWith('fehlgeschlagen: Ungültig: GEHEIM-eingabe'));
         self::assertSame(['wf_publication'], $this->tablesWith('GEHEIM-fest'));
+        self::assertSame(['wf_task'], $this->tablesWith('GEHEIM-aufgabe'), 'nicht im Verlauf und nicht im Protokoll');
         foreach (Rows::all($this->connection()->table('wf_history')->get(['detail'])) as $row) {
             self::assertStringNotContainsString('sealed', Rows::text($row, 'detail'));
         }
@@ -735,7 +737,7 @@ final class ContentCipherTest extends IntegrationTestCase
                 throw new \RuntimeException('Ungültig: ' . $instance->context['name']);
             }
         });
-        foreach ([self::form(), self::timer(), ApprovalDefinitions::spesen()] as $definition) {
+        foreach ([self::form(), self::timer(), ApprovalDefinitions::spesen(), TaskDefinitions::eintritt()] as $definition) {
             $h->workflows->save(DefinitionParser::fromArray($definition), DefinitionStatus::Active);
         }
         $sam = new Actor('sam', 'Sam');
@@ -794,6 +796,11 @@ final class ContentCipherTest extends IntegrationTestCase
         $h->engine->handleEvent($second, 'weiter');
         $h->engine->cancel($second);
         $step('Abbruch samt Unter-Ablauf');
+
+        $task = $h->tasks->tasksOf($h->engine->start('eintritt')->id)[0];
+        $h->engine->completeTask($task->id, new Actor('ida', 'Ida'), 'GEHEIM-aufgabe');
+        self::assertSame('GEHEIM-aufgabe', $h->tasks->findTask($task->id)?->comment);
+        $step('Aufgabe');
 
         $eraser = new ActorEraser($h->workflows, $h->approvals, $h->audit);
         self::assertSame(2, $eraser->forget('sam')->started);

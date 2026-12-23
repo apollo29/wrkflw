@@ -1262,6 +1262,20 @@ describe('definition-mapping', () => {
    * trotzdem nicht: ohne `role` lässt sich der Ablauf nicht mehr speichern, ohne
    * `sensitive` gäbe die API den Wert danach aus.
    */
+  it('lässt einen Schritt mit Aufgaben unverändert (ADR 26)', () => {
+    const steps = {
+      vorbereiten: {
+        type: 'tasks',
+        ui: { title: 'Eintritt vorbereiten', description: 'Bis zum ersten Tag' },
+        tasks: [{ key: 'konto', title: 'Konto anlegen', role: 'it', dueDays: 3 }],
+        transitions: [{ to: 'ende' }],
+      },
+      ende: { type: 'automatic', transitions: [] },
+    };
+    const json = { id: 'eintritt', name: 'Eintritt', startStep: 'vorbereiten', steps };
+    expect(toDefinition(fromDefinition(json))['steps']).toEqual(steps);
+  });
+
   describe('Freigaben und heikle Felder (ADR 18)', () => {
     const spesen = {
       id: 'spesen',

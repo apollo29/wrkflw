@@ -123,6 +123,7 @@ describe('runner-model', () => {
   it('nennt den Grund des Wartens', () => {
     const waiting = { interactive: false } as const;
     expect(stateMessageKey(step({ ...waiting, type: 'approval' }))).toBe('runner.waitingApproval');
+    expect(stateMessageKey(step({ ...waiting, type: 'tasks' }))).toBe('runner.waitingTasks');
     expect(stateMessageKey(step({ ...waiting, type: 'automatic' }))).toBe('runner.waitingSub');
     expect(stateMessageKey(step({ ...waiting, status: 'running' }), true)).toBe(
       'runner.stillRunning',

@@ -81,7 +81,7 @@ final class BodyTest extends TestCase
                 self::assertNotSame('Der Body ist kein gültiges JSON-Objekt.', $out instanceof ApiError ? $out->message : null, $route);
                 continue;
             }
-            if (str_starts_with($route, 'POST /approvals/')) {
+            if (str_starts_with($route, 'POST /approvals/') || str_starts_with($route, 'POST /tasks/')) {
                 continue; // hier zuerst das Recht, siehe unten
             }
             self::assertInstanceOf(ApiError::class, $out, $route);
@@ -159,6 +159,7 @@ final class BodyTest extends TestCase
             'POST /templates/{id}' => ['name', 'type', 'subject', 'body', ...$condition],
             'POST /approvals/{id}/approve' => ['comment'],
             'POST /approvals/{id}/reject' => ['comment'],
+            'POST /tasks/{id}/complete' => ['comment'],
             'POST /data-sources/connections' => $connection,
             'PUT /data-sources/connections/{id}' => $connection,
             'PUT /data-sources/connections/{id}/secret' => ['secret'],
