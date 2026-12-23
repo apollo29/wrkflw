@@ -76,8 +76,11 @@ export interface EditorMessage {
 /** Auswahllisten; `complete: false`, solange eine fehlt. Dann entfällt, was sie voraussetzt. */
 export interface EditorCatalogs {
   readonly complete: boolean;
-  /** `/actions` ist da, auch wenn eine andere Liste fehlt; sonst gilt keine Aktion als abgeschaltet. */
-  readonly actionsLoaded: boolean;
+  /**
+   * Ob `/actions` da ist, unabhängig von den anderen Listen; `null`, solange sie lädt. Ohne sie gilt
+   * keine Aktion als abgeschaltet.
+   */
+  readonly actionsLoaded: boolean | null;
   readonly actions: readonly ActionInfo[];
   readonly models: readonly ModelInfo[];
   readonly writableModels: readonly ModelInfo[];
@@ -95,7 +98,7 @@ export interface EditorCatalogs {
 
 export const EMPTY_CATALOGS: EditorCatalogs = {
   complete: false,
-  actionsLoaded: false,
+  actionsLoaded: null,
   actions: [],
   models: [],
   writableModels: [],
@@ -298,14 +301,17 @@ export class EditorStore {
     return this.draftsOnly ? 'draft' : this.status;
   }
 
-  /** Lässt sich eine Art anlegen? Solange die Liste der Aktionen fehlt, jede ausser Aufgaben. */
+  /**
+   * Lässt sich eine Art anlegen? Scheitert die Liste der Aktionen, jede ausser Aufgaben; solange sie
+   * lädt, nur was keine Aktion braucht.
+   */
   offers(kind: EditorKind): boolean {
     if (kind === 'tasks') {
       return this.catalogs.tasks;
     }
     const { actionsLoaded, actions } = this.catalogs;
     return (
-      !actionsLoaded ||
+      actionsLoaded === false ||
       kind === 'approval' ||
       requiredActions(kind).every((key) => actions.some((a) => a.key === key))
     );

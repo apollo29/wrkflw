@@ -593,6 +593,20 @@ describe('<wf-editor>', () => {
       expect($('.detail .issues').textContent).not.toContain('Endpunkt');
     });
 
+    it('zeigt während des Ladens nur Karten, die sicher bleiben', async () => {
+      let answer = (_: { actions: never[] }): void => undefined;
+      api.actions.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      await mount({ 'definition-id': 'alles' });
+      const safe = ['automatic', 'interactive', 'timer', 'approval'];
+      expect(cards()).toEqual(safe);
+      await click('[data-step="aufruf"] .open');
+      expect(text()).not.toContain('Diese Aktion ist nicht verfügbar.');
+      answer({ actions: [] });
+      await settle();
+      expect(cards()).toEqual(safe);
+      expect(text()).toContain('Diese Aktion ist nicht verfügbar.');
+    });
+
     it('wartet dafür nicht auf langsame andere Listen', async () => {
       actions('send_email');
       let answer = (_: { handlers: never[] }): void => undefined;
