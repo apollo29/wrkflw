@@ -152,6 +152,11 @@ anderer Herkunft wird nur verlinkt, wenn `fileOrigins` sie nennt, z. B.
 
 Rolle, Vier-Augen-Prinzip und verborgene Felder prüft der Server.
 
+## Workflow löschen
+
+Übersicht und Editor bieten es bei ausgeschalteten Workflows an (seit 4.1). `provideWorkflowAdmin({ …, hideDelete: true })`
+blendet den Knopf aus. Ein Schutz ist das nicht: Was erlaubt ist, entscheidet der Server.
+
 ## Vorlagen
 
 Der Reiter `vorlagen` verwaltet E-Mail- und Seitenvorlagen (`?type=email|page&id=…`):

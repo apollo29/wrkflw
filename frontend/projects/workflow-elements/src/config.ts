@@ -59,6 +59,11 @@ export interface WfElementsConfig {
   readonly fileOrigins?: readonly string[];
   /** Nimmt ein Bild für eine Vorlage an und liefert seine Adresse; ohne ihn gibt es nur «Bild-URL». */
   readonly uploadImage?: (file: File) => Promise<string>;
+  /**
+   * Blendet «Workflow löschen» in Übersicht und Editor aus, wie das Attribut `hide-delete`. Ein Schutz ist
+   * das nicht: Was erlaubt ist, entscheidet der Server.
+   */
+  readonly hideDelete?: boolean;
   /** Ersetzt einzelne Texte des deutschen Katalogs oder alle. */
   readonly messages?: Partial<WfElementMessages>;
   /**

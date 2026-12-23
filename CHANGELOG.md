@@ -22,12 +22,11 @@ Wird 4.1.0.
    - **Einschalten:** im Editor öffnen, prüfen und als «Aktiv» speichern.
    - Die Migration darf mehrmals laufen; Entwürfe, die seit 4.1 entstanden sind, bleiben unberührt.
 3. **Wer `wf_definition` selbst abfragt:** `active` = 1 bezeichnet nicht mehr die neueste Version, sondern jene, die
-   über Starts bestimmt. Startbar ist die Version mit `active = 1 AND status = 'active'`.
-
+   über Starts bestimmt. Startbar ist die Version mit `active = 1 AND status = 'active'`. Gelöschte Abläufe erkennt man
+   an der neuen Spalte `deleted_at`; wer nichts löscht, merkt davon nichts.
 4. **Wer verknüpfte Abläufe einsetzt:** Eltern-Abläufe, die auf einen schon beendeten Unter-Ablauf warten, gehen mit dem ersten
    Hintergrundlauf nach dem Update weiter und können dabei Mails verschicken. Wer sie vorher ansehen will, findet die Abfrage
    in [`docs/betrieb.md`](docs/betrieb.md#verlorene-rückgaben-von-unter-abläufen).
-
 5. **Wer einen eigenen Guard oder eigene Regeln je Route hat:** `POST /instances/{id}/resume` einordnen, wie den Abbruch. Dazu kommen
    `GET /tasks`, `GET /instances/{id}/tasks` und `POST /tasks/{id}/complete`, sobald Aufgaben eingerichtet sind (in Laravel immer).
 6. **Laravel: zuerst migrieren, dann den neuen Code ausliefern** oder den Wartungsmodus nutzen. Ohne die Tabelle `wf_task` scheitern
@@ -52,6 +51,12 @@ Wird 4.1.0.
 - **Entwurf verwerfen (#114):** im Editor mit Rückfrage; danach gilt wieder die Version darunter. Es geht nur, wenn die
   neueste Version ein Entwurf ohne Durchläufe ist und eine andere darunter liegt. Ein ausgeschalteter Ablauf bleibt
   aus. REST-API: `POST /workflows/{def}/discard-draft` und `discardable`; Ereignis `wf-definition-discarded`.
+- **Ablauf mit allen Versionen löschen (#115):** in Übersicht und Editor mit Rückfrage, wenn er ausgeschaltet ist, kein
+  Durchlauf mehr offen ist und weder ein Trigger noch eine Veröffentlichung noch ein anderer Ablauf auf ihn zeigt; sonst
+  nennt die Meldung, was dagegen spricht. Fehlgeschlagene Durchläufe zählen als offen, bis sie jemand fortsetzt oder
+  abbricht. Beendete bleiben samt Verlauf lesbar. Der Knopf erscheint erst nach der Migration. Dieselbe ID beginnt später mit der nächsten Versionsnummer. Trigger und Starts im Code der Host-App erkennt die
+  Prüfung nicht. REST-API: `DELETE /workflows/{def}?revision=…`, `deletable` und `totalInstances`; PHP:
+  `WorkflowRemover`; Ereignis `wf-definition-deleted`. Der Knopf lässt sich ausblenden: `hide-delete` oder `hideDelete`.
 - **REST-API:** `activeVersion` bei den Definitionen, `activeInputs` in der Liste.
 - **Inhalte verschlüsselt ablegen (#103, ADR 22).** Mit dem freiwilligen Port `ContentCipherInterface` speichert die
   Engine Kontext, Fehlertexte, Verlauf, Kommentare, Protokoll und feste Eingaben veröffentlichter Abläufe
@@ -80,12 +85,17 @@ Wird 4.1.0.
   `VersionDeleteBlock::Current`). Ein `match` ohne `default` im Host muss den Fall kennen.
 - **Eigene Ablage der Definitionen:** `findDefinition()` ohne Version und `save()` sollen den Regeln am Port
   `DefinitionRepositoryInterface` folgen. Bleibt sie bei jenen von 4.0, gilt für sie das bisherige Verhalten.
-  «Entwurf verwerfen» bietet sie an, wenn sie `DraftDiscardInterface` umsetzt.
+  «Entwurf verwerfen» bietet sie an, wenn sie `DraftDiscardInterface` umsetzt, «Workflow löschen» mit
+  `DefinitionDeleteInterface`.
 - Datenbankfehler werden ohne Meldungstext des Treibers protokolliert: In Log und Verlauf stehen Klasse, SQLSTATE und
   Fehlernummer (`DatabaseFailure`, weiterhin eine `PDOException`).
 
 ### Behoben
 
+- **Start und gleichzeitiges Speichern (#113):** Ein Durchlauf begann im selben Moment manchmal auf einer eben
+  überschriebenen oder ausgeschalteten Version. Beides wirkt jetzt nacheinander (`DefinitionLockInterface`, freiwillig für
+  eigene Ablagen). Bleibt eine Transaktion der Host-App nach `prepareStart()` offen, wartet das Speichern dieses
+  Ablaufs auf ihr Ende.
 - **Eltern-Abläufe warten nicht mehr für immer (#17),** wenn der Prozess zwischen dem Ende des Unter-Ablaufs und der Rückgabe
   abbrach: Der Hintergrundlauf holt sie genau einmal nach. Eigene Ablagen brauchen dafür `WaitingParentsInterface`.
 - **Unter-Abläufe:** Bricht der Lauf ab, nachdem der Eltern-Ablauf das Ergebnis übernommen hat, startet er keinen zweiten

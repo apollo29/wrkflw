@@ -11,6 +11,7 @@ use WorkflowEngine\Approval\ApprovalDenial;
 use WorkflowEngine\Approval\ApprovalGate;
 use WorkflowEngine\Approval\ApprovalState;
 use WorkflowEngine\Contracts\ActionResult;
+use WorkflowEngine\Contracts\DefinitionLockInterface;
 use WorkflowEngine\Contracts\ExpressionEvaluatorInterface;
 use WorkflowEngine\Contracts\InstanceLockInterface;
 use WorkflowEngine\Contracts\PermanentFailureInterface;
@@ -129,8 +130,7 @@ class WorkflowEngine implements WorkflowStarterInterface
         ?string $subjectId = null,
         ?Actor $startedBy = null,
     ): WorkflowInstance {
-        $def = $this->repo->findDefinition($definitionId);
-        $instance = $this->create($def, $context, $subjectType, $subjectId, $startedBy);
+        [$instance, $def] = $this->create($definitionId, $context, $subjectType, $subjectId, $startedBy);
         $created = clone $instance;
         try {
             $this->advance($instance, $def);
@@ -170,7 +170,7 @@ class WorkflowEngine implements WorkflowStarterInterface
     ): WorkflowInstance {
         $context[ContextKeys::START_PENDING] = true;
 
-        return $this->create($this->repo->findDefinition($definitionId), $context, $subjectType, $subjectId, $startedBy);
+        return $this->create($definitionId, $context, $subjectType, $subjectId, $startedBy)[0];
     }
 
     /**
@@ -192,34 +192,56 @@ class WorkflowEngine implements WorkflowStarterInterface
 
     /**
      * @param array<string, mixed> $context
+     *
+     * @return array{WorkflowInstance, WorkflowDefinition}
      */
-    private function create(WorkflowDefinition $def, array $context, ?string $subjectType, ?string $subjectId, ?Actor $startedBy): WorkflowInstance
+    private function create(string $definitionId, array $context, ?string $subjectType, ?string $subjectId, ?Actor $startedBy): array
     {
         // Nur dieser Weg setzt die Person, nie der Kontext des Aufrufers.
         unset($context[ContextKeys::STARTED_BY]);
         if ($startedBy !== null) {
             $context[ContextKeys::STARTED_BY] = $startedBy->id;
         }
-        $missing = $def->missingInputs($context);
-        if ($missing !== []) {
-            throw new MissingInputException($def->id, $missing);
-        }
 
         $parentId = $context[ContextKeys::STARTED_FROM] ?? null;
         if (!is_string($parentId) || $parentId === '') {
-            return $this->insert($def, $context, $subjectType, $subjectId);
+            return $this->insertStartable($definitionId, $context, $subjectType, $subjectId);
         }
 
         // Eine Aktion läuft ohne Sperre. Wurde ihr Durchlauf unterdessen geleert oder gelöscht (ADR 23), brächte ein
         // Unter-Ablauf die Inhalte zurück. Sein Subjekt ist das des gespeicherten Eltern-Ablaufs.
-        return $this->exclusively($parentId, function () use ($parentId, $def, $context): WorkflowInstance {
+        // Überall zuerst der Durchlauf, dann die Definition: So warten zwei Starts nie aufeinander.
+        return $this->exclusively($parentId, function () use ($parentId, $definitionId, $context): array {
             $parent = $this->repo->findInstance($parentId);
             if ($parent === null || $parent->isErased()) {
                 throw new InvalidStateException('Der Durchlauf, der diesen Unter-Ablauf starten wollte, wurde unterdessen gelöscht.');
             }
 
-            return $this->insert($def, $context, $parent->subjectType, $parent->subjectId);
+            return $this->insertStartable($definitionId, $context, $parent->subjectType, $parent->subjectId);
         });
+    }
+
+    /**
+     * Legt den Durchlauf mit der Version an, die in diesem Moment startet (#113).
+     *
+     * @param array<string, mixed> $context
+     *
+     * @return array{WorkflowInstance, WorkflowDefinition}
+     */
+    private function insertStartable(string $definitionId, array $context, ?string $subjectType, ?string $subjectId): array
+    {
+        $insert = function (WorkflowDefinition $def) use ($context, $subjectType, $subjectId): array {
+            $missing = $def->missingInputs($context);
+            if ($missing !== []) {
+                throw new MissingInputException($def->id, $missing);
+            }
+
+            return [$this->insert($def, $context, $subjectType, $subjectId), $def];
+        };
+
+        return $this->repo instanceof DefinitionLockInterface
+            ? $this->repo->withStartable($definitionId, $insert)
+            : $insert($this->repo->findDefinition($definitionId));
     }
 
     /**

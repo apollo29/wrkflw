@@ -26,6 +26,7 @@ function elementError(error: unknown): Error {
     code: e.code,
     fields: e.fieldErrors(),
     errors: e.validationErrors(),
+    details: e.details,
   });
 }
 
@@ -65,7 +66,7 @@ function request<T>(run: () => Observable<T>, signal?: AbortSignal): Promise<T> 
  */
 export function elementsConfig(): WfElementsConfig {
   const api = inject(WorkflowApi);
-  const { uploadFile, uploadImage, fileUrl, fileOrigins } =
+  const { uploadFile, uploadImage, fileUrl, fileOrigins, hideDelete } =
     inject(WF_CONFIG, { optional: true }) ?? {};
   const access: WfRunnerApi &
     WfApprovalApi &
@@ -96,6 +97,7 @@ export function elementsConfig(): WfElementsConfig {
     templateUsage: (id, signal) => request(() => api.templates.usage(id), signal),
     definition: (id, signal) => request(() => api.definitions.get(id), signal),
     saveDefinition: (id, body) => request(() => api.definitions.save(id, body)),
+    deleteDefinition: (id, revision) => request(() => api.definitions.delete(id, revision)),
     discardDraft: (id, revision) => request(() => api.definitions.discardDraft(id, revision)),
     validateDefinition: (definition) => request(() => api.definitions.validate(definition)),
     actions: (signal) => request(() => api.catalogs.actions(), signal),
@@ -153,5 +155,6 @@ export function elementsConfig(): WfElementsConfig {
     ...(uploadImage ? { uploadImage } : {}),
     ...(fileUrl ? { fileUrl } : {}),
     ...(fileOrigins ? { fileOrigins } : {}),
+    ...(hideDelete ? { hideDelete } : {}),
   };
 }

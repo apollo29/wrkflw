@@ -14,6 +14,8 @@ use WorkflowEngine\Contracts\ActorEraserInterface;
 use WorkflowEngine\Contracts\BlockedInstancesInterface;
 use WorkflowEngine\Contracts\ContentCipherInterface;
 use WorkflowEngine\Contracts\ContentPurpose;
+use WorkflowEngine\Contracts\DefinitionDeleteInterface;
+use WorkflowEngine\Contracts\DefinitionLockInterface;
 use WorkflowEngine\Contracts\DefinitionRepositoryInterface;
 use WorkflowEngine\Contracts\DraftDiscardInterface;
 use WorkflowEngine\Contracts\InstanceLockInterface;
@@ -25,11 +27,13 @@ use WorkflowEngine\Contracts\SubjectMoverInterface;
 use WorkflowEngine\Contracts\TemplateUsage;
 use WorkflowEngine\Contracts\WaitingParentsInterface;
 use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
+use WorkflowEngine\Definition\DefinitionDeleteBlock;
 use WorkflowEngine\Definition\DefinitionParser;
 use WorkflowEngine\Definition\DefinitionRevision;
 use WorkflowEngine\Definition\DefinitionStatus;
 use WorkflowEngine\Definition\DefinitionStructure;
 use WorkflowEngine\Definition\DefinitionSummary;
+use WorkflowEngine\Definition\DefinitionUsage;
 use WorkflowEngine\Definition\DraftDiscardBlock;
 use WorkflowEngine\Definition\SavedVersion;
 use WorkflowEngine\Definition\VersionDeleteBlock;
@@ -74,7 +78,9 @@ readonly class DatabaseWorkflowRepository implements
     SubjectMoverInterface,
     WaitingParentsInterface,
     BlockedInstancesInterface,
-    DraftDiscardInterface
+    DraftDiscardInterface,
+    DefinitionLockInterface,
+    DefinitionDeleteInterface
 {
     use ErasesActors;
     use ErasesSubjects;
@@ -99,6 +105,9 @@ readonly class DatabaseWorkflowRepository implements
 
     /** Status, die als «laufend» zählen; abgebrochene zählen als beendet (9.14). */
     private const array RUNNING = ['running', 'waiting_event', 'waiting_timer'];
+
+    /** Verhindern das Löschen des Ablaufs: Auch einen fehlgeschlagenen Durchlauf schaut sich noch jemand an. */
+    private const array OPEN = [...self::RUNNING, 'failed'];
 
     /** Bleiben im Kontext lesbar, auch wenn die Ablage verschlüsselt (ADR 22): Danach sucht die Engine. */
     private const array SEARCHABLE_CONTEXT = [
@@ -148,22 +157,40 @@ readonly class DatabaseWorkflowRepository implements
     public function findDefinition(string $id, ?int $version = null): WorkflowDefinition
     {
         if ($version === null) {
-            $row = $this->startable($id) ?? throw new NotFoundException($this->definitions()->where('id', $id)->exists()
-                ? "Workflow '{$id}' ist nicht aktiv und lässt sich nicht starten."
-                : "Workflow '{$id}' nicht gefunden.");
-        } else {
-            $row = $this->one($this->definitions()->where('id', $id)->where('version', $version), ['version', 'definition'])
-                ?? throw NotFoundException::definition($id, $version);
+            return $this->startDefinition($id);
         }
 
-        return $this->parse($id, $row);
+        return $this->parse($id, $this->one($this->definitions()->where('id', $id)->where('version', $version), ['version', 'definition'])
+            ?? throw NotFoundException::definition($id, $version));
+    }
+
+    public function withStartable(string $id, \Closure $work): mixed
+    {
+        return $this->transaction(function () use ($id, $work): mixed {
+            if (DatabaseConnection::isMySqlFamily($this->db)) {
+                // Geteilt, damit sich Starts nicht gegenseitig aufhalten. Zuerst die älteste Version, wie
+                // {@see self::lockedNewest()}: Wer sie hat, hält alle Änderungen an diesem Ablauf auf.
+                $this->one($this->definitions()->where('id', $id)->orderBy('version')->limit(1)->sharedLock(), ['version']);
+            } else {
+                $this->definitions()->where('id', $id)->update(['id' => $id]);
+            }
+
+            return $work($this->startDefinition($id, locked: true));
+        }, 3);
+    }
+
+    private function startDefinition(string $id, bool $locked = false): WorkflowDefinition
+    {
+        return $this->parse($id, $this->startable($id, $locked) ?? throw new NotFoundException($this->current($id) !== null
+            ? "Workflow '{$id}' ist nicht aktiv und lässt sich nicht starten."
+            : "Workflow '{$id}' nicht gefunden."));
     }
 
     // ---------------------------------------------------------------- Definitionen (Verwaltung)
 
     public function save(WorkflowDefinition $definition, DefinitionStatus $status): SavedVersion
     {
-        return $this->transaction(fn (): SavedVersion => $this->store($definition, $status, $this->newest($definition->id)));
+        return $this->transaction(fn (): SavedVersion => $this->store($definition, $status, $this->lockedNewest($definition->id)), 3);
     }
 
     public function saveIf(WorkflowDefinition $definition, DefinitionStatus $status, ?string $revision): ?SavedVersion
@@ -174,7 +201,7 @@ readonly class DatabaseWorkflowRepository implements
 
         return $this->transaction(function () use ($definition, $status, $revision): ?SavedVersion {
             $current = $this->lockedNewest($definition->id);
-            if ($current === null || self::revision($current) !== $revision) {
+            if ($current === null || self::isDeleted($current) || self::revision($current) !== $revision) {
                 return null;
             }
 
@@ -188,11 +215,19 @@ readonly class DatabaseWorkflowRepository implements
      */
     private function createFirst(WorkflowDefinition $definition, DefinitionStatus $status): ?SavedVersion
     {
-        if ($this->one($this->definitions()->where('id', $definition->id)->limit(1), ['version']) !== null) {
+        $newest = $this->one($this->newestFirst($definition->id));
+        if ($newest !== null && !self::isDeleted($newest)) {
             return null;
         }
         try {
-            return $this->transaction(fn (): SavedVersion => $this->insertVersion($definition, $status, 1), 5);
+            return $this->transaction(function () use ($definition, $status, $newest): ?SavedVersion {
+                if ($newest === null) {
+                    return $this->insertVersion($definition, $status, 1);
+                }
+                $newest = $this->lockedNewest($definition->id);
+
+                return $newest === null || self::isDeleted($newest) ? $this->store($definition, $status, $newest) : null;
+            }, 5);
         } catch (UniqueConstraintViolationException) {
             return null;
         }
@@ -210,16 +245,19 @@ readonly class DatabaseWorkflowRepository implements
      * Nach den Regeln von 4.0 gespeichert, schaltet ein neuerer Entwurf den Ablauf aus: Er trägt `active`, die
      * aktive Version darunter nicht mehr. So bleibt er aus, ob die Migration 4.1.0-001 gelaufen ist oder nicht.
      *
+     * @param bool $locked liest sperrend, also auch in einer Transaktion der Host-App den neuesten Stand
+     *
      * @return array<string, mixed>|null
      */
-    private function startable(string $id): ?array
+    private function startable(string $id, bool $locked = false): ?array
     {
-        $row = $this->one($this->governing($id), ['version', 'status', 'active', 'definition']);
+        $lock = static fn (Builder $q): Builder => $locked ? $q->sharedLock() : $q;
+        $row = $this->one($lock($this->governing($id)), ['version', 'status', 'active', 'definition']);
         if ($row === null || self::status($row) !== DefinitionStatus::Active) {
             return null;
         }
         $off = Rows::int($row, 'active') !== 1
-            && $this->definitions()->where('id', $id)->where('version', '>', Rows::int($row, 'version'))->exists();
+            && $this->one($lock($this->definitions()->where('id', $id)->where('version', '>', Rows::int($row, 'version'))->limit(1)), ['version']) !== null;
 
         return $off ? null : $row;
     }
@@ -231,14 +269,55 @@ readonly class DatabaseWorkflowRepository implements
      */
     private function newest(string $id): ?array
     {
-        return $this->one(
-            $this->definitions()->where('id', $id)->orderByDesc('version')->limit(1)->lockForUpdate(),
-            ['version', 'status', 'active', 'definition'],
-        );
+        return $this->one($this->newestFirst($id)->lockForUpdate());
+    }
+
+    private function newestFirst(string $id): Builder
+    {
+        return $this->definitions()->where('id', $id)->orderByDesc('version')->limit(1);
     }
 
     /**
-     * Wie {@see self::newest()}. Schreibt, statt nur sperrend zu lesen, wie {@see LocksInstances}.
+     * Die neueste Version ohne Sperre; null auch, wenn der Ablauf gelöscht ist.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function current(string $id): ?array
+    {
+        $row = $this->one($this->newestFirst($id));
+
+        return $row === null || self::isDeleted($row) ? null : $row;
+    }
+
+    /**
+     * Die Spalte `deleted_at` gibt es seit der Migration 4.1.0-002. Gelesen wird sie mit `*`, nie in einer
+     * Bedingung: Vor der Migration läuft so alles ausser dem Löschen.
+     *
+     * @param array<string, mixed> $row
+     */
+    private static function isDeleted(array $row): bool
+    {
+        return ($row['deleted_at'] ?? null) !== null;
+    }
+
+    /**
+     * Bis zu dieser Version gehört alles zu einem gelöschten Ablauf; 0, wenn die ID nie gelöscht wurde.
+     *
+     * @param array<string, mixed>|null $newest
+     */
+    private function deletedUpTo(string $id, ?array $newest): int
+    {
+        if ($newest === null || !array_key_exists('deleted_at', $newest)) {
+            return 0;
+        }
+        $row = $this->one($this->newestFirst($id)->whereNotNull('deleted_at'), ['version']);
+
+        return $row === null ? 0 : Rows::int($row, 'version');
+    }
+
+    /**
+     * Wie {@see self::newest()}. Schreibt, statt nur sperrend zu lesen, wie {@see LocksInstances}. Jede
+     * Änderung an einem Ablauf beginnt so: Alle sperren die Versionen in derselben Reihenfolge.
      *
      * @return array<string, mixed>|null
      */
@@ -261,6 +340,10 @@ readonly class DatabaseWorkflowRepository implements
     private function store(WorkflowDefinition $definition, DefinitionStatus $status, ?array $current): SavedVersion
     {
         $currentVersion = $current === null ? null : Rows::int($current, 'version');
+        if ($current !== null && self::isDeleted($current)) {
+            // Neu angelegt nach dem Löschen: weiter mit der nächsten Nummer. Alte Durchläufe behalten ihre.
+            return $this->insertVersion($definition, $status, (int) $currentVersion + 1);
+        }
 
         // Ein Entwurf über «Aktiv» nähme die Version aus dem Betrieb, einer über «Inaktiv» schaltete
         // eine ältere aktive wieder ein.
@@ -317,7 +400,7 @@ readonly class DatabaseWorkflowRepository implements
     {
         // Neueste Version je Ablauf: keine höhere Version derselben id.
         $rows = Rows::all($this->table('wf_definition as d')
-            ->select(['d.id', 'd.version', 'd.name', 'd.status', 'd.definition', 'd.updated_at'])
+            ->select(['d.*'])
             ->selectSub(Rows::count($this->table('wf_definition as o')->whereColumn('o.id', 'd.id')->whereColumn('o.version', '<', 'd.version')), 'older')
             ->selectSub(Rows::count($this->table('wf_instance as i')->whereColumn('i.definition_id', 'd.id')), 'total')
             ->selectSub(Rows::count($this->table('wf_instance as i')->whereColumn('i.definition_id', 'd.id')->whereIn('i.status', self::RUNNING)), 'running')
@@ -325,6 +408,9 @@ readonly class DatabaseWorkflowRepository implements
             ->orderBy('d.name')
             ->orderBy('d.id')
             ->get());
+
+        $deleted = $this->allDeletedUpTo($rows);
+        $rows = array_values(array_filter($rows, static fn (array $row): bool => !self::isDeleted($row)));
 
         // Laufende Durchläufe auf älteren Versionen (E-66), eine Abfrage für alle Abläufe.
         $older = [];
@@ -359,6 +445,7 @@ readonly class DatabaseWorkflowRepository implements
             $structure = $this->structure($id, $row);
             $isActive = self::status($row) === DefinitionStatus::Active;
             $active = $isActive ? $row : $beside[$id] ?? null;
+            $before = $deleted[$id] ?? 0;
             $out[] = new DefinitionSummary(
                 id: $id,
                 name: Rows::str($row, 'name'),
@@ -366,8 +453,9 @@ readonly class DatabaseWorkflowRepository implements
                 status: self::status($row),
                 updatedAt: $this->time(Rows::str($row, 'updated_at')),
                 runningInstances: Rows::int($row, 'running'),
-                totalInstances: Rows::int($row, 'total'),
-                olderVersions: Rows::int($row, 'older'),
+                // Unter derselben ID gab es schon einen Ablauf: Seine Versionen und Durchläufe zählen nicht mit.
+                totalInstances: $before === 0 ? Rows::int($row, 'total') : $this->instances()->where('definition_id', $id)->where('definition_ver', '>', $before)->count(),
+                olderVersions: $before === 0 ? Rows::int($row, 'older') : $this->definitions()->where('id', $id)->where('version', '>', $before)->count() - 1,
                 structure: $structure,
                 olderRunning: $older[$id] ?? [],
                 activeVersion: $active === null ? null : Rows::int($active, 'version'),
@@ -378,13 +466,37 @@ readonly class DatabaseWorkflowRepository implements
         return $out;
     }
 
+    /**
+     * {@see self::deletedUpTo()} für alle Abläufe.
+     *
+     * @param list<array<string, mixed>> $rows aus `wf_definition`
+     *
+     * @return array<string, int>
+     */
+    private function allDeletedUpTo(array $rows): array
+    {
+        $out = [];
+        if ($rows !== [] && array_key_exists('deleted_at', $rows[0])) {
+            foreach (Rows::all($this->definitions()->whereNotNull('deleted_at')->orderBy('version')->get(['id', 'version'])) as $row) {
+                $out[Rows::str($row, 'id')] = Rows::int($row, 'version');
+            }
+        }
+
+        return $out;
+    }
+
     public function versions(string $id): array
     {
+        $current = $this->current($id);
+        if ($current === null) {
+            return [];
+        }
         $rows = Rows::all($this->table('wf_definition as d')
             ->select(['d.version', 'd.name', 'd.status', 'd.created_at', 'd.updated_at'])
             ->selectSub(Rows::count($this->onVersion()), 'total')
             ->selectSub($this->runningOn(), 'running')
             ->where('d.id', $id)
+            ->where('d.version', '>', $this->deletedUpTo($id, $current))
             ->orderByDesc('d.version')
             ->get());
 
@@ -418,12 +530,12 @@ readonly class DatabaseWorkflowRepository implements
 
     public function deleteVersion(string $id, int $version): ?VersionDeleteBlock
     {
-        // Prüfen und löschen in einer Transaktion mit Sperre auf der neuesten Zeile: sonst
-        // könnte dazwischen eine neue Version entstehen (aus 2.x übernommen).
+        // Prüfen und löschen in einer Transaktion mit Sperre: Sonst könnte dazwischen eine neue
+        // Version oder ein Durchlauf entstehen.
         return $this->transaction(function () use ($id, $version): ?VersionDeleteBlock {
-            $newest = $this->one($this->definitions()->where('id', $id)->orderByDesc('version')->limit(1)->lockForUpdate(), ['version']);
+            $newest = $this->lockedNewest($id);
             $exists = $this->definitions()->where('id', $id)->where('version', $version)->exists();
-            if ($newest === null || !$exists) {
+            if ($newest === null || !$exists || $version <= $this->deletedUpTo($id, $newest)) {
                 return VersionDeleteBlock::NotFound;
             }
             if ($version >= Rows::int($newest, 'version')) {
@@ -439,14 +551,14 @@ readonly class DatabaseWorkflowRepository implements
             $this->definitions()->where('id', $id)->where('version', $version)->delete();
 
             return null;
-        });
+        }, 3);
     }
 
     public function discardDraft(string $id, string $revision): ?DraftDiscardBlock
     {
         return $this->transaction(function () use ($id, $revision): ?DraftDiscardBlock {
             $draft = $this->lockedNewest($id);
-            if ($draft === null) {
+            if ($draft === null || self::isDeleted($draft)) {
                 return DraftDiscardBlock::NotFound;
             }
             if (self::revision($draft) !== $revision) {
@@ -459,7 +571,7 @@ readonly class DatabaseWorkflowRepository implements
             if ($this->countInstances($id, $version) > 0) {
                 return DraftDiscardBlock::Referenced;
             }
-            $below = $this->one($this->definitions()->where('id', $id)->where('version', '<', $version)->orderByDesc('version')->limit(1), ['version', 'status']);
+            $below = $this->one($this->newestFirst($id)->where('version', '<', $version)->where('version', '>', $this->deletedUpTo($id, $draft)), ['version', 'status']);
             if ($below === null) {
                 return DraftDiscardBlock::OnlyVersion;
             }
@@ -480,10 +592,92 @@ readonly class DatabaseWorkflowRepository implements
         }, 3);
     }
 
+    public function canDeleteDefinitions(): bool
+    {
+        return $this->db->getSchemaBuilder()->hasColumn($this->names->of('wf_definition'), 'deleted_at');
+    }
+
+    public function deleteDefinition(string $id, string $revision): ?DefinitionDeleteBlock
+    {
+        return $this->transaction(function () use ($id, $revision): ?DefinitionDeleteBlock {
+            $newest = $this->lockedNewest($id);
+            if ($newest === null || self::isDeleted($newest)) {
+                return DefinitionDeleteBlock::NotFound;
+            }
+            if (!array_key_exists('deleted_at', $newest)) {
+                return DefinitionDeleteBlock::NotReady;
+            }
+            if (self::revision($newest) !== $revision) {
+                return DefinitionDeleteBlock::Stale;
+            }
+            if ($this->startable($id) !== null) {
+                return DefinitionDeleteBlock::Active;
+            }
+            if (array_sum($this->openInstances($id)) > 0) {
+                return DefinitionDeleteBlock::OpenInstances;
+            }
+            if ($this->definitionUsage($id) !== []) {
+                return DefinitionDeleteBlock::Used;
+            }
+
+            // Stehen bleiben die Versionen mit Durchläufen und die neueste, damit ihre Nummer vergeben bleibt.
+            // Ein Entwurf ohne Durchlauf verschwindet auch dann: Auf ihn zeigt nichts (wie bei discardDraft()).
+            $versions = $this->versions($id);
+            $onlyDrafts = array_filter($versions, static fn (VersionSummary $v): bool => $v->status !== DefinitionStatus::Draft || $v->totalInstances > 0) === [];
+            foreach ($versions as $index => $version) {
+                $row = $this->definitions()->where('id', $id)->where('version', $version->version);
+                if ($version->totalInstances === 0 && ($index > 0 || $onlyDrafts)) {
+                    $row->delete();
+                } else {
+                    // «Inaktiv» und ohne `active`: So startet er auch nach einem Rückschritt auf 4.0 nicht.
+                    $row->update(['status' => DefinitionStatus::Inactive->value, 'active' => 0, 'deleted_at' => $this->now()]);
+                }
+            }
+
+            return null;
+        }, 3);
+    }
+
+    public function openInstances(string $id): array
+    {
+        $failed = $this->open()->where('definition_id', $id)->where('status', 'failed')->count();
+
+        return ['running' => $this->open()->where('definition_id', $id)->count() - $failed, 'failed' => $failed];
+    }
+
+    /** Geleerte (ADR 23) zählen als beendet, auch fehlgeschlagene. */
+    private function open(): Builder
+    {
+        return $this->instances()->whereIn('status', self::OPEN)->whereNull('context->' . ContextKeys::ERASED);
+    }
+
+    public function definitionUsage(string $id): array
+    {
+        $open = [];
+        foreach (Rows::all($this->open()->distinct()->get(['definition_id', 'definition_ver'])) as $row) {
+            $open[Rows::str($row, 'definition_id')][Rows::int($row, 'definition_ver')] = true;
+        }
+        $usage = $newest = $governing = [];
+        foreach (array_reverse($this->allDefinitionSteps()) as [$other, $version, $steps, $status]) {
+            $isNewest = !isset($newest[$other]);
+            $newest[$other] = true;
+            $isGoverning = !isset($governing[$other]) && $status !== DefinitionStatus::Draft;
+            if ($isGoverning) {
+                $governing[$other] = true;
+            }
+            if ($other !== $id && ($isNewest || $isGoverning || isset($open[$other][$version]))) {
+                array_unshift($usage, ...DefinitionUsage::scan($id, $other, $version, $steps));
+            }
+        }
+
+        return $usage;
+    }
+
     public function findJson(string $id, ?int $version = null): ?string
     {
-        $query = $this->definitions()->where('id', $id);
-        $row = $this->one($version === null ? $query->orderByDesc('version')->limit(1) : $query->where('version', $version), ['definition']);
+        $row = $version === null
+            ? $this->current($id)
+            : $this->one($this->definitions()->where('id', $id)->where('version', $version), ['definition']);
 
         return $row === null ? null : Rows::str($row, 'definition');
     }
@@ -877,16 +1071,17 @@ readonly class DatabaseWorkflowRepository implements
     }
 
     /**
-     * @return list<array{string, int, array<mixed>}> id, Version, Schritte je gespeicherter Definition
+     * @return list<array{string, int, array<mixed>, DefinitionStatus}> id, Version, Schritte und Status je Version, ohne gelöschte
      */
     private function allDefinitionSteps(): array
     {
         $out = [];
-        foreach (Rows::all($this->definitions()->orderBy('id')->orderBy('version')->get(['id', 'version', 'definition'])) as $row) {
-            $steps = Rows::json($row, 'definition')['steps'] ?? null;
-            if (is_array($steps)) {
-                $out[] = [Rows::str($row, 'id'), Rows::int($row, 'version'), $steps];
+        foreach (Rows::all($this->definitions()->orderBy('id')->orderBy('version')->get()) as $row) {
+            if (self::isDeleted($row)) {
+                continue;
             }
+            $steps = Rows::json($row, 'definition')['steps'] ?? null;
+            $out[] = [Rows::str($row, 'id'), Rows::int($row, 'version'), is_array($steps) ? $steps : [], self::status($row)];
         }
 
         return $out;

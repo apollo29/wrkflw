@@ -61,6 +61,7 @@ geht vor). Beides darf nach dem Einhängen kommen und gilt für alle Bundles.
 | `uploadImage` | `(file) => Promise<string>`: Adresse eines Bildes für eine Vorlage oder E-Mail, `https://…` oder `/…`; ohne sie gibt es nur «Bild-URL» |
 | `fileUrl` | `({approvalId, instanceId, step, field, value}) => string \| null`: Adresse einer eingereichten Datei für `<wf-approval>`; ohne sie steht nur «Datei vorhanden». `value` ist eine ungeprüfte Eingabe und gehört in eine feste Adresse: `` `/dateien/${encodeURIComponent(value)}` `` |
 | `fileOrigins` | weitere Herkunft, auf die `fileUrl` zeigen darf, z. B. `['https://dateien.example.org']`; sonst wird nur die eigene verlinkt |
+| `hideDelete` | `true` blendet «Workflow löschen» in Übersicht und Editor aus |
 | `api` | eigener Zugang zur API statt `fetch`; es genügt, was die Elemente der Seite brauchen (`WfRunnerApi`, `WfApprovalApi`, `WfOverviewApi`, `WfTemplatesApi`, `WfEditorApi`, `WfInstancesApi`) |
 
 ## `<wf-runner>`
@@ -123,6 +124,11 @@ Absenden, dass die Datei von ihm stammt ([Freigaben](../../../docs/freigaben.md#
 Alle Abläufe mit Suche, Status, Durchläufen und älteren Versionen; entfernen lässt sich, worauf kein
 Durchlauf mehr verweist. Die Adressen sind freiwillig: Ohne sie stehen Texte statt Links da.
 
+«Workflow löschen» erscheint bei ausgeschalteten Workflows ohne laufende Durchläufe, hier und im Editor (seit
+4.1); was sonst noch dagegen spricht, sagt die Meldung. `hide-delete` oder die Einstellung `hideDelete` blendet
+den Knopf aus. Ein Schutz ist das nicht: Was erlaubt ist, entscheidet der Server. Wer die API selbst anbindet,
+ergänzt dafür `deleteDefinition()` und `definition()`.
+
 **Rechte:** Hier, bei `<wf-templates>`, `<wf-editor>` und `<wf-instances>` verlangt die API seit 4.0 das
 Admin-Recht, sonst antwortet sie mit 403. Setzt der Host einen Guard (Parameter `guard` von `WorkflowApi` und
 `ApiFactory`), entscheidet allein er, wer Abläufe, Vorlagen und Durchläufe sehen und ändern darf. Die Seite zu
@@ -130,9 +136,10 @@ schützen, genügt dann nicht.
 
 | | |
 | --- | --- |
-| Attribute | `api-base`, `editor-url`, `version-url`, `new-url` |
-| Methode | `refresh()` |
-| `::part` | `card`, `title`, `link`, `link-new`, `filters`, `field`, `field-label`, `input`, `list`, `item`, `row`, `thumbnail`, `name`, `pill`, `older`, `text`, `hint`, `error`, `notice`, `actions`, `button`, `button-older`, `button-remove`, `button-danger`, `dialog`, `dialog-title`, `banner` |
+| Attribute | `api-base`, `editor-url`, `version-url`, `new-url`, `hide-delete` |
+| Methoden | `refresh()`; `showDeleted(name)` meldet einen Workflow als gelöscht, z. B. nach dem Löschen im Editor |
+| Ereignis | `wf-definition-deleted` nach «Workflow löschen»; `detail`: `{definitionId, name}` |
+| `::part` | `card`, `title`, `link`, `link-new`, `filters`, `field`, `field-label`, `input`, `list`, `item`, `row`, `thumbnail`, `name`, `pill`, `older`, `text`, `hint`, `error`, `notice`, `actions`, `button`, `button-older`, `button-remove`, `button-delete`, `button-danger`, `dialog`, `dialog-title`, `banner` |
 
 ## `<wf-templates>`
 
@@ -176,11 +183,11 @@ Element sie nach. `version` zeigt eine ältere Fassung, schreibgeschützt.
 
 | | |
 | --- | --- |
-| Attribute | `api-base`, `definition-id`, `version`, `overview-url` |
+| Attribute | `api-base`, `definition-id`, `version`, `overview-url`, `hide-delete` |
 | Property | `dirty` (nur lesen): Es gibt ungespeicherte Änderungen |
 | Methoden | `save()`; `refresh()` holt die Auswahllisten neu, z. B. nach einer neuen Vorlage |
-| Ereignis | `wf-definition-saved`; `detail`: `{definitionId, version, status, created}`; bei `created` passt der Host die Adresse der Seite an. `wf-definition-discarded` nach «Entwurf verwerfen»; `detail`: `{definitionId, version, status}` der Version darunter |
-| `::part` | `actions`, `banner`, `button`, `button-danger`, `button-primary`, `button-remove`, `button-order`, `button-step`, `card`, `checkbox`, `detail`, `dialog`, `dialog-title`, `error`, `field`, `field-label`, `flow`, `flow-frame`, `group`, `head`, `hint`, `input`, `issues`, `item`, `layout`, `link`, `list`, `notice`, `pill`, `source`, `subtitle`, `text`, `tile`, `title`, `variables`; vom HTML-Editor dieselben wie bei `<wf-templates>` |
+| Ereignis | `wf-definition-saved`; `detail`: `{definitionId, version, status, created}`; bei `created` passt der Host die Adresse der Seite an. `wf-definition-discarded` nach «Entwurf verwerfen»; `detail`: `{definitionId, version, status}` der Version darunter. `wf-definition-deleted` nach «Workflow löschen»; `detail`: `{definitionId, name}`; das Element zeigt danach nur noch den Weg zur Übersicht |
+| `::part` | `actions`, `banner`, `button`, `button-danger`, `button-delete`, `button-primary`, `button-remove`, `button-order`, `button-step`, `card`, `checkbox`, `detail`, `dialog`, `dialog-title`, `error`, `field`, `field-label`, `flow`, `flow-frame`, `group`, `head`, `hint`, `input`, `issues`, `item`, `layout`, `link`, `list`, `notice`, `pill`, `source`, `subtitle`, `text`, `tile`, `title`, `variables`; vom HTML-Editor dieselben wie bei `<wf-templates>` |
 
 `wf-templates.js` liegt in derselben Version daneben. Das Element lädt es erst, wenn eine Aktion ein
 HTML-Feld hat; fehlt die Datei, lässt sich dort der Quelltext bearbeiten.

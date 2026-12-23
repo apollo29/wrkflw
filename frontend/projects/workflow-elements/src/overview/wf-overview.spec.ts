@@ -1,6 +1,7 @@
 import '../index';
 import type {
   DefinitionSummary,
+  DefinitionVersion,
   VersionSummary,
 } from '../../../workflow-client/src/lib/api/models';
 import { WfApiError, type WfElementsApi } from '../api';
@@ -248,6 +249,92 @@ describe('<wf-overview>', () => {
     $('[data-confirm]').click();
     await settle();
     expect($('[role=alert]').textContent).toBe('Wird noch gebraucht.');
+  });
+
+  describe('Workflow löschen', () => {
+    const aus = summary('a', { status: 'inactive', runningInstances: 0, deletable: true });
+    const deletable = (row = aus) => {
+      const deleteDefinition = vi.fn<NonNullable<WfElementsApi['deleteDefinition']>>(() =>
+        Promise.resolve(),
+      );
+      const definition = vi.fn<WfElementsApi['definition']>(() =>
+        Promise.resolve({ revision: 'r3', totalInstances: 4 } as DefinitionVersion),
+      );
+      return { ...fakeApi([row, summary('b')]), deleteDefinition, definition };
+    };
+
+    it('fragt nach, löscht den Stand von jetzt und meldet es', async () => {
+      const api = deletable();
+      await mount(api);
+      const deleted: unknown[] = [];
+      el.addEventListener('wf-definition-deleted', (e) =>
+        deleted.push((e as CustomEvent<unknown>).detail),
+      );
+      expect(el.renderRoot.querySelectorAll('[data-delete]')).toHaveLength(1);
+      expect($('[data-delete]').getAttribute('aria-label')).toBe('Ablauf a: Workflow löschen');
+      $('[data-delete]').click();
+      await settle();
+      expect($('dialog').textContent).toContain('«Ablauf a» löschen?');
+      expect($('dialog').textContent).toContain('4 Durchläufe bleiben samt Verlauf');
+      $('[data-cancel]').click();
+      await settle();
+      expect(api.deleteDefinition).not.toHaveBeenCalled();
+
+      $('[data-delete]').click();
+      await settle();
+      api.definitions.mockResolvedValueOnce({ definitions: [summary('b')] });
+      $('[data-confirm]').click();
+      await settle();
+      expect(api.deleteDefinition).toHaveBeenCalledExactlyOnceWith('a', 'r3');
+      expect($('[part=notice]').textContent).toBe('«Ablauf a» gelöscht.');
+      expect(items()).toEqual(['b']);
+      expect(deleted).toEqual([{ definitionId: 'a', name: 'Ablauf a' }]);
+    });
+
+    it.each([
+      [{ reason: 'active' }, 'Der Workflow ist aktiv.'],
+      [
+        { reason: 'open_instances', running: 2, failed: 1 },
+        'Es gibt noch offene Durchläufe: 2 laufend oder wartend, 1 fehlgeschlagen (fortsetzen oder abbrechen).',
+      ],
+      [
+        {
+          reason: 'used',
+          workflows: [{ definitionId: 'eltern', version: 3, step: 'kind' }],
+          triggers: [{ id: 't1', name: 'Neue Anträge' }],
+          publications: ['anmeldung'],
+        },
+        'wird noch verwendet: Workflow eltern v3, Schritt kind, Trigger «Neue Anträge», Veröffentlichung anmeldung.',
+      ],
+    ])('nennt, was dagegen spricht: %j', async (details, expected) => {
+      const api = deletable();
+      api.deleteDefinition.mockRejectedValue(
+        new WfApiError(409, 'not_deletable', 'Server', {}, [], details),
+      );
+      await mount(api);
+      $('[data-delete]').click();
+      await settle();
+      $('[data-confirm]').click();
+      await settle();
+      expect($('[role=alert]').textContent).toContain(expected);
+      expect(items()).toEqual(['a', 'b']);
+    });
+
+    it('steht nur da, wo Engine, Anbindung und Host es wollen', async () => {
+      const none = () => expect(el.renderRoot.querySelector('[data-delete]')).toBeNull();
+      await mount(deletable({ ...aus, deletable: undefined }));
+      none();
+      await mount({ ...deletable(), deleteDefinition: undefined });
+      none();
+      await mount(deletable());
+      el.hideDelete = true;
+      await el.updateComplete;
+      none();
+      el.hideDelete = false;
+      el.config = { ...el.config, hideDelete: true };
+      await settle();
+      none();
+    });
   });
 
   it('meldet einen Fehler beim Laden und versucht es erneut', async () => {

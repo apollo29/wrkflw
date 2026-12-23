@@ -55,7 +55,8 @@ Engine und Client gehören in dasselbe Deployment. Zuerst auf einer Kopie der Da
    ```
 
 5. **Datenbank heben.** Von 3.7.0 her erscheint `Angewendet: 4.0.0-001-approval`, ab 4.1 dazu
-   `4.1.0-001-draft-off` (setzt Entwürfe über einer aktiven Version auf «Inaktiv», [ADR 3](adr/0003-definition-versioning.md)); ein zweiter
+   `4.1.0-001-draft-off` (setzt Entwürfe über einer aktiven Version auf «Inaktiv», [ADR 3](adr/0003-definition-versioning.md)) und
+   `4.1.0-002-definition-deleted` (neue Spalte `wf_definition.deleted_at`, überall leer); ein zweiter
    Aufruf meldet, dass nichts zu tun ist.
 
    ```bash
@@ -76,10 +77,13 @@ Engine und Client gehören in dasselbe Deployment. Zuerst auf einer Kopie der Da
 
    Eigene Abfragen auf `wf_definition`: Bis 4.0 trug die neueste Version `active` = 1, ab 4.1 jene, die über Starts
    bestimmt. Ein Entwurf daneben hat 0. Startbar ist die Version mit `active = 1 AND status = 'active'`.
+   Wer Abläufe löscht (ab 4.1, Kapitel 6), ergänzt `deleted_at IS NULL`: Versionen mit beendeten Durchläufen bleiben
+   gekennzeichnet stehen. Wer nichts löscht, merkt von der Spalte nichts.
 
    Zurück von 4.1 auf 4.0.1 geht ohne Eingriff in die Datenbank. Dort ist aber jeder Ablauf aus, der einen Entwurf
    neben der aktiven Version hat, bis ihn jemand «Aktiv» speichert oder 4.1 wieder läuft. Ein Entwurf, den 4.0.1 neu
-   anlegt, schaltet den Ablauf auch danach unter 4.1 aus.
+   anlegt, schaltet den Ablauf auch danach unter 4.1 aus. Gelöschte Abläufe mit beendeten Durchläufen erscheinen auf
+   4.0.1 wieder in der Übersicht, als «Inaktiv»: Sie starten nicht. Dort nicht wieder einschalten.
 
    Liegt das Paket als Subtree oder Symlink (`path`-Repository) im Projekt, findet das Skript den Autoloader der App
    unter Umständen nicht («Class … not found»). Dann vorgeben:
@@ -579,6 +583,29 @@ nicht geben.
 Ab 4.1 freiwillig: `DraftDiscardInterface` mit `discardDraft(string $id, string $revision): ?DraftDiscardBlock`.
 Damit bietet der Editor «Entwurf verwerfen» an; ohne den Port fehlt der Knopf. Regeln:
 [ADR 3](adr/0003-definition-versioning.md).
+
+Ebenso freiwillig, ab 4.1:
+
+- `DefinitionDeleteInterface` für «Workflow löschen»; ohne ihn fehlt der Knopf.
+- `DefinitionLockInterface`: Start und Änderung desselben Ablaufs wirken nacheinander. Ohne ihn kann ein Durchlauf
+  wie bisher auf einer eben überschriebenen oder ausgeschalteten Version beginnen. Wer Abläufe löschen lässt, setzt
+  ihn ebenfalls um.
+
+### Abläufe löschen (ab 4.1, #115)
+
+Übersicht und Editor bieten «Workflow löschen» bei ausgeschalteten Abläufen ohne laufende Durchläufe an, die REST-API
+`DELETE /workflows/{def}?revision=…`, PHP `WorkflowRemover::delete()`. Beendete Durchläufe bleiben samt Verlauf lesbar;
+fehlgeschlagene zählen als offen: zuerst fortsetzen oder abbrechen ([Betrieb](betrieb.md#fehlgeschlagene-durchläufe-fortsetzen)).
+Der Knopf erscheint erst nach der Migration `4.1.0-002`.
+
+- **Knopf ausblenden:** Attribut `hide-delete` oder Einstellung `hideDelete` (Elemente und Angular). Verbieten muss es
+  der Server, mit einem Guard der Host-App für `DELETE /workflows/{def}`.
+- **Vorher selbst prüfen:** Trigger-Klassen und Starts im Code der Host-App, die den Ablauf nennen, erkennt die Engine
+  nicht. Danach scheitert ein Start mit «nicht gefunden»; bei Triggern steht `workflow.trigger_start_failed` im Log.
+- **Ohne Laravel:** Laufen Trigger der Verwaltung oder Veröffentlichungen, ohne dass `ApiServices` ihre Teile
+  (`dataSources`, `publications`) kennt, dort `remover: new WorkflowRemover(…)` mit beiden Ablagen angeben.
+- **`prepareStart()`** in einer offenen Transaktion der Host-App lässt Speichern und Löschen dieses Ablaufs bis zu deren
+  Ende warten.
 
 ### Adressen in E-Mails
 

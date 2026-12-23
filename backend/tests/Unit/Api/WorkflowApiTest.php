@@ -143,6 +143,7 @@ final class WorkflowApiTest extends TestCase
             'POST /workflows/validate',
             'GET /workflows/{def}',
             'POST /workflows/{def}',
+            'DELETE /workflows/{def}',
             'POST /workflows/{def}/discard-draft',
             'GET /workflows/{def}/versions',
             'GET /workflows/{def}/versions/{version}',
@@ -227,6 +228,9 @@ final class WorkflowApiTest extends TestCase
         self::assertIsArray($row);
         self::assertIsArray($row[0]);
         self::assertFalse($send('GET /workflows/{def}')['discardable'], 'kennt das Verwerfen nicht');
+        self::assertSame([false, false], [$row[0]['deletable'], $send('GET /workflows/{def}')['deletable']], 'kennt das Löschen nicht');
+        $refused = $api->handle('DELETE /workflows/{def}', new ApiRequest(CoreApiHarness::access('admin'), ['def' => 'antrag'], ['revision' => 'x']));
+        self::assertSame(404, self::error($refused)->status);
         $refused = $api->handle('POST /workflows/{def}/discard-draft', new ApiRequest(CoreApiHarness::access('admin'), ['def' => 'antrag'], [], ['revision' => 'x']));
         self::assertSame(404, self::error($refused)->status);
         self::assertSame(['draft', null, null], [$row[0]['status'], $row[0]['activeVersion'], $row[0]['activeInputs']]);

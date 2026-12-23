@@ -66,6 +66,11 @@ export interface WorkflowAdminConfig {
    * nur die Herkunft der Seite verlinkt.
    */
   readonly fileOrigins?: readonly string[];
+  /**
+   * Blendet «Workflow löschen» in Übersicht und Editor aus. Ein Schutz ist das nicht: Was erlaubt ist,
+   * entscheidet der Server.
+   */
+  readonly hideDelete?: boolean;
 }
 
 export interface ResolvedWorkflowAdminConfig {
@@ -76,6 +81,7 @@ export interface ResolvedWorkflowAdminConfig {
   readonly uploadImage: WfUploadImage | null;
   readonly fileUrl?: WfFileUrl | null;
   readonly fileOrigins?: readonly string[];
+  readonly hideDelete?: boolean;
 }
 
 export const WF_CONFIG = new InjectionToken<ResolvedWorkflowAdminConfig>('WF_CONFIG');
@@ -91,6 +97,7 @@ export function resolveConfig(config: WorkflowAdminConfig): ResolvedWorkflowAdmi
     uploadImage: config.uploadImage ?? null,
     fileUrl: config.fileUrl ?? null,
     fileOrigins: config.fileOrigins ?? [],
+    hideDelete: config.hideDelete ?? false,
   };
 }
 

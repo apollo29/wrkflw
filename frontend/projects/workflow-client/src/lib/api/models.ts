@@ -140,6 +140,8 @@ export interface DefinitionSummary {
   readonly activeVersion?: number | null;
   /** Startkontext der aktiven Version (seit 4.1). */
   readonly activeInputs?: readonly StructureInput[] | null;
+  /** Ausgeschaltet und ohne laufende Durchläufe: Löschen lässt sich anbieten (seit 4.1). */
+  readonly deletable?: boolean;
 }
 
 export interface DefinitionVersion {
@@ -154,6 +156,10 @@ export interface DefinitionVersion {
   readonly activeVersion?: number | null;
   /** Ein Entwurf, der sich verwerfen lässt (seit 4.1). */
   readonly discardable?: boolean;
+  /** Ausgeschaltet und ohne laufende Durchläufe: Löschen lässt sich anbieten (seit 4.1). */
+  readonly deletable?: boolean;
+  /** Alle Durchläufe des Workflows, auch beendete (seit 4.1). */
+  readonly totalInstances?: number;
   readonly definition: JsonObject;
 }
 
@@ -197,6 +203,10 @@ export interface SavedDefinition {
   readonly activeVersion?: number | null;
   /** Ein Entwurf, der sich verwerfen lässt (seit 4.1). */
   readonly discardable?: boolean;
+  /** Ausgeschaltet und ohne laufende Durchläufe: Löschen lässt sich anbieten (seit 4.1). */
+  readonly deletable?: boolean;
+  /** Alle Durchläufe des Workflows, auch beendete (seit 4.1). */
+  readonly totalInstances?: number;
   readonly validation: readonly ValidationError[];
 }
 

@@ -7,8 +7,12 @@ namespace WorkflowEngine\Tests\Integration\Persistence;
 use PHPUnit\Framework\Attributes\TestWith;
 use WorkflowEngine\Approval\ApprovalState;
 use WorkflowEngine\Contracts\ContentCipherInterface;
+use WorkflowEngine\Definition\DefinitionDeleteBlock;
+use WorkflowEngine\Definition\DefinitionDeleteRefusal;
 use WorkflowEngine\Definition\DefinitionParser;
+use WorkflowEngine\Definition\DefinitionRevision;
 use WorkflowEngine\Definition\DefinitionStatus;
+use WorkflowEngine\Definition\WorkflowRemover;
 use WorkflowEngine\Engine\WorkflowRunner;
 use WorkflowEngine\Exception\ErasureException;
 use WorkflowEngine\Instance\HistoryEntry;
@@ -16,6 +20,7 @@ use WorkflowEngine\Instance\HistoryKind;
 use WorkflowEngine\Instance\InstanceFilter;
 use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Instance\WorkflowInstance;
+use WorkflowEngine\Persistence\DatabaseWorkflowRepository;
 use WorkflowEngine\Persistence\Rows;
 use WorkflowEngine\Privacy\ActorEraser;
 use WorkflowEngine\Privacy\SubjectEraser;
@@ -455,6 +460,36 @@ class SubjectEraserTest extends IntegrationTestCase
                 ($this->duringAction)($instance);
             }
         }, cipher: $cipher);
+    }
+
+    /** Geleerte zählen als beendet (#115), auch fehlgeschlagene: Fortsetzen lässt sich keiner mehr. */
+    public function testErasedRunsDoNotPreventDeletingTheWorkflow(): void
+    {
+        $repo = $this->h->workflows;
+        $this->define('einzeln', 'warten', ['warten' => ['type' => 'interactive']]);
+        $waiting = $this->start('einzeln');
+        $failed = $this->start('einzeln');
+        $other = $this->start('einzeln', '8');
+        $this->connection()->table('wf_instance')->whereIn('id', [$failed, $other])->update(['status' => 'failed']);
+        $repo->save($repo->findDefinition('einzeln'), DefinitionStatus::Inactive);
+        $remove = fn (): ?DefinitionDeleteRefusal => (new WorkflowRemover($repo))->delete('einzeln', self::revisionOf($repo, 'einzeln'));
+
+        self::assertSame(['running' => 1, 'failed' => 2], $repo->openInstances('einzeln'));
+        $this->erase('7');
+        self::assertSame(['running' => 0, 'failed' => 1], $repo->openInstances('einzeln'));
+        $refusal = $remove();
+        self::assertSame([DefinitionDeleteBlock::OpenInstances, 0, 1], [$refusal?->reason, $refusal?->running, $refusal?->failed], 'der eines anderen Subjekts');
+
+        $this->erase('8');
+        self::assertNull($remove());
+        self::assertSame([InstanceStatus::Cancelled, InstanceStatus::Failed], [$this->reload($waiting)->status, $this->reload($failed)->status], 'bleiben lesbar');
+    }
+
+    private static function revisionOf(DatabaseWorkflowRepository $repo, string $id): string
+    {
+        $newest = $repo->versions($id)[0];
+
+        return DefinitionRevision::of($newest->version, $newest->status, $repo->findJson($id) ?? '');
     }
 
     protected function eraser(): SubjectEraser

@@ -11,10 +11,10 @@ function configureWorkflowElements(config) {
 
 // projects/workflow-elements/src/laravel/index.ts
 var BUNDLES = [
-  ["wf-runner wf-approvals wf-approval wf-overview", () => import("./wf-elements.js?v=eb0934e6900f")],
-  ["wf-templates", () => import("./wf-templates.js?v=38215de5379c")],
-  ["wf-editor", () => import("./wf-editor.js?v=a4e53cfb01d8")],
-  ["wf-admin-nav wf-instances wf-publication-manager wf-source-manager", () => import("./wf-admin.js?v=7cae42f0dff0")]
+  ["wf-runner wf-approvals wf-approval wf-overview", () => import("./wf-elements.js?v=a26313265018")],
+  ["wf-templates", () => import("./wf-templates.js?v=46f8b2662b64")],
+  ["wf-editor", () => import("./wf-editor.js?v=dbf7c583f062")],
+  ["wf-admin-nav wf-instances wf-publication-manager wf-source-manager", () => import("./wf-admin.js?v=eec35e62ba3b")]
 ];
 function page2() {
   const content = document.querySelector('meta[name="wrkflw-config"]')?.content;

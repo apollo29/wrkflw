@@ -292,10 +292,40 @@ paths:
                   revision: { type: string, description: 'Kennzeichen des Stands, nur zum Zurückschicken (seit 4.0)' }
                   activeVersion: { $ref: '#/components/schemas/ActiveVersion' }
                   discardable: { $ref: '#/components/schemas/Discardable' }
+                  deletable: { $ref: '#/components/schemas/Deletable' }
+                  totalInstances: { $ref: '#/components/schemas/TotalInstances' }
                   validation: { type: array, items: { $ref: '#/components/schemas/ValidationError' } }
         '403': { $ref: '#/components/responses/Error' }
         '409': { description: '`exists` (ID vergeben, mit `create`) oder `stale` (geändert, mit `revision`)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '422': { description: '`invalid_definition` mit `details.errors` oder `validation_error`', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+    delete:
+      tags: [Definitionen]
+      summary: Workflow mit allen Versionen löschen (seit 4.1)
+      description: |
+        Geht nur, wenn der Workflow ausgeschaltet ist oder nur aus Entwürfen besteht, kein Durchlauf mehr
+        offen ist (laufend, wartend oder fehlgeschlagen; Letztere zuerst fortsetzen oder abbrechen) und weder ein anderer Workflow noch ein Trigger
+        oder eine Veröffentlichung auf ihn zeigt. Beendete Durchläufe bleiben samt Verlauf lesbar. Wird die
+        ID neu vergeben, geht es mit der nächsten Versionsnummer weiter. Trigger und Starts im Code der
+        Host-App erkennt die Prüfung nicht.
+      parameters:
+        - { $ref: '#/components/parameters/DefinitionId' }
+        - { name: revision, in: query, required: true, description: Stand aus der gelesenen neuesten Fassung, schema: { type: string } }
+      responses:
+        '204': { description: Gelöscht }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { description: 'Workflow unbekannt, oder die Ablage der Host-App kann es nicht', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409':
+          description: '`stale` (inzwischen geändert) oder `not_deletable`, dann mit den Gründen in `details`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                error:
+                  code: not_deletable
+                  message: 'Der Workflow wird noch verwendet: Trigger neue-antraege.'
+                  details: { reason: used, running: 0, failed: 0, workflows: [{ definitionId: eltern, version: 3, step: kind }], triggers: [{ id: neue-antraege, name: Neue Anträge }], publications: [anmeldung] }
+        '422': { $ref: '#/components/responses/Error' }
 
   /workflows/{def}/discard-draft:
     post:
@@ -999,7 +1029,7 @@ components:
             message: { type: string }
             details:
               type: object
-              description: 'z. B. `fields` (Feld → Meldungen), `missing` (Pflichtangaben), `errors` (Prüfbericht), `reason` (bei `approval_denied`: role, submitter, other_level)'
+              description: 'z. B. `fields` (Feld → Meldungen), `missing` (Pflichtangaben), `errors` (Prüfbericht), `reason` (bei `approval_denied`: role, submitter, other_level; beim Löschen eines Workflows siehe dort)'
     InstanceStatus: { type: string, enum: [running, waiting_event, waiting_timer, completed, failed, cancelled, rejected] }
     DefinitionStatus: { type: string, enum: [active, inactive, draft] }
     TemplateType: { type: string, enum: [email, page] }
@@ -1056,6 +1086,7 @@ components:
         version: { type: integer }
         status: { $ref: '#/components/schemas/DefinitionStatus', description: Status der neuesten Version }
         activeVersion: { $ref: '#/components/schemas/ActiveVersion' }
+        deletable: { $ref: '#/components/schemas/Deletable' }
         activeInputs:
           type: [array, 'null']
           description: Startkontext der aktiven Version, Form wie `structure.inputs` (seit 4.1)
@@ -1084,9 +1115,13 @@ components:
         readOnly: { type: boolean }
         activeVersion: { $ref: '#/components/schemas/ActiveVersion' }
         discardable: { $ref: '#/components/schemas/Discardable' }
+        deletable: { $ref: '#/components/schemas/Deletable' }
+        totalInstances: { $ref: '#/components/schemas/TotalInstances' }
         updatedAt: { type: string, format: date-time }
         revision: { type: string, readOnly: true, description: 'Kennzeichen des Stands, nur zum Zurückschicken (seit 4.0)' }
         definition: { type: object }
+    Deletable: { type: boolean, description: 'Ob sich Löschen anbieten lässt: ausgeschaltet und nichts läuft oder wartet. Was sonst noch im Weg steht, sagt erst der Versuch (seit 4.1)' }
+    TotalInstances: { type: integer, description: 'Alle Durchläufe des Workflows, auch beendete (seit 4.1)' }
     VersionSummary:
       type: object
       properties:

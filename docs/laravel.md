@@ -227,8 +227,8 @@ Fehler, sonst höchstens einmal am Tag eine Warnung im Log. Node und Vite brauch
 | --- | --- | --- |
 | `<x-wrkflw::runner>` | offener Schritt eines Durchlaufs | `instance-id`, `form-url` |
 | `<x-wrkflw::approvals>`, `<x-wrkflw::approval>` | Meine Freigaben, eine Freigabe | `detail-url`; `approval-id` |
-| `<x-wrkflw::overview>` | Workflows | `editor-url`, `version-url`, `new-url` |
-| `<x-wrkflw::editor>` | Workflow bearbeiten | `definition-id`, `version`, `overview-url` |
+| `<x-wrkflw::overview>` | Workflows | `editor-url`, `version-url`, `new-url`, `hide-delete` |
+| `<x-wrkflw::editor>` | Workflow bearbeiten | `definition-id`, `version`, `overview-url`, `hide-delete` |
 | `<x-wrkflw::templates>` | Vorlagen | `type`, `template-id`, `editor-url`, `version-url` |
 | `<x-wrkflw::instances>` | alle Durchläufe | `status`, `instance-url` |
 | `<x-wrkflw::publication-manager>` | Veröffentlichungen | `publication` |

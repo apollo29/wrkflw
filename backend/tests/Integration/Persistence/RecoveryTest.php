@@ -7,7 +7,9 @@ namespace WorkflowEngine\Tests\Integration\Persistence;
 use PHPUnit\Framework\Attributes\DataProvider;
 use WorkflowEngine\Contracts\PermanentFailureInterface;
 use WorkflowEngine\Definition\DefinitionParser;
+use WorkflowEngine\Definition\DefinitionRevision;
 use WorkflowEngine\Definition\DefinitionStatus;
+use WorkflowEngine\Definition\WorkflowRemover;
 use WorkflowEngine\Engine\RunnerStats;
 use WorkflowEngine\Engine\WorkflowRunner;
 use WorkflowEngine\Instance\ContextKeys;
@@ -58,6 +60,48 @@ final class RecoveryTest extends IntegrationTestCase
                 throw new \RuntimeException('abgestürzt');
             }
         });
+    }
+
+    /** Ein Ablauf, der nur ausprobiert wurde (#115): scheitern, abbrechen, löschen, auch ohne Subjekt. */
+    public function testAfterCancellingTheFailedTheWorkflowCanBeDeleted(): void
+    {
+        $repo = $this->h->workflows;
+        $remover = new WorkflowRemover($repo);
+        $ids = [
+            $this->h->engine->start('eltern', [])->id,
+            $this->h->engine->start('eltern', [], 'person', 'P-1')->id,
+        ];
+        foreach ($ids as $id) {
+            $this->h->engine->handleEvent((string) $this->reload($id)->awaitedChildId(), 'mail');
+        }
+        $failed = array_map(static fn (InstanceSummary $i): string => $i->id, $repo->listInstances(new InstanceFilter(status: InstanceStatus::Failed)));
+        self::assertCount(4, $failed, 'Kind und Eltern-Ablauf, je zweimal');
+        foreach (['eltern', 'kind'] as $definition) {
+            $repo->save($repo->findDefinition($definition), DefinitionStatus::Inactive);
+        }
+
+        foreach (['eltern', 'kind'] as $definition) {
+            $refusal = $remover->delete($definition, $this->revision($definition));
+            self::assertSame('Es gibt noch offene Durchläufe: 2 fehlgeschlagen (fortsetzen oder abbrechen).', $refusal?->message());
+        }
+        foreach ($failed as $id) {
+            $this->h->engine->cancel($id);
+        }
+        foreach (['eltern', 'kind'] as $definition) {
+            self::assertSame(['running' => 0, 'failed' => 0], $repo->openInstances($definition));
+            self::assertNull($remover->delete($definition, $this->revision($definition)));
+        }
+        foreach ($failed as $id) {
+            self::assertSame(InstanceStatus::Cancelled, $this->reload($id)->status);
+            self::assertNotSame([], $repo->findHistory($id));
+        }
+    }
+
+    private function revision(string $definition): string
+    {
+        $newest = $this->h->workflows->versions($definition)[0];
+
+        return DefinitionRevision::of($newest->version, $newest->status, (string) $this->h->workflows->findJson($definition, $newest->version));
     }
 
     /** Zwei Personen klicken zugleich: Es gibt eine Fortsetzung, und die Aktion läuft einmal. */

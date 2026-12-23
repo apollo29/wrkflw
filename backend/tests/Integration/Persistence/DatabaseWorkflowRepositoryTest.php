@@ -4,16 +4,20 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Tests\Integration\Persistence;
 
+use Illuminate\Database\Schema\Blueprint;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use WorkflowEngine\Action\ActionRegistry;
 use WorkflowEngine\Contracts\ContentCipherInterface;
+use WorkflowEngine\Definition\DefinitionDeleteBlock;
 use WorkflowEngine\Definition\DefinitionParser;
 use WorkflowEngine\Definition\DefinitionRevision;
 use WorkflowEngine\Definition\DefinitionStatus;
+use WorkflowEngine\Definition\DefinitionUsage;
 use WorkflowEngine\Definition\DraftDiscardBlock;
 use WorkflowEngine\Definition\VersionDeleteBlock;
 use WorkflowEngine\Definition\WorkflowDefinition;
+use WorkflowEngine\Definition\WorkflowRemover;
 use WorkflowEngine\Engine\SymfonyExpressionEvaluator;
 use WorkflowEngine\Engine\WorkflowEngine;
 use WorkflowEngine\Exception\NotFoundException;
@@ -22,6 +26,7 @@ use WorkflowEngine\Instance\InstanceFilter;
 use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Persistence\DatabaseWorkflowRepository;
+use WorkflowEngine\Persistence\Schema\Tables;
 use WorkflowEngine\Persistence\SchemaMigrator;
 use WorkflowEngine\Tests\Support\ArrayLogger;
 use WorkflowEngine\Tests\Support\FrozenClock;
@@ -509,6 +514,139 @@ final class DatabaseWorkflowRepositoryTest extends IntegrationTestCase
         self::assertSame([HistoryKind::Start, HistoryKind::Event], array_map(static fn ($e): HistoryKind => $e->kind, $history));
         self::assertSame(['contextKeys' => ['antrag_id']], $history[0]->detail);
         self::assertEquals($this->clock->now(), $history[1]->at);
+    }
+
+    public function testADeletedWorkflowIsGoneButItsRunsStayReadable(): void
+    {
+        foreach (['eins', 'zwei', 'drei'] as $step) {
+            $this->repo->save(self::def($step), DefinitionStatus::Active);
+            if ($step === 'eins') {
+                $old = $this->instance(1, InstanceStatus::Completed);
+            }
+            if ($step === 'zwei') {
+                $this->instance(2, InstanceStatus::Completed, '00000000-0000-4000-8000-000000000009');
+                $this->connection()->table('wf_instance')->where('definition_ver', 2)->update(['definition_ver' => 1]);
+            }
+        }
+        $this->repo->save(self::def('vier'), DefinitionStatus::Inactive);
+        $last = $this->repo->versions('antrag')[0]->version;
+
+        self::assertNull($this->repo->deleteDefinition('antrag', $this->revision()));
+
+        self::assertSame([1, $last], $this->connection()->table('wf_definition')->orderBy('version')->pluck('version')->all(), 'die Version mit Durchläufen und der Merker');
+        self::assertSame([[], []], [$this->repo->listDefinitions(), $this->repo->versions('antrag')]);
+        self::assertNull($this->repo->findJson('antrag'));
+        self::assertTrue($this->repo->findDefinition('antrag', 1)->hasStep('eins'));
+        self::assertNotNull($this->repo->findInstance($old->id));
+        self::assertSame('Antrag prüfen', $this->repo->listInstances(new InstanceFilter())[0]->definitionName);
+        self::assertSame(VersionDeleteBlock::NotFound, $this->repo->deleteVersion('antrag', 1));
+        self::assertSame(DefinitionDeleteBlock::NotFound, $this->repo->deleteDefinition('antrag', 'x'));
+        self::assertSame(DraftDiscardBlock::NotFound, $this->repo->discardDraft('antrag', 'x'));
+        // 4.0 kennt die Spalte nicht: Auch dort startet nichts.
+        self::assertSame(0, $this->connection()->table('wf_definition')->where('active', 1)->orWhere('status', 'active')->count());
+        try {
+            $this->repo->findDefinition('antrag');
+            self::fail('gelöscht');
+        } catch (NotFoundException $e) {
+            self::assertStringContainsString('nicht gefunden', $e->getMessage());
+        }
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testANewWorkflowWithTheSameIdStartsAfresh(bool $guarded): void
+    {
+        $this->repo->save(self::def('alt'), DefinitionStatus::Active);
+        $this->instance(1, InstanceStatus::Completed);
+        $this->repo->save(self::def('aus'), DefinitionStatus::Inactive);
+        $read = $this->revision();
+        self::assertNull($this->repo->deleteDefinition('antrag', $read));
+        self::assertNull($this->repo->saveIf(self::def('neu'), DefinitionStatus::Active, $read), 'wer noch den alten Stand offen hat');
+
+        $saved = $guarded ? $this->repo->saveIf(self::def('neu'), DefinitionStatus::Draft, null) : $this->repo->save(self::def('neu'), DefinitionStatus::Draft);
+        self::assertSame([3, true], [$saved?->version, $saved?->newVersion]);
+        self::assertNull($this->repo->saveIf(self::def('neu'), DefinitionStatus::Active, null), 'gibt es wieder');
+        $this->assertSwitchedOff();
+        self::assertSame(DraftDiscardBlock::OnlyVersion, $this->repo->discardDraft('antrag', $this->revision()));
+
+        $this->repo->save(self::def('neu'), DefinitionStatus::Active);
+        self::assertSame([4, 3], array_column($this->repo->versions('antrag'), 'version'));
+        $row = $this->repo->listDefinitions()[0];
+        self::assertSame([4, 0, 1, 0], [$row->version, $row->totalInstances, $row->olderVersions, $row->runningInstances]);
+        self::assertSame(VersionDeleteBlock::NotFound, $this->repo->deleteVersion('antrag', 1));
+        self::assertTrue($this->repo->findDefinition('antrag', 1)->hasStep('alt'), 'der alte Durchlauf zeigt auf den alten Inhalt');
+
+        // Auch nach einem zweiten Löschen gehört alles davor nicht zum nächsten.
+        $this->repo->save(self::def('neu'), DefinitionStatus::Inactive);
+        self::assertNull($this->repo->deleteDefinition('antrag', $this->revision()));
+        self::assertGreaterThan(4, $this->repo->save(self::def('dritter'), DefinitionStatus::Active)->version);
+        self::assertCount(1, $this->repo->versions('antrag'));
+    }
+
+    public function testOnlyDraftsDisappearCompletely(): void
+    {
+        $this->repo->save(self::def(), DefinitionStatus::Draft);
+        self::assertNull($this->repo->deleteDefinition('antrag', $this->revision()));
+        self::assertSame(0, $this->connection()->table('wf_definition')->count());
+        self::assertSame(1, $this->repo->save(self::def(), DefinitionStatus::Draft)->version);
+    }
+
+    public function testDeletingIsRefusedWhileTheWorkflowIsNeeded(): void
+    {
+        self::assertSame(DefinitionDeleteBlock::NotFound, $this->repo->deleteDefinition('antrag', 'x'));
+        $this->repo->save(self::def(), DefinitionStatus::Active);
+        self::assertSame(DefinitionDeleteBlock::Stale, $this->repo->deleteDefinition('antrag', 'x'));
+        self::assertSame(DefinitionDeleteBlock::Active, $this->repo->deleteDefinition('antrag', $this->revision()));
+        $this->repo->save(self::def('zwei'), DefinitionStatus::Draft);
+        self::assertSame(DefinitionDeleteBlock::Active, $this->repo->deleteDefinition('antrag', $this->revision()), 'die Version unter dem Entwurf startet noch');
+
+        $this->repo->save(self::def(), DefinitionStatus::Inactive);
+        foreach ([InstanceStatus::Running, InstanceStatus::WaitingEvent, InstanceStatus::WaitingTimer, InstanceStatus::Failed] as $status) {
+            $this->connection()->table('wf_instance')->delete();
+            $this->instance(1, $status);
+            self::assertSame(DefinitionDeleteBlock::OpenInstances, $this->repo->deleteDefinition('antrag', $this->revision()), $status->value);
+        }
+        $this->connection()->table('wf_instance')->delete();
+
+        $parent = static fn (string $target): WorkflowDefinition => DefinitionParser::fromArray(['id' => 'eltern', 'startStep' => 'kind', 'steps' => ['kind' => ['action' => 'start_workflow', 'config' => ['workflowId' => $target]]]]);
+        $this->repo->save($parent('antrag'), DefinitionStatus::Active);
+        self::assertSame(DefinitionDeleteBlock::Used, $this->repo->deleteDefinition('antrag', $this->revision()));
+        $this->repo->save($parent('anderer'), DefinitionStatus::Draft);
+        self::assertEquals([new DefinitionUsage('eltern', 1, 'kind')], $this->repo->definitionUsage('antrag'), 'die startende Version neben einem Entwurf');
+        self::assertCount(1, $this->repo->definitionUsage('anderer'));
+        $this->connection()->table('wf_instance')->insert(['id' => '00000000-0000-4000-8000-000000000007', 'definition_id' => 'eltern', 'definition_ver' => 1, 'current_step' => 'kind', 'status' => 'completed', 'context' => '{}']);
+        $this->repo->save($parent('anderer'), DefinitionStatus::Active);
+        self::assertSame([], $this->repo->definitionUsage('antrag'));
+        $this->connection()->table('wf_instance')->update(['status' => 'failed']);
+        self::assertSame(DefinitionDeleteBlock::Used, $this->repo->deleteDefinition('antrag', $this->revision()), 'ein offener Durchlauf auf der alten Version');
+        $this->connection()->table('wf_instance')->update(['status' => 'completed']);
+
+        self::assertNull($this->repo->deleteDefinition('antrag', $this->revision()));
+        self::assertSame(['eltern'], array_column($this->repo->listDefinitions(), 'id'));
+    }
+
+    /** Neuer Code auf einer Datenbank ohne die Migration, etwa mitten im Deployment. */
+    public function testEverythingElseWorksWithoutTheNewColumn(): void
+    {
+        $this->connection()->getSchemaBuilder()->table('wf_definition', static fn (Blueprint $t) => $t->dropColumn('deleted_at'));
+        $this->repo->save(self::def(), DefinitionStatus::Active);
+        self::assertTrue($this->repo->withStartable('antrag', static fn (WorkflowDefinition $d): bool => $d->version === 1));
+        $this->instance(1, InstanceStatus::Completed);
+        self::assertSame(2, $this->repo->save(self::def('neu'), DefinitionStatus::Draft)->version);
+        self::assertNull($this->repo->discardDraft('antrag', $this->revision()));
+        self::assertCount(1, $this->repo->versions('antrag'));
+        self::assertSame(1, $this->repo->listDefinitions()[0]->totalInstances);
+        self::assertSame([], $this->repo->templateUsage('x'));
+
+        self::assertFalse($this->repo->canDeleteDefinitions());
+        $this->repo->save(self::def(), DefinitionStatus::Inactive);
+        self::assertSame(DefinitionDeleteBlock::NotReady, $this->repo->deleteDefinition('antrag', $this->revision()));
+        $refusal = (new WorkflowRemover($this->repo))->delete('antrag', $this->revision());
+        self::assertStringContainsString('erst nach der Datenbank-Migration 4.1.0-002', (string) $refusal?->message());
+        self::assertNotSame([], $this->repo->versions('antrag'));
+        (new Tables($this->connection()->getSchemaBuilder()))->addColumnIfMissing('wf_definition', 'deleted_at', static fn (Blueprint $t) => $t->dateTime('deleted_at')->nullable());
+        self::assertTrue($this->repo->canDeleteDefinitions());
+        self::assertNull($this->repo->deleteDefinition('antrag', $this->revision()));
     }
 
     public function testInstanceListAndCounts(): void
