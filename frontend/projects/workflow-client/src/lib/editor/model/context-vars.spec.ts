@@ -45,6 +45,21 @@ describe('contextVariables (9.6)', () => {
     ]);
   });
 
+  it('nennt den Grund einer Ablehnung, wenn sie einen eigenen Weg hat (ADR 29)', () => {
+    const names = (event?: string) =>
+      contextVariables(
+        fromDefinition({
+          id: 'x',
+          startStep: 'a',
+          steps: { a: { type: 'approval', role: 'r', transitions: [{ to: 'a', event }] } },
+        }),
+      );
+    expect(names()).toEqual([]);
+    expect(names('reject')).toEqual([
+      { name: 'rejection.comment', origin: { kind: 'approval', step: 'a' } },
+    ]);
+  });
+
   it('lists each name once and skips nameless entries', () => {
     const model = fromDefinition({
       id: 'f',

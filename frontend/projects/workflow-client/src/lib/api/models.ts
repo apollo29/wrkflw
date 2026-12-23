@@ -564,6 +564,8 @@ export interface Approval extends ApprovalItem, ApprovalDecision {
   readonly instanceStatus: InstanceStatus;
   readonly canDecide: boolean;
   readonly blockedReason: 'role' | 'submitter' | 'other_level' | 'not_open' | null;
+  /** Für eine Ablehnung gibt es einen eigenen Weg (ADR 29); fehlt bei Engines vor 4.1. */
+  readonly rejectContinues?: boolean;
   readonly fields: readonly SubmittedField[];
   readonly previous: readonly PreviousApproval[];
 }

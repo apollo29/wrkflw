@@ -15,6 +15,9 @@ use WorkflowEngine\Exception\InvalidDefinitionException;
  */
 final readonly class Transition
 {
+    /** Ereignis am Übergang einer Freigabe, den eine Ablehnung nimmt (ADR 29). */
+    public const string REJECT = 'reject';
+
     public function __construct(
         public string $to,
         public string $when = 'true',
@@ -60,6 +63,11 @@ final readonly class Transition
     public function isConditional(): bool
     {
         return trim($this->when) !== 'true';
+    }
+
+    public function isRejection(): bool
+    {
+        return $this->event === self::REJECT;
     }
 
     /**

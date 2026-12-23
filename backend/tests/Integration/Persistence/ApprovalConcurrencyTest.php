@@ -94,6 +94,28 @@ final class ApprovalConcurrencyTest extends IntegrationTestCase
         );
     }
 
+    /** Ablehnen und Freigeben zugleich: genau ein Ausgang, und die Absage läuft höchstens einmal (#116). */
+    public function testARejectionWithItsOwnPathRunsOnce(): void
+    {
+        $this->h->workflows->save(DefinitionParser::fromArray(ApprovalDefinitions::mitAbsage()), DefinitionStatus::Active);
+        foreach ([['approve', 'lea'], ['reject', 'lea']] as $other) {
+            $approvals = $this->openApprovals();
+            [$first, $second] = $this->race($approvals, $other, ['reject', 'leo']);
+            foreach ($approvals as $i => $approval) {
+                $label = "Durchlauf {$i}: {$first[$i]} / {$second[$i]}";
+                $rejected = $other[0] === 'reject' || $second[$i] === 'ok';
+                $outcome = [$first[$i], $second[$i]];
+                sort($outcome);
+                self::assertSame(['InvalidStateException', 'ok'], $outcome, $label);
+                $instance = $this->h->workflows->findInstance($approval->instanceId);
+                self::assertSame($rejected ? ['ende', InstanceStatus::Rejected] : ['freigabe2', InstanceStatus::WaitingEvent], [$instance?->currentStep, $instance?->status], $label);
+                $kinds = $this->kinds($approval->instanceId);
+                self::assertCount((int) $rejected, array_keys($kinds, HistoryKind::Action, true), $label);
+                self::assertCount((int) $rejected, array_keys($kinds, HistoryKind::Rejected, true), $label);
+            }
+        }
+    }
+
     public function testADoubleClickCountsOnce(): void
     {
         $approvals = $this->openApprovals();

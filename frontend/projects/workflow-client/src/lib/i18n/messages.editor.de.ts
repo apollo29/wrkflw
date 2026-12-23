@@ -68,6 +68,8 @@ export const MESSAGES_EDITOR_DE = {
   'editor.flow.expand': 'Ausklappen',
   'editor.flow.empty': 'noch keine Schritte',
   'editor.flow.else': 'Sonst',
+  'editor.flow.approved': 'Freigegeben',
+  'editor.flow.rejected': 'Abgelehnt',
   'editor.flow.merge': 'Zusammenführung',
   'editor.flow.button': 'Knopf «{label}»',
   'editor.flow.unreachable': 'Nicht erreichbar',
@@ -98,6 +100,7 @@ export const MESSAGES_EDITOR_DE = {
   'editor.vars.origin.otp': 'Bestätigungscode «{step}»',
   'editor.vars.origin.workflow': 'Workflow-Schritt «{step}»',
   'editor.vars.origin.api-call': 'API-Aufruf «{step}»',
+  'editor.vars.origin.approval': 'Kommentar der Ablehnung in «{step}»',
   'editor.vars.origin.field': 'Eingabe in «{step}»',
 
   // Editor: Schritt
@@ -384,12 +387,20 @@ export const MESSAGES_EDITOR_DE = {
   'step.kind.approval': 'Freigabe',
   'step.kind.approval.description': 'Wartet, bis eine Person mit der Rolle entscheidet.',
   'editor.approval.role': 'Rolle',
-  'editor.approval.role.hint':
-    'Wer sie hat, entscheidet. Ein Formular muss vorangehen; Ablehnen beendet den Ablauf.',
+  'editor.approval.role.hint': 'Wer sie hat, entscheidet. Ein Formular muss vorangehen.',
   'editor.role.none': '— Rolle wählen —',
   'editor.role.empty': 'Die Anwendung hat noch keine Rollen.',
   'editor.approval.dueDays': 'Frist in Tagen (optional)',
   'editor.approval.dueDays.hint': 'Ab der Anfrage, 0 bis 365. Sie sortiert die Liste.',
+
+  'editor.approval.transitions': 'Übergänge — was passiert nach der Freigabe?',
+  'editor.rejection.title': 'Nach einer Ablehnung',
+  'editor.rejection.goto': 'Weiter mit',
+  'editor.rejection.end': 'Der Ablauf endet',
+  'editor.rejection.hint':
+    'Etwa für eine Absage mit {token}. Am Ende steht «abgelehnt»; eine weitere Freigabe darf nicht folgen.',
+  'editor.rejection.hintConditions': 'Trifft keine Bedingung zu, endet der Ablauf.',
+  'editor.rejection.add': '+ Weg nach einer Ablehnung',
 
   'step.kind.tasks': 'Aufgaben',
   'step.kind.tasks.description':

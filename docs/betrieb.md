@@ -53,7 +53,7 @@ Eine eigene Ablage der App muss selbst verschlüsseln. Die veralteten `Pdo…`-K
 | Kontext des Durchlaufs: Eingaben, Startangaben, Ergebnisse, Angaben aus Unter-Abläufen | wer gestartet und eingereicht hat (ID), Verweise zwischen Eltern- und Unter-Ablauf |
 | Fehlertext am Durchlauf | Bezug (`subject_type`, `subject_id`), Schritt, Status, Zeiten |
 | Einzelheiten im Verlauf | Art und Zeit des Eintrags, bei Entscheiden die ID der Person |
-| Kommentare an Freigaben | Titel, Rolle, Stufe, Frist, ID und Name der entscheidenden Person |
+| Kommentare an Freigaben, auch als Grund im Durchlauf | Titel, Rolle, Stufe, Frist, ID und Name der entscheidenden Person |
 | Kommentare an [Aufgaben](aufgaben.md) | Titel, Rolle, Frist, ID und Name der Person, die sie erledigt hat |
 | Einzelheiten im Protokoll | Person, Aktion, Objekt und Zeit |
 | feste Eingaben veröffentlichter Abläufe | Name, Titel und Beschreibung der Veröffentlichung, Definitionen, Vorlagen, Trigger |

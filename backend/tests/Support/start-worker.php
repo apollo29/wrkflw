@@ -5,7 +5,8 @@ declare(strict_types=1);
 /*
  * Hilfsprozess für StartRaceTest: startet Durchläufe oder ändert oder löscht denselben Ablauf wie
  * die anderen Prozesse. Der Test gibt jede Runde frei, sobald alle bereit sind: Er schreibt den Zeitpunkt
- * (microtime) auf die Standardeingabe, der Prozess meldet sich vor jeder Runde mit einer Zeile.
+ * (microtime) auf die Standardeingabe, der Prozess meldet sich vor jeder Runde mit «bereit» und schreibt
+ * danach, was herauskam.
  *
  * Aufruf: php start-worker.php <start|off|delete> <id,id,…>
  * Verbindung aus WF_DB_DSN / WF_DB_USER / WF_DB_PASS.
@@ -49,16 +50,18 @@ foreach (explode(',', $arg(2)) as $index => $id) {
     }
     if ($arg(1) === 'delete') {
         $saved = $repo->save($off = $aus($id), DefinitionStatus::Inactive);
-        $repo->deleteDefinition($id, DefinitionRevision::of($saved->version, $saved->status, DefinitionRevision::json($off)));
+        $block = $repo->deleteDefinition($id, DefinitionRevision::of($saved->version, $saved->status, DefinitionRevision::json($off)));
+        echo $block === null ? 'deleted' : $block->value, "\n";
         continue;
     }
     if ($arg(1) === 'off') {
-        $repo->save($aus($id), DefinitionStatus::Inactive);
+        echo 'version ', $repo->save($aus($id), DefinitionStatus::Inactive)->version, "\n";
         continue;
     }
     try {
         $engine->start($id);
+        echo "started\n";
     } catch (NotFoundException) {
-        // schon ausgeschaltet
+        echo "not_found\n"; // schon ausgeschaltet
     }
 }

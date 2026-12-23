@@ -762,6 +762,35 @@ describe('<wf-editor>', () => {
     expect($('#role')).toHaveProperty('value', '');
   });
 
+  it('Freigabe: eigener Weg nach einer Ablehnung (#116)', async () => {
+    await mount();
+    await open('freigabe');
+    const rejection = () => $('[data-rejection]');
+    expect($('#rejection-to')).toHaveProperty('value', '');
+    expect(rejection().querySelectorAll('[data-transition]')).toHaveLength(0);
+    await set('rejection-to', 'mail');
+    expect($('#t1-to')).toHaveProperty('value', 'mail');
+    expect(rejection().querySelectorAll('[data-transition]')).toHaveLength(1);
+    expect(text()).toContain('{{rejection.comment}}');
+
+    await click('#transition-add');
+    await set('t2-to', 'warten');
+    await click('#rejection-add');
+    await set('t3-to', 'kind');
+    await click('#t3-up');
+    const transitions = async () => (await savedStep('freigabe'))['transitions'];
+    expect(await transitions()).toEqual([
+      { to: 'code' },
+      { to: 'kind', event: 'reject' },
+      { to: 'mail', event: 'reject' },
+      { to: 'warten' },
+    ]);
+    await click('[data-rejection] [part~=button-remove]');
+    await click('[data-rejection] [part~=button-remove]');
+    expect($('#rejection-to')).toHaveProperty('value', '');
+    expect(await transitions()).toEqual([{ to: 'code' }, { to: 'warten' }]);
+  });
+
   it('Aufgaben: anlegen, der Schlüssel folgt nur dem ersten Titel (#107)', async () => {
     Object.assign(api, {
       capabilities: () => Promise.resolve({ dataSources: false, tasks: true }),

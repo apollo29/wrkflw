@@ -27,6 +27,7 @@ trait ErasesSubjects
     private const array KEPT_CONTEXT = [
         ContextKeys::STARTED_BY,
         ContextKeys::SUBMITTED_BY,
+        ContextKeys::REJECTED_BY,
         ContextKeys::PARENT_LINK,
         ContextKeys::STARTED_FROM,
     ];

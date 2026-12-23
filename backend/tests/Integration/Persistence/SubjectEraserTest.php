@@ -26,6 +26,7 @@ use WorkflowEngine\Privacy\ActorEraser;
 use WorkflowEngine\Privacy\SubjectEraser;
 use WorkflowEngine\Privacy\SubjectErasureReport;
 use WorkflowEngine\Rest\Actor;
+use WorkflowEngine\Tests\Support\ApprovalDefinitions;
 use WorkflowEngine\Tests\Support\ArrayAuditLog;
 use WorkflowEngine\Tests\Support\ArrayLogger;
 use WorkflowEngine\Tests\Support\DatabaseApprovalEngine;
@@ -141,6 +142,29 @@ class SubjectEraserTest extends IntegrationTestCase
         self::assertSame('GEHEIM-iban', $this->reload($other)->context['iban']);
         self::assertSame(InstanceStatus::WaitingEvent, $this->reload($other)->status);
         self::assertEquals(new SubjectErasureReport(), $this->erase('7'));
+    }
+
+    /** Auch die Kopie des Grunds geht (#116); beendet bleibt er abgelehnt, unterwegs wird er abgebrochen. */
+    public function testTheReasonOfARejectionIsErased(): void
+    {
+        $steps = ApprovalDefinitions::mitAbsage()['steps'];
+        $this->h->workflows->save(DefinitionParser::fromArray(['id' => 'ablehnen', 'startStep' => 'formular', 'steps' => $steps]), DefinitionStatus::Active);
+        $steps['absage'] = ['type' => 'timer', 'delaySeconds' => 60, 'transitions' => [['to' => 'ende']]];
+        $this->h->workflows->save(DefinitionParser::fromArray(['id' => 'spaeter', 'startStep' => 'formular', 'steps' => $steps]), DefinitionStatus::Active);
+        $expected = [];
+        foreach (['ablehnen' => InstanceStatus::Rejected, 'spaeter' => InstanceStatus::Cancelled] as $definition => $status) {
+            $id = $this->h->engine->start($definition, [], 'person', '71')->id;
+            $this->h->engine->handleEvent($id, 'einreichen', ['betrag' => 5]);
+            $this->h->engine->reject($this->h->approvals->approvalsOf($id)[0]->id, new Actor('lea', 'Lea'), 'GEHEIM-grund');
+            $expected[$id] = $status;
+        }
+
+        $this->erase('71');
+
+        foreach ($expected as $id => $status) {
+            self::assertSame([$status, []], [$this->reload($id)->status, $this->reload($id)->publicContext()]);
+            self::assertStringNotContainsString('GEHEIM', $this->dump("%{$id}%"));
+        }
     }
 
     public function testSubWorkflowsAreIncluded(): void

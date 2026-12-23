@@ -426,14 +426,23 @@ export function fromDefinition(json: Record<string, unknown>): EditorModel {
   };
 }
 
+/** Ereignis am Übergang einer Freigabe, den eine Ablehnung nimmt (ADR 29). */
+export const REJECT = 'reject';
+
 /**
  * @param mitEreignis ob Ereignisse an diesem Schritt überhaupt etwas bewirken —
  *   nur beim interaktiven. Siehe die Erklärung in `stepToJson`.
+ * @param freigabe ob der Schritt eine Freigabe ist: dort gibt es `reject` für den Weg nach einer
+ *   Ablehnung (ADR 29). Ohne das Ereignis führte dieser Übergang beim Freigeben weiter.
  */
-function transitionToJson(t: EditorTransition, mitEreignis: boolean): Record<string, unknown> {
+function transitionToJson(
+  t: EditorTransition,
+  mitEreignis: boolean,
+  freigabe = false,
+): Record<string, unknown> {
   const when = t.mode === 'raw' ? t.raw.trim() || 'true' : compileCondition(t.condition);
   const out: Record<string, unknown> = { to: t.to };
-  if (mitEreignis && t.event !== null && t.event !== '') {
+  if ((mitEreignis || (freigabe && isRejection(t))) && t.event !== null && t.event !== '') {
     out['event'] = t.event;
   }
   if (when !== 'true') {
@@ -589,7 +598,7 @@ function stepToJson(step: EditorStep): Record<string, unknown> {
   // Schritt-Typs repariert die Definition damit beim nächsten Speichern von
   // selbst.
   out['transitions'] = step.transitions.map((t) =>
-    transitionToJson(t, step.type === 'interactive'),
+    transitionToJson(t, step.type === 'interactive', step.type === 'approval'),
   );
   return withExtra(out, step.extra);
 }
@@ -725,6 +734,8 @@ export interface PreviewLane {
    * Die Spur zeigt dann den Knopf statt «SONST» (9.14).
    */
   button: string | null;
+  /** Der Weg nach einer abgelehnten Freigabe (ADR 29). */
+  rejection?: true;
   /** Schritte dieser Spur, OHNE den Schritt der Zusammenfuehrung. */
   steps: string[];
 }
@@ -743,6 +754,9 @@ export type PreviewNode =
       /** Der Schritt, in dem alle Spuren wieder zusammenlaufen — null, wenn keiner. */
       merge: string | null;
     };
+
+/** Nimmt eine abgelehnte Freigabe diesen Übergang (ADR 29)? */
+export const isRejection = (t: EditorTransition): boolean => t.event === REJECT;
 
 /**
  * Der Ablauf als Folge von Abschnitten, mit Verzweigungen als eigener Art.
@@ -774,6 +788,12 @@ export function previewFlow(model: EditorModel): PreviewNode[] {
 
   const ausgaenge = (name: string): EditorTransition[] =>
     (byName.get(name)?.transitions ?? []).filter((t) => known.has(t.to));
+
+  /** Auch ein einzelner Weg nach einer Ablehnung ist nicht der gewöhnliche nächste Schritt. */
+  const verzweigt = (name: string): boolean => {
+    const weiter = ausgaenge(name);
+    return weiter.length > 1 || (byName.get(name)?.type === 'approval' && weiter.some(isRejection));
+  };
 
   /** Alle von `start` aus erreichbaren Schritte mit ihrem Abstand. */
   const erreichbar = (start: string): Map<string, number> => {
@@ -849,7 +869,7 @@ export function previewFlow(model: EditorModel): PreviewNode[] {
       gesehen.add(name);
       out.push(name);
       const weiter = ausgaenge(name);
-      if (weiter.length !== 1) {
+      if (weiter.length !== 1 || verzweigt(name)) {
         break;
       }
       name = weiter[0].to;
@@ -865,7 +885,8 @@ export function previewFlow(model: EditorModel): PreviewNode[] {
     besucht.add(cur);
     const weiter = ausgaenge(cur);
 
-    if (weiter.length < 2) {
+    const freigabe = byName.get(cur)?.type === 'approval';
+    if (!verzweigt(cur)) {
       out.push({ kind: 'step', name: cur });
       cur = weiter.length === 1 ? weiter[0].to : null;
       continue;
@@ -878,7 +899,9 @@ export function previewFlow(model: EditorModel): PreviewNode[] {
     const lanes: PreviewLane[] = weiter.map((t) => ({
       condition: laneCondition(t),
       isElse: laneIsElse(t),
-      button: laneIsElse(t) && t.event ? t.label.trim() || t.event : null,
+      ...(freigabe && isRejection(t)
+        ? { button: null, rejection: true as const }
+        : { button: laneIsElse(t) && t.event ? t.label.trim() || t.event : null }),
       steps: spur(t.to, merge),
     }));
 
@@ -903,7 +926,7 @@ export function previewFlow(model: EditorModel): PreviewNode[] {
     // die Quelle der naechsten Verzweigung und steht dort nochmal — so wie im
     // Entwurf jede Verzweigung ihre Quelle als Zusammenhang wiederholt.
     // Verzweigt er nicht, geht es direkt bei seinem Ziel weiter.
-    if (ausgaenge(merge).length >= 2) {
+    if (verzweigt(merge)) {
       cur = merge;
       continue;
     }

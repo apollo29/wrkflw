@@ -229,6 +229,42 @@ test.describe('Vorgaben der Host-App im Editor', () => {
     expect(errors).toEqual([]);
   });
 
+  test('eigener Weg nach einer Ablehnung, mit der Tastatur (#116)', async ({ page }) => {
+    const { errors, saved } = await serve(page);
+    await step(page, 'freigabe').click();
+    const target = page.getByRole('combobox', { name: 'Weiter mit' });
+    await expect(target).toHaveValue('');
+    await expect(target).toHaveAccessibleDescription(/rejection\.comment/);
+    await views(page, 'ablehnung-ohne', 116);
+    await target.focus();
+    await page.keyboard.type('crm');
+    const row = page.locator('[data-rejection] [data-transition]');
+    await expect(row.locator('select')).toBeFocused();
+    await expect(row.locator('select')).toHaveValue('crm');
+    const lanes = page.locator('[data-lane]');
+    await expect(lanes).toHaveCount(2);
+    await expect(lanes.first()).toContainText('Freigegeben');
+    await expect(lanes.last()).toContainText('Abgelehnt');
+    await row.getByRole('button', { name: 'Bedingung…' }).press('Enter');
+    await page.keyboard.type('name');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('Muster');
+    await expect(page.getByText('Trifft keine Bedingung zu, endet der Ablauf.')).toBeVisible();
+    await views(page, 'ablehnung', 116);
+
+    await page.getByRole('combobox', { name: 'Status' }).selectOption('Entwurf');
+    await page.getByRole('button', { name: 'Speichern' }).click();
+    await expect(page.getByText('Gespeichert: antrag v4 (entwurf).')).toBeVisible();
+    expect(saved[0]!['definition'].steps.freigabe.transitions).toEqual([
+      { to: 'liste' },
+      { to: 'crm', event: 'reject', when: "context['name'] == 'Muster'" },
+    ]);
+    await row.getByRole('button', { name: 'Übergang entfernen' }).press('Enter');
+    await expect(target).toBeFocused();
+    expect(errors).toEqual([]);
+  });
+
   test('nur Entwürfe: kein Status, gespeichert wird ein Entwurf', async ({ page }) => {
     const { errors, saved } = await serve(page, '', true);
     await expect(page.getByText('Speichern legt einen Entwurf ab.')).toBeVisible();

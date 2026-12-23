@@ -467,7 +467,7 @@ export class WfApproval extends WfElement {
         <h2 id="question" part="dialog-title">
           ${this.t(`approval.dialog.${d.decision}`, { title: a.title })}
         </h2>
-        ${reject ? html`<p id="hint" part="text">${this.t('approval.dialog.rejectHint')}</p>` : nothing}
+        ${reject ? html`<p id="hint" part="text">${this.t(a.rejectContinues === true ? 'approval.dialog.rejectContinues' : 'approval.dialog.rejectHint')}</p>` : nothing}
         <div class="field" part="field">
           <label class="field-label" part="field-label" for="comment">
             ${this.t('approval.dialog.comment')}

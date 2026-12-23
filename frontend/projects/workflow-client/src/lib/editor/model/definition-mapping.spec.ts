@@ -1313,8 +1313,12 @@ describe('definition-mapping', () => {
           type: 'approval',
           role: 'finanzen',
           dueDays: 0,
-          transitions: [{ to: 'ende' }],
+          transitions: [
+            { to: 'ende' },
+            { to: 'absage', event: 'reject', when: "context['betrag'] > 100" },
+          ],
         },
+        absage: { type: 'automatic', transitions: [{ to: 'ende' }] },
         ende: { type: 'automatic', transitions: [] },
       },
     };
@@ -1338,6 +1342,15 @@ describe('definition-mapping', () => {
         type: 'text',
         sensitive: true,
       });
+    });
+
+    it('nimmt den Weg nach einer Ablehnung nur an Freigaben (ADR 29)', () => {
+      const model = updateStep(fromDefinition(spesen), 'sofort', (s) => ({
+        ...s,
+        type: 'automatic' as const,
+      }));
+      const steps = toDefinition(model)['steps'] as Record<string, Record<string, unknown>>;
+      expect(JSON.stringify(steps['sofort'])).not.toContain('reject');
     });
 
     it('schreibt Rolle und Frist nur an Freigaben, «heikel» nur bei genau true', () => {
