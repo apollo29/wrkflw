@@ -78,6 +78,9 @@ Für Host-Apps, die selbst veröffentlichen, etwa nach einer Prüfung. Das Feld 
 einen Entwurf. Eine aktive Version bleibt daneben in Betrieb. Die API lehnt jeden anderen Status mit 422 ab, auch einen
 fehlenden.
 
+Damit lässt sich ein Ablauf auch nicht mehr über Editor und API ausschalten: «Inaktiv» ist ebenfalls gesperrt. Braucht es das, speichert
+die Host-App wie unten selbst, mit `DefinitionStatus::Inactive`.
+
 Es genügt die Einstellung am Server; der Editor liest sie mit. Das Attribut `drafts-only` (Einstellung `draftsOnly`) blendet
 das Feld nur aus, etwa auf einer einzelnen Seite. Der Server nimmt dann weiterhin alles an.
 

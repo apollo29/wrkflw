@@ -29,6 +29,7 @@ const LOADED: DefinitionVersion = {
 const CATALOGS: EditorCatalogs = {
   ...EMPTY_CATALOGS,
   complete: true,
+  actionsLoaded: true,
   actions: [{ key: 'log', label: 'Log', fields: [] }],
 };
 
@@ -79,7 +80,7 @@ describe('EditorStore', () => {
     const store = open();
     store.catalogs = { ...EMPTY_CATALOGS };
     expect(store.errors).toEqual([]);
-    store.catalogs = { ...EMPTY_CATALOGS, complete: true };
+    store.catalogs = { ...EMPTY_CATALOGS, complete: true, actionsLoaded: true };
     expect(store.errors.map((e) => e.code)).toEqual(['action_unknown', 'action_unknown']);
   });
 
@@ -284,6 +285,11 @@ it('loadCatalogs lässt eine fehlende Liste leer und meldet sie', async () => {
     apiEndpoints: ok({ endpoints: [] }),
   } as unknown as WfEditorApi;
   const catalogs = await loadCatalogs(api, new AbortController().signal);
-  expect(catalogs).toMatchObject({ complete: false, actions: [], models: [{ name: 'm' }] });
+  expect(catalogs).toMatchObject({
+    complete: false,
+    actionsLoaded: false,
+    actions: [],
+    models: [{ name: 'm' }],
+  });
   expect(catalogs.templates.map((t) => t.id)).toEqual(['email', 'page']);
 });

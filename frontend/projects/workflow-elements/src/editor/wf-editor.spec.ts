@@ -582,6 +582,17 @@ describe('<wf-editor>', () => {
       expect(cards()).toHaveLength(9);
     });
 
+    it('bietet Abgeschaltetes auch dann nicht an, wenn eine andere Liste fehlt', async () => {
+      actions('send_email');
+      api.uploadHandlers.mockRejectedValue(new WfApiError(403, 'forbidden'));
+      await mount({ 'definition-id': 'alles' });
+      expect(text()).toContain('Einige Auswahllisten liessen sich nicht laden.');
+      expect(cards()).toEqual(['automatic', 'interactive', 'timer', 'approval']);
+      await click('[data-step="aufruf"] .open');
+      expect($('.detail .issues').textContent).toContain('Diese Aktion ist nicht verfügbar.');
+      expect($('.detail .issues').textContent).not.toContain('Endpunkt');
+    });
+
     it('macht aus einer Einstellung mit Optionen eine Auswahl', async () => {
       api.actions.mockResolvedValue({
         actions: [
