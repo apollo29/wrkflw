@@ -429,11 +429,17 @@ export function fromDefinition(json: Record<string, unknown>): EditorModel {
 /**
  * @param mitEreignis ob Ereignisse an diesem Schritt überhaupt etwas bewirken —
  *   nur beim interaktiven. Siehe die Erklärung in `stepToJson`.
+ * @param freigabe ob der Schritt eine Freigabe ist: dort gibt es `reject` für den Weg nach einer
+ *   Ablehnung (ADR 29). Ohne das Ereignis führte dieser Übergang beim Freigeben weiter.
  */
-function transitionToJson(t: EditorTransition, mitEreignis: boolean): Record<string, unknown> {
+function transitionToJson(
+  t: EditorTransition,
+  mitEreignis: boolean,
+  freigabe = false,
+): Record<string, unknown> {
   const when = t.mode === 'raw' ? t.raw.trim() || 'true' : compileCondition(t.condition);
   const out: Record<string, unknown> = { to: t.to };
-  if (mitEreignis && t.event !== null && t.event !== '') {
+  if ((mitEreignis || (freigabe && t.event === 'reject')) && t.event !== null && t.event !== '') {
     out['event'] = t.event;
   }
   if (when !== 'true') {
@@ -589,7 +595,7 @@ function stepToJson(step: EditorStep): Record<string, unknown> {
   // Schritt-Typs repariert die Definition damit beim nächsten Speichern von
   // selbst.
   out['transitions'] = step.transitions.map((t) =>
-    transitionToJson(t, step.type === 'interactive'),
+    transitionToJson(t, step.type === 'interactive', step.type === 'approval'),
   );
   return withExtra(out, step.extra);
 }

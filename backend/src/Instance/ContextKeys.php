@@ -48,6 +48,12 @@ final class ContextKeys
     /** Die Inhalte wurden über das Subjekt gelöscht (ADR 23); nennt die bekannten Unter-Abläufe. */
     public const string ERASED = '__erased';
 
+    /**
+     * Actor-ID der Person, deren Ablehnung einen eigenen Weg genommen hat (ADR 29). Der Durchlauf endet darum
+     * als abgelehnt, und mit den Kommentaren dieser Person geht auch die Kopie des Grunds.
+     */
+    public const string REJECTED_BY = '__rejectedBy';
+
     /** Seit wann ihn der Hintergrundlauf nicht lesen oder speichern kann (ADR 25); nur für die Übersicht. */
     public const string BLOCKED = '__blocked';
 

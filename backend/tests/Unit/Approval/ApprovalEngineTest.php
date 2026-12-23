@@ -11,6 +11,7 @@ use WorkflowEngine\Approval\ApprovalState;
 use WorkflowEngine\Contracts\ActionInterface;
 use WorkflowEngine\Contracts\ActionResult;
 use WorkflowEngine\Definition\Step;
+use WorkflowEngine\Engine\EngineOptions;
 use WorkflowEngine\Exception\ApprovalDeniedException;
 use WorkflowEngine\Exception\InputRejectedException;
 use WorkflowEngine\Exception\InvalidStateException;
@@ -97,6 +98,119 @@ final class ApprovalEngineTest extends TestCase
         self::assertSame(HistoryKind::Rejected, $this->h->repo->lastHistory($instance->id)->kind);
         self::assertSame(['requested freigabe1', 'rejected freigabe1'], $this->h->approvalListener->calls);
         $this->assertInvalidState(fn () => $this->h->engine->cancel($instance->id));
+    }
+
+    public function testARejectionTakesItsOwnPathAndStillCountsAsRejected(): void
+    {
+        $this->h->define(ApprovalDefinitions::mitAbsage());
+        $instance = $this->submitted();
+
+        $after = $this->h->engine->reject($this->open($instance)->id, self::actor('lea'), 'Beleg fehlt');
+
+        self::assertSame(['ende', InstanceStatus::Rejected], [$after->currentStep, $after->status]);
+        self::assertSame(['Freigabe Leitung: Beleg fehlt'], array_map(static fn ($m): string => trim(strip_tags($m->body)), $this->h->mailer->sent));
+        $saved = $this->h->reload($instance->id);
+        self::assertSame(InstanceStatus::Rejected, $saved->status);
+        self::assertSame([
+            'step' => 'freigabe1',
+            'title' => 'Freigabe Leitung',
+            'role' => 'leitung',
+            'level' => 1,
+            'comment' => 'Beleg fehlt',
+            'at' => $this->h->clock->now()->format(\DATE_ATOM),
+        ], $saved->context['rejection'] ?? null, 'ohne die Person');
+        self::assertArrayNotHasKey('rejection', $saved->visibleContext(), 'die API gibt den Grund nicht aus');
+        self::assertCount(1, $this->h->approvals->approvalsOf($instance->id));
+        $last = $this->h->repo->lastHistory($instance->id);
+        self::assertSame([HistoryKind::Complete, ['status' => 'rejected']], [$last->kind, $last->detail]);
+    }
+
+    public function testApprovingIgnoresThePathForRejections(): void
+    {
+        $this->h->define(ApprovalDefinitions::mitAbsage());
+        $instance = $this->submitted();
+        $this->h->engine->approve($this->open($instance)->id, self::actor('lea'));
+        $after = $this->h->engine->approve($this->open($instance)->id, self::actor('fin'));
+
+        self::assertSame(InstanceStatus::Completed, $after->status);
+        self::assertSame(['kasse@example.org'], array_map(static fn ($m): string => $m->to, $this->h->mailer->sent));
+        self::assertArrayNotHasKey('rejection', $after->context);
+    }
+
+    public function testApprovingEndsTheInstanceIfOnlyTheRejectionHasAPath(): void
+    {
+        $this->h->define(ApprovalDefinitions::spesenWith([
+            'freigabe1' => ['type' => 'approval', 'role' => 'leitung', 'transitions' => [['to' => 'mail', 'event' => 'reject']]],
+            'freigabe2' => null,
+        ]));
+
+        self::assertSame(InstanceStatus::Completed, $this->h->engine->approve($this->open($this->submitted())->id, self::actor('lea'))->status);
+        self::assertSame([], $this->h->mailer->sent);
+    }
+
+    /** Bedingungen gelten auch hier; trifft keine zu, endet der Durchlauf wie ohne eigenen Weg. */
+    public function testThePathForRejectionsMayBeConditional(): void
+    {
+        $this->h->define(ApprovalDefinitions::spesenWith([
+            'freigabe1' => ['type' => 'approval', 'role' => 'leitung', 'transitions' => [
+                ['to' => 'mail', 'event' => 'reject', 'when' => "context['betrag'] > 1000"],
+            ]],
+            'freigabe2' => null,
+        ]));
+        $instance = $this->submitted();
+
+        $after = $this->h->engine->reject($this->open($instance)->id, self::actor('lea'), 'nein');
+
+        self::assertSame(['freigabe1', InstanceStatus::Rejected], [$after->currentStep, $after->status]);
+        self::assertSame([], $this->h->mailer->sent);
+        self::assertArrayNotHasKey('rejection', $this->h->reload($instance->id)->context);
+        self::assertSame(HistoryKind::Rejected, $this->h->repo->lastHistory($instance->id)->kind);
+    }
+
+    public function testRepeatingARejectionDoesNotRunThePathAgain(): void
+    {
+        $this->h->define(ApprovalDefinitions::mitAbsage());
+        $id = $this->open($this->submitted())->id;
+        $this->h->engine->reject($id, self::actor('lea'));
+        $this->h->engine->reject($id, self::actor('lea'));
+
+        self::assertCount(1, $this->h->mailer->sent);
+        $this->assertInvalidState(fn () => $this->h->engine->approve($id, self::actor('leo')));
+    }
+
+    /** Wartet der Weg, etwa auf Aufgaben, bleibt der Durchlauf offen und endet danach als abgelehnt. */
+    public function testThePathMayWaitForTasksAndCancellingWins(): void
+    {
+        $this->h->define(ApprovalDefinitions::spesenWith([
+            'freigabe1' => ['type' => 'approval', 'role' => 'leitung', 'transitions' => [['to' => 'freigabe2'], ['to' => 'klaeren', 'event' => 'reject']]],
+            'klaeren' => ['type' => 'tasks', 'tasks' => [['key' => 'a', 'title' => 'Anrufen', 'role' => 'it']], 'transitions' => [['to' => 'ende']]],
+        ]));
+        $instance = $this->h->engine->reject($this->open($this->submitted())->id, self::actor('lea'));
+        self::assertSame(['klaeren', InstanceStatus::WaitingEvent], [$instance->currentStep, $instance->status]);
+        self::assertFalse($this->h->engine->canGoBack($instance));
+
+        $done = $this->h->engine->completeTask($this->h->tasks->tasksOf($instance->id)[0]->id, self::actor('ida'));
+        self::assertSame(InstanceStatus::Rejected, $done->status);
+
+        $other = $this->h->engine->reject($this->open($this->submitted())->id, self::actor('lea'));
+        self::assertSame(InstanceStatus::Cancelled, $this->h->engine->cancel($other->id)->status);
+    }
+
+    /** Scheitert ein Schritt danach, ist er fehlgeschlagen; fortgesetzt endet er als abgelehnt (#17). */
+    public function testAFailureOnThePathCanBeResumed(): void
+    {
+        $this->h = new EngineHarness(new EngineOptions(maxAttempts: 1));
+        $this->h->define(['steps' => ['absage' => ['action' => 'kaputt', 'transitions' => [['to' => 'ende']]]] + ApprovalDefinitions::mitAbsage()['steps']] + ApprovalDefinitions::mitAbsage(), validate: false);
+        $instance = $this->h->engine->reject($this->open($this->submitted())->id, self::actor('lea'));
+        self::assertSame(InstanceStatus::Failed, $instance->status);
+
+        $this->h->actions->register('kaputt', new class () implements ActionInterface {
+            public function execute(WorkflowInstance $instance, Step $step): ActionResult
+            {
+                return ActionResult::of();
+            }
+        });
+        self::assertSame(InstanceStatus::Rejected, $this->h->engine->resume($instance->id)->status);
     }
 
     public function testHistoryNamesThePersonButNotTheCommentAndTheAuditHasBoth(): void
@@ -343,6 +457,28 @@ final class ApprovalEngineTest extends TestCase
         $parent = $this->h->reload((string) $second->parentId());
         self::assertSame('nachher', $parent->currentStep);
         $this->assertDenied(ApprovalDenial::Submitter, fn () => $this->h->engine->approve($this->open($parent)->id, self::actor('nina')));
+    }
+
+    /** Der Eltern-Ablauf wartet, bis der eigene Weg zu Ende ist, und erfährt dann «abgelehnt» samt Grund. */
+    public function testAChildWithItsOwnPathEndsAsRejectedForItsParent(): void
+    {
+        $this->h->define(ApprovalDefinitions::mitAbsage());
+        $this->h->define(['id' => 'eltern', 'startStep' => 'kind', 'steps' => [
+            'kind' => ['action' => 'start_workflow', 'config' => ['workflowId' => 'spesen', 'waitForCompletion' => true], 'transitions' => [
+                ['to' => 'abgelehnt', 'when' => "context['subWorkflow']['status'] == 'rejected' and context['subWorkflow']['context']['rejection']['comment'] == 'nein'"],
+                ['to' => 'nachher'],
+            ]],
+            'nachher' => [],
+            'abgelehnt' => [],
+        ]]);
+        $parent = $this->h->engine->start('eltern');
+        $child = $this->h->engine->handleEvent((string) $parent->awaitedChildId(), 'einreichen', ['betrag' => 1], actor: self::actor('erika'));
+
+        $this->h->engine->reject($this->open($child)->id, self::actor('lea'), 'nein');
+
+        $parent = $this->h->reload($parent->id);
+        self::assertSame(['abgelehnt', InstanceStatus::Completed], [$parent->currentStep, $parent->status]);
+        self::assertStringNotContainsString('nein', json_encode($parent->visibleContext(), JSON_THROW_ON_ERROR));
     }
 
     public function testABrokenListenerDoesNotStopTheWorkflow(): void

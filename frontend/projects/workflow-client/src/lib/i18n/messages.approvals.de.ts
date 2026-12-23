@@ -42,6 +42,7 @@ export const MESSAGES_APPROVALS_DE = {
   'approval.dialog.approve': '«{title}» freigeben?',
   'approval.dialog.reject': '«{title}» ablehnen?',
   'approval.dialog.rejectHint': 'Der Ablauf endet damit.',
+  'approval.dialog.rejectContinues': 'Für Ablehnungen sieht der Ablauf einen eigenen Weg vor.',
   'approval.dialog.comment': 'Kommentar (freiwillig)',
   'approval.dialog.cancel': 'Abbrechen',
   'approval.dialog.sending': 'Wird gespeichert …',

@@ -67,6 +67,43 @@ $definition = FormWithApproval::definition(
 | `dueDays` | Frist in Tagen ab der Anfrage (0 bis 365); sortiert die Liste, erzwingt nichts |
 | `ui.title` | Titel in der Liste; sonst der Name des Schritts |
 
+## Eigener Weg nach einer Ablehnung
+
+Ohne weitere Angabe endet der Durchlauf mit der Ablehnung. Seit 4.1 kann jede Freigabe einen eigenen Weg dafür haben, etwa für
+eine Absage ([ADR 29](adr/0029-weg-nach-ablehnung.md)): ein Übergang mit dem Ereignis `reject`.
+
+```json
+"freigabe_1": {
+  "type": "approval",
+  "role": "leitung",
+  "transitions": [{ "to": "freigabe_2" }, { "to": "absage", "event": "reject" }]
+},
+"absage": {
+  "action": "send_email",
+  "config": { "to": "{{ email }}", "subject": "Dein Antrag", "body": "Leider nein. {{ rejection.comment }}" },
+  "transitions": [{ "to": "ende" }]
+}
+```
+
+- **Am Ende steht «abgelehnt».** Der Durchlauf ist unterwegs offen und endet dann mit `rejected` statt `completed`, auch für den
+  übergeordneten Ablauf und in Listen. Scheitert ein Schritt oder bricht ihn jemand ab, gilt `failed` oder `cancelled`.
+- **Der Grund** steht den Schritten in `rejection` zur Verfügung: `step`, `title`, `role`, `level`, `comment` und `at`, ohne die Person.
+  Die REST-API gibt ihn nicht aus. Eine Mail tut es, sobald der Platzhalter darin steht.
+- **Bedingungen** gehen auch hier, etwa `"when": "context['rejection']['level'] == 1"`. Trifft keine zu, endet der Durchlauf sofort.
+- **Danach folgt keine Freigabe mehr,** auch nicht über ein Formular davor. Nachbessern und neu einreichen gibt es in 4.1 nicht.
+  Formulare, Wartezeiten, [Aufgaben](aufgaben.md) und Unter-Abläufe gehen.
+- **Hat die Freigabe nur diesen Weg,** schliesst das Freigeben den Durchlauf ab.
+- Ein Formularfeld namens `rejection` lehnt die Prüfung in solchen Abläufen ab.
+- Die Karte im Editor folgt; bis dahin behält er den Übergang beim Speichern.
+
+Aus PHP: `FormWithApproval::definition(…, afterRejection: ['absage' => ['action' => 'send_email', 'config' => [/* … */]]])`.
+
+**Erst veröffentlichen, wenn alle Prozesse auf 4.1 sind.** 4.0 übergeht den Weg: Eine Ablehnung beendet den Durchlauf sofort. Ist
+einer schon auf dem Weg, führt ihn 4.0 weiter und schliesst ihn als `completed` ab. Speichern lässt sich ein solcher Ablauf mit 4.0
+nicht, und eine Freigabe, die nur diesen Weg hat, scheitert dort beim Freigeben.
+
+## Regeln
+
 Regeln, die der `DefinitionValidator` prüft: Vor der ersten Freigabe steht auf jedem Weg ein
 Formularschritt. Eine zweite Stufe folgt direkt auf die erste und hat eine andere Rolle.
 Erlaubt sind zwei Stufen; `new DefinitionValidator($expressions, $rules, maxApprovalLevels: 3)`
@@ -162,7 +199,7 @@ Ein Doppelklick (gleiche Person, gleicher Entscheid) liefert den aktuellen Stand
 | Route | Inhalt |
 | --- | --- |
 | `GET /approvals` | offene Freigaben der eigenen Rollen, älteste Frist zuerst; `limit`, `offset` |
-| `GET /approvals/{id}` | eingereichte Angaben, frühere Entscheide, `canDecide`, `blockedReason` |
+| `GET /approvals/{id}` | eingereichte Angaben, frühere Entscheide, `canDecide`, `blockedReason`, `rejectContinues` |
 | `POST /approvals/{id}/approve`, `…/reject` | `{ "comment": "…" }`, optional |
 
 `GET /capabilities` meldet `approvals`; `GET /instances/{id}/current-step` nennt an einem
@@ -203,7 +240,8 @@ Ausliefern, dass die Person sie sehen darf.
 ## Benachrichtigen
 
 `ApprovalListenerInterface` bekommt `requested()` und `decided()`, nachdem der Stand
-gespeichert ist. Dort nur einen Job einreihen: Ein Fehler hält den Ablauf nicht auf (er steht
+gespeichert ist. Hat die Ablehnung einen eigenen Weg, läuft der Durchlauf
+bei `decided()` noch: Massgebend ist `$approval->state`, nicht der Status des Durchlaufs. Dort nur einen Job einreihen: Ein Fehler hält den Ablauf nicht auf (er steht
 ohne Text im Verlauf), und ein durch einen Absturz verlorener Aufruf kommt nicht wieder.
 
 Erinnerung und Eskalation gehören noch nicht zur Engine. Eine Host-App kann überfällige

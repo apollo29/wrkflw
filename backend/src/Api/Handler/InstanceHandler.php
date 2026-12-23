@@ -97,7 +97,7 @@ final readonly class InstanceHandler
         $step = $definition->step($instance->currentStep);
 
         $events = [];
-        foreach ($step->transitions as $transition) {
+        foreach ($step->isApproval() ? [] : $step->transitions as $transition) { // entschieden wird über die Freigabe
             if ($transition->event !== null && !isset($events[$transition->event])) {
                 $events[$transition->event] = ['event' => $transition->event, 'label' => $transition->label ?? $transition->event];
             }

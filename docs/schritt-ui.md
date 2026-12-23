@@ -128,6 +128,8 @@ Freigabe ([`freigaben.md`](freigaben.md)).
   | `role` | Rolle fehlt (nur Admins sehen die Freigabe trotzdem) |
   | `not_open` | schon entschieden, abgebrochen oder neu angefragt |
 
+- Bei `rejectContinues` geht es nach einer Ablehnung auf einem eigenen Weg weiter; sonst endet der Durchlauf damit. Das gehört in
+  die Rückfrage vor dem Ablehnen.
 - `previous` sind frühere Entscheide mit Person, Zeit und Kommentar.
 - Der Kommentar ist freiwillig und höchstens 2000 Zeichen lang.
 

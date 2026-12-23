@@ -34,6 +34,10 @@ Wird 4.1.0.
 
 ### Neu
 
+- **Eigener Weg nach einer abgelehnten Freigabe (#116, ADR 29):** ein Übergang mit dem Ereignis `reject`, je Stufe einer, etwa für eine
+  Absage. Der Grund steht den Schritten in `rejection` zur Verfügung, und der Durchlauf endet weiterhin als «abgelehnt». Ohne diesen
+  Übergang bleibt alles wie bisher. `GET /approvals/{id}` nennt `rejectContinues`, `FormWithApproval` nimmt `afterRejection`. Erst
+  veröffentlichen, wenn alle Prozesse auf 4.1 sind. Leitfaden: [`docs/freigaben.md`](docs/freigaben.md#eigener-weg-nach-einer-ablehnung).
 - **Schritt mit mehreren gleichzeitig offenen Aufgaben (#107, ADR 26):** Schrittart `tasks`, je Aufgabe Titel, Rolle und Frist. Wer die
   Rolle hat, erledigt sie mit freiwilligem Kommentar; nach der letzten geht der Durchlauf weiter. Dazu
   `WorkflowEngine::completeTask()`, `TaskGate`, drei Routen, der Stand «1 von 3» in Übersicht und `current-step` und in Laravel alles
@@ -74,6 +78,8 @@ Wird 4.1.0.
 
 ### Geändert
 
+- **Eigener `ApprovalListenerInterface` (#116):** Bei einer Ablehnung mit eigenem Weg ist der Durchlauf in `decided()` noch nicht
+  «abgelehnt». Massgebend ist `$approval->state`. Ohne solche Abläufe ändert sich nichts.
 - **`cancel()` geht auch bei einem fehlgeschlagenen Durchlauf (#17);** bisher kam 409. Danach ist er «abgebrochen».
 - **Neue Enum-Werte (#107):** `StepType::Tasks`, `ValidationCode::TasksInvalid`, `HistoryKind::WaitTasks` und `TaskDone`; im Client
   kennt `StepType` den Wert `tasks`. Ein `match` ohne `default` im Host muss sie kennen.

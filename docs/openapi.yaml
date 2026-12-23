@@ -946,7 +946,8 @@ paths:
       tags: [Freigaben]
       summary: Ablehnen
       description: >-
-        Der Durchlauf endet mit dem Status `rejected`. Derselbe Entscheid derselben Person ein zweites Mal (Doppelklick) hat keine
+        Der Durchlauf endet mit dem Status `rejected`. Hat die Freigabe einen eigenen Weg für die Ablehnung (`rejectContinues`, ADR 29), geht er
+        zuerst dort weiter; `status` kann darum auch `running` oder `waiting_event` sein. Den Grund gibt `context` nicht aus. Derselbe Entscheid derselben Person ein zweites Mal (Doppelklick) hat keine
         Wirkung und liefert den aktuellen Stand.
       parameters: [{ $ref: '#/components/parameters/ApprovalId' }]
       requestBody:

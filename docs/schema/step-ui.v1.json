@@ -221,6 +221,7 @@
             "instanceStatus": { "$ref": "#/$defs/instanceStatus" },
             "canDecide": { "type": "boolean", "description": "Ob die anfragende Person jetzt entscheiden darf. Die Engine prüft beim Entscheid erneut." },
             "blockedReason": { "enum": ["role", "submitter", "other_level", "not_open", null] },
+            "rejectContinues": { "type": "boolean", "description": "Für eine Ablehnung gibt es einen eigenen Weg; fehlt oder false: der Durchlauf endet damit (ab 4.1)." },
             "fields": { "type": "array", "items": { "$ref": "#/$defs/submittedField" }, "description": "In der Reihenfolge der Formulare." },
             "previous": {
               "type": "array",
