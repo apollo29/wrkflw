@@ -593,6 +593,32 @@ describe('<wf-editor>', () => {
       expect($('.detail .issues').textContent).not.toContain('Endpunkt');
     });
 
+    it('zeigt während des Ladens nur Karten, die sicher bleiben', async () => {
+      let answer = (_: { actions: never[] }): void => undefined;
+      api.actions.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      await mount({ 'definition-id': 'alles' });
+      const safe = ['automatic', 'interactive', 'timer', 'approval'];
+      expect(cards()).toEqual(safe);
+      await click('[data-step="aufruf"] .open');
+      expect(text()).not.toContain('Diese Aktion ist nicht verfügbar.');
+      answer({ actions: [] });
+      await settle();
+      expect(cards()).toEqual(safe);
+      expect(text()).toContain('Diese Aktion ist nicht verfügbar.');
+    });
+
+    it('wartet dafür nicht auf langsame andere Listen', async () => {
+      actions('send_email');
+      let answer = (_: { handlers: never[] }): void => undefined;
+      api.uploadHandlers.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      await mount({ 'definition-id': 'alles' });
+      expect(cards()).toEqual(['automatic', 'interactive', 'timer', 'approval']);
+      answer({ handlers: [] });
+      await settle();
+      expect(text()).not.toContain('Einige Auswahllisten');
+      expect(cards()).toHaveLength(4);
+    });
+
     it('macht aus einer Einstellung mit Optionen eine Auswahl', async () => {
       api.actions.mockResolvedValue({
         actions: [
@@ -771,6 +797,78 @@ describe('<wf-editor>', () => {
     expect(step).not.toHaveProperty('dueDays');
     await click('.add-step[data-kind=approval]');
     expect($('#role')).toHaveProperty('value', '');
+  });
+
+  it('Freigabe: eigener Weg nach einer Ablehnung (#116)', async () => {
+    await mount();
+    await open('freigabe');
+    const rejection = () => $('[data-rejection]');
+    expect($('#rejection-to')).toHaveProperty('value', '');
+    expect(rejection().querySelectorAll('[data-transition]')).toHaveLength(0);
+    await set('rejection-to', 'mail');
+    expect($('#t1-to')).toHaveProperty('value', 'mail');
+    expect(rejection().querySelectorAll('[data-transition]')).toHaveLength(1);
+    expect(text()).toContain('{{rejection.comment}}');
+
+    await click('#transition-add');
+    await set('t2-to', 'warten');
+    await click('#rejection-add');
+    await set('t3-to', 'kind');
+    await click('#t3-up');
+    const transitions = async () => (await savedStep('freigabe'))['transitions'];
+    expect(await transitions()).toEqual([
+      { to: 'code' },
+      { to: 'kind', event: 'reject' },
+      { to: 'mail', event: 'reject' },
+      { to: 'warten' },
+    ]);
+    await click('[data-rejection] [part~=button-remove]');
+    await click('[data-rejection] [part~=button-remove]');
+    expect($('#rejection-to')).toHaveProperty('value', '');
+    expect(await transitions()).toEqual([{ to: 'code' }, { to: 'warten' }]);
+  });
+
+  it('Aufgaben: anlegen, der Schlüssel folgt nur dem ersten Titel (#107)', async () => {
+    Object.assign(api, {
+      capabilities: () => Promise.resolve({ dataSources: false, tasks: true }),
+    });
+    await mount();
+    await click('.add-step[data-kind=tasks]');
+    expect($('#step-kind')).toHaveProperty('disabled', true);
+    expect($('.detail').textContent).toContain('braucht mindestens eine');
+    const name = $<HTMLInputElement>('#step-name').value;
+    const title = async (i: number, text: string) => {
+      await set(`task-${i}-title`, text);
+      $(`#task-${i}-title`).dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      await el.updateComplete;
+    };
+
+    await click('#task-add');
+    expect($('[data-task="0"]').textContent).not.toContain('Bitte ausfüllen.');
+    await title(0, 'Schlüssel übergeben');
+    expect($('#task-0-key')).toHaveProperty('value', 'schluessel_uebergeben');
+    expect($('[data-task="0"]').textContent).toContain('Bitte ausfüllen.');
+    await set('task-0-role', 'empfang');
+    await title(0, 'Schlüssel und Badge');
+    expect($('#task-0-key')).toHaveProperty('value', 'schluessel_uebergeben');
+
+    await click('#task-add');
+    await title(1, 'Konto');
+    await set('task-1-role', 'it');
+    await set('task-1-due', '3');
+    await click('#task-1-up');
+    expect(await savedStep(name)).toMatchObject({
+      type: 'tasks',
+      tasks: [
+        { key: 'konto', title: 'Konto', role: 'it', dueDays: 3 },
+        { key: 'schluessel_uebergeben', title: 'Schlüssel und Badge', role: 'empfang' },
+      ],
+    });
+    await set('task-0-due', '');
+    await click('[data-task="1"] [part~=button-remove]');
+    expect((await savedStep(name))['tasks']).toEqual([
+      { key: 'konto', title: 'Konto', role: 'it' },
+    ]);
   });
 
   it('heikles Feld und Beschriftungen samt Hinweis zur Position', async () => {

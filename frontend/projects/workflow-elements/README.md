@@ -179,7 +179,7 @@ Aus der Zwischenablage eingefügte Inline-Stile verwirft der Browser unter einer
 <wf-editor api-base="/api/wrkflw" definition-id="antrag" overview-url="/workflows"></wf-editor>
 ```
 
-Bearbeitet einen Workflow: Ablauf-Vorschau, Schritte aller Arten samt Freigaben, Felder, Übergänge
+Bearbeitet einen Workflow: Ablauf-Vorschau, Schritte aller Arten samt Freigaben und Aufgaben, Felder, Übergänge
 und die JSON-Ansicht. Ohne `definition-id` beginnt ein neuer; nach dem ersten Speichern führt das
 Element sie nach. `version` zeigt eine ältere Fassung, schreibgeschützt.
 

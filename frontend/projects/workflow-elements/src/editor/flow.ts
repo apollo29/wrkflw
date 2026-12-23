@@ -45,22 +45,34 @@ export function renderFlow(f: Form, collapsed: boolean, toggle: () => void): Tem
 
   const fork = (s: Extract<FlowSection, { kind: 'fork' }>): TemplateResult => {
     const { height } = laneGeometry(s.lanes.length);
+    // Neben dem Weg nach einer Ablehnung heisst der einzige andere «Freigegeben», nicht «Sonst».
+    const approved =
+      s.lanes.some((l) => l.rejection) && s.lanes.filter((l) => !l.rejection).length === 1;
     return html`<div class="fork" data-fork>
       ${s.prev === null ? nothing : html`${tile(s.prev)}${ARROW}`} ${tile(s.from)}
       ${bundle(height, forkPaths(s.lanes.length))}
       <div>
         ${s.lanes.map(
-          ({ label, steps }) =>
+          ({ label, rejection, steps }) =>
             html`<div class="lane" data-lane>
-              <span class="condition ${label.kind}"
-                >${
-                  label.kind === 'condition'
-                    ? label.text
-                    : label.kind === 'button'
-                      ? t('editor.flow.button', { label: label.text })
-                      : t('editor.flow.else')
-                }</span
-              >
+              ${
+                rejection
+                  ? html`<span class="condition button">${t('editor.flow.rejected')}</span>`
+                  : nothing
+              }
+              ${
+                rejection && label.kind === 'else'
+                  ? nothing
+                  : html`<span class="condition ${label.kind}"
+                      >${
+                        label.kind === 'condition'
+                          ? label.text
+                          : label.kind === 'button'
+                            ? t('editor.flow.button', { label: label.text })
+                            : t(approved ? 'editor.flow.approved' : 'editor.flow.else')
+                      }</span
+                    >`
+              }
               ${chain(steps, true)}
               ${s.merge === null ? nothing : html`<span class="fill" aria-hidden="true"></span>`}
             </div>`,

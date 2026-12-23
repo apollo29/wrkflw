@@ -42,6 +42,7 @@ import {
   stepKind,
   updateStep,
 } from '../../../workflow-client/src/lib/editor/model/operations';
+import { withTasks } from '../../../workflow-client/src/lib/editor/model/tasks';
 import type { StepKind } from '../../../workflow-client/src/lib/ui/step-kinds';
 import { WfApiError, type WfEditorApi } from '../api';
 import { deleteRefusal } from '../delete-workflow';
@@ -50,11 +51,11 @@ import type { Translate } from '../form/fields';
 /** Prüfung beim Server, nach der letzten Änderung (ms). */
 export const VALIDATE_DEBOUNCE_MS = 400;
 
-/** Der Angular-Client kennt die Freigabe nicht als Art. */
-export type EditorKind = StepKind | 'approval';
+/** Der Angular-Client kennt Freigabe und Aufgaben nicht als Art. */
+export type EditorKind = StepKind | 'approval' | 'tasks';
 
 export const kindOf = (step: EditorStep): EditorKind =>
-  step.type === 'approval' ? 'approval' : stepKind(step);
+  step.type === 'approval' || step.type === 'tasks' ? step.type : stepKind(step);
 
 export type { Translate };
 
@@ -75,8 +76,11 @@ export interface EditorMessage {
 /** Auswahllisten; `complete: false`, solange eine fehlt. Dann entfällt, was sie voraussetzt. */
 export interface EditorCatalogs {
   readonly complete: boolean;
-  /** `/actions` ist da, auch wenn eine andere Liste fehlt; sonst gilt keine Aktion als abgeschaltet. */
-  readonly actionsLoaded: boolean;
+  /**
+   * Ob `/actions` da ist, unabhängig von den anderen Listen; `null`, solange sie lädt. Ohne sie gilt
+   * keine Aktion als abgeschaltet.
+   */
+  readonly actionsLoaded: boolean | null;
   readonly actions: readonly ActionInfo[];
   readonly models: readonly ModelInfo[];
   readonly writableModels: readonly ModelInfo[];
@@ -88,11 +92,13 @@ export interface EditorCatalogs {
   readonly roles: readonly RoleInfo[] | null;
   /** Der Server nimmt nur Entwürfe an. */
   readonly draftsOnly: boolean;
+  /** Die Host-App hat Aufgaben eingerichtet (#107). */
+  readonly tasks: boolean;
 }
 
 export const EMPTY_CATALOGS: EditorCatalogs = {
   complete: false,
-  actionsLoaded: false,
+  actionsLoaded: null,
   actions: [],
   models: [],
   writableModels: [],
@@ -102,10 +108,18 @@ export const EMPTY_CATALOGS: EditorCatalogs = {
   endpoints: [],
   roles: null,
   draftsOnly: false,
+  tasks: false,
 };
 
-/** Lädt alle Listen; eine fehlende bleibt leer. */
-export async function loadCatalogs(api: WfEditorApi, signal: AbortSignal): Promise<EditorCatalogs> {
+/**
+ * Lädt alle Listen; eine fehlende bleibt leer. `early` bekommt die Aktionen, sobald sie da sind: Von
+ * ihnen hängen die Karten ab, und eine andere Liste kann langsam sein.
+ */
+export async function loadCatalogs(
+  api: WfEditorApi,
+  signal: AbortSignal,
+  early?: (part: Pick<EditorCatalogs, 'actions' | 'actionsLoaded'>) => void,
+): Promise<EditorCatalogs> {
   let complete = true;
   let actionsLoaded = false;
   const list = async <T>(load: () => Promise<readonly T[]>): Promise<readonly T[]> => {
@@ -116,8 +130,8 @@ export async function loadCatalogs(api: WfEditorApi, signal: AbortSignal): Promi
       return [];
     }
   };
-  /** Ältere Engines und Anbindungen kennen beides nicht; dann gilt, was bisher galt. */
-  const settings = async (): Promise<Pick<EditorCatalogs, 'roles' | 'draftsOnly'>> => {
+  /** Ältere Engines und Anbindungen kennen das nicht; dann gilt, was bisher galt. */
+  const settings = async (): Promise<Pick<EditorCatalogs, 'roles' | 'draftsOnly' | 'tasks'>> => {
     const on = await api.capabilities?.(signal).catch(() => null);
     const roles =
       on?.roles === true && api.roles !== undefined
@@ -129,7 +143,7 @@ export async function loadCatalogs(api: WfEditorApi, signal: AbortSignal): Promi
             },
           )
         : null;
-    return { roles, draftsOnly: on?.draftsOnly === true };
+    return { roles, draftsOnly: on?.draftsOnly === true, tasks: on?.tasks === true };
   };
   const [
     actions,
@@ -145,6 +159,7 @@ export async function loadCatalogs(api: WfEditorApi, signal: AbortSignal): Promi
     list(async () => {
       const { actions } = await api.actions(signal);
       actionsLoaded = true;
+      early?.({ actions, actionsLoaded });
       return actions;
     }),
     list(async () => (await api.dataModels(false, signal)).models),
@@ -286,11 +301,17 @@ export class EditorStore {
     return this.draftsOnly ? 'draft' : this.status;
   }
 
-  /** Lässt sich eine Art anlegen? Solange die Liste der Aktionen fehlt, jede. */
+  /**
+   * Lässt sich eine Art anlegen? Scheitert die Liste der Aktionen, jede ausser Aufgaben; solange sie
+   * lädt, nur was keine Aktion braucht.
+   */
   offers(kind: EditorKind): boolean {
+    if (kind === 'tasks') {
+      return this.catalogs.tasks;
+    }
     const { actionsLoaded, actions } = this.catalogs;
     return (
-      !actionsLoaded ||
+      actionsLoaded === false ||
       kind === 'approval' ||
       requiredActions(kind).every((key) => actions.some((a) => a.key === key))
     );
@@ -461,11 +482,12 @@ export class EditorStore {
     if (this.readOnly) {
       return;
     }
-    if (kind === 'approval') {
+    if (kind === 'approval' || kind === 'tasks') {
       const name = nextStepName(this.model);
+      const step = emptyStep(name, kind);
       this.update((m) => ({
         ...m,
-        steps: [...m.steps, { ...emptyStep(name, 'approval'), role: '' }],
+        steps: [...m.steps, kind === 'tasks' ? withTasks(step, []) : { ...step, role: '' }],
         startStep: m.steps.some((s) => s.name === m.startStep) ? m.startStep : name,
       }));
       this.selected = name;

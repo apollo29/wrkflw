@@ -21,8 +21,9 @@ import { dataCheck, dataWrite, otpRequest, otpVerify } from './data-forms';
 import { asText, byId, type Form, type Html, moved, named } from './form';
 import { kindIcon } from './icons';
 import { apiCall, startWorkflow } from './mapping';
-import { roleField } from './role';
+import { dueDaysField, roleField } from './role';
 import { type EditorKind, kindOf } from './store';
+import { renderTasks } from './tasks';
 import { renderTransitions } from './transitions';
 
 const FIELD_TYPES = ['text', 'number', 'date', 'select', 'boolean', 'file', 'display'];
@@ -50,7 +51,10 @@ export function renderStep(f: Form, step: EditorStep, view: StepView): TemplateR
   const patch = (change: Partial<EditorStep>): void =>
     store.updateStep(step.name, (s) => ({ ...s, ...change }));
   const issues = store.issues.filter((i) => i.step === step.name);
-  const fixed = kind === 'approval' || (PAIRED_KINDS as readonly EditorKind[]).includes(kind);
+  const fixed =
+    kind === 'approval' ||
+    kind === 'tasks' ||
+    (PAIRED_KINDS as readonly EditorKind[]).includes(kind);
   const kinds: readonly EditorKind[] = fixed
     ? [kind]
     : SWITCHABLE_KINDS.filter((k) => k === kind || store.offers(k));
@@ -107,7 +111,7 @@ export function renderStep(f: Form, step: EditorStep, view: StepView): TemplateR
       ${details(f, step, kind, patch, view)}
     </div>
     ${step.type === 'interactive' && kind === 'interactive' ? fields(f, step, patch) : nothing}
-    ${renderTransitions(f, step)}`;
+    ${kind === 'tasks' ? renderTasks(f, step) : nothing} ${renderTransitions(f, step)}`;
 }
 
 const isName = (e: Event): boolean => (e.target as HTMLElement).id === 'step-name';
@@ -125,20 +129,14 @@ function approval(
     value: step.role ?? '',
     set: (role) => patch({ role }),
   })}
-  ${f.text({
+  ${dueDaysField(f, {
     id: 'due-days',
-    label: t('editor.approval.dueDays'),
     hint: t('editor.approval.dueDays.hint'),
-    type: 'number',
-    min: 0,
-    max: 365,
-    value: asText(step.dueDays),
-    set: (raw) => {
-      const days = Math.round(Number(raw));
+    value: step.dueDays,
+    set: (dueDays) =>
       f.store.updateStep(step.name, ({ dueDays: _, ...s }) =>
-        raw.trim() === '' || !Number.isFinite(days) ? s : { ...s, dueDays: days },
-      );
-    },
+        dueDays === null ? s : { ...s, dueDays },
+      ),
   })}`;
 }
 
@@ -150,7 +148,7 @@ function ui(
   view: StepView,
 ): TemplateResult {
   const { store, t } = f;
-  const shown = step.type === 'interactive' || step.type === 'approval';
+  const shown = ['interactive', 'approval', 'tasks'].includes(step.type);
   const visibility = step.publicVisible === null ? 'default' : step.publicVisible ? 'show' : 'hide';
   return html`${f.select({
     id: 'step-public',

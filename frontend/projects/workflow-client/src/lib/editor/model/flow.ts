@@ -15,6 +15,8 @@ export function laneLabel(lane: PreviewLane): LaneLabel {
 
 export interface FlowLane {
   readonly label: LaneLabel;
+  /** Der Weg nach einer abgelehnten Freigabe (ADR 29). */
+  readonly rejection?: true;
   readonly steps: readonly string[];
 }
 
@@ -107,7 +109,11 @@ export function flowSections(model: EditorModel): FlowSection[] {
       kind: 'fork',
       prev,
       from: node.from,
-      lanes: node.lanes.map((lane) => ({ label: laneLabel(lane), steps: lane.steps })),
+      lanes: node.lanes.map((lane) => ({
+        label: laneLabel(lane),
+        ...(lane.rejection ? { rejection: true as const } : {}),
+        steps: lane.steps,
+      })),
       merge: node.merge,
       tail: [],
       continues: false,
