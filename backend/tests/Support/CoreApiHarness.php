@@ -46,9 +46,9 @@ final class CoreApiHarness
 
     public readonly ApiServices $services;
 
-    public function __construct(bool $withDataSources = true, bool $withPublications = true, bool $withApprovals = true)
+    public function __construct(bool $withDataSources = true, bool $withPublications = true, bool $withApprovals = true, bool $withTasks = true)
     {
-        $this->h = new EngineHarness(withApprovals: $withApprovals);
+        $this->h = new EngineHarness(withApprovals: $withApprovals, withTasks: $withTasks);
         $this->h->addModel(Models::antrag());
         $this->store = new InMemoryDataSourceStore();
         $this->publications = new InMemoryPublicationRepository();

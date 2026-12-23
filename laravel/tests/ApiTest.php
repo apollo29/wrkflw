@@ -271,6 +271,7 @@ final class ApiTest extends TestCase
         $this->actingAs(Person::of(7, 'Alex'));
         Exceptions::fake();
         Schema::drop('wf_approval');
+        Schema::drop('wf_task');
         Schema::drop('wf_history');
         Schema::drop('wf_instance');
 

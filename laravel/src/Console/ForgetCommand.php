@@ -37,12 +37,13 @@ final class ForgetCommand extends Command
             return self::SUCCESS;
         }
         $this->line(sprintf(
-            'Entfernt: %d gestartete Durchläufe, %d mit Eingaben, %d Freigaben, %d Einträge im Verlauf, %d im Protokoll.',
+            'Entfernt: %d gestartete Durchläufe, %d mit Eingaben, %d Freigaben, %d Einträge im Verlauf, %d im Protokoll, %d Aufgaben.',
             $report->started,
             $report->submitted,
             $report->approvals,
             $report->history,
             $report->audit,
+            $report->tasks,
         ));
         $this->line(sprintf($report->commentsCleared ? 'Kommentare geleert: %d.' : 'Kommentare, die stehen bleiben: %d.', $report->comments));
 

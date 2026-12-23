@@ -92,11 +92,14 @@ final class ApiController
             'POST /instances/{id}/back' => InstanceGuard::continue($access, $user, $id),
             // Nur Seitenvorlagen, dafür sorgt die Engine.
             'GET /templates/{id}',
-            // Freigaben hängen an der Rolle, die prüft die Engine.
+            // Freigaben und Aufgaben hängen an der Rolle, die prüft die Engine.
             'GET /approvals',
             'GET /approvals/{id}',
             'POST /approvals/{id}/approve',
-            'POST /approvals/{id}/reject' => null,
+            'POST /approvals/{id}/reject',
+            'GET /tasks',
+            'GET /instances/{id}/tasks',
+            'POST /tasks/{id}/complete' => null,
             default => $in->access()->admin ? null : ApiError::forbidden(),
         };
     }

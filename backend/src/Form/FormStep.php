@@ -77,7 +77,11 @@ final readonly class FormStep
     {
         return match (true) {
             $this->finished => 'status.instance.finishedText.' . $this->status,
-            $this->status === 'waiting_event' && !$this->interactive => $this->type === 'approval' ? 'runner.waitingApproval' : 'runner.waitingSub',
+            $this->status === 'waiting_event' && !$this->interactive => match ($this->type) {
+                'approval' => 'runner.waitingApproval',
+                'tasks' => 'runner.waitingTasks',
+                default => 'runner.waitingSub',
+            },
             default => 'status.instance.waitingText.' . $this->status,
         };
     }

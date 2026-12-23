@@ -44,10 +44,11 @@ final class EraseSubjectCommand extends Command
 
         $report = $this->inStorage($switch, $locator, static fn () => $app->make(SubjectEraser::class)->erase($type, $id, $reason));
         $this->line($report->instances === 0 ? 'Nichts gefunden. Stimmen Typ und ID?' : sprintf(
-            'Geleert: %d Durchläufe, davon %d abgebrochen; %d offene Freigaben geschlossen, %d Kommentare gelöscht.',
+            'Geleert: %d Durchläufe, davon %d abgebrochen; %d offene Freigaben und %d Aufgaben geschlossen, %d Kommentare gelöscht.',
             $report->instances,
             $report->cancelled,
             $report->approvals,
+            $report->tasks,
             $report->comments,
         ));
         if ($report->related > 0) {

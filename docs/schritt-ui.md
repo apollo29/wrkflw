@@ -86,6 +86,7 @@ Anzeigefeld oder in der Freigabe.
 | `finished` | Ende; `status` sagt, wie (`completed`, `failed`, `cancelled`, `rejected`) |
 | `interactive` und `status: waiting_event` | Formular aus `ui`, ein Knopf je Eintrag in `events`, «Zurück» bei `canGoBack` |
 | `type: approval` und `status: waiting_event` | wartet auf eine Freigabe; `approval` nennt ID, Rolle, Stufe und Frist |
+| `type: tasks` und `status: waiting_event` | wartet auf Aufgaben; `tasks` nennt den Stand (`done`, `total`) |
 | `status: running` | läuft im Hintergrund, nach kurzer Zeit neu abfragen |
 | sonst | wartet auf Zeit oder einen verknüpften Ablauf |
 
@@ -129,6 +130,21 @@ Freigabe ([`freigaben.md`](freigaben.md)).
 
 - `previous` sind frühere Entscheide mit Person, Zeit und Kommentar.
 - Der Kommentar ist freiwillig und höchstens 2000 Zeichen lang.
+
+## Aufgaben
+
+An einem Schritt der Art `tasks` sind mehrere Aufgaben zugleich offen ([`aufgaben.md`](aufgaben.md)). Knöpfe aus `events` gibt es nicht;
+nach der letzten geht der Durchlauf von selbst weiter.
+
+| Was | Route | Schema |
+| --- | --- | --- |
+| Meine Aufgaben | `GET /tasks` | `#/$defs/taskList` |
+| Aufgaben eines Durchlaufs | `GET /instances/{id}/tasks` | `#/$defs/instanceTasks` |
+| Erledigen | `POST /tasks/{id}/complete` | `#/$defs/completeTaskRequest` |
+
+- «Erledigen» bietet die Oberfläche nur bei `canComplete` an; in «Meine Aufgaben» gilt es für jede Zeile.
+- `round` zählt, wie oft der Durchlauf an einem solchen Schritt ankam; `done` und `total` gelten für die neueste Runde.
+- `doneBy` und `comment` fehlen ohne Admin-Recht.
 
 ## Regeln für Oberflächen
 

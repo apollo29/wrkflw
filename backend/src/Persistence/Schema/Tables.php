@@ -34,6 +34,7 @@ final readonly class Tables
         'wf_instance',
         'wf_history',
         'wf_approval',
+        'wf_task',
         'wf_template',
         'wf_trigger_lock',
         'wf_otp_throttle',
@@ -65,6 +66,9 @@ final readonly class Tables
             'idx_open' => ['state', 'role', 'due_at'],
             'idx_instance' => ['instance_id', 'id'],
         ],
+        'wf_task' => [
+            'idx_open' => ['state', 'role', 'due_at'],
+        ],
         'wf_trigger_lock' => [
             'idx_until' => ['locked_until'],
         ],
@@ -90,10 +94,18 @@ final readonly class Tables
         ],
     ];
 
+    /** Eindeutige Indizes; sie dienen auch dem Fremdschlüssel. */
+    private const array UNIQUE = [
+        'wf_task' => [
+            'uq_round' => ['instance_id', 'round', 'task_key'],
+        ],
+    ];
+
     /** Tabellen, deren Zeilen mit ihrem Durchlauf gehen: Name des Fremdschlüssels auf `wf_instance`. */
     private const array INSTANCE_KEYS = [
         'wf_history' => 'fk_hist_instance',
         'wf_approval' => 'fk_approval_instance',
+        'wf_task' => 'fk_task_instance',
     ];
 
     private bool $sqlite;
@@ -138,6 +150,9 @@ final readonly class Tables
         foreach (self::INDEXES[$table] ?? [] as $index => $columns) {
             $this->addIndexIfMissing($table, $columns, $index);
         }
+        foreach (self::UNIQUE[$table] ?? [] as $index => $columns) {
+            $this->addIndexIfMissing($table, $columns, $index, unique: true);
+        }
         // Nach den Indizes, sonst legt InnoDB für den Fremdschlüssel einen eigenen an.
         if (isset(self::INSTANCE_KEYS[$table]) && $this->schema->getForeignKeys($name) === []) {
             $this->schema->table($name, fn (Blueprint $t) => $this->instanceKey($t, $table));
@@ -181,13 +196,13 @@ final readonly class Tables
      *
      * @param list<string> $columns
      */
-    public function addIndexIfMissing(string $table, array $columns, string $name): void
+    public function addIndexIfMissing(string $table, array $columns, string $name, bool $unique = false): void
     {
         $name = $this->indexName($table, $name);
         $table = $this->name($table);
         if (!$this->schema->hasIndex($table, $name)) {
-            $this->schema->table($table, static function (Blueprint $t) use ($columns, $name): void {
-                $t->index($columns, $name);
+            $this->schema->table($table, static function (Blueprint $t) use ($columns, $name, $unique): void {
+                $unique ? $t->unique($columns, $name) : $t->index($columns, $name);
             });
         }
     }
@@ -206,6 +221,7 @@ final readonly class Tables
             'wf_instance' => $this->instance($t),
             'wf_history' => $this->history($t),
             'wf_approval' => $this->approval($t),
+            'wf_task' => $this->task($t),
             'wf_template' => $this->template($t),
             'wf_trigger_lock' => $this->triggerLock($t),
             'wf_otp_throttle' => $this->otpThrottle($t),
@@ -300,6 +316,34 @@ final readonly class Tables
         $t->text('comment')->nullable();
         if ($this->sqlite) {
             $this->instanceKey($t, 'wf_approval'); // wie beim Verlauf
+        }
+    }
+
+    private function task(Blueprint $t): void
+    {
+        $t->bigInteger('id', autoIncrement: true);
+        $this->instanceReference($t);
+        $t->string('step', 128);
+        $t->integer('round');
+        $t->integer('position');
+        // Schlüssel und Rollen vergleicht die Engine genau.
+        $exact = [$t->string('task_key', 64), $t->string('role', 64)];
+        if (!$this->sqlite) {
+            foreach ($exact as $column) {
+                $column->collation('utf8mb4_bin');
+            }
+        }
+        $t->string('title', 255);
+        // open | done | skipped
+        $t->string('state', 16);
+        $t->dateTime('opened_at');
+        $t->dateTime('due_at')->nullable();
+        $t->dateTime('done_at')->nullable();
+        $t->string('actor_id', 255)->nullable();
+        $t->string('actor_name', 255)->nullable();
+        $t->text('comment')->nullable();
+        if ($this->sqlite) {
+            $this->instanceKey($t, 'wf_task'); // wie beim Verlauf
         }
     }
 

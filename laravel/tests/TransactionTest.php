@@ -219,6 +219,7 @@ final class TransactionTest extends TestCase
             // Vor dem Start der Engine angemeldet, läuft also auch nach dem Commit zuerst.
             DB::afterCommit(static function (): void {
                 Schema::drop('wf_approval');
+                Schema::drop('wf_task');
                 Schema::drop('wf_history');
                 Schema::drop('wf_instance');
             });
@@ -241,6 +242,7 @@ final class TransactionTest extends TestCase
         yield 'wakeParent' => [static fn (WorkflowEngine $e, string $id) => $e->wakeParent($id)];
         yield 'approve' => [static fn (WorkflowEngine $e) => $e->approve(1, $actor)];
         yield 'reject' => [static fn (WorkflowEngine $e) => $e->reject(1, $actor)];
+        yield 'completeTask' => [static fn (WorkflowEngine $e) => $e->completeTask(1, $actor)];
         yield 'advance' => [static fn (WorkflowEngine $e, string $id) => $e->advance(new WorkflowInstance($id, 'formular', 1, 'eingabe', InstanceStatus::WaitingEvent))];
         yield 'continueStart' => [static fn (WorkflowEngine $e, string $id) => $e->continueStart($id)];
     }

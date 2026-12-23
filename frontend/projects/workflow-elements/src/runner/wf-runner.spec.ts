@@ -479,6 +479,13 @@ describe('<wf-runner>', () => {
     expect($('form')).toBeNull();
   });
 
+  it('nennt an einem Schritt mit Aufgaben den Grund des Wartens', async () => {
+    const tasks = { done: 1, total: 3 };
+    await mount(fakeApi({ ...STEP, type: 'tasks', interactive: false, events: [], tasks }));
+    expect(text()).toContain('Wartet auf Aufgaben');
+    expect($('form')).toBeNull();
+  });
+
   it('verwirft Eingaben, wenn die API wechselt: dieselbe ID meint dort einen anderen Durchlauf', async () => {
     const api = fakeApi(STEP);
     await mount(api);

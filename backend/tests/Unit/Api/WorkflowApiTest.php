@@ -129,6 +129,9 @@ final class WorkflowApiTest extends TestCase
             'GET /approvals/{id}',
             'POST /approvals/{id}/approve',
             'POST /approvals/{id}/reject',
+            'GET /tasks',
+            'GET /instances/{id}/tasks',
+            'POST /tasks/{id}/complete',
         ], $open);
         $always = array_filter($administration, static fn (string $r): bool => preg_match('~ /(data-sources|publications)(/|$)~', $r) === 1);
         self::assertSame([

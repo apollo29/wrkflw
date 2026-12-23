@@ -37,7 +37,7 @@ final class BodyFields
             'POST /workflows/validate' => ['definition' => BodyShape::object(), 'name' => $text],
             'POST /workflows/{def}' => ['definition' => BodyShape::object(), 'name' => $text, 'status' => $text] + $condition,
             'POST /templates/{id}' => ['name' => $text, 'type' => $text, 'subject' => $text, 'body' => $text] + $condition,
-            'POST /approvals/{id}/approve', 'POST /approvals/{id}/reject' => ['comment' => $text],
+            'POST /approvals/{id}/approve', 'POST /approvals/{id}/reject', 'POST /tasks/{id}/complete' => ['comment' => $text],
             'POST /data-sources/connections', 'PUT /data-sources/connections/{id}' => [
                 'id' => $text, 'name' => $text, 'baseUrl' => $text, 'authType' => $text, 'authHeader' => $text, 'secret' => $text,
             ],

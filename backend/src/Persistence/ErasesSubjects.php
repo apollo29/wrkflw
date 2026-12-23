@@ -37,7 +37,7 @@ trait ErasesSubjects
      */
     private const array KEPT_DETAIL = [
         'to', 'action', 'reason', 'status', 'childId', 'approvalId', 'actorId', 'role', 'level',
-        'wakeAt', 'attempt', 'maxAttempts', 'nextAttemptAt',
+        'wakeAt', 'attempt', 'maxAttempts', 'nextAttemptAt', 'taskId', 'task', 'round', 'done', 'total',
     ];
 
     public function instancesOfSubject(?string $subjectType, #[\SensitiveParameter] string $subjectId, bool $erased): array

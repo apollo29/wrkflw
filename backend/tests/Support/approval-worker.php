@@ -7,8 +7,8 @@ declare(strict_types=1);
  * ein anderer Prozess, je Freigabe zu einem gemeinsamen Zeitpunkt, und gibt je Freigabe das
  * Ergebnis (`ok` oder den Namen der Ausnahme) als JSON aus.
  *
- * Aufruf: php approval-worker.php <approve|reject|cancel|event|submit|forget|erase|move|back|continue|advance|resume|wake>[-im-host][-ohne-freigaben] <Person> <Startzeitpunkt (microtime)> <id,id,…>
- * Ausser bei `approve` und `reject` sind es IDs von Durchläufen. `submit` reicht als diese Person ein, `forget` entfernt sie. `erase` leert das Subjekt des Durchlaufs, `move` hängt es um und setzt dabei die Person vor seine ID. `wake` holt eine verlorene Rückgabe nach. Statt der Person steht bei `event` das
+ * Aufruf: php approval-worker.php <approve|reject|complete|cancel|event|submit|forget|erase|move|back|continue|advance|resume|wake>[-im-host][-ohne-freigaben] <Person> <Startzeitpunkt (microtime)> <id,id,…>
+ * Ausser bei `approve`, `reject` und `complete` (Aufgabe) sind es IDs von Durchläufen. `submit` reicht als diese Person ein, `forget` entfernt sie. `erase` leert das Subjekt des Durchlaufs, `move` hängt es um und setzt dabei die Person vor seine ID. `wake` holt eine verlorene Rückgabe nach. Statt der Person steht bei `event` das
  * Ereignis und bei `back` der Schlüssel; `back` nennt Durchlauf und Schritt, an dem es weitergeht.
  * Mit `-im-host` ruft der Prozess die Engine in einer eigenen Transaktion auf, wie es ein Host tun darf.
  * Verbindung aus WF_DB_DSN / WF_DB_USER / WF_DB_PASS; mit WF_TEST_SEALED=1 verschlüsselt die Ablage (ADR 22), mit WF_TEST_SLOW dauert jede Mail so viele Millisekunden.
@@ -48,14 +48,14 @@ $advance = static function (WorkflowInstance $instance) use ($engine): WorkflowI
 };
 
 $forget = static function (string $id) use ($harness, $person): WorkflowInstance {
-    (new ActorEraser($harness->workflows, $harness->approvals, $harness->audit))->forget($person);
+    (new ActorEraser($harness->workflows, $harness->approvals, $harness->audit, $harness->tasks))->forget($person);
 
     return $harness->workflows->findInstance($id) ?? throw new LogicException('Durchlauf fehlt.');
 };
 
 $erase = static function (string $id) use ($harness): WorkflowInstance {
     $instance = $harness->workflows->findInstance($id) ?? throw new LogicException('Durchlauf fehlt.');
-    (new SubjectEraser($harness->workflows, $harness->approvals, $harness->audit))->erase($instance->subjectType, (string) $instance->subjectId, 'gelöscht');
+    (new SubjectEraser($harness->workflows, $harness->approvals, $harness->audit, $harness->tasks))->erase($instance->subjectType, (string) $instance->subjectId, 'gelöscht');
 
     return $instance;
 };
@@ -84,6 +84,7 @@ foreach ($ids as $index => $id) {
         $call = static fn (): WorkflowInstance => match ($decision) {
             'approve' => $engine->approve((int) $id, new Actor($person, $person)),
             'reject' => $engine->reject((int) $id, new Actor($person, $person)),
+            'complete' => $engine->completeTask((int) $id, new Actor($person, $person), 'von ' . $person),
             'back' => $engine->goBack($id, $person),
             'event' => $engine->handleEvent($id, $person),
             'submit' => $engine->handleEvent($id, 'weiter', [], null, new Actor($person, $person)),
@@ -97,7 +98,8 @@ foreach ($ids as $index => $id) {
             'advance' => $advance($claimed[$index] ?? throw new LogicException('Durchlauf fehlt.')),
             default => throw new LogicException("Unbekannter Befehl '{$decision}'."),
         };
-        $instance = $inHost ? $db->transaction($call) : $call();
+        // SQLite weist eine Transaktion ab, die nach dem Lesen schreibt, während eine andere schreibt; dort wiederholt der Host.
+        $instance = $inHost ? $db->transaction($call, $db->getDriverName() === 'sqlite' ? 1000 : 1) : $call();
         $out[] = $decision === 'back' ? "{$instance->id} {$instance->currentStep}" : 'ok';
     } catch (\Throwable $e) {
         $out[] = (new \ReflectionClass($e))->getShortName();

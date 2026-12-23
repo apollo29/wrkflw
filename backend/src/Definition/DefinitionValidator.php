@@ -15,7 +15,8 @@ use WorkflowEngine\Exception\InvalidDefinitionException;
  * Geprüft wird: Start-Schritt und Übergangsziele existieren; jeder Schritt ist vom
  * Start aus erreichbar und kann ein Ende erreichen; interaktive Schritte haben einen
  * Ausgang mit Ereignis, alle anderen einen ohne; Wartezeiten und Ausdrücke sind
- * gültig; Freigaben bilden Stufen (ADR 18); dazu die Regeln je Schritt der Host-App.
+ * gültig; Freigaben bilden Stufen (ADR 18); Aufgaben sind vollständig (ADR 26); dazu die
+ * Regeln je Schritt der Host-App.
  */
 final readonly class DefinitionValidator
 {
@@ -62,6 +63,7 @@ final readonly class DefinitionValidator
                 ...$this->checkExits($step),
                 ...$this->checkActionOn($step),
                 ...$this->checkTimer($step),
+                ...TaskSteps::check($step),
                 ...$this->checkExpressions($step),
             );
         }

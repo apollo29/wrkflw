@@ -533,7 +533,8 @@ function stepToJson(step: EditorStep): Record<string, unknown> {
     if (step.sensitiveKeys.length > 0) {
       ui['showSensitive'] = [...step.sensitiveKeys];
     }
-  } else if (step.keepUi === true) {
+  } else if (step.keepUi === true || step.type === 'tasks') {
+    // `tasks` selbst steht unverändert in `extra`.
     ui = sparseUi(step);
   } else if (step.publicVisible !== null) {
     // Ein automatischer oder Timer-Schritt hat sonst gar kein `ui`. Wer ihn

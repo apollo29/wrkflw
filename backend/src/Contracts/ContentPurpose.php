@@ -14,6 +14,7 @@ namespace WorkflowEngine\Contracts;
  * | `instance`    | `context`, `last_error` | Durchlauf                                       |
  * | `history`     | `detail`                | Durchlauf; die des Eintrags steht noch nicht fest |
  * | `approval`    | `comment`               | Freigabe                                        |
+ * | `task`        | `comment`               | Aufgabe                                         |
  * | `audit`       | `detail`                | Objekt, etwa `approval:17`; ebenso              |
  * | `publication` | `fixed_inputs`          | Name der Veröffentlichung                       |
  */
