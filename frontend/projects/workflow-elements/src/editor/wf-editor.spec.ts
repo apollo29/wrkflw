@@ -549,6 +549,160 @@ describe('<wf-editor>', () => {
     });
   });
 
+  describe('was die Host-App vorgibt (#109)', () => {
+    const cards = (): string[] =>
+      [...el.renderRoot.querySelectorAll<HTMLElement>('.add-step')].map((c) => c.dataset['kind']!);
+    const options = (id: string): string[] =>
+      [...$<HTMLSelectElement>(id).options].map((o) => o.value);
+    const actions = (...keys: string[]): void => {
+      api.actions.mockResolvedValue({
+        actions: keys.map((key) => ({ key, label: key, fields: [] })),
+      });
+    };
+
+    it('bietet nur an, wofür es eine Aktion gibt; Vorhandenes bleibt lesbar', async () => {
+      actions('send_email', 'start_workflow', 'otp_request');
+      await mount({ 'definition-id': 'alles' });
+      expect(cards()).toEqual(['automatic', 'interactive', 'timer', 'workflow', 'approval']);
+      await click('[data-step="aufruf"] .open');
+      expect($<HTMLSelectElement>('#step-kind').value).toBe('api-call');
+      expect(options('#step-kind')).toEqual([
+        'automatic',
+        'interactive',
+        'timer',
+        'workflow',
+        'api-call',
+      ]);
+      expect($('.detail .issues').textContent).toContain('Diese Aktion ist nicht verfügbar.');
+    });
+
+    it('zeigt alle Karten, solange die Liste der Aktionen fehlt', async () => {
+      api.actions.mockRejectedValue(new WfApiError(500, 'internal_error'));
+      await mount({ 'definition-id': 'alles' });
+      expect(cards()).toHaveLength(9);
+    });
+
+    it('macht aus einer Einstellung mit Optionen eine Auswahl', async () => {
+      api.actions.mockResolvedValue({
+        actions: [
+          {
+            key: 'send_email',
+            label: 'Mail',
+            fields: [
+              {
+                name: 'unbekannt',
+                label: 'Liste',
+                type: 'select',
+                options: [{ value: 'a', label: 'Liste A' }],
+              },
+            ],
+          },
+        ],
+      } as never);
+      await mount({ 'definition-id': 'alles' });
+      await click('[data-step="mail"] .open');
+      const select = $<HTMLSelectElement>('#config-unbekannt');
+      expect(select.value).toBe('3');
+      expect(options('#config-unbekannt')).toEqual(['', 'a', '3']);
+      expect(select.getAttribute('aria-invalid')).toBe('true');
+      expect($('.detail .issues').textContent).toContain('nicht mehr gibt');
+      select.value = 'a';
+      select.dispatchEvent(new Event('change'));
+      await el.updateComplete;
+      expect($('#config-unbekannt').getAttribute('aria-invalid')).toBeNull();
+      expect(options('#config-unbekannt')).toEqual(['', 'a']);
+    });
+
+    describe('Rollen', () => {
+      const roles = vi.fn();
+      beforeEach(() => {
+        Object.assign(api, {
+          capabilities: vi.fn(() => Promise.resolve({ dataSources: false, roles: true })),
+          roles,
+        });
+        roles.mockResolvedValue({ roles: [{ key: 'finanzen', label: 'Finanzen' }] });
+      });
+
+      it('stehen zur Auswahl; eine unbekannte bleibt sichtbar und wird gemeldet', async () => {
+        await mount({ 'definition-id': 'alles' });
+        await click('[data-step="freigabe"] .open');
+        expect($('#role').localName).toBe('select');
+        expect($<HTMLSelectElement>('#role').value).toBe('leitung');
+        expect(options('#role')).toEqual(['', 'finanzen', 'leitung']);
+        expect($('.detail .issues').textContent).toContain('Diese Rolle kennt die Anwendung nicht');
+      });
+
+      it('ohne Liste bleibt es ein Textfeld', async () => {
+        Object.assign(api, { capabilities: () => Promise.resolve({ dataSources: false }) });
+        await mount({ 'definition-id': 'alles' });
+        await click('[data-step="freigabe"] .open');
+        expect($('#role').localName).toBe('input');
+      });
+
+      it('ein Fehler beim Laden ist zu sehen, und nichts gilt als unbekannt', async () => {
+        roles.mockRejectedValue(new WfApiError(500, 'internal_error'));
+        await mount({ 'definition-id': 'alles' });
+        expect(has('.banner')).toBe(true);
+        await click('[data-step="freigabe"] .open');
+        expect($('#role').localName).toBe('input');
+      });
+    });
+
+    it('speichert nur Entwürfe, wenn Server oder Seite es so wollen', async () => {
+      Object.assign(api, {
+        capabilities: () => Promise.resolve({ dataSources: false, draftsOnly: true }),
+      });
+      await mount({ 'definition-id': 'alles' });
+      expect(has('#definition-status')).toBe(false);
+      expect(el.dirty).toBe(false);
+      expect(text()).toContain('Speichern legt einen Entwurf ab');
+      await set('definition-name', 'Neu');
+      await el.save();
+      expect(api.saveDefinition.mock.lastCall?.[1].status).toBe('draft');
+      expect(el.dirty).toBe(false);
+
+      Object.assign(api, { capabilities: undefined });
+      await mount({ 'definition-id': 'alles', 'drafts-only': '' });
+      expect(has('#definition-status')).toBe(false);
+      await mount({ 'definition-id': 'alles' });
+      expect(has('#definition-status')).toBe(true);
+    });
+
+    it('speichert einen Entwurf auch mit offenen Hinweisen', async () => {
+      actions('send_email');
+      await mount({ 'definition-id': 'alles', 'drafts-only': '' });
+      expect(text()).not.toContain('Mit Status «Aktiv»');
+      expect(await el.save()).toBe(true);
+    });
+
+    it('zeigt auch die neueste Version schreibgeschützt', async () => {
+      await mount({ 'definition-id': 'alles', readonly: '' });
+      expect(text()).toContain('Schreibgeschützt. Neue Durchläufe nutzen diese Version.');
+      for (const gone of ['[data-save]', '#definition-status', '#definition-name', '.add-step']) {
+        expect(has(gone)).toBe(false);
+      }
+      expect($<HTMLInputElement>('#step-name').readOnly).toBe(true);
+      expect(await el.save()).toBe(false);
+      expect(api.validateDefinition).not.toHaveBeenCalled();
+
+      el.readOnly = false;
+      await el.updateComplete;
+      expect(has('[data-save]')).toBe(true);
+    });
+
+    it('verliert nichts, wenn der Schutz mitten im Bearbeiten kommt', async () => {
+      await mount({ 'definition-id': 'alles' });
+      await set('definition-name', 'Geändert');
+      el.readOnly = true;
+      await el.updateComplete;
+      expect(has('[data-save]')).toBe(false);
+      expect(el.dirty).toBe(true);
+      el.readOnly = false;
+      await el.updateComplete;
+      expect($<HTMLInputElement>('#definition-name').value).toBe('Geändert');
+    });
+  });
+
   it('nennt in einer schreibgeschützten Fassung, ob sie die aktive ist', async () => {
     api.definitionVersion.mockImplementation((_, version) =>
       Promise.resolve({

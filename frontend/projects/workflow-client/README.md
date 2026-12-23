@@ -90,7 +90,7 @@ In eigenen Templates: `{{ 'nav.workflows' | wfT }}`, im Code `inject(WfI18n).t(�
 `workflowAdminRoutes` enthält den Editor unter `workflows/neu`, `workflows/:id` und
 `workflows/:id/v/:version` (ältere Versionen schreibgeschützt). Er braucht von der API
 `/workflows`, `/workflows/validate`, `/actions`, `/data-models`, `/upload-handlers`, `/templates` und
-`/api-endpoints`. Fehlt eine Liste, meldet er es und behält gespeicherte Angaben.
+`/api-endpoints`, dazu `/capabilities` und je nach Host-App `/roles`. Fehlt eine Liste, meldet er es und behält gespeicherte Angaben.
 
 Die Anzeige ist `<wf-editor>` aus `@apollo29/workflow-elements`, gestaltbar wie der Runner (`--wfb-*`,
 `wf-editor::part(…)`). Der HTML-Editor für E-Mail-Inhalte (TipTap 3) wird erst geladen, wenn
@@ -156,6 +156,12 @@ Rolle, Vier-Augen-Prinzip und verborgene Felder prüft der Server.
 
 Übersicht und Editor bieten es bei ausgeschalteten Workflows an (seit 4.1). `provideWorkflowAdmin({ …, hideDelete: true })`
 blendet den Knopf aus. Ein Schutz ist das nicht: Was erlaubt ist, entscheidet der Server.
+
+## Nur Entwürfe, nur ansehen
+
+`provideWorkflowAdmin({ …, draftsOnly: true })` nimmt das Feld «Status» weg und speichert nur Entwürfe, `editorReadOnly: true`
+zeigt Workflows nur zum Lesen (beides seit 4.1). Durchsetzen muss es der Server:
+[Vorgaben für den Editor](../../../docs/editor-vorgaben.md).
 
 ## Vorlagen
 

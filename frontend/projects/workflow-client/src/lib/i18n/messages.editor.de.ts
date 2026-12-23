@@ -36,6 +36,8 @@ export const MESSAGES_EDITOR_DE = {
     'Inaktiv: schaltet den Workflow aus, auch seine früheren aktiven Versionen.',
   'editor.status.inactive.hint.draft':
     'Inaktiv: schaltet den Workflow aus, auch die aktive v{version}. Gespeichert wird der Inhalt dieses Entwurfs, nicht jener von v{version}.',
+  'editor.draftsOnly':
+    'Speichern legt einen Entwurf ab. Veröffentlicht wird er in der Anwendung, nicht hier.',
   'editor.state.active': 'Neue Durchläufe nutzen diese Version.',
   'editor.state.activeIs': 'Aktiv ist v{version}: Damit starten neue Durchläufe.',
   'editor.state.off': 'Keine Version ist aktiv, der Workflow lässt sich nicht starten.',
@@ -43,6 +45,7 @@ export const MESSAGES_EDITOR_DE = {
   'editor.view.visual': 'Visuell',
   'editor.view.json': 'JSON',
   'editor.readOnly': 'Ältere Version – schreibgeschützt.',
+  'editor.readOnly.host': 'Schreibgeschützt.',
   'editor.state.readOnlyActive':
     'Aktive Version – schreibgeschützt. Bearbeitet wird der neuere Entwurf.',
   'editor.loading': 'Wird geladen …',
@@ -154,6 +157,8 @@ export const MESSAGES_EDITOR_DE = {
   // Aktion, Timer, Workflow
   'editor.action': 'Aktion',
   'editor.action.none': '— Aktion wählen —',
+  'editor.action.choice.none': '— Bitte wählen —',
+  'editor.action.choice.unknown': 'Diesen Wert gibt es nicht mehr. Bitte neu wählen.',
   'editor.action.empty': 'Keine Aktionen verfügbar.',
   'editor.action.templateInline': '— eigenes (inline) —',
   'editor.action.templateOverrides': 'Die Vorlage überschreibt Betreff und Inhalt beim Versand.',
@@ -338,6 +343,8 @@ export const MESSAGES_EDITOR_DE = {
     'Ein interaktiver Schritt braucht mindestens einen Übergang mit Knopf.',
   'validation.action_missing': 'Keine Aktion gewählt.',
   'validation.action_unknown': 'Diese Aktion ist nicht verfügbar.',
+  'validation.choice_unknown': 'Eine Einstellung hat einen Wert, den es nicht mehr gibt.',
+  'validation.role_unknown': 'Diese Rolle kennt die Anwendung nicht (mehr).',
   'validation.file_without_handler': 'Ein Datei-Feld hat keine Prüfung.',
   'validation.options_missing': 'Eine Auswahl hat keine Optionen und bleibt ein Textfeld.',
   'validation.option_empty': 'Eine Auswahl hat eine Option ohne Wert.',
@@ -379,6 +386,8 @@ export const MESSAGES_EDITOR_DE = {
   'editor.approval.role': 'Rolle',
   'editor.approval.role.hint':
     'Wer sie hat, entscheidet. Ein Formular muss vorangehen; Ablehnen beendet den Ablauf.',
+  'editor.role.none': '— Rolle wählen —',
+  'editor.role.empty': 'Die Anwendung hat noch keine Rollen.',
   'editor.approval.dueDays': 'Frist in Tagen (optional)',
   'editor.approval.dueDays.hint': 'Ab der Anfrage, 0 bis 365. Sie sortiert die Liste.',
 

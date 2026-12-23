@@ -30,6 +30,12 @@ export const KIND_ACTIONS: readonly string[] = [
   'otp_verify',
 ];
 
+/** Aktionen, ohne die sich eine Art nicht anbieten lässt; «Code anfordern» legt beide Schritte an. */
+export function requiredActions(kind: StepKind): readonly string[] {
+  const action = KIND_ACTION[kind];
+  return kind === 'otp-request' ? ['otp_request', 'otp_verify'] : action === null ? [] : [action];
+}
+
 /** Feste Eingabefelder und Ereignisse des Bestätigungscodes (ADR 13, Engine-Konstanten). */
 export const OTP = {
   identifierField: 'otpIdentifier',

@@ -95,6 +95,7 @@ Voraussetzungen: PHP 8.4 (mit `pdo_mysql`, `sodium`), Composer 2, Node 22.
 - [`docs/betrieb.md`](docs/betrieb.md) — Daten und Betrieb: Inhalte verschlüsseln
 - [`docs/freigaben.md`](docs/freigaben.md) — Freigaben einrichten, Beispiel «Formular mit Freigabe»
 - [`docs/aufgaben.md`](docs/aufgaben.md) — Schritt mit mehreren gleichzeitig offenen Aufgaben
+- [`docs/editor-vorgaben.md`](docs/editor-vorgaben.md) — Aktionen abschalten, Rollen vorgeben, nur Entwürfe, nur ansehen
 - [`docs/schritt-ui.md`](docs/schritt-ui.md) — Vertrag der Schritt-UI für Oberflächen (JSON Schema)
 - [`docs/formulare-ohne-javascript.md`](docs/formulare-ohne-javascript.md) — Formulare in PHP, ohne JavaScript
 - [`docs/openapi.yaml`](docs/openapi.yaml) — HTTP-API

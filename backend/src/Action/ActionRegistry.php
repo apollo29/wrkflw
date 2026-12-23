@@ -19,6 +19,15 @@ final class ActionRegistry
         $this->actions[$key] = $action;
     }
 
+    /**
+     * Schaltet eine Aktion ab: Der Editor bietet sie nicht mehr an, die Prüfung lehnt sie ab, und laufende
+     * Durchläufe schlagen an einem solchen Schritt fehl.
+     */
+    public function remove(string $key): void
+    {
+        unset($this->actions[$key]);
+    }
+
     public function get(string $key): ActionInterface
     {
         return $this->actions[$key] ?? throw NotFoundException::action($key);
@@ -40,7 +49,7 @@ final class ActionRegistry
     /**
      * Katalog für den Editor: lesbare Bezeichnung und Felder je Aktion (9.7, 9.14).
      *
-     * @return list<array{key: string, label: string, fields: list<array{name: string, label: string, type: string}>}>
+     * @return list<array{key: string, label: string, fields: list<array{name: string, label: string, type: string, options?: list<array{value: string, label: string}>}>}>
      */
     public function catalog(): array
     {

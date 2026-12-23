@@ -87,6 +87,11 @@ return [
         'protected_inputs' => [],
     ],
 
+    'editor' => [
+        // true: Editor und API speichern nur Entwürfe; das Veröffentlichen übernimmt die App.
+        'drafts_only' => false,
+    ],
+
     // Datei-Prüfungen für den Editor: Klasse mit WorkflowEngine\Contracts\UploadHandlerCatalogInterface.
     'uploads' => null,
 
@@ -138,6 +143,10 @@ return [
     // Eigene Aktionen: 'schluessel' => Klasse (WorkflowEngine\Contracts\ActionInterface).
     'actions' => [],
 
+    // Aktionen abschalten, auch eingebaute: ['api_call', 'write_data']. Der Editor bietet sie nicht mehr an,
+    // die Prüfung lehnt sie ab, laufende Durchläufe schlagen dort fehl.
+    'disabled_actions' => [],
+
     // Datenmodelle: Klassen mit WorkflowEngine\Model\DataModelSourceInterface.
     'models' => [],
 
@@ -151,4 +160,8 @@ return [
     // Rollen für Freigaben und Aufgaben: Klasse mit WorkflowEngine\Contracts\ApproverResolverInterface.
     // null = niemand hat eine Rolle.
     'approvers' => null,
+
+    // Rollen zur Auswahl im Editor: Klasse mit WorkflowEngine\Contracts\RoleCatalogInterface.
+    // null = Textfeld.
+    'roles' => null,
 ];

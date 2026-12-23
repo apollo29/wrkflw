@@ -125,6 +125,7 @@ describe('elementsConfig', () => {
       ],
       [api.instanceHistory!('a b', signal), 'GET', '/api/instances/a%20b/history'],
       [api.cancelInstance!('a b'), 'POST', '/api/instances/a%20b/cancel'],
+      [api.roles!(signal), 'GET', '/api/roles'],
       [api.capabilities!(signal), 'GET', '/api/capabilities'],
       [api.publications!(signal), 'GET', '/api/publications'],
       [api.publication!('a b', signal), 'GET', '/api/publications/a%20b'],

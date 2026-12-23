@@ -62,6 +62,8 @@ geht vor). Beides darf nach dem Einhängen kommen und gilt für alle Bundles.
 | `fileUrl` | `({approvalId, instanceId, step, field, value}) => string \| null`: Adresse einer eingereichten Datei für `<wf-approval>`; ohne sie steht nur «Datei vorhanden». `value` ist eine ungeprüfte Eingabe und gehört in eine feste Adresse: `` `/dateien/${encodeURIComponent(value)}` `` |
 | `fileOrigins` | weitere Herkunft, auf die `fileUrl` zeigen darf, z. B. `['https://dateien.example.org']`; sonst wird nur die eigene verlinkt |
 | `hideDelete` | `true` blendet «Workflow löschen» in Übersicht und Editor aus |
+| `draftsOnly` | `true`: Der Editor speichert nur Entwürfe und zeigt keinen Status, wie `drafts-only` |
+| `editorReadOnly` | `true`: Der Editor zeigt jeden Workflow nur zum Lesen, wie `readonly` |
 | `api` | eigener Zugang zur API statt `fetch`; es genügt, was die Elemente der Seite brauchen (`WfRunnerApi`, `WfApprovalApi`, `WfOverviewApi`, `WfTemplatesApi`, `WfEditorApi`, `WfInstancesApi`) |
 
 ## `<wf-runner>`
@@ -183,7 +185,7 @@ Element sie nach. `version` zeigt eine ältere Fassung, schreibgeschützt.
 
 | | |
 | --- | --- |
-| Attribute | `api-base`, `definition-id`, `version`, `overview-url`, `hide-delete` |
+| Attribute | `api-base`, `definition-id`, `version`, `overview-url`, `hide-delete`, `readonly`, `drafts-only` |
 | Property | `dirty` (nur lesen): Es gibt ungespeicherte Änderungen |
 | Methoden | `save()`; `refresh()` holt die Auswahllisten neu, z. B. nach einer neuen Vorlage |
 | Ereignis | `wf-definition-saved`; `detail`: `{definitionId, version, status, created}`; bei `created` passt der Host die Adresse der Seite an. `wf-definition-discarded` nach «Entwurf verwerfen»; `detail`: `{definitionId, version, status}` der Version darunter. `wf-definition-deleted` nach «Workflow löschen»; `detail`: `{definitionId, name}`; das Element zeigt danach nur noch den Weg zur Übersicht |
@@ -196,6 +198,11 @@ Angaben, die der Editor nicht kennt, bleiben beim Speichern erhalten. Ungespeich
 schützt er wie `<wf-templates>`. Hat jemand anders den Workflow inzwischen geändert, fragt er, bevor
 er ihn ersetzt. «Entwurf verwerfen» erscheint, wenn die Engine es anbietet (seit 4.1); wer die API selbst
 anbindet, ergänzt dafür `discardDraft()`.
+
+Karten und Schritt-Arten richten sich nach den Aktionen, die die API anbietet. Liefert die Host-App ihre Rollen, ist die Rolle
+eine Auswahl. `readonly` zeigt auch die neueste Version nur zum Lesen, `drafts-only` speichert nur Entwürfe. Durchsetzen
+muss beides der Server: [Vorgaben für den Editor](../../../docs/editor-vorgaben.md). Wer die API selbst anbindet, ergänzt dafür
+`capabilities()` und `roles()`; beides ist freiwillig.
 
 ## `<wf-instances>`
 

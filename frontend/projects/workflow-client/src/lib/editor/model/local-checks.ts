@@ -1,5 +1,5 @@
 import { optionProblem, optionRows } from './field-options';
-import type { ApiEndpointInfo, StructureInput } from '../../api/models';
+import type { ActionInfo, ApiEndpointInfo, StructureInput } from '../../api/models';
 import { contextVariables } from './context-vars';
 import { EditorModel } from './definition-mapping';
 import { parseSchema, schemaTree, unknownMapped, unmappedRequired } from './payload-schema';
@@ -20,6 +20,8 @@ export type CheckCode =
   | 'api_required_unmapped'
   | 'api_unknown_field'
   | 'action_unknown'
+  | 'choice_unknown'
+  | 'role_unknown'
   | 'file_without_handler'
   | 'options_missing'
   | 'option_empty'
@@ -37,6 +39,10 @@ export interface LocalCheck {
 export interface CheckContext {
   /** Kennt der Katalog diese Aktion? */
   hasAction(key: string): boolean;
+  /** Einstellungen einer Aktion; ohne sie bleiben Auswahlen darin ungeprüft. */
+  actionFields?(key: string): ActionInfo['fields'];
+  /** Fehlt ohne Rollenliste der Host-App; dann bleibt die Rolle ungeprüft. */
+  hasRole?(role: string): boolean;
   /** Startkontext eines anderen Ablaufs (für den Schritt «Workflow», F-39). */
   startInputs?(workflowId: string): readonly StructureInput[];
   /** Endpunkt für «API-Aufruf» (ADR 14); fehlt, prüft der Editor das nicht. */
@@ -47,6 +53,19 @@ function record(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {};
+}
+
+/** Steht der gespeicherte Wert nicht mehr zur Auswahl? Leer ist keine Wahl. */
+export function choiceUnknown(
+  options: readonly { readonly value: string }[] | undefined,
+  value: unknown,
+): boolean {
+  return (
+    value !== undefined &&
+    value !== null &&
+    value !== '' &&
+    !(options ?? []).some((o) => o.value === String(value))
+  );
 }
 
 /** Prüfungen des Schritts «API-Aufruf», wie `ApiCallStepRule` der Engine. */
@@ -145,10 +164,16 @@ export function localChecks(model: EditorModel, ctx: CheckContext): LocalCheck[]
         out.push({ code: 'workflow_input_missing', step: step.name, severity: 'error' });
       }
     }
-    if (kind === 'api-call') {
+    if (kind === 'api-call' && ctx.hasAction('api_call')) {
       out.push(...apiCallChecks(step.name, step.config, ctx));
     }
+    if (step.type === 'approval' && step.role && ctx.hasRole?.(step.role) === false) {
+      out.push({ code: 'role_unknown', step: step.name, severity: 'hint' });
+    }
     if (step.type === 'interactive') {
+      if (step.action && !ctx.hasAction(step.action)) {
+        out.push({ code: 'action_unknown', step: step.name, severity: 'error' });
+      }
       if (step.transitions.length > 0 && !step.transitions.some((t) => (t.event ?? '') !== '')) {
         out.push({ code: 'interactive_without_event', step: step.name, severity: 'error' });
       }
@@ -182,6 +207,12 @@ export function localChecks(model: EditorModel, ctx: CheckContext): LocalCheck[]
         }
       } else if (!ctx.hasAction(step.action)) {
         out.push({ code: 'action_unknown', step: step.name, severity: 'error' });
+      } else if (
+        ctx
+          .actionFields?.(step.action)
+          .some((f) => f.type === 'select' && choiceUnknown(f.options, step.config[f.name]))
+      ) {
+        out.push({ code: 'choice_unknown', step: step.name, severity: 'hint' });
       }
     }
   }

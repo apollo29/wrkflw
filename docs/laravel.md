@@ -228,7 +228,7 @@ Fehler, sonst höchstens einmal am Tag eine Warnung im Log. Node und Vite brauch
 | `<x-wrkflw::runner>` | offener Schritt eines Durchlaufs | `instance-id`, `form-url` |
 | `<x-wrkflw::approvals>`, `<x-wrkflw::approval>` | Meine Freigaben, eine Freigabe | `detail-url`; `approval-id` |
 | `<x-wrkflw::overview>` | Workflows | `editor-url`, `version-url`, `new-url`, `hide-delete` |
-| `<x-wrkflw::editor>` | Workflow bearbeiten | `definition-id`, `version`, `overview-url`, `hide-delete` |
+| `<x-wrkflw::editor>` | Workflow bearbeiten | `definition-id`, `version`, `overview-url`, `hide-delete`, `readonly`, `drafts-only` |
 | `<x-wrkflw::templates>` | Vorlagen | `type`, `template-id`, `editor-url`, `version-url` |
 | `<x-wrkflw::instances>` | alle Durchläufe | `status`, `instance-url` |
 | `<x-wrkflw::publication-manager>` | Veröffentlichungen | `publication` |
@@ -460,6 +460,9 @@ Klassen stehen in `config/wrkflw.php`, der Container baut sie:
 | `models` | Datenmodelle (`DataModelSourceInterface`) |
 | `persistences` | eigene Ablagen für Datenmodelle; `db` und `rest` gibt es schon |
 | `triggers` | Trigger aus dem Code (`TriggerSourceInterface`) |
+| `disabled_actions` | Aktionen abschalten, auch eingebaute: `['api_call']` ([Vorgaben für den Editor](editor-vorgaben.md)) |
+| `roles` | Rollen zur Auswahl im Editor (`RoleCatalogInterface`) |
+| `editor.drafts_only` | `true`: Editor und API speichern nur Entwürfe, veröffentlicht wird in der App |
 | `actor`, `uploads` | siehe «API und Rechte» |
 | `approvers` | Rollen für Freigaben und Aufgaben. Ohne sie kann niemand freigeben oder erledigen ([Freigaben](freigaben.md), [Aufgaben](aufgaben.md)) |
 

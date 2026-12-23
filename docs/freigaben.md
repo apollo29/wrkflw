@@ -138,6 +138,7 @@ final class LaravelApprovers implements ApproverResolverInterface
   absendet.
 - Entfernt der Host eine Person ([ADR 21](adr/0021-person-entfernen.md)), steht an ihren Freigaben ein Pseudonym
   (`erased:…`), das auch `isSamePerson()` bekommt. Mit einem neuen Konto erkennt die Engine sie nicht wieder.
+- Eine Liste der Rollen macht aus dem Textfeld im Editor eine Auswahl ([Vorgaben für den Editor](editor-vorgaben.md#rollen-zur-auswahl)).
 - Ob es eine Rolle gibt, kann die Engine nicht wissen. Eine eigene `StepRuleInterface` kann
   das beim Speichern der Definition prüfen.
 

@@ -66,7 +66,7 @@ function request<T>(run: () => Observable<T>, signal?: AbortSignal): Promise<T> 
  */
 export function elementsConfig(): WfElementsConfig {
   const api = inject(WorkflowApi);
-  const { uploadFile, uploadImage, fileUrl, fileOrigins, hideDelete } =
+  const { uploadFile, uploadImage, fileUrl, fileOrigins, hideDelete, draftsOnly, editorReadOnly } =
     inject(WF_CONFIG, { optional: true }) ?? {};
   const access: WfRunnerApi &
     WfApprovalApi &
@@ -112,6 +112,7 @@ export function elementsConfig(): WfElementsConfig {
     instanceHistory: (id, signal) => request(() => api.instances.history(id), signal),
     cancelInstance: (id) => request(() => api.instances.cancel(id)),
     resumeInstance: (id) => request(() => api.instances.resume(id)),
+    roles: (signal) => request(() => api.catalogs.roles(), signal),
     capabilities: (signal) => request(() => api.catalogs.capabilities(), signal),
     publications: (signal) => request(() => api.publications.list(), signal),
     publication: (name, signal) => request(() => api.publications.get(name), signal),
@@ -156,5 +157,7 @@ export function elementsConfig(): WfElementsConfig {
     ...(fileUrl ? { fileUrl } : {}),
     ...(fileOrigins ? { fileOrigins } : {}),
     ...(hideDelete ? { hideDelete } : {}),
+    ...(draftsOnly ? { draftsOnly } : {}),
+    ...(editorReadOnly ? { editorReadOnly } : {}),
   };
 }

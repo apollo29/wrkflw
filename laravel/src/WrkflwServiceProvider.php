@@ -54,6 +54,7 @@ use WorkflowEngine\Contracts\RequestOriginInterface;
 use WorkflowEngine\Contracts\RestConnectionRepositoryInterface;
 use WorkflowEngine\Contracts\RestEndpointRepositoryInterface;
 use WorkflowEngine\Contracts\RestModelRepositoryInterface;
+use WorkflowEngine\Contracts\RoleCatalogInterface;
 use WorkflowEngine\Contracts\SecretStoreInterface;
 use WorkflowEngine\Contracts\SubjectEraserInterface;
 use WorkflowEngine\Contracts\TaskListenerInterface;
@@ -280,6 +281,13 @@ final class WrkflwServiceProvider extends ServiceProvider
         ));
         foreach ($app->make(Settings::class)->named('actions') as $key => $class) {
             $actions->register($key, self::make($app, "actions.{$key}", $class, ActionInterface::class));
+        }
+        foreach ($app->make(Settings::class)->strings('disabled_actions') as $key) {
+            // Ein Tippfehler liesse die Aktion sonst unbemerkt eingeschaltet.
+            if (!$actions->has($key)) {
+                throw ConfigurationException::unknownAction($key);
+            }
+            $actions->remove($key);
         }
     }
 
@@ -574,6 +582,7 @@ final class WrkflwServiceProvider extends ServiceProvider
         $settings = $app->make(Settings::class);
         $url = $settings->text('publications.url');
         $uploads = $settings->text('uploads');
+        $roles = $settings->text('roles');
 
         return new WorkflowApi(new ApiServices(
             engine: $app->make(WorkflowEngine::class),
@@ -584,6 +593,8 @@ final class WrkflwServiceProvider extends ServiceProvider
             validator: $app->make(DefinitionValidator::class),
             actions: $app->make(ActionRegistry::class),
             catalog: $app->make(DataCatalog::class),
+            roles: $roles === null ? null : self::make($app, 'roles', $roles, RoleCatalogInterface::class),
+            draftsOnly: $settings->bool('editor.drafts_only', false),
             uploadHandlers: $uploads === null ? null : self::make($app, 'uploads', $uploads, UploadHandlerCatalogInterface::class),
             dataSources: $settings->bool('data_sources', true) ? new DataSources(
                 $app->make(DataSourceAdmin::class),

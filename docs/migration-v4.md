@@ -577,6 +577,8 @@ WHERE definition LIKE '%"number"%' OR definition LIKE '%"date"%' OR definition L
   `===` mit einem Text in Bedingungen oder im Code der Host-App anpassen.
 - **Telefon-, Kunden- und Kontonummern** gehören auf `text`: Als Zahl verlieren sie ohne Meldung führende Nullen, aus
   `0791234567` wird `791234567`. Solche Felder vor dem Umstieg ändern.
+  **Laufenden Durchläufen hilft das nicht:** Sie bleiben auf ihrer alten Version und verlieren die Nullen beim nächsten
+  Absenden des Formulars, auch wenn das Feld nicht mitkommt. Sie vorher abschliessen oder die Werte sichern.
 - **`select` mit einer Liste einfacher Texte** (`["Neu", "Alt"]`): Der Text ist der gespeicherte Wert, nicht seine Position.
 - Laufende Durchläufe behalten ihre Werte, bis das Formular mit dem Feld das nächste Mal abgesendet wird.
 - **Startwerte** prüft der Server beim ersten Absenden, auch wenn das Feld nicht mitkommt: aus der Adresse eines öffentlichen
@@ -614,6 +616,11 @@ Ebenso freiwillig, ab 4.1:
 - `DefinitionLockInterface`: Start und Änderung desselben Ablaufs wirken nacheinander. Ohne ihn kann ein Durchlauf
   wie bisher auf einer eben überschriebenen oder ausgeschalteten Version beginnen. Wer Abläufe löschen lässt, setzt
   ihn ebenfalls um.
+
+### Was der Editor anbietet (ab 4.1, #109)
+
+Karten und Schritt-Arten, deren Aktion nicht registriert ist, zeigt der Editor nicht mehr. Wer mit einem Guard nur bestimmte
+Routen erlaubt und Rollen liefert, nimmt `GET /roles` dazu. Alle Einstellungen: [Vorgaben für den Editor](editor-vorgaben.md).
 
 ### Abläufe löschen (ab 4.1, #115)
 
