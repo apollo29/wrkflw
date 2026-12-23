@@ -30,6 +30,28 @@ describe('flow', () => {
     ]);
   });
 
+  it('zeigt den Weg nach einer Ablehnung als eigene Spur (ADR 29)', () => {
+    const lanes = (...transitions: object[]) => {
+      const model = fromDefinition({
+        id: 'f',
+        startStep: 'freigabe',
+        steps: {
+          freigabe: { type: 'approval', role: 'x', transitions },
+          absage: { transitions: [{ to: 'ende' }] },
+          ende: { transitions: [] },
+        },
+      });
+      const [first] = flowSections(model);
+      return first?.kind === 'fork' ? first.lanes : first?.kind;
+    };
+    expect(lanes({ to: 'ende' }, { to: 'absage', event: 'reject' })).toEqual([
+      { label: { kind: 'else', text: '' }, steps: [] },
+      { label: { kind: 'else', text: '' }, rejection: true, steps: ['absage'] },
+    ]);
+    expect(lanes({ to: 'absage', event: 'reject' })).toMatchObject([{ rejection: true }]);
+    expect(lanes({ to: 'ende' })).toBe('chain');
+  });
+
   it('keeps SONST for unconditional exits of background steps', () => {
     const model = fromDefinition({
       id: 'f',

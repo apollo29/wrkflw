@@ -68,7 +68,7 @@ final class MeineRollen implements RoleCatalogInterface
 }
 ```
 
-Die Rolle einer [Freigabe](freigaben.md) ist dann eine Auswahl. Eine gespeicherte Rolle, die nicht in der Liste steht, bleibt
+Die Rolle einer [Freigabe](freigaben.md) oder einer [Aufgabe](aufgaben.md) ist dann eine Auswahl. Eine gespeicherte Rolle, die nicht in der Liste steht, bleibt
 stehen, mit Hinweis. Wer eine Rolle hat, sagt weiterhin `ApproverResolverInterface`; beide müssen dieselben Schlüssel
 verwenden. Ein eigener Guard muss `GET /roles` und `GET /capabilities` für alle erlauben, die Abläufe bearbeiten.
 

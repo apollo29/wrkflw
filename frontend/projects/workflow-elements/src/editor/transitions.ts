@@ -5,8 +5,10 @@ import {
   type ConditionOp,
   type EditorStep,
   type EditorTransition,
+  isRejection,
+  REJECT,
 } from '../../../workflow-client/src/lib/editor/model/definition-mapping';
-import { type Form, type Html, moved } from './form';
+import { type Form, type Html, moved, token } from './form';
 
 const OPS: readonly ConditionOp[] = ['==', '!=', '>', '<', '>=', '<='];
 
@@ -14,6 +16,7 @@ const OPS: readonly ConditionOp[] = ['==', '!=', '>', '<', '>=', '<='];
 export function renderTransitions(f: Form, step: EditorStep): TemplateResult {
   const { store, t } = f;
   const interactive = step.type === 'interactive';
+  const approval = step.type === 'approval';
   // Nur mit einem Pflichtfeld ergibt «ohne Pflichtprüfung» Sinn (ADR 15).
   const hasRequired = step.fields.some((x) => x.required === true && x.type !== 'display');
   const names = store.model.steps.map((s) => s.name);
@@ -23,12 +26,12 @@ export function renderTransitions(f: Form, step: EditorStep): TemplateResult {
   const patch = (index: number, value: Partial<EditorTransition>): void =>
     change((list) => list.map((x, i) => (i === index ? { ...x, ...value } : x)));
 
-  const add = (): void =>
+  const append = (event: string | null, to = names.find((n) => n !== step.name) ?? ''): void =>
     change((list) => [
       ...list,
       {
-        to: names.find((n) => n !== step.name) ?? '',
-        event: interactive ? 'submit' : null,
+        to,
+        event,
         mode: 'else',
         condition: { field: '', op: '==', value: '' },
         raw: 'true',
@@ -129,104 +132,155 @@ export function renderTransitions(f: Form, step: EditorStep): TemplateResult {
     }
   }
 
-  return html`<section class="block" aria-labelledby="transitions-title">
-    <h4 id="transitions-title" part="subtitle">
-      ${t(interactive ? 'editor.transitions.titleInteractive' : 'editor.transitions.title')}
-    </h4>
-    ${f.hint(
-      t(
-        step.transitions.length === 0
-          ? 'editor.transitions.empty'
-          : interactive
-            ? 'editor.transitions.hintInteractive'
-            : 'editor.transitions.hint',
-      ),
-    )}
-    <datalist id="variables">
-      ${store.variables.map((v) => html`<option value=${v.name}></option>`)}
-    </datalist>
-    ${step.transitions.map(
-      (x, i) =>
-        html`<div
-          class="box columns"
-          part="group"
-          role="group"
-          aria-label=${t('editor.transitions.id', { n: i + 1 })}
-          data-transition=${x.mode}
-        >
-          ${
-            interactive
-              ? html`${f.text({
-                  id: `t${i}-event`,
-                  label: t('editor.transitions.event'),
-                  value: x.event ?? '',
-                  mono: true,
-                  placeholder: 'submit',
-                  set: (event) => patch(i, { event: event === '' ? null : event }),
-                })}
-                ${f.text({
-                  id: `t${i}-label`,
-                  label: t('editor.transitions.button'),
-                  value: x.label,
-                  set: (label) => patch(i, { label }),
-                })}
-                ${
-                  hasRequired
-                    ? f.check({
-                        id: `t${i}-skip`,
-                        label: t('editor.transitions.skipRequired'),
-                        hint: t('editor.transitions.skipRequired.title'),
-                        checked: x.skipRequired === true,
-                        wide: true,
-                        set: (on) => patch(i, { skipRequired: on || undefined }),
-                      })
-                    : nothing
-                }`
-              : nothing
-          }
-          ${condition(x, i)}
-          <div class="head wide">
-            ${f.select({
-              id: `t${i}-to`,
-              label: t(
-                x.mode === 'else' ? 'editor.transitions.elseGoto' : 'editor.transitions.goto',
-              ),
-              error: names.includes(x.to) ? null : t('validation.target_unknown'),
-              value: x.to,
-              options: names.map((n) => ({ value: n, label: n })),
-              ...(x.to === '' ? { none: t('editor.transitions.target.none') } : {}),
-              set: (to) => patch(i, { to }),
+  /** Eine Zeile je Übergang; geordnet wird nur unter jenen derselben Gruppe. */
+  const row = (group: readonly number[], position: number): TemplateResult => {
+    const i = group[position]!;
+    const x = step.transitions[i]!;
+    const rejection = approval && isRejection(x);
+    return html`<div
+      class="box columns"
+      part="group"
+      role="group"
+      aria-label=${t('editor.transitions.id', { n: i + 1 })}
+      data-transition=${x.mode}
+    >
+      ${
+        interactive
+          ? html`${f.text({
+              id: `t${i}-event`,
+              label: t('editor.transitions.event'),
+              value: x.event ?? '',
+              mono: true,
+              placeholder: 'submit',
+              set: (event) => patch(i, { event: event === '' ? null : event }),
             })}
-            <div class="tools">
-              ${f.order(
-                (n) => `t${n}`,
-                i,
-                step.transitions.length,
-                t('editor.order.transition', { n: i + 1 }),
-                (to) => change((list) => moved(list, i, to)),
-              )}
-              ${f.remove(
-                t('editor.transitions.remove'),
-                () => change((list) => list.filter((_, n) => n !== i)),
-                'transition-add',
-              )}
-            </div>
-          </div>
-        </div>`,
-    )}
-    ${f.add(
-      'transition-add',
-      t('editor.transitions.add'),
-      add,
-      `t${step.transitions.length}-${interactive ? 'event' : 'to'}`,
-    )}
-    ${
-      buttons.size === 0
-        ? nothing
-        : html`<p class="hint" part="hint" data-buttons>
-            ${t('editor.transitions.preview')}
-            ${[...buttons.values()].map((b) => html` <span class="pill">${b}</span>`)}
-          </p>`
-    }
-  </section>`;
+            ${f.text({
+              id: `t${i}-label`,
+              label: t('editor.transitions.button'),
+              value: x.label,
+              set: (label) => patch(i, { label }),
+            })}
+            ${
+              hasRequired
+                ? f.check({
+                    id: `t${i}-skip`,
+                    label: t('editor.transitions.skipRequired'),
+                    hint: t('editor.transitions.skipRequired.title'),
+                    checked: x.skipRequired === true,
+                    wide: true,
+                    set: (on) => patch(i, { skipRequired: on || undefined }),
+                  })
+                : nothing
+            }`
+          : nothing
+      }
+      ${condition(x, i)}
+      <div class="head wide">
+        ${f.select({
+          id: `t${i}-to`,
+          label: t(x.mode === 'else' ? 'editor.transitions.elseGoto' : 'editor.transitions.goto'),
+          error: names.includes(x.to) ? null : t('validation.target_unknown'),
+          value: x.to,
+          options: names.map((n) => ({ value: n, label: n })),
+          ...(x.to === '' ? { none: t('editor.transitions.target.none') } : {}),
+          set: (to) => patch(i, { to }),
+        })}
+        <div class="tools">
+          ${f.order(
+            (n) => `t${group[n]!}`,
+            position,
+            group.length,
+            t('editor.order.transition', { n: i + 1 }),
+            (to) => change((list) => moved(list, i, group[to]!)),
+          )}
+          ${f.remove(
+            t('editor.transitions.remove'),
+            () => change((list) => list.filter((_, n) => n !== i)),
+            rejection ? (group.length > 1 ? 'rejection-add' : 'rejection-to') : 'transition-add',
+          )}
+        </div>
+      </div>
+    </div>`;
+  };
+  const indices = step.transitions.map((_, i) => i);
+  const rejected = indices.filter((i) => approval && isRejection(step.transitions[i]!));
+  const normal = indices.filter((i) => !rejected.includes(i));
+
+  /** Weg nach einer Ablehnung (ADR 29): ohne Angabe endet der Ablauf. */
+  const afterRejection = (group: readonly number[]): TemplateResult =>
+    html`<section class="block" aria-labelledby="rejection-title" data-rejection>
+      <h4 id="rejection-title" part="subtitle">${t('editor.rejection.title')}</h4>
+      ${
+        group.length === 0
+          ? html`<div class="columns">
+              ${f.select({
+                id: 'rejection-to',
+                label: t('editor.rejection.goto'),
+                hint: t('editor.rejection.hint', { token: token('rejection.comment') }),
+                value: '',
+                none: t('editor.rejection.end'),
+                options: names.filter((n) => n !== step.name).map((n) => ({ value: n, label: n })),
+                set: (to) => {
+                  append(REJECT, to);
+                  f.focus(`#t${step.transitions.length}-to`);
+                },
+              })}
+            </div>`
+          : html`${f.hint(t('editor.rejection.hint', { token: token('rejection.comment') }))}
+            ${
+              group.some((i) => step.transitions[i]!.mode !== 'else')
+                ? f.hint(t('editor.rejection.hintConditions'))
+                : nothing
+            }
+            ${group.map((_, position) => row(group, position))}
+            ${f.add(
+              'rejection-add',
+              t('editor.rejection.add'),
+              () => append(REJECT),
+              `t${step.transitions.length}-to`,
+            )}`
+      }
+    </section>`;
+
+  return html`<section class="block" aria-labelledby="transitions-title">
+      <h4 id="transitions-title" part="subtitle">
+        ${t(
+          interactive
+            ? 'editor.transitions.titleInteractive'
+            : approval
+              ? 'editor.approval.transitions'
+              : 'editor.transitions.title',
+        )}
+      </h4>
+      ${f.hint(
+        t(
+          normal.length === 0
+            ? 'editor.transitions.empty'
+            : interactive
+              ? 'editor.transitions.hintInteractive'
+              : 'editor.transitions.hint',
+        ),
+      )}
+      <datalist id="variables">
+        ${store.variables
+          .filter((v) => !v.name.includes('.'))
+          .map((v) => html`<option value=${v.name}></option>`)}
+      </datalist>
+      ${normal.map((_, position) => row(normal, position))}
+      ${f.add(
+        'transition-add',
+        t('editor.transitions.add'),
+        () => append(interactive ? 'submit' : null),
+        `t${step.transitions.length}-${interactive ? 'event' : 'to'}`,
+      )}
+      ${
+        buttons.size === 0
+          ? nothing
+          : html`<p class="hint" part="hint" data-buttons>
+              ${t('editor.transitions.preview')}
+              ${[...buttons.values()].map((b) => html` <span class="pill">${b}</span>`)}
+            </p>`
+      }
+    </section>
+    ${approval ? afterRejection(rejected) : nothing}`;
 }

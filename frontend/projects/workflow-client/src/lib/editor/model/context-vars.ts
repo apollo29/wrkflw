@@ -1,11 +1,12 @@
 import type { ApiEndpointInfo } from '../../api/models';
-import { EditorModel } from './definition-mapping';
+import { EditorModel, isRejection } from './definition-mapping';
 import { stepKind } from './operations';
 
 export type VariableOrigin =
   | { readonly kind: 'input' }
   | {
-      readonly kind: 'data-check' | 'data-write' | 'workflow' | 'field' | 'otp' | 'api-call';
+      readonly kind:
+        'data-check' | 'data-write' | 'workflow' | 'field' | 'otp' | 'api-call' | 'approval';
       readonly step: string;
     };
 
@@ -40,6 +41,9 @@ export function contextVariables(
   }
   for (const step of model.steps) {
     const at = { step: step.name };
+    if (step.type === 'approval' && step.transitions.some(isRejection)) {
+      add('rejection.comment', { kind: 'approval', ...at });
+    }
     switch (stepKind(step)) {
       case 'data-check': {
         const as = text(step.config['as'], 'checkedValue');
