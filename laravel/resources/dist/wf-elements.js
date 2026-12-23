@@ -842,7 +842,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
                 ${this.t("runner.refresh")}
               </button>
             </div>`}
-    </section>`}};var ao="4.0.1";var Ca=ao;var Oa={"wf-runner":ln,"wf-approval":Xt,"wf-approvals":Zt,"wf-overview":tn};for(let[r,e]of Object.entries(Oa))customElements.get(r)||customElements.define(r,e);export{Ca as ELEMENTS_VERSION,zn as MESSAGES_ELEMENTS_DE,H as WfApiError,Xt as WfApproval,Zt as WfApprovals,tn as WfOverview,ln as WfRunner,Ts as configureWorkflowElements};
+    </section>`}};var ao="4.1.0";var Ca=ao;var Oa={"wf-runner":ln,"wf-approval":Xt,"wf-approvals":Zt,"wf-overview":tn};for(let[r,e]of Object.entries(Oa))customElements.get(r)||customElements.define(r,e);export{Ca as ELEMENTS_VERSION,zn as MESSAGES_ELEMENTS_DE,H as WfApiError,Xt as WfApproval,Zt as WfApprovals,tn as WfOverview,ln as WfRunner,Ts as configureWorkflowElements};
 /*! Bundled license information:
 
 @lit/reactive-element/css-tag.js:

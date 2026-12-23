@@ -1,6 +1,6 @@
 {
   "name": "@apollo29/workflow-elements",
-  "version": "4.0.1",
+  "version": "4.1.0",
   "type": "module",
   "description": "Web Components der Workflow-Engine: Runner, Freigaben, Übersicht, Vorlagen, Editor und Verwaltung für Hosts mit und ohne Framework.",
   "license": "MIT",
