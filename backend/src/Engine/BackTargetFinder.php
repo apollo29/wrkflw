@@ -46,7 +46,7 @@ final readonly class BackTargetFinder
     public function hasPassedDecision(WorkflowInstance $instance): bool
     {
         foreach ($this->repo->findHistory($instance->id) as $entry) {
-            if (in_array($entry->kind, [HistoryKind::Approved, HistoryKind::TaskDone], true)) {
+            if (in_array($entry->kind, [HistoryKind::Approved, HistoryKind::Rejected, HistoryKind::TaskDone], true)) {
                 return true;
             }
         }

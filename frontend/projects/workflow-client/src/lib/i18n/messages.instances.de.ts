@@ -63,5 +63,6 @@ export const MESSAGES_INSTANCES_DE = {
   'history.cancelled_parent': 'Abgebrochen mit dem übergeordneten Ablauf',
   'history.resumed': 'Fortgesetzt in {step}',
   'history.complete': 'Abgeschlossen',
+  'history.completeRejected': 'Nach der Ablehnung beendet',
   'history.other': '{kind} in {step}',
 } as const;

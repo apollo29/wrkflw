@@ -32,3 +32,4 @@ ADR 1–7 stammen aus 2.x und gelten weiter, soweit ein späterer ADR sie nicht 
 | 25 | [Fehlgeschlagene Durchläufe fortsetzen, stehen gebliebene erkennen](0025-fortsetzen.md) |
 | 26 | [Schritt mit mehreren gleichzeitig offenen Aufgaben](0026-aufgaben.md) |
 | 27 | [Datum, Zahl und Auswahl: Der Server prüft die Werte](0027-feldarten.md) |
+| 29 | [Eigener Weg nach einer abgelehnten Freigabe](0029-weg-nach-ablehnung.md) |

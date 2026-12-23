@@ -7,13 +7,17 @@ namespace WorkflowEngine\Definition;
 /**
  * Freigabeschritte als Stufen (ADR 18): die erste folgt auf einen Formularschritt, jede
  * weitere direkt auf die vorangehende. So ist nie mehr als eine Stufe offen, und niemand
- * entscheidet, bevor das Formular eingereicht ist.
+ * entscheidet, bevor das Formular eingereicht ist. Der eigene Weg nach einer Ablehnung (ADR 29) zählt
+ * nicht als Stufe, und auf ihm folgt keine Freigabe mehr.
  */
 final class ApprovalChain
 {
     public const int ROLE_MAX = 64;
 
     public const int DUE_DAYS_MAX = 365;
+
+    /** Hier steht im Kontext der Grund einer Ablehnung, wenn sie einen eigenen Weg nimmt. */
+    public const string REJECTION = 'rejection';
 
     private function __construct()
     {
@@ -82,19 +86,30 @@ final class ApprovalChain
         $withoutForm = self::reachable($def, [$def->startStep], static fn (Step $s): bool => !self::isForm($s) && !$s->isApproval());
         $detached = [];
         $sameRole = [];
+        $rejections = false;
         foreach ($approvals as $approval) {
             array_push($errors, ...self::checkStep($approval));
 
             $others = [];
+            $afterRejection = [];
             foreach ($approval->transitions as $t) {
-                if ($def->hasStep($t->to) && !$def->step($t->to)->isApproval()) {
+                if ($t->isRejection()) {
+                    $afterRejection[] = $t->to;
+                } elseif ($def->hasStep($t->to) && !$def->step($t->to)->isApproval()) {
                     $others[] = $t->to;
                 }
             }
             $detached += array_intersect_key(self::reachable($def, $others), $approvals);
 
-            $chain = self::reachable($def, self::nextApprovals($def, $approval), static fn (Step $s): bool => $s->isApproval());
-            $chain = array_intersect_key($chain, $approvals);
+            $path = self::reachable($def, $afterRejection);
+            if (array_intersect_key($path, $approvals) !== []) {
+                $errors[] = self::error($approval, 'nach einer Ablehnung darf keine Freigabe mehr folgen, auch nicht über ein Formular davor.');
+            }
+            if ($afterRejection !== []) {
+                $rejections = true;
+            }
+
+            $chain = self::laterApprovals($def, $approval);
             if (isset($chain[$approval->name])) {
                 // Jeder Schritt des Kreises erreicht sich selbst; gemeldet wird der erste.
                 return [...$errors, self::error($approval, 'die Freigaben verweisen im Kreis aufeinander.')];
@@ -103,6 +118,12 @@ final class ApprovalChain
                 if ($approval->role !== null && trim($approval->role) !== '' && $def->step($later)->role === $approval->role) {
                     $sameRole[$later] = true;
                 }
+            }
+        }
+
+        foreach ($rejections ? $def->steps : [] as $step) {
+            if (in_array(self::REJECTION, $step->inputFieldNames(), true)) {
+                $errors[] = self::error($step, "ein Feld darf nicht 'rejection' heissen; dort steht der Grund einer Ablehnung.");
             }
         }
 
@@ -149,8 +170,8 @@ final class ApprovalChain
             $errors[] = self::error($step, 'eine Freigabe hat keine Aktion; sie gehört in den Schritt danach.');
         }
         foreach ($step->transitions as $t) {
-            if ($t->event !== null) {
-                $errors[] = self::error($step, 'ein Übergang nach der Freigabe hat kein Ereignis; Ablehnen beendet den Durchlauf.');
+            if ($t->event !== null && !$t->isRejection()) {
+                $errors[] = self::error($step, 'an einer Freigabe gibt es nur das Ereignis «reject» für den Weg nach einer Ablehnung; nach dem Freigeben hat ein Übergang keines.');
                 break;
             }
         }
@@ -165,12 +186,32 @@ final class ApprovalChain
     {
         $next = [];
         foreach ($step->transitions as $t) {
-            if ($def->hasStep($t->to) && $def->step($t->to)->isApproval()) {
+            if (!$t->isRejection() && $def->hasStep($t->to) && $def->step($t->to)->isApproval()) {
                 $next[] = $t->to;
             }
         }
 
         return $next;
+    }
+
+    /**
+     * Die Stufen, die nach dieser noch folgen.
+     *
+     * @return array<string, true>
+     */
+    private static function laterApprovals(WorkflowDefinition $def, Step $approval): array
+    {
+        $seen = [];
+        $queue = self::nextApprovals($def, $approval);
+        while ($queue !== []) {
+            $name = array_shift($queue);
+            if (!isset($seen[$name])) {
+                $seen[$name] = true;
+                array_push($queue, ...self::nextApprovals($def, $def->step($name)));
+            }
+        }
+
+        return $seen;
     }
 
     /**

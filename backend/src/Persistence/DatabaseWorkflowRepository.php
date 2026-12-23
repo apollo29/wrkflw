@@ -55,6 +55,7 @@ use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Model\ModelUsage;
 use WorkflowEngine\Persistence\Schema\TableNames;
 use WorkflowEngine\Privacy\ActorErasure;
+use WorkflowEngine\Privacy\ErasureCheckInterface;
 use WorkflowEngine\Privacy\ErasureReport;
 
 /**
@@ -72,6 +73,7 @@ readonly class DatabaseWorkflowRepository implements
     InstanceQueryInterface,
     InstanceQueueInterface,
     InstanceLockInterface,
+    ErasureCheckInterface,
     ModelUsageQueryInterface,
     ActorEraserInterface,
     SubjectInstancesInterface,
@@ -113,6 +115,7 @@ readonly class DatabaseWorkflowRepository implements
     private const array SEARCHABLE_CONTEXT = [
         ContextKeys::STARTED_BY,
         ContextKeys::SUBMITTED_BY,
+        ContextKeys::REJECTED_BY,
         ContextKeys::PARENT_LINK,
         ContextKeys::AWAIT_WORKFLOW,
         ContextKeys::STARTED_FROM,
@@ -912,6 +915,22 @@ readonly class DatabaseWorkflowRepository implements
         ));
     }
 
+    /** Steht der Kommentar dieser Person als Grund im Durchlauf (ADR 29), muss er lesbar sein, um ihn zu leeren. */
+    public function assertErasable(ActorErasure $erasure): void
+    {
+        if (!$erasure->clearComments) {
+            return;
+        }
+        $this->withoutValues(function () use ($erasure): void {
+            $portions = $this->portions('wf_instance', ['id', 'context'], static fn (Builder $q): Builder => $q->where('context->' . ContextKeys::REJECTED_BY, $erasure->actorId));
+            foreach ($portions as $rows) {
+                foreach ($rows as $row) {
+                    $this->content->openJson($row, 'context', self::purpose('context', Rows::str($row, 'id')));
+                }
+            }
+        });
+    }
+
     /** Je Durchlauf eine eigene, kurze Transaktion unter der Sperre der Engine. */
     private function eraseFromInstances(ActorErasure $erasure): ErasureReport
     {
@@ -919,7 +938,8 @@ readonly class DatabaseWorkflowRepository implements
         $portions = $this->portions('wf_instance', ['id'], static fn (Builder $q): Builder => $q->where(
             static fn (Builder $w): Builder => $w
                 ->where('context->' . ContextKeys::STARTED_BY, $erasure->actorId)
-                ->orWhereJsonContains('context->' . ContextKeys::SUBMITTED_BY, $erasure->actorId),
+                ->orWhereJsonContains('context->' . ContextKeys::SUBMITTED_BY, $erasure->actorId)
+                ->orWhere('context->' . ContextKeys::REJECTED_BY, $erasure->actorId),
         ));
         foreach ($portions as $rows) {
             foreach ($rows as $row) {
@@ -940,10 +960,14 @@ readonly class DatabaseWorkflowRepository implements
         $instance = $this->claimed($row);
         $started = $instance->startedBy() === $erasure->actorId;
         $submitted = in_array($erasure->actorId, $instance->submitters(), true);
-        if (!$started && !$submitted) {
+        $rejected = $instance->rejectedBy() === $erasure->actorId;
+        if (!$started && !$submitted && !$rejected) {
             return new ErasureReport();
         }
         $instance->replaceActor($erasure->actorId, $erasure->replacement->id);
+        if ($rejected && $erasure->clearComments) {
+            $instance->clearRejectionComment(); // gezählt ist er an der Freigabe
+        }
         // Ohne `updated_at`: Es gehört der Lease des Hintergrundlaufs und der Liste. Der Fehlertext geht
         // mit, damit auch er verschlüsselt ist, wenn der Durchlauf noch aus der Zeit davor stammt.
         // Lässt er sich nicht entschlüsseln, ändern sich nur die lesbaren Angaben.

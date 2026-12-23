@@ -124,7 +124,8 @@ final readonly class DefinitionValidator
     /**
      * Ein interaktiver Schritt wartet auf einen Knopfdruck; ohne Übergang mit Ereignis
      * gibt es keinen Knopf. Jeder andere Schritt bekommt nie einen Knopfdruck und
-     * braucht einen Übergang ohne Ereignis.
+     * braucht einen Übergang ohne Ereignis. Hat eine Freigabe nur einen Weg für die Ablehnung,
+     * schliesst das Freigeben den Durchlauf ab.
      *
      * @return list<ValidationError>
      */
@@ -144,7 +145,7 @@ final readonly class DefinitionValidator
             )];
         }
 
-        if (!$step->isInteractive() && count($withEvent) === count($step->transitions)) {
+        if (!$step->isInteractive() && !$step->continuesAfterRejection() && count($withEvent) === count($step->transitions)) {
             return [new ValidationError(
                 ValidationCode::NoEventlessExit,
                 "Schritt '{$step->name}' braucht einen Übergang ohne Ereignis: ein Schritt vom Typ '{$step->type->value}' bekommt nie einen Knopfdruck.",

@@ -90,6 +90,7 @@ final readonly class ApprovalHandler
             'instanceStatus' => $instance->status->value,
             'canDecide' => $blocked === null,
             'blockedReason' => $blocked,
+            'rejectContinues' => $definition->hasStep($approval->step) && $definition->step($approval->step)->continuesAfterRejection(),
             'fields' => SubmittedFields::of($definition, $instance, $this->s->workflows->findHistory($instance->id)),
             'previous' => array_values(array_map(static fn (Approval $a): array => [
                 'id' => $a->id,

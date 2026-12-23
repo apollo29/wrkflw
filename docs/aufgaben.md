@@ -89,6 +89,8 @@ $engine->completeTask($taskId, $actor, 'Liegt am Empfang');   // Kommentar freiw
 - Es gibt **kein Vier-Augen-Prinzip**: Wer das Formular eingereicht hat, darf Aufgaben erledigen. Wo ein Entscheid nötig ist,
   gehört eine [Freigabe](freigaben.md) hin.
 - **Rückgängig** machen lässt sich eine erledigte Aufgabe nicht.
+- Scheitert nach der letzten Aufgabe die Bedingung eines Übergangs, etwa an einer Division durch 0, scheitert der Aufruf: Die
+  Aufgabe bleibt offen, und der Durchlauf wartet, bis sich die Bedingung auswerten lässt. Freigaben verhalten sich gleich.
 - Kommt der Durchlauf ein zweites Mal an den Schritt, etwa über eine Schleife, beginnt eine neue Runde: Alle Aufgaben sind
   wieder offen, die alten bleiben mit ihrer Runde gespeichert.
 
@@ -115,6 +117,10 @@ weiterhin nur Aufgaben der eigenen Rollen; die übrigen nennt `GET /instances/{i
 | `GET /tasks` | offene Aufgaben der eigenen Rollen, älteste Frist zuerst, je mit Stand (`done`, `total`); `limit`, `offset` |
 | `GET /instances/{id}/tasks` | alle Aufgaben eines Durchlaufs, für Admins, Zuständige und Einreichende; sonst 404 |
 | `POST /tasks/{id}/complete` | `{ "comment": "…" }`, optional |
+
+**Einreichende** sind, wer im Durchlauf ein Formular abgeschickt hat. Wer ihn nur gestartet hat, etwa weil er mit den Aufgaben
+beginnt, sieht den Stand in `current-step` («0 von 2»), die Liste aber nicht. Braucht er sie, zeigt die Host-App sie über den
+PHP-Port.
 
 `GET /capabilities` meldet `tasks`; `current-step` und die Liste der Durchläufe nennen den Stand, solange einer auf Aufgaben
 wartet. Vertrag: [`openapi.yaml`](openapi.yaml), für Oberflächen [`schritt-ui.md`](schritt-ui.md#aufgaben).

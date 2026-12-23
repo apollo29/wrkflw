@@ -91,10 +91,12 @@ export function describeHistory(entries: readonly HistoryEntry[], t: Translate):
       case 'rejected':
         line(`history.${e.kind}`, { actor: text(d['actorName']) || text(d['actorId']) });
         break;
+      case 'complete':
+        line(d['status'] === 'rejected' ? 'history.completeRejected' : 'history.complete');
+        break;
       case 'wait_event':
       case 'wait_timer':
       case 'wait_subworkflow':
-      case 'complete':
       case 'resumed':
         line(`history.${e.kind}`);
         break;
