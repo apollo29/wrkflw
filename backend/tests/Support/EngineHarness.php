@@ -27,6 +27,7 @@ use WorkflowEngine\Model\DataModelRegistry;
 use WorkflowEngine\Model\DataModelStepRule;
 use WorkflowEngine\Persistence\InMemoryPersistence;
 use WorkflowEngine\Persistence\PersistenceRegistry;
+use WorkflowEngine\Task\TaskGate;
 
 /**
  * Baut eine Engine mit In-Memory-Fakes und eingefrorener Uhr zusammen.
@@ -65,10 +66,16 @@ final class EngineHarness
 
     public readonly RecordingApprovalListener $approvalListener;
 
+    public readonly InMemoryTaskRepository $tasks;
+
+    public readonly RecordingTaskListener $taskListener;
+
+    public readonly FakeTaskSupervisors $supervisors;
+
     /** Absender der laufenden Anfrage für `otp_request`; im Test frei setzbar. */
     public readonly FixedRequestOrigin $origin;
 
-    public function __construct(EngineOptions $options = new EngineOptions(), bool $withApprovals = true)
+    public function __construct(EngineOptions $options = new EngineOptions(), bool $withApprovals = true, bool $withTasks = true)
     {
         $this->clock = new FrozenClock();
         $this->repo = new InMemoryWorkflowRepository($this->clock);
@@ -79,9 +86,12 @@ final class EngineHarness
 
         $renderer = new PlaceholderRenderer($this->clock);
         $this->approvals = new InMemoryApprovalRepository($this->repo);
-        $this->approvers = new FakeApprovers(['lea' => ['leitung'], 'fin' => ['finanzen'], 'leo' => ['leitung', 'finanzen'], 'nina' => ['leitung', 'finanzen']]);
+        $this->approvers = new FakeApprovers(['lea' => ['leitung'], 'fin' => ['finanzen'], 'leo' => ['leitung', 'finanzen'], 'nina' => ['leitung', 'finanzen'], 'ida' => ['it'], 'ivo' => ['it'], 'eva' => ['empfang']]);
         $this->audit = new ArrayAuditLog();
         $this->approvalListener = new RecordingApprovalListener();
+        $this->tasks = new InMemoryTaskRepository($this->repo);
+        $this->taskListener = new RecordingTaskListener();
+        $this->supervisors = new FakeTaskSupervisors();
         $this->engine = new WorkflowEngine(
             $this->repo,
             $this->actions,
@@ -89,6 +99,7 @@ final class EngineHarness
             $this->clock,
             $options,
             $withApprovals ? new ApprovalGate($this->approvals, $this->approvers, $this->audit, $this->approvalListener) : null,
+            $withTasks ? new TaskGate($this->tasks, $this->approvers, $this->audit, $this->taskListener, $this->supervisors) : null,
         );
 
         $this->actions->register('send_email', new SendEmailAction($this->mailer, $this->templates, $renderer));

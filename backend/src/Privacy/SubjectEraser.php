@@ -9,6 +9,7 @@ use WorkflowEngine\Contracts\AuditLogInterface;
 use WorkflowEngine\Contracts\SubjectApprovalsInterface;
 use WorkflowEngine\Contracts\SubjectEraserInterface;
 use WorkflowEngine\Contracts\SubjectInstancesInterface;
+use WorkflowEngine\Contracts\TaskRepositoryInterface;
 use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
 use WorkflowEngine\Exception\ErasureException;
 
@@ -29,7 +30,7 @@ final readonly class SubjectEraser
     /**
      * Dieselben Ablagen wie für die Engine. Ohne Freigaben oder Protokoll null.
      *
-     * @param SubjectEraserInterface ...$others weitere Ablagen mit Inhalten je Durchlauf
+     * @param SubjectEraserInterface ...$others weitere Ablagen mit Inhalten je Durchlauf, etwa jene der Aufgaben (ADR 26)
      */
     public function __construct(
         private WorkflowRepositoryInterface $workflows,
@@ -172,6 +173,11 @@ final readonly class SubjectEraser
     {
         for ($next = $child; $next !== null && !$next->finished; $next = self::linksOf($workflows, $next->awaitedChildId)) {
             $this->approvals?->skipOpen($next->id);
+            foreach ($this->others as $other) {
+                if ($other instanceof TaskRepositoryInterface) {
+                    $other->skipOpen($next->id);
+                }
+            }
             $workflows->cancelInstance($next->id, 'parent_cancelled');
         }
     }

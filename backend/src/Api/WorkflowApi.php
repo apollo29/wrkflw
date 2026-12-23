@@ -10,6 +10,7 @@ use WorkflowEngine\Api\Handler\DataSourceHandler;
 use WorkflowEngine\Api\Handler\DefinitionHandler;
 use WorkflowEngine\Api\Handler\InstanceHandler;
 use WorkflowEngine\Api\Handler\PublicationHandler;
+use WorkflowEngine\Api\Handler\TaskHandler;
 use WorkflowEngine\Api\Handler\TemplateHandler;
 
 /**
@@ -55,6 +56,9 @@ final class WorkflowApi
         if ($services->engine->approvals() !== null) {
             $this->add(Routes::APPROVAL, '', new ApprovalHandler($services, $services->engine->approvals()), null);
         }
+        if ($services->engine->tasks() !== null) {
+            $this->add(Routes::TASK, '', new TaskHandler($services, $services->engine->tasks()), null);
+        }
     }
 
     public function services(): ApiServices
@@ -65,7 +69,7 @@ final class WorkflowApi
     /**
      * Die Routen, die mit diesen Diensten bestehen: ohne Datenquellen fehlen
      * `/data-sources/*`, ohne Veröffentlichungen `/publications/*`, ohne Freigaben in der
-     * Engine `/approvals*`.
+     * Engine `/approvals*`, ohne Aufgaben `/tasks*` und `/instances/{id}/tasks`.
      *
      * @return list<Route>
      */
@@ -130,6 +134,9 @@ final class WorkflowApi
         }
         if ($handler instanceof ApprovalHandler) {
             $handler->assertMayDecide($request); // hier prüft sonst erst die Engine das Recht
+        }
+        if ($handler instanceof TaskHandler) {
+            $handler->assertMayComplete($request);
         }
 
         throw $request->bodyError !== null

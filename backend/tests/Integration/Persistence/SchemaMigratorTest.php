@@ -150,8 +150,8 @@ final class SchemaMigratorTest extends IntegrationTestCase
         $this->load3x();
         $before = $this->rows();
 
-        self::assertSame(['4.0.0-001-approval', '4.1.0-001-draft-off', '4.1.0-002-definition-deleted'], $this->migrator()->pending());
-        self::assertSame(['4.0.0-001-approval', '4.1.0-001-draft-off', '4.1.0-002-definition-deleted'], $this->migrator()->migrate(), 'nur, was seit 4.0 dazukam');
+        self::assertSame(['4.0.0-001-approval', '4.1.0-001-draft-off', '4.1.0-002-definition-deleted', '4.1.0-003-task'], $this->migrator()->pending());
+        self::assertSame(['4.0.0-001-approval', '4.1.0-001-draft-off', '4.1.0-002-definition-deleted', '4.1.0-003-task'], $this->migrator()->migrate(), 'nur, was seit 4.0 dazukam');
         self::assertSame([], $this->migrator()->migrate());
         self::assertSame(Migrations::names(), $this->migrator()->appliedMigrations());
         self::assertSame($fresh, $this->columns());
@@ -245,7 +245,7 @@ final class SchemaMigratorTest extends IntegrationTestCase
         $before = $this->rows();
 
         self::assertSame(
-            ['3.3.0-001-otp-throttle', '3.3.0-002-publication', '3.4.0-001-otp-requester', '3.4.0-001-rest-endpoint', '4.0.0-001-approval', '4.1.0-001-draft-off', '4.1.0-002-definition-deleted'],
+            ['3.3.0-001-otp-throttle', '3.3.0-002-publication', '3.4.0-001-otp-requester', '3.4.0-001-rest-endpoint', '4.0.0-001-approval', '4.1.0-001-draft-off', '4.1.0-002-definition-deleted', '4.1.0-003-task'],
             $this->migrator()->migrate(),
         );
         self::assertSame($fresh, $this->columns());

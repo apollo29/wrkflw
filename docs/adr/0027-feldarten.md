@@ -1,4 +1,4 @@
-# 26. Datum, Zahl und Auswahl: Der Server prüft die Werte
+# 27. Datum, Zahl und Auswahl: Der Server prüft die Werte
 
 Status: akzeptiert (2026-12-23, 4.1, #106).
 
@@ -15,6 +15,10 @@ und fiel erst in einer Bedingung, einem Datenmodell oder einem API-Aufruf auf. E
   jede Oberfläche gleich. Alle Fehler kommen auf einmal: 422 `input_rejected`, Meldung je Feld.
 - **Ungültiges wird nicht gespeichert.** Der frühere Wert bleibt, gültige Angaben daneben gelten. Das Formular zeigt die
   falsche Eingabe weiter. Knöpfe mit `skipRequired` gehen weiter und verwerfen Ungültiges.
+- **Auch vorhandene Werte der Formularfelder** prüft das Absenden, wenn sie nicht mitkommen. Startwerte hat sonst niemand
+  geprüft; bei einem öffentlichen Link stammen sie aus der Adresse. Ein ungültiger wird am Feld gemeldet und zugleich
+  geleert. So bleibt niemand stecken, dessen Oberfläche das Feld nicht zeigt: Ein freiwilliges Feld hält nur einmal auf, ein
+  Pflichtfeld wie jedes leere. Kommt das Feld mit, bleibt der alte Wert, denn dort lässt er sich berichtigen.
 - **Gespeichert wird eindeutig:** Datum als `JJJJ-MM-TT`, Zahl als JSON-Zahl (Eingabe mit Punkt oder Komma), Auswahl als
   Wert der Option mit seinem Typ. Leer bleibt leer.
 - **Nichts erraten, nichts runden:** `1'000`, `1.000,50` und `1e3` lehnt die Engine ab, Zahlen mit mehr als 14 Stellen ebenso:
@@ -33,10 +37,8 @@ und fiel erst in einer Bedingung, einem Datenmodell oder einem API-Aufruf auf. E
   Text trifft nicht mehr zu.
 - `{{feld}}` in Mails und Vorlagen zeigt den gespeicherten Wert, die Freigabe das Datum in der Sprache der Seite und die
   Beschriftung der Auswahl.
-- Geprüft wird nur, was mit dem Ereignis kommt. Was schon im Kontext steht oder beim Start mitkommt, bleibt; sonst hielten
-  alte Werte laufende Durchläufe auf. **Bekannte Lücke:** Startwerte aus der Adresse eines öffentlichen Links (`urlInputs`)
-  oder vom Start über die API sind damit ungeprüft. Wer das Feld beim Absenden weglässt, kommt mit ihnen weiter. Bis 4.0
-  war gar nichts geprüft; der [Leitfaden](../migration-v4.md#datum-zahl-und-auswahl-ab-41-106) nennt es.
+- Knöpfe mit `skipRequired` lassen vorhandene Werte stehen, wie sie sind; ein späterer Schritt kann sich nach ihnen nicht
+  darauf verlassen. Dasselbe gilt für Werte, die in keinem Formular als Feld stehen.
 - PHP und TypeScript lesen Optionen nach denselben Beispielen: `docs/schema/options.examples.json`. Was der Server annimmt
   und wie er es speichert, zeigt `docs/schema/field-values.examples.json`.
 

@@ -25,6 +25,7 @@ final readonly class Step
      *                                       läuft; null = bei jedem (ADR 13)
      * @param string|null          $role     nur Freigabe: wer diese Rolle hat, entscheidet (ADR 18)
      * @param int|null             $dueDays  nur Freigabe: Frist in Tagen ab der Anfrage
+     * @param list<TaskDefinition> $tasks    nur Aufgaben (ADR 26)
      */
     public function __construct(
         public string $name,
@@ -38,6 +39,7 @@ final readonly class Step
         public ?array $actionOn = null,
         public ?string $role = null,
         public ?int $dueDays = null,
+        public array $tasks = [],
     ) {
     }
 
@@ -93,6 +95,8 @@ final readonly class Step
             throw InvalidDefinitionException::single("Schritt '{$name}' hat eine ungültige Frist.");
         }
 
+        $tasks = $type === StepType::Tasks ? TaskDefinition::listFrom($d['tasks'] ?? [], $name) : [];
+
         $rawTransitions = $d['transitions'] ?? [];
         if (!is_array($rawTransitions)) {
             throw InvalidDefinitionException::single("Schritt '{$name}' hat ungültige Übergänge.");
@@ -117,6 +121,7 @@ final readonly class Step
             actionOn: $actionOn,
             role: $role === null ? null : trim($role),
             dueDays: $dueDays,
+            tasks: $tasks,
         );
     }
 
@@ -147,6 +152,12 @@ final readonly class Step
         return $this->type === StepType::Approval;
     }
 
+    /** Wartet, bis alle Aufgaben erledigt sind (ADR 26). */
+    public function isTasks(): bool
+    {
+        return $this->type === StepType::Tasks;
+    }
+
     /** Ohne Übergänge ist hier Schluss. */
     public function isTerminal(): bool
     {
@@ -155,11 +166,12 @@ final readonly class Step
 
     /**
      * «Ein Schritt zurück» ist nur erlaubt, wenn der Autor es eingeschaltet hat (F-56), und
-     * nie an einer Freigabe: was eingereicht ist, bleibt bis zum Entscheid (ADR 18).
+     * nie an einer Freigabe oder an Aufgaben: Was eingereicht ist, bleibt bis zum Entscheid (ADR 18),
+     * und Erledigtes gilt (ADR 26).
      */
     public function allowsBack(): bool
     {
-        return !$this->isApproval() && ($this->ui['back'] ?? null) === true;
+        return !$this->isApproval() && !$this->isTasks() && ($this->ui['back'] ?? null) === true;
     }
 
     /**
@@ -223,6 +235,9 @@ final readonly class Step
         }
         if ($this->dueDays !== null) {
             $out['dueDays'] = $this->dueDays;
+        }
+        if ($this->isTasks()) {
+            $out['tasks'] = array_map(static fn (TaskDefinition $t): array => $t->toArray(), $this->tasks);
         }
         $out['transitions'] = array_map(static fn (Transition $t): array => $t->toArray(), $this->transitions);
 

@@ -24,6 +24,7 @@ final readonly class FormMessages
         'status.instance.finishedText.rejected' => 'Die Freigabe wurde abgelehnt.',
         'runner.interactive' => 'Bitte ausfüllen',
         'runner.waitingSub' => 'Wartet auf einen Unter-Ablauf – es geht automatisch weiter.',
+        'runner.waitingTasks' => 'Wartet auf Aufgaben – sind alle erledigt, geht es automatisch weiter.',
         'runner.waitingApproval' => 'Wartet auf eine Freigabe – es geht danach automatisch weiter.',
         'runner.refresh' => 'Aktualisieren',
         'runner.sent.title' => 'Gespeichert',

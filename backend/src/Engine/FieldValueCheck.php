@@ -7,9 +7,10 @@ namespace WorkflowEngine\Engine;
 use WorkflowEngine\Action\OtpVerifyAction;
 use WorkflowEngine\Definition\Step;
 use WorkflowEngine\Form\FieldOptions;
+use WorkflowEngine\Instance\ContextKeys;
 
 /**
- * Datum, Zahl und Auswahl an interaktiven Schritten (ADR 26).
+ * Datum, Zahl und Auswahl an interaktiven Schritten (ADR 27).
  *
  *  - `date`: `JJJJ-MM-TT`, ein Tag, den es gibt.
  *  - `number`: gespeichert als Zahl; Komma oder Punkt vor den Nachkommastellen. Was sich nicht genau
@@ -17,8 +18,7 @@ use WorkflowEngine\Form\FieldOptions;
  *  - `select`: einer der angebotenen Werte, gespeichert wie in `options`. Ohne brauchbare `options` ist
  *    es ein Textfeld.
  *
- * Leer ist immer gültig; ob etwas dastehen muss, sagt {@see RequiredFieldCheck}. Geprüft wird nur, was
- * mit dem Ereignis kommt, nicht der Kontext von früher.
+ * Leer ist immer gültig; ob etwas dastehen muss, sagt {@see RequiredFieldCheck}.
  *
  * @internal
  */
@@ -36,7 +36,7 @@ final readonly class FieldValueCheck
     private const int MAX_INTEGER = 9_007_199_254_740_991;
 
     /**
-     * @param array<string, mixed>  $payload ohne die ungültigen Werte
+     * @param array<string, mixed>  $payload was in den Kontext gehört, ohne die ungültigen Werte
      * @param array<string, string> $errors  Feldname => Meldung
      */
     private function __construct(public array $payload, public array $errors)
@@ -74,6 +74,29 @@ final readonly class FieldValueCheck
         }
 
         return new self(array_diff_key($payload, $errors), $errors);
+    }
+
+    /**
+     * Dasselbe für Felder, die nicht mitkamen: Startwerte hat noch niemand geprüft, etwa die aus der Adresse
+     * eines öffentlichen Links. Ungültiges ist in `payload` `null`, also geleert: Eine Oberfläche, die das
+     * Feld nicht zeigt, käme sonst nie weiter.
+     *
+     * @param array<string, mixed> $context
+     * @param array<string, mixed> $sent
+     */
+    public static function stored(Step $step, array $context, array $sent): self
+    {
+        $names = [];
+        $fields = $step->ui['fields'] ?? null;
+        foreach (is_array($fields) ? $fields : [] as $field) {
+            $name = is_array($field) && in_array($field['type'] ?? null, ['date', 'number', 'select'], true) ? $field['name'] ?? null : null;
+            if (is_string($name) && !ContextKeys::isInternal($name)) {
+                $names[$name] = true;
+            }
+        }
+        $checked = self::of($step, array_diff_key(array_intersect_key($context, $names), $sent));
+
+        return new self($checked->payload + array_fill_keys(array_keys($checked->errors), null), $checked->errors);
     }
 
     /** `JJJJ-MM-TT` und ein Tag, den es gibt? */

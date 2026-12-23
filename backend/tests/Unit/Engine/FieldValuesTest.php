@@ -10,7 +10,7 @@ use WorkflowEngine\Engine\RequiredFieldCheck;
 use WorkflowEngine\Exception\InputRejectedException;
 use WorkflowEngine\Tests\Support\EngineHarness;
 
-/** Datum, Zahl und Auswahl: Der Server prüft, was er speichert (#106, ADR 26). */
+/** Datum, Zahl und Auswahl: Der Server prüft, was er speichert (#106, ADR 27). */
 final class FieldValuesTest extends TestCase
 {
     private const array FIELDS = [
@@ -83,6 +83,49 @@ final class FieldValuesTest extends TestCase
         self::assertSame('abbruch', $this->h->engine->handleEvent($id, 'abbrechen', ['betrag' => 'x', 'geburt' => 'x', 'name' => 'Max'])->currentStep);
         $context = $this->context($id);
         self::assertSame([5, 'Max', false], [$context['betrag'], $context['name'], isset($context['geburt'])]);
+    }
+
+    /** Startwerte prüft beim Start niemand, etwa aus der Adresse eines öffentlichen Links. */
+    public function testStoredValuesAreCheckedEvenWhenTheyAreNotSent(): void
+    {
+        $id = $this->start(self::FIELDS, ['geburt' => 'bald', 'betrag' => '12,50', 'art' => 'fremd', 'name' => "1'000"]);
+
+        self::assertSame(['geburt' => FieldValueCheck::DATE, 'art' => FieldValueCheck::CHOICE], $this->reject($id, []));
+        $context = $this->context($id);
+        self::assertSame([null, 12.5, null, "1'000"], [$context['geburt'], $context['betrag'], $context['art'], $context['name']], 'Ungültiges geleert, Zahl als Zahl, Text unverändert');
+    }
+
+    /** Eine Oberfläche, die das Feld nicht zeigt, kann es nicht berichtigen: Freiwilliges hält nur einmal auf. */
+    public function testAnInvalidStoredValueNeverBlocksForever(): void
+    {
+        $id = $this->start(self::FIELDS, ['geburt' => '1990-02-03', 'art' => 'fremd']);
+
+        self::assertSame(['art' => FieldValueCheck::CHOICE], $this->reject($id, []));
+        self::assertSame('ok', $this->h->engine->handleEvent($id, 'weiter')->currentStep);
+        self::assertNull($this->context($id)['art']);
+
+        $id = $this->start(self::FIELDS, ['geburt' => 'bald']);
+        self::assertSame(['geburt' => FieldValueCheck::DATE], $this->reject($id, []));
+        self::assertSame(['geburt' => RequiredFieldCheck::FILL], $this->reject($id, []), 'wie jedes leere Pflichtfeld');
+        self::assertSame('ok', $this->h->engine->handleEvent($id, 'weiter', ['geburt' => '1990-02-03'])->currentStep);
+    }
+
+    /** Wer das Feld mitschickt, kann es berichtigen; bis dahin bleibt der alte Wert für das Formular stehen. */
+    public function testAStoredValueStaysWhileTheFieldIsSentInvalid(): void
+    {
+        $id = $this->start(self::FIELDS, ['geburt' => '3.2.1990']);
+
+        self::assertSame(['geburt' => FieldValueCheck::DATE], $this->reject($id, ['geburt' => '3.2.1990']));
+        self::assertSame('3.2.1990', $this->context($id)['geburt']);
+    }
+
+    /** «Abbrechen» prüft nichts und verändert nichts. */
+    public function testSkipRequiredLeavesStoredValuesAlone(): void
+    {
+        $id = $this->start(self::FIELDS, ['geburt' => 'bald', 'betrag' => '5']);
+
+        self::assertSame('abbruch', $this->h->engine->handleEvent($id, 'abbrechen')->currentStep);
+        self::assertSame(['bald', '5'], [$this->context($id)['geburt'], $this->context($id)['betrag']]);
     }
 
     /** Null und «Nein» sind Angaben. */

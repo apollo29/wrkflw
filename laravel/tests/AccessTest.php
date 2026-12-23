@@ -34,6 +34,9 @@ final class AccessTest extends TestCase
         'GET /approvals/{id}' => 404,
         'POST /approvals/{id}/approve' => 404,
         'POST /approvals/{id}/reject' => 404,
+        'GET /tasks' => 200,
+        'GET /instances/{id}/tasks' => 404,
+        'POST /tasks/{id}/complete' => 404,
     ];
 
     private Person $alex;
@@ -59,7 +62,7 @@ final class AccessTest extends TestCase
         $id = $this->engine()->start('antrag')->id;
         foreach (Routes::all() as $route) {
             foreach (['{id}' => $id, '{def}' => 'antrag'] as $placeholder => $value) {
-                $path = str_replace([$placeholder, '{name}', '{version}'], [str_contains($route->path, 'approvals') ? '1' : $value, 'x', '1'], $path ?? $route->path);
+                $path = str_replace([$placeholder, '{name}', '{version}'], [preg_match('~^/(approvals|tasks)~', $route->path) === 1 ? '1' : $value, 'x', '1'], $path ?? $route->path);
             }
             $status = $this->as($this->alex, $route->method, $path, ['event' => 'weiter'])->status();
             self::assertSame(self::WITHOUT_RULES[$route->key] ?? 403, $status, $route->key);

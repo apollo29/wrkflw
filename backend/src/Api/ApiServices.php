@@ -19,7 +19,8 @@ use WorkflowEngine\Model\DataCatalog;
  * Was die API braucht, gebündelt. Die Host-App baut es einmal zusammen; ohne
  * Datenquellen-Teil fehlen die Routen `/data-sources/*`, ohne Veröffentlichungen die
  * Routen `/publications/*`. Gibt es Trigger oder Veröffentlichungen ausserhalb dieser Teile, gehört ein
- * `remover` dazu, der sie kennt: Er verhindert das Löschen eines Ablaufs, der noch gebraucht wird. Die Routen `/approvals*` gibt es, wenn die Engine Freigaben kennt.
+ * `remover` dazu, der sie kennt: Er verhindert das Löschen eines Ablaufs, der noch gebraucht wird. Die Routen `/approvals*` gibt es, wenn die Engine Freigaben kennt,
+ * jene der Aufgaben ebenso.
  */
 readonly class ApiServices
 {
