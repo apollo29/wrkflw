@@ -4,6 +4,8 @@
  * die echte Logik liegt im PHP-Backend.
  */
 
+import { isDate, parseChoices } from '@apollo29/workflow-client';
+
 export type Status =
   'running' | 'waiting_event' | 'waiting_timer' | 'completed' | 'failed' | 'cancelled';
 
@@ -241,6 +243,36 @@ function interactiveAction(
   return null;
 }
 
+/** Datum, Zahl und Auswahl, vereinfacht; die Regeln der Engine stehen in `FieldValueCheck` (ADR 26). */
+function invalidValues(
+  fields: readonly Record<string, unknown>[],
+  payload: Record<string, unknown>,
+): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const f of fields) {
+    const name = f['name'] as string;
+    const value = String(payload[name] ?? '').trim();
+    if (value === '') {
+      continue;
+    }
+    if (f['type'] === 'date' && !isDate(value)) {
+      out[name] = ['Bitte ein gültiges Datum angeben, zum Beispiel 1990-02-03.'];
+    } else if (f['type'] === 'number') {
+      if (/^[+-]?\d+([.,]\d+)?$/.test(value)) {
+        payload[name] = Number(value.replace(',', '.'));
+      } else {
+        out[name] = ['Bitte eine Zahl ohne Tausendertrennzeichen angeben, zum Beispiel 1250.50.'];
+      }
+    } else if (f['type'] === 'select') {
+      const choices = parseChoices(f['options']);
+      if (choices.length > 0 && !choices.some((c) => c.value === value)) {
+        out[name] = ['Bitte einen der angebotenen Werte wählen.'];
+      }
+    }
+  }
+  return out;
+}
+
 /** Ein Ereignis am interaktiven Schritt; doppelte Schlüssel wirken nicht (Q-04). */
 export function handleEvent(
   i: EngineInstance,
@@ -257,12 +289,17 @@ export function handleEvent(
   if (i.status !== 'waiting_event' || step?.['type'] !== 'interactive') {
     return 'not_waiting';
   }
-  const inputs = ((ui(step)['fields'] ?? []) as Record<string, unknown>[])
-    .filter((f) => f['type'] !== 'display')
-    .map((f) => f['name'] as string);
+  const fields = ((ui(step)['fields'] ?? []) as Record<string, unknown>[]).filter(
+    (f) => f['type'] !== 'display',
+  );
+  const inputs = fields.map((f) => f['name'] as string);
   const accepted = Object.fromEntries(Object.entries(payload).filter(([k]) => inputs.includes(k)));
-  Object.assign((i.context ??= {}), accepted);
-  const rejected = interactiveAction(i, step, event);
+  const invalid = invalidValues(fields, accepted);
+  Object.assign(
+    (i.context ??= {}),
+    Object.fromEntries(Object.entries(accepted).filter(([k]) => !(k in invalid))),
+  );
+  const rejected = Object.keys(invalid).length > 0 ? invalid : interactiveAction(i, step, event);
   log(i, 'event', i.currentStep, { event, payloadKeys: Object.keys(accepted) });
   if (rejected) {
     return { rejected };

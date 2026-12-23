@@ -3,6 +3,12 @@ import type {
   EditorField,
   EditorStep,
 } from '../../../workflow-client/src/lib/editor/model/definition-mapping';
+import {
+  optionProblem,
+  type OptionRow,
+  optionRows,
+  optionText,
+} from '../../../workflow-client/src/lib/editor/model/field-options';
 import { KIND_ACTIONS, setDelay } from '../../../workflow-client/src/lib/editor/model/operations';
 import { parseOptions } from '../../../workflow-client/src/lib/runner/runner-model';
 import {
@@ -17,7 +23,7 @@ import { apiCall, startWorkflow } from './mapping';
 import { type EditorKind, kindOf } from './store';
 import { renderTransitions } from './transitions';
 
-const FIELD_TYPES = ['text', 'boolean', 'file', 'display'];
+const FIELD_TYPES = ['text', 'number', 'date', 'select', 'boolean', 'file', 'display'];
 const UNITS = { 60: 'minutes', 3600: 'hours', 86400: 'days' } as const;
 
 /** Was die Anzeige sich merkt, während jemand tippt. */
@@ -441,7 +447,7 @@ function fields(
         checked: field.sensitive === true,
         set: (on) => set({ sensitive: on || undefined }),
       })}
-      ${options(f, field)}
+      ${field.type === 'select' ? choices(f, field, i, (options) => set({ options })) : options(f, field)}
       <div class="tools wide">
         ${f.order(
           (n) => `field-${n}`,
@@ -464,6 +470,81 @@ function fields(
     ${step.fields.map(row)}
     ${f.add('field-add', t('editor.fields.add'), add, `field-${step.fields.length}-name`)}
   </section>`;
+}
+
+/** Optionen einer Auswahl: je Zeile Wert und Beschriftung (#106). */
+function choices(
+  f: Form,
+  field: EditorField,
+  index: number,
+  set: (options: readonly OptionRow[]) => void,
+): TemplateResult {
+  const { t } = f;
+  const rows = optionRows(field.options);
+  const id = (n: number): string => `field-${index}-option-${n}`;
+  const change = (n: number, part: OptionRow): void =>
+    set(rows.map((row, k) => (k === n ? { ...row, ...part } : row)));
+  const texts = Array.isArray(field.options) && field.options.some((o) => typeof o === 'string');
+
+  return html`<div
+    class="wide options"
+    role="group"
+    aria-labelledby="field-${index}-options"
+    data-choices
+  >
+    <h5 id="field-${index}-options" part="subtitle">${t('editor.fields.options.title')}</h5>
+    ${rows.length === 0 ? f.hint(t('editor.fields.options.none')) : nothing}
+    ${texts ? f.hint(t('editor.fields.options.texts')) : nothing}
+    ${rows.map((row, n) => {
+      const value = optionText(row['value']);
+      const label = optionText(row['label']);
+      const name = label || value || t('editor.fields.option.name', { n: n + 1 });
+      const problem = optionProblem(rows, n);
+      return html`<div
+        class="option"
+        role="group"
+        aria-label=${t('editor.fields.option.name', { n: n + 1 })}
+        data-option=${n}
+      >
+        ${f.text({
+          id: `${id(n)}-value`,
+          label: t('editor.fields.option.value'),
+          hint: n === 0 ? t('editor.fields.option.value.hint') : null,
+          error:
+            problem &&
+            t(
+              problem === 'option_empty'
+                ? 'editor.fields.option.empty'
+                : 'editor.fields.option.duplicate',
+            ),
+          mono: true,
+          value,
+          set: (next) => change(n, { value: next }),
+        })}
+        ${f.text({
+          id: `${id(n)}-label`,
+          label: t('editor.fields.option.label'),
+          hint: n === 0 ? t('editor.fields.option.label.hint') : null,
+          value: label,
+          set: (next) => change(n, { label: next }),
+        })}
+        <div class="tools">
+          ${f.order(id, n, rows.length, name, (to) => set(moved(rows, n, to)))}
+          ${f.remove(
+            t('editor.fields.option.remove', { name }),
+            () => set(rows.filter((_, k) => k !== n)),
+            `field-${index}-option-add`,
+          )}
+        </div>
+      </div>`;
+    })}
+    ${f.add(
+      `field-${index}-option-add`,
+      t('editor.fields.option.add'),
+      () => set([...rows, { value: '', label: '' }]),
+      `${id(rows.length)}-value`,
+    )}
+  </div>`;
 }
 
 /** Beschriftungen zu Werten, wie die Oberflächen sie lesen (`docs/schritt-ui.md`). */

@@ -28,9 +28,16 @@ Wird 4.1.0.
    Hintergrundlauf nach dem Update weiter und können dabei Mails verschicken. Wer sie vorher ansehen will, findet die Abfrage
    in [`docs/betrieb.md`](docs/betrieb.md#verlorene-rückgaben-von-unter-abläufen).
 5. **Wer einen eigenen Guard oder eigene Regeln je Route hat:** `POST /instances/{id}/resume` einordnen, wie den Abbruch.
+6. **Wer Felder mit `type` `date`, `number` oder `select` von Hand geschrieben hat** (der Editor bot sie nicht an): Der Server
+   prüft sie neu, und Zahlen stehen als Zahl im Kontext. Abfrage zum Finden und was anzupassen ist:
+   [`docs/migration-v4.md`](docs/migration-v4.md#datum-zahl-und-auswahl-ab-41-106).
 
 ### Neu
 
+- **Feldarten Datum, Zahl und Auswahl (#106, ADR 26):** im Editor wählbar, die Optionen einer Auswahl mit Wert und
+  Beschriftung ohne JSON. Der Server prüft die Werte zusammen mit den Pflichtfeldern, meldet alle Fehler am Feld und
+  speichert Ungültiges nicht. Gleich in Web Component, Angular und Formular ohne JavaScript; die Freigabe zeigt Datum und
+  Beschriftung lesbar. Vertrag der Schritt-UI 1.1: [`docs/schritt-ui.md`](docs/schritt-ui.md).
 - **Fehlgeschlagene Durchläufe fortsetzen (#17, ADR 25):** `WorkflowEngine::resume()`, `POST /instances/{id}/resume` und
   «Fortsetzen» in der Übersicht. Die gescheiterte Aktion läuft nochmals, mit frischer Zahl an Versuchen; der Verlauf nennt
   die Person (`resumed`). In Laravel mit eigener Regel `wrkflw.resume`, vorgegeben ist `wrkflw.admin`. Einzelheiten:
@@ -82,6 +89,7 @@ Wird 4.1.0.
 
 ### Behoben
 
+- **Sehr kleine Zahlen** stehen in Mails und Vorlagen ausgeschrieben (`0.00001`), nicht als `1.0E-5` (#106).
 - **Start und gleichzeitiges Speichern (#113):** Ein Durchlauf begann im selben Moment manchmal auf einer eben
   überschriebenen oder ausgeschalteten Version. Beides wirkt jetzt nacheinander (`DefinitionLockInterface`, freiwillig für
   eigene Ablagen). Bleibt eine Transaktion der Host-App nach `prepareStart()` offen, wartet das Speichern dieses

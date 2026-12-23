@@ -33,6 +33,7 @@ weiter. Die Datenbank hebt 4.0 direkt von 2.x, der Zwischenhalt bei 3.x ist nich
 | verschickt E-Mails mit Links auf Apps (`msteams:`, `whatsapp:`, `webcal:`) oder `host:port` ohne `https://` | Vorlagen und Abläufe prüfen, solche Adressen werden zu `#` (Kapitel 6) |
 | hat eigenes CSS oder eigene Tests für das Innere der Angular-Seiten | anpassen (Kapitel 7) |
 | hat `options` von Hand in Definitionen geschrieben | Listen prüfen (Kapitel 5) |
+| hat Felder mit `type` `date`, `number` oder `select` von Hand geschrieben (ab 4.1) | Werte prüft neu der Server (Kapitel 5) |
 | hat einen eigenen vollständigen Textkatalog (`WfMessages`) | neue Schlüssel ergänzen (Kapitel 7) |
 | lädt etwas aus `vendor/apollo29/workflow-engine/backend/demo` | eigene Kopie anlegen; der Ordner fehlt neu im Composer-Paket |
 | setzt Trusted Types | Policy ergänzen (Kapitel 7) |
@@ -559,6 +560,23 @@ hat.
   darum vor dem Umstieg nach `options` durchsuchen.
 
 Regel und Beispiele: [`schritt-ui.md`](schritt-ui.md).
+
+### Datum, Zahl und Auswahl (ab 4.1, #106)
+
+Felder mit `type` `date`, `number` oder `select` waren bis 4.0 Textfelder ohne Prüfung. Ab 4.1 zeigt sie die Oberfläche
+passend an, und der Server lehnt Ungültiges ab ([ADR 26](adr/0026-feldarten.md)). Betroffen ist, wer diese Arten von Hand in
+Definitionen geschrieben hat; der Editor bot sie nicht an. So finden sie sich:
+
+```sql
+SELECT id, version, status FROM wf_definition
+WHERE definition LIKE '%"number"%' OR definition LIKE '%"date"%' OR definition LIKE '%"select"%';
+```
+
+- **Soll ein Feld alles annehmen,** den Typ auf `text` setzen.
+- **Zahlen** stehen neu als Zahl im Kontext (`120` statt `"120"`). Vergleiche mit `==`, `<` und `>` wirken wie bisher; ein
+  `===` mit einem Text in Bedingungen oder im Code der Host-App anpassen.
+- **`select` mit einer Liste einfacher Texte** (`["Neu", "Alt"]`): Der Text ist der gespeicherte Wert, nicht seine Position.
+- Laufende Durchläufe behalten ihre Werte; geprüft wird erst die nächste Eingabe.
 
 ## 6. Vorlagen und Abläufe: neu anlegen und veralteter Stand (#45)
 

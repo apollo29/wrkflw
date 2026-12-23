@@ -174,6 +174,17 @@ export const DEMO_DEFINITIONS: Record<string, unknown>[] = [
             { name: 'strasse', label: 'Strasse', type: 'text' },
             { name: 'ort', label: 'Ort', type: 'text', required: true },
             { name: 'mobil', label: 'Mobil', type: 'text' },
+            { name: 'geburtsdatum', label: 'Geburtsdatum', type: 'date' },
+            { name: 'kinder', label: 'Anzahl Kinder', type: 'number' },
+            {
+              name: 'sprache',
+              label: 'Sprache',
+              type: 'select',
+              options: [
+                { value: 'de', label: 'Deutsch' },
+                { value: 'fr', label: 'Französisch' },
+              ],
+            },
           ],
         },
         transitions: [{ to: 'anlegen', event: 'submit', label: 'Anlegen' }],

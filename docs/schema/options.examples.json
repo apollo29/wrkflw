@@ -1,5 +1,5 @@
 {
-  "description": "Beschriftungen zu Werten (`options`, docs/schritt-ui.md). Web Component, Angular-Runner und PHP-Renderer prüfen dieselben Fälle; `label` null heisst: Der Wert erscheint unverändert.",
+  "description": "`choices`: was eine Auswahl (`type: select`) anbietet, je [Wert als Text, Beschriftung]; leer heisst: Das Feld ist ein Textfeld. `examples`: Beschriftungen zu Werten bei allen anderen Arten (`options`, docs/schritt-ui.md). Web Component, Angular-Runner und PHP-Renderer prüfen dieselben Fälle; `label` null heisst: Der Wert erscheint unverändert.",
   "examples": [
     { "options": { "reise": "Reise" }, "value": "reise", "label": "Reise" },
     { "options": { "reise": "Reise" }, "value": "hotel", "label": null },
@@ -16,5 +16,16 @@
     { "options": "kaputt", "value": "a", "label": null },
     { "options": { "a": "A" }, "value": { "a": 1 }, "label": null },
     { "options": { "a": "A" }, "value": null, "label": null }
+  ],
+  "choices": [
+    { "options": { "reise": "Reise", "material": "Material" }, "choices": [["reise", "Reise"], ["material", "Material"]] },
+    { "options": ["Neu", "Alt"], "choices": [["Neu", "Neu"], ["Alt", "Alt"]] },
+    { "options": [{ "value": "neu", "label": "Neu" }, { "value": 7 }, { "value": true, "label": "Ja" }], "choices": [["neu", "Neu"], ["7", "7"], ["true", "Ja"]] },
+    { "options": [{ "value": "a", "label": "" }, { "value": "b", "label": 5 }], "choices": [["a", "a"], ["b", "b"]] },
+    { "options": [{ "value": "a", "label": "Eins" }, { "value": "a", "label": "Zwei" }, "a"], "choices": [["a", "Eins"]] },
+    { "options": [{ "value": "", "label": "Keine" }, "", { "label": "x" }, null, 5], "choices": [] },
+    { "options": { "a": 5, "b": "B", "c": "" }, "choices": [["b", "B"], ["c", "c"]] },
+    { "options": [], "choices": [] },
+    { "options": "kaputt", "choices": [] }
   ]
 }
