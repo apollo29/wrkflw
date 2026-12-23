@@ -121,7 +121,16 @@ final class ApprovalDefinitionTest extends TestCase
         yield 'Rolle zu lang' => [['freigabe2' => ['role' => str_repeat('r', 65)] + $second], 'freigabe2', 'höchstens 64 Zeichen'];
         yield 'dieselbe Rolle' => [['freigabe2' => ['role' => 'leitung'] + $second], 'freigabe2', 'andere Rolle'];
         yield 'mit Aktion' => [['freigabe2' => ['action' => 'send_email'] + $second], 'freigabe2', 'keine Aktion'];
-        yield 'mit Ereignis' => [['freigabe2' => ['transitions' => [['to' => 'mail'], ['to' => 'mail', 'event' => 'ok']]] + $second], 'freigabe2', 'kein Ereignis'];
+        yield 'mit Ereignis' => [['freigabe2' => ['transitions' => [['to' => 'mail'], ['to' => 'mail', 'event' => 'ok']]] + $second], 'freigabe2', 'nur das Ereignis «reject»'];
+        yield 'nach der Ablehnung zurück zum Formular' => [['freigabe2' => ['transitions' => [['to' => 'mail'], ['to' => 'formular', 'event' => 'reject']]] + $second], 'freigabe2', 'nach einer Ablehnung darf keine Freigabe mehr folgen'];
+        yield 'nach der Ablehnung eine andere Freigabe' => [[
+            'freigabe2' => ['transitions' => [['to' => 'mail'], ['to' => 'freigabe3', 'event' => 'reject']]] + $second,
+            'freigabe3' => ['type' => 'approval', 'role' => 'vorstand', 'transitions' => [['to' => 'mail']]],
+        ], 'freigabe2', 'nach einer Ablehnung darf keine Freigabe mehr folgen'];
+        yield 'eigenes Feld «rejection»' => [[
+            'freigabe2' => ['transitions' => [['to' => 'mail'], ['to' => 'notiz', 'event' => 'reject']]] + $second,
+            'notiz' => ['type' => 'interactive', 'ui' => ['fields' => [['name' => 'rejection', 'type' => 'text']]], 'transitions' => [['to' => 'mail', 'event' => 'weiter']]],
+        ], 'notiz', "'rejection'"];
         yield 'negative Frist' => [['freigabe2' => ['dueDays' => -1] + $second], 'freigabe2', '0 bis 365'];
         yield 'dritte Stufe' => [[
             'freigabe2' => ['transitions' => [['to' => 'freigabe3']]] + $second,
@@ -149,6 +158,45 @@ final class ApprovalDefinitionTest extends TestCase
 
         self::assertCount(1, $errors);
         self::assertStringContainsString('Formularschritt', $errors[0]);
+    }
+
+    public function testARejectionMayHaveItsOwnPath(): void
+    {
+        $definition = DefinitionParser::fromArray(ApprovalDefinitions::mitAbsage());
+
+        self::assertSame([], $this->errors(ApprovalDefinitions::mitAbsage()));
+        self::assertSame(['freigabe1' => 1, 'freigabe2' => 2], ApprovalChain::levels($definition));
+        self::assertTrue($definition->step('freigabe1')->continuesAfterRejection());
+        self::assertFalse(DefinitionParser::fromArray(ApprovalDefinitions::spesen())->step('freigabe1')->continuesAfterRejection());
+        self::assertEquals($definition, DefinitionParser::fromArray($definition->toArray()));
+    }
+
+    /** Freigeben schliesst dann ab. */
+    public function testAnApprovalMayHaveOnlyAPathForRejection(): void
+    {
+        self::assertSame([], $this->errors(ApprovalDefinitions::spesenWith([
+            'freigabe2' => ['type' => 'approval', 'role' => 'finanzen', 'transitions' => [['to' => 'mail', 'event' => 'reject']]],
+        ])));
+    }
+
+    /** Aufgaben-Schritte und Formulare gehen auf dem Weg nach der Ablehnung, Freigaben nicht. */
+    public function testThePathAfterARejectionMayHoldTasksAndForms(): void
+    {
+        self::assertSame([], $this->errors(ApprovalDefinitions::spesenWith([
+            'freigabe2' => ['type' => 'approval', 'role' => 'finanzen', 'transitions' => [['to' => 'mail'], ['to' => 'klaeren', 'event' => 'reject']]],
+            'klaeren' => ['type' => 'tasks', 'tasks' => [['key' => 'a', 'title' => 'Anrufen', 'role' => 'it']], 'transitions' => [['to' => 'notiz']]],
+            'notiz' => ['type' => 'interactive', 'ui' => ['fields' => [['name' => 'notiz', 'type' => 'text']]], 'transitions' => [['to' => 'ende', 'event' => 'weiter']]],
+        ])));
+    }
+
+    public function testAnUnknownTargetAfterARejectionIsReported(): void
+    {
+        $errors = $this->errors(ApprovalDefinitions::spesenWith([
+            'freigabe2' => ['type' => 'approval', 'role' => 'finanzen', 'transitions' => [['to' => 'mail'], ['to' => 'gibtsnicht', 'event' => 'reject']]],
+        ]));
+
+        self::assertCount(1, $errors);
+        self::assertStringContainsString("'gibtsnicht'", $errors[0]);
     }
 
     public function testTheLimitIsConfigurable(): void
@@ -180,6 +228,23 @@ final class ApprovalDefinitionTest extends TestCase
         self::assertSame(['formular', 'freigabe_1', 'freigabe_2', 'buchen', 'ende'], array_keys($two->steps));
         self::assertSame('buchen', $two->step('freigabe_2')->transitions[0]->to);
         self::assertSame(5, $two->step('freigabe_1')->dueDays);
+    }
+
+    public function testThePatternTakesStepsAfterARejection(): void
+    {
+        $fields = [['name' => 'betrag', 'label' => 'Betrag', 'type' => 'number']];
+        $mail = ['action' => 'send_email'];
+
+        $array = FormWithApproval::definition('a', 'Antrag', $fields, ['leitung', 'finanzen'], ['buchen' => $mail], afterRejection: ['absage' => $mail, 'ablegen' => $mail]);
+        self::assertSame([], $this->errors($array));
+        $definition = DefinitionParser::fromArray($array);
+        foreach (['freigabe_1' => 'freigabe_2', 'freigabe_2' => 'buchen'] as $step => $next) {
+            self::assertSame([[$next, null], ['absage', 'reject']], array_map(static fn ($t): array => [$t->to, $t->event], $definition->step($step)->transitions));
+        }
+        self::assertSame(['ablegen', 'ende'], [$definition->step('absage')->transitions[0]->to, $definition->step('ablegen')->transitions[0]->to]);
+
+        $this->expectException(\InvalidArgumentException::class);
+        FormWithApproval::definition('a', 'Antrag', $fields, ['leitung'], ['mail' => $mail], afterRejection: ['mail' => $mail]);
     }
 
     public function testThePatternNeedsARole(): void

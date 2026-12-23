@@ -55,7 +55,7 @@ final class ContentCipherTest extends IntegrationTestCase
             self::assertSame([], $this->tablesWith('GEHEIM'), "Nach «{$path}» steht ein Wert lesbar in der Datenbank.");
         });
 
-        self::assertCount(15, $visited);
+        self::assertCount(16, $visited);
     }
 
     /** Gegenprobe: Ohne Port legt derselbe Weg an jedem dieser Orte etwas ab. */
@@ -653,6 +653,33 @@ final class ContentCipherTest extends IntegrationTestCase
         self::assertSame('gut', $right->approvals->approvalsOf($id)[0]->comment);
     }
 
+    /** Der Grund einer Ablehnung steht auch im Durchlauf (#116): Unlesbar lässt er sich nicht leeren. */
+    #[DataProvider('wrongKeys')]
+    public function testAnUnreadableReasonStopsClearingComments(?ContentCipherInterface $wrong): void
+    {
+        $right = $this->engine(new SodiumContentCipher());
+        $right->workflows->save(DefinitionParser::fromArray(ApprovalDefinitions::mitAbsage()), DefinitionStatus::Active);
+        $id = $right->engine->start('spesen')->id;
+        $right->engine->handleEvent($id, 'einreichen', ['betrag' => 5]);
+        $right->engine->reject($right->approvals->approvalsOf($id)[0]->id, new Actor('lea', 'Lea'), 'nein');
+        $before = $this->dump();
+        $h = $this->engine($wrong);
+        $eraser = new ActorEraser($h->workflows, $h->approvals, $h->audit);
+
+        try {
+            $eraser->forget('lea', clearComments: true);
+            self::fail('Ausnahme erwartet.');
+        } catch (ContentCipherException $e) {
+            self::assertStringContainsString($id, $e->getMessage());
+        }
+        self::assertSame($before, $this->dump(), 'Keine halbe Arbeit.');
+
+        $eraser->forget('lea');
+        self::assertSame([], $this->tablesWith('"lea"'), 'ohne die Kommentare geht es auch ohne Schlüssel');
+        $saved = $right->workflows->findInstance($id);
+        self::assertSame('nein', ((array) ($saved->context['rejection'] ?? null))['comment'] ?? null);
+    }
+
     public function testAnUnreadableClaimedInstanceCannotBeSaved(): void
     {
         $right = $this->engine(new SodiumContentCipher());
@@ -802,6 +829,13 @@ final class ContentCipherTest extends IntegrationTestCase
         self::assertSame('GEHEIM-aufgabe', $h->tasks->findTask($task->id)?->comment);
         $step('Aufgabe');
 
+        $h->workflows->save(DefinitionParser::fromArray(ApprovalDefinitions::mitAbsage('absage')), DefinitionStatus::Active);
+        $rejected = $h->engine->start('absage')->id;
+        $h->engine->handleEvent($rejected, 'einreichen', ['betrag' => 5]);
+        $rejected = $h->engine->reject($open($rejected), new Actor('leo', 'Leo'), 'GEHEIM-grund');
+        self::assertSame('GEHEIM-grund', ((array) $rejected->context['rejection'])['comment']);
+        $step('Eigener Weg nach der Ablehnung');
+
         $eraser = new ActorEraser($h->workflows, $h->approvals, $h->audit);
         self::assertSame(2, $eraser->forget('sam')->started);
         $step('forget');
@@ -810,8 +844,8 @@ final class ContentCipherTest extends IntegrationTestCase
         self::assertSame([1, 1, 1, 2], [$report->approvals, $report->history, $report->audit, $report->comments]);
         self::assertSame('GEHEIM-ja', $h->approvals->approvalsOf($child)[0]->comment);
         self::assertNull($h->approvals->approvalsOf($child)[1]->comment);
-        self::assertArrayNotHasKey('comment', $h->audit->entries('approval')[0]->detail);
-        self::assertSame('GEHEIM-ja', $h->audit->entries('approval')[1]->detail['comment'] ?? null);
+        self::assertArrayNotHasKey('comment', $h->audit->entries('approval')[1]->detail);
+        self::assertSame('GEHEIM-ja', $h->audit->entries('approval')[2]->detail['comment'] ?? null);
         self::assertSame([], $this->tablesWith('"fin"'));
         // Für die Gegenprobe wieder einer mit diesem Text.
         $third = $h->engine->start('spesen')->id;

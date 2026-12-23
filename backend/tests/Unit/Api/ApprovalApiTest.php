@@ -135,6 +135,27 @@ final class ApprovalApiTest extends TestCase
         self::assertSame(['approvalId' => 1, 'role' => 'leitung', 'level' => 1, 'actorId' => 'lea', 'actorName' => 'Lea', 'comment' => 'Beleg fehlt'], $last['detail']);
     }
 
+    /** Eigener Weg nach der Ablehnung (#116): vorher angekündigt, der Grund bleibt in der API verborgen. */
+    public function testARejectionWithItsOwnPath(): void
+    {
+        $this->submitted();
+        self::assertFalse($this->ok('GET /approvals/{id}', ['id' => '1'], user: 'lea')['rejectContinues']);
+
+        $this->api->h->define(ApprovalDefinitions::spesenWith([
+            'freigabe1' => ['type' => 'approval', 'role' => 'leitung', 'transitions' => [['to' => 'freigabe2'], ['to' => 'nachtrag', 'event' => 'reject']]],
+            'nachtrag' => ['type' => 'interactive', 'ui' => ['fields' => [['name' => 'notiz', 'type' => 'text']]], 'transitions' => [['to' => 'ende', 'event' => 'weiter']]],
+        ]));
+        $id = $this->submitted();
+        self::assertTrue($this->ok('GET /approvals/{id}', ['id' => '2'], user: 'lea')['rejectContinues']);
+        self::assertSame([], $this->ok('GET /instances/{id}/current-step', ['id' => $id])['events'], 'kein Knopf «reject»');
+
+        $after = $this->ok('POST /approvals/{id}/reject', ['id' => '2'], ['comment' => 'Beleg fehlt'], 'lea');
+        self::assertSame(['id' => $id, 'status' => 'waiting_event', 'currentStep' => 'nachtrag'], $after);
+        foreach (['GET /instances/{id}', 'GET /instances/{id}/current-step'] as $route) {
+            self::assertStringNotContainsString('Beleg fehlt', json_encode($this->ok($route, ['id' => $id]), JSON_THROW_ON_ERROR), $route);
+        }
+    }
+
     public function testTheHistoryNamesTheDecisionOnlyToThoseWhoMaySeeIt(): void
     {
         $id = $this->submitted();

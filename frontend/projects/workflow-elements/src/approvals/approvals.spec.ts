@@ -236,6 +236,14 @@ describe('<wf-approval>', () => {
     expect(api.decide).not.toHaveBeenCalled();
   });
 
+  it('sagt vor dem Ablehnen, wenn es dafür einen eigenen Weg gibt', async () => {
+    await mount({ api: fakeApi({ ...OPEN, rejectContinues: true }) });
+    $('[data-decision="reject"]').click();
+    await settle();
+    expect($('dialog').textContent).toContain('einen eigenen Weg');
+    expect($('dialog').textContent).not.toContain('endet damit');
+  });
+
   it.each([
     ['submitter', 'Wer Angaben eingereicht hat'],
     ['other_level', 'andere Stufe'],

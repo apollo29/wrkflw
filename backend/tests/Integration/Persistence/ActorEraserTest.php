@@ -121,6 +121,47 @@ class ActorEraserTest extends IntegrationTestCase
         self::assertSame(['wf_approval', 'wf_audit', 'wf_task'], $this->tablesWith('Sieht gut aus'), 'fremde Kommentare bleiben');
     }
 
+    /** Nahm die Ablehnung einen eigenen Weg, steht der Grund auch im Durchlauf (#116). */
+    public function testTheReasonOfARejectionIsClearedWithTheComments(): void
+    {
+        $this->define(ApprovalDefinitions::mitAbsage('absage'));
+        $reject = function (string $by, string $comment): string {
+            $instance = $this->h->engine->start('absage');
+            $this->h->engine->handleEvent($instance->id, 'einreichen', ['betrag' => 5], actor: new Actor('andere', 'Andere'));
+
+            return $this->h->engine->reject($this->open($instance), new Actor($by, $by), $comment)->id;
+        };
+        $kept = $reject('lea', 'bleibt stehen');
+        $this->eraser()->forget('lea');
+        self::assertSame([], $this->tablesWith('lea'));
+        self::assertSame(['comment' => 'bleibt stehen'], array_intersect_key((array) $this->reload($kept)->context['rejection'], ['comment' => 1]));
+
+        $cleared = $reject('leo', 'Bitte rasch');
+        self::assertSame(['wf_approval', 'wf_audit', 'wf_instance'], $this->tablesWith('Bitte rasch'));
+        $this->eraser()->forget('leo', clearComments: true);
+
+        self::assertSame([], $this->tablesWith('Bitte rasch'));
+        self::assertSame([], $this->tablesWith('leo'));
+        $instance = $this->reload($cleared);
+        self::assertSame(InstanceStatus::Rejected, $instance->status);
+        self::assertSame(['freigabe1', null], [((array) $instance->context['rejection'])['step'], ((array) $instance->context['rejection'])['comment']]);
+    }
+
+    /** Die Absage läuft gerade: Ihr Ergebnis schreibt weder Person noch Kommentar zurück (#116). */
+    public function testAnActionAfterARejectionDoesNotWriteThePersonBack(): void
+    {
+        $this->define(ApprovalDefinitions::mitAbsage('absage'));
+        $instance = $this->h->engine->start('absage');
+        $this->h->engine->handleEvent($instance->id, 'einreichen', ['betrag' => 5], actor: new Actor('andere', 'Andere'));
+        $this->duringAction = fn (): ErasureReport => $this->eraser()->forget('leo', clearComments: true);
+
+        $after = $this->h->engine->reject($this->open($instance), new Actor('leo', 'Leo'), 'Bitte rasch');
+
+        self::assertSame(InstanceStatus::Rejected, $after->status);
+        self::assertSame([], $this->tablesWith('leo'));
+        self::assertSame([], $this->tablesWith('Bitte rasch'));
+    }
+
     /** Die Spalten vergleichen auf MariaDB und MySQL ohne Grossschreibung und Leerzeichen am Ende. */
     public function testAnotherPersonWithASimilarIdIsUntouched(): void
     {

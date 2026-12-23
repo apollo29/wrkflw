@@ -47,6 +47,26 @@ final class ApprovalDefinitions
     }
 
     /**
+     * Wie {@see spesen()}, aber eine Ablehnung führt auf beiden Stufen zur Absage (#116).
+     *
+     * @return array{id: string, name: string, startStep: string, steps: array<string, array<string, mixed>>}
+     */
+    public static function mitAbsage(string $id = 'spesen'): array
+    {
+        $reject = ['to' => 'absage', 'event' => 'reject'];
+
+        return self::spesenWith([
+            'freigabe1' => ['type' => 'approval', 'role' => 'leitung', 'ui' => ['title' => 'Freigabe Leitung'], 'transitions' => [['to' => 'freigabe2'], $reject]],
+            'freigabe2' => ['type' => 'approval', 'role' => 'finanzen', 'transitions' => [['to' => 'mail'], $reject]],
+            'absage' => [
+                'action' => 'send_email',
+                'config' => ['to' => 'erika@example.org', 'subject' => 'Absage', 'body' => '{{rejection.title}}: {{rejection.comment}}'],
+                'transitions' => [['to' => 'ende']],
+            ],
+        ], $id);
+    }
+
+    /**
      * Wie {@see spesen()}, mit geänderten Schritten (`null` entfernt einen).
      *
      * @param array<string, array<string, mixed>|null> $steps

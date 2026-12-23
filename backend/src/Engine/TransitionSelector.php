@@ -45,8 +45,8 @@ final readonly class TransitionSelector
      */
     public static function isDeadEnd(Step $step): bool
     {
-        if ($step->transitions === []) {
-            return false;
+        if ($step->transitions === [] || $step->continuesAfterRejection()) {
+            return false; // eine Freigabe nur mit einem Weg für die Ablehnung schliesst beim Freigeben ab
         }
         foreach ($step->transitions as $transition) {
             if ($transition->event === null) {

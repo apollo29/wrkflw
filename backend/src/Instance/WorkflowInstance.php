@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Instance;
 
+use WorkflowEngine\Definition\ApprovalChain;
+
 /**
  * Ein Durchlauf einer Definition. Steht immer auf genau einem Schritt (5.4) und trägt
  * seinen eigenen Kontext. Bewusst veränderlich: die Engine schaltet ihn weiter, die
@@ -113,6 +115,38 @@ final class WorkflowInstance
         return is_string($id) && $id !== '' ? $id : null;
     }
 
+    /** Wer abgelehnt hat, wenn die Ablehnung einen eigenen Weg nahm (ADR 29); sonst null. */
+    public function rejectedBy(): ?string
+    {
+        $id = $this->context[ContextKeys::REJECTED_BY] ?? null;
+
+        return is_string($id) && $id !== '' ? $id : null;
+    }
+
+    /**
+     * Die Ablehnung nimmt einen eigenen Weg: Der Grund steht den folgenden Schritten zur Verfügung, die
+     * REST-API gibt ihn nicht aus. Ohne die Person; der Kommentar kann trotzdem Namen enthalten.
+     *
+     * @internal für die Engine
+     *
+     * @param array<string, mixed> $reason
+     */
+    public function markRejected(string $actorId, array $reason): void
+    {
+        $this->context[ApprovalChain::REJECTION] = $reason;
+        $this->context[ContextKeys::REJECTED_BY] = $actorId;
+        $this->addSensitiveFields(ApprovalChain::REJECTION);
+    }
+
+    /** Leert die Kopie des Kommentars; jener an der Freigabe gehört der Ablage der Freigaben. */
+    public function clearRejectionComment(): void
+    {
+        $reason = $this->context[ApprovalChain::REJECTION] ?? null;
+        if (is_array($reason) && isset($reason['comment'])) {
+            $this->context[ApprovalChain::REJECTION] = ['comment' => null] + $reason;
+        }
+    }
+
     /**
      * Actor-IDs aller, die Angaben eingereicht haben; sie dürfen nicht freigeben (ADR 18).
      *
@@ -143,6 +177,9 @@ final class WorkflowInstance
             $this->startedBy() === $actorId ? null : $this->startedBy(),
             array_map(static fn (string $id): string => $id === $actorId ? $pseudonym : $id, $this->submitters()),
         );
+        if ($this->rejectedBy() === $actorId) {
+            $this->context[ContextKeys::REJECTED_BY] = $pseudonym;
+        }
     }
 
     /**
@@ -158,6 +195,13 @@ final class WorkflowInstance
         $erased = array_diff($before, $saved->submitters(), array_filter([$saved->startedBy()]));
         $this->newSubmitters = array_values(array_diff($this->newSubmitters, $erased));
         $this->setActors($saved->startedBy(), [...$saved->submitters(), ...$this->newSubmitters]);
+        if ($this->rejectedBy() !== null && $saved->rejectedBy() !== null && $this->rejectedBy() !== $saved->rejectedBy()) {
+            $this->context[ContextKeys::REJECTED_BY] = $saved->rejectedBy();
+            $reason = $saved->context[ApprovalChain::REJECTION] ?? null;
+            if (is_array($reason) && !isset($reason['comment'])) {
+                $this->clearRejectionComment();
+            }
+        }
     }
 
     /**

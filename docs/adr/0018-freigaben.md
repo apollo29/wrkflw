@@ -2,6 +2,8 @@
 
 Status: akzeptiert (2026-12-21, 4.0, #50)
 
+Ergänzt durch [ADR 29](0029-weg-nach-ablehnung.md): Eine Ablehnung kann einen eigenen Weg haben.
+
 ## Kontext
 
 Die Coach-Admin kennt in ihrer eigenen kleinen Engine Freigaben: Ein eingereichtes Formular

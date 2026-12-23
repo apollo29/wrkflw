@@ -532,14 +532,16 @@ $report = app(\WorkflowEngine\Privacy\ActorEraser::class)->forget($id);   // Anz
 2. **Aufbewahrungspflicht beachten.** Auch an getroffenen Freigaben und erledigten Aufgaben steht danach «Gelöschte Person». Wer den
    Namen als Nachweis braucht, ruft `forget` erst nach Ablauf der Frist auf.
 3. **Über Kommentare sofort entscheiden.** Später lässt sich nicht mehr sagen, welche von dieser Person waren.
-   Der Bericht nennt ihre Anzahl.
+   Der Bericht nennt ihre Anzahl. Der Grund einer Ablehnung mit [eigenem Weg](freigaben.md#eigener-weg-nach-einer-ablehnung) geht
+   mit. Was der Ablauf davon weitergegeben hat, bleibt: Mails, eigene Tabellen, andere Durchläufe.
+   Dazu gehört die Kopie, die ein Eltern-Ablauf am Ende seines Unter-Ablaufs von selbst übernimmt.
 
 Wo die Person stand:
 
 | Ort | Danach |
 | --- | --- |
 | `wf_instance`, Kontext `__startedBy` | entfällt: Der Durchlauf gehört niemandem und ist ohne eigene Regel gesperrt |
-| `wf_instance`, Kontext `__submittedBy` | Pseudonym `erased:…` |
+| `wf_instance`, Kontext `__submittedBy` und `__rejectedBy` | Pseudonym `erased:…` |
 | `wf_approval`, `wf_task` und `wf_audit`, ID und Name | Pseudonym und «Gelöschte Person» |
 | `wf_history`, ID bei Entscheiden und Aufgaben | Pseudonym |
 

@@ -863,7 +863,8 @@ class WorkflowEngine implements WorkflowStarterInterface
 
     /**
      * Lehnt eine Freigabe ab: der Durchlauf endet mit dem Status «abgelehnt», die restlichen
-     * Schritte laufen nicht. Sonst wie {@see approve()}.
+     * Schritte laufen nicht. Hat die Freigabe einen eigenen Weg für die Ablehnung (ADR 29), geht er
+     * dort weiter und endet danach mit demselben Status. Sonst wie {@see approve()}.
      *
      * @throws NotFoundException|ApprovalDeniedException|InvalidStateException|InputRejectedException
      */
@@ -944,13 +945,46 @@ class WorkflowEngine implements WorkflowStarterInterface
             ['instanceId' => $instance->id, 'step' => $decided->step] + $detail + ($decided->comment === null ? [] : ['comment' => $decided->comment]),
         ));
 
-        if (!$approved) {
-            $instance->status = InstanceStatus::Rejected;
-            $this->repo->saveInstance($instance);
+        if ($approved) {
+            $this->leave($instance, $this->definitionOf($instance)->step($decided->step));
 
             return;
         }
-        $this->leave($instance, $this->definitionOf($instance)->step($decided->step));
+        $next = $this->afterRejection($instance, $decided, $actor);
+        if ($next !== null) {
+            $this->moveTo($instance, $this->definitionOf($instance)->step($decided->step), $next);
+
+            return;
+        }
+        $instance->status = InstanceStatus::Rejected;
+        $this->repo->saveInstance($instance);
+    }
+
+    /**
+     * Der Weg nach einer Ablehnung (ADR 29). Seine Bedingungen kennen den Grund schon. Null = keiner, oder
+     * keine Bedingung trifft zu: Dann endet der Durchlauf, und sein Kontext bleibt, wie er war.
+     */
+    private function afterRejection(WorkflowInstance $instance, Approval $rejected, Actor $actor): ?Transition
+    {
+        $step = $this->definitionOf($instance)->step($rejected->step);
+        if (!$step->continuesAfterRejection()) {
+            return null;
+        }
+        $before = $instance->context;
+        $instance->markRejected($actor->id, [
+            'step' => $rejected->step,
+            'title' => $rejected->title,
+            'role' => $rejected->role,
+            'level' => $rejected->level,
+            'comment' => $rejected->comment,
+            'at' => $rejected->decidedAt?->format(\DATE_ATOM),
+        ]);
+        $next = $this->transitions->select($step, $instance, Transition::REJECT);
+        if ($next === null) {
+            $instance->context = $before;
+        }
+
+        return $next;
     }
 
     /** Verlässt einen Schritt, an dem Personen entschieden haben: Der Durchlauf steht danach am nächsten oder ist zu Ende. */
@@ -1306,11 +1340,12 @@ class WorkflowEngine implements WorkflowStarterInterface
         }
 
         return $this->unlessFinished($instance, function () use ($instance, $step): void {
-            $instance->status = InstanceStatus::Completed;
+            $rejected = $instance->rejectedBy() !== null;
+            $instance->status = $rejected ? InstanceStatus::Rejected : InstanceStatus::Completed;
             $instance->wakeAt = null;
             unset($instance->context[ContextKeys::SUB_WORKFLOW_DONE]);
             $this->repo->saveInstance($instance);
-            $this->repo->logHistory($instance->id, HistoryKind::Complete, $step->name);
+            $this->repo->logHistory($instance->id, HistoryKind::Complete, $step->name, $rejected ? ['status' => InstanceStatus::Rejected->value] : []);
         });
     }
 
