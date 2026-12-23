@@ -531,6 +531,7 @@ $report = app(\WorkflowEngine\Privacy\ActorEraser::class)->forget($id);   // Anz
 3. **Über Kommentare sofort entscheiden.** Später lässt sich nicht mehr sagen, welche von dieser Person waren.
    Der Bericht nennt ihre Anzahl. Der Grund einer Ablehnung mit [eigenem Weg](freigaben.md#eigener-weg-nach-einer-ablehnung) geht
    mit. Was der Ablauf davon weitergegeben hat, bleibt: Mails, eigene Tabellen, andere Durchläufe.
+   Dazu gehört die Kopie, die ein Eltern-Ablauf am Ende seines Unter-Ablaufs von selbst übernimmt.
 
 Wo die Person stand:
 

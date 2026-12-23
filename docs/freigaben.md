@@ -90,6 +90,7 @@ eine Absage ([ADR 29](adr/0029-weg-nach-ablehnung.md)): ein Übergang mit dem Er
 - **Der Grund** steht den Schritten in `rejection` zur Verfügung: `step`, `title`, `role`, `level`, `comment` und `at`, ohne die Person.
   Die REST-API gibt ihn nicht aus. Eine Mail tut es, sobald der Platzhalter darin steht.
 - **Bedingungen** gehen auch hier, etwa `"when": "context['rejection']['level'] == 1"`. Trifft keine zu, endet der Durchlauf sofort.
+  Lässt sich eine nicht auswerten, etwa wegen einer Division durch 0, scheitert das Ablehnen, und die Freigabe bleibt offen.
 - **Danach folgt keine Freigabe mehr,** auch nicht über ein Formular davor. Nachbessern und neu einreichen gibt es in 4.1 nicht.
   Formulare, Wartezeiten, [Aufgaben](aufgaben.md) und Unter-Abläufe gehen.
 - **Hat die Freigabe nur diesen Weg,** schliesst das Freigeben den Durchlauf ab.
