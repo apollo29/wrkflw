@@ -66,7 +66,8 @@ fortsetzen.
    Hintergrundlauf nach dem Update weiter und können dabei Mails verschicken. Wer sie vorher ansehen will, findet die Abfrage
    in [`docs/betrieb.md`](https://github.com/apollo29/wrkflw/blob/v4.1.1/docs/betrieb.md#verlorene-rückgaben-von-unter-abläufen).
 5. **Wer einen eigenen Guard oder eigene Regeln je Route hat:** `POST /instances/{id}/resume` einordnen, wie den Abbruch. Dazu kommen
-   `GET /tasks`, `GET /instances/{id}/tasks` und `POST /tasks/{id}/complete`, sobald Aufgaben eingerichtet sind (in Laravel immer).
+   `GET /tasks`, `GET /instances/{id}/tasks` und `POST /tasks/{id}/complete`, sobald Aufgaben eingerichtet sind (in Laravel immer),
+   für den Editor `POST /workflows/{def}/discard-draft`, `DELETE /workflows/{def}` und `GET /roles`.
 6. **Laravel: zuerst migrieren, dann den neuen Code ausliefern** oder den Wartungsmodus nutzen. Ohne die Tabelle `wf_task` scheitern
    die Übersicht mit wartenden Durchläufen, Abbrechen und `wrkflw:forget`.
 7. **Wer Felder mit `type` `date`, `number` oder `select` von Hand geschrieben hat** (der Editor bot sie nicht an): Der Server

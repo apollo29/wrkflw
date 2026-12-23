@@ -77,13 +77,13 @@ Durchläufen, Abbrechen und `wrkflw:forget`.
 
 ## Zurück auf 4.0.1
 
-Es geht ohne Eingriff in die Datenbank, die Migrationen stören 4.0.1 nicht. Engine und Client gemeinsam zurücksetzen
+War die Verschlüsselung nie eingeschaltet, geht es ohne Eingriff in die Datenbank; die Migrationen stören 4.0.1 nicht. Engine und Client gemeinsam zurücksetzen
 (`composer require apollo29/workflow-engine:4.0.1`, `npm install @apollo29/workflow-client@4.0.1`). Was inzwischen genutzt wurde,
 verhält sich dort so:
 
 | Genutzt in 4.1 | Unter 4.0.1 |
 | --- | --- |
-| Verschlüsselung | **Verschlüsselte Inhalte sind nicht lesbar.** Es bleibt nur die Sicherung |
+| Verschlüsselung | **4.0.1 kann die Inhalte nicht lesen, hält die Durchläufe aber nicht an:** Der Hintergrundlauf führt Aktionen mit leeren Eingaben aus und verschickt etwa leere Mails. Hintergrundlauf, Queue und App anhalten, bis die Sicherung von vor dem Einschalten eingespielt ist, oder auf 4.1 bleiben |
 | Aufgaben | Der Ablauf ist nicht lesbar. Seine Durchläufe vorher beenden oder abbrechen, dann ihn ersetzen |
 | Weg nach einer Ablehnung | Eine Ablehnung beendet den Durchlauf sofort; einer, der schon auf dem Weg ist, endet als `completed`. Hat die Freigabe nur diesen Weg, scheitert dort das Freigeben |
 | Entwurf neben der aktiven Version | Der Ablauf ist aus, bis ihn jemand als «Aktiv» speichert oder 4.1 wieder läuft |
