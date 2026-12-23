@@ -158,6 +158,8 @@ export class EditorStore {
   /** ID und Fassung auf dem Server; `null` bei einem neuen Workflow. */
   savedId: string | null;
   version: number | null;
+  /** Name der gespeicherten Fassung, nicht der eben getippte. */
+  savedName: string;
   /** Status der gespeicherten Fassung; {@link status} ist die Wahl für die nächste. */
   savedStatus: DefinitionStatus | null;
   /**
@@ -193,6 +195,7 @@ export class EditorStore {
     this.status = loaded?.status ?? 'active';
     this.savedId = loaded?.id ?? null;
     this.version = loaded?.version ?? null;
+    this.savedName = this.model.name;
     this.savedStatus = loaded?.status ?? null;
     this.activeVersion =
       loaded === null ? null : loaded.readOnly ? loaded.activeVersion : activeVersionOf(loaded);
@@ -603,6 +606,7 @@ export class EditorStore {
       }
       this.savedId = saved.id;
       this.version = saved.version;
+      this.savedName = name;
       this.savedStatus = saved.status;
       this.activeVersion = activeVersionOf(saved);
       this.#revision = saved.revision;

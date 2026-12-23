@@ -17,6 +17,12 @@ use WorkflowEngine\Definition\DefinitionUsage;
 interface DefinitionDeleteInterface
 {
     /**
+     * Ob die Ablage zum Löschen bereit ist. `false` etwa, solange eine Migration fehlt; die Oberfläche bietet
+     * es dann nicht an, und {@see deleteDefinition()} lehnt mit `DefinitionDeleteBlock::NotReady` ab.
+     */
+    public function canDeleteDefinitions(): bool;
+
+    /**
      * Löscht einen ausgeschalteten Ablauf ohne offene Durchläufe, den kein anderer mehr startet.
      * Prüfen und Löschen geschehen in einem Zug.
      *

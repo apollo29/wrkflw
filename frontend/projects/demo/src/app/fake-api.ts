@@ -456,6 +456,8 @@ function instances(
         return {
           ...rest,
           definitionName: (def?.definition['name'] as string) ?? rest.definitionId,
+          resumable: rest.status === 'failed',
+          blockedSince: null,
         };
       });
     return ok({ instances: list, counts });
@@ -512,7 +514,7 @@ function instances(
     return ok({ instanceId: instance.id, history: instance.history });
   }
   if (req.method === 'POST' && path[2] === 'cancel') {
-    if (!RUNNING.includes(instance.status)) {
+    if (!RUNNING.includes(instance.status) && instance.status !== 'failed') {
       return fail(409, 'invalid_state', 'Der Durchlauf ist bereits beendet.');
     }
     instance.status = 'cancelled';
@@ -524,6 +526,28 @@ function instances(
       detail: { reason: 'manual' },
       at: now(),
     });
+    persist(db);
+    return ok({ id: instance.id, status: instance.status, currentStep: instance.currentStep });
+  }
+  if (req.method === 'POST' && path[2] === 'resume') {
+    if (instance.status !== 'failed') {
+      return fail(
+        409,
+        'invalid_state',
+        'Nur ein fehlgeschlagener Durchlauf lässt sich fortsetzen.',
+      );
+    }
+    // In der Demo gelingt die Mail beim zweiten Mal.
+    const step = instance.currentStep;
+    const log = (kind: string, detail: Record<string, unknown> = {}): void => {
+      instance.history.push({ kind, step, detail, at: now() });
+    };
+    log('resumed');
+    log('action', { action: 'send_email', resultKeys: ['lastEmailTo'] });
+    log('complete');
+    instance.status = 'completed';
+    instance.lastError = null;
+    instance.updatedAt = now();
     persist(db);
     return ok({ id: instance.id, status: instance.status, currentStep: instance.currentStep });
   }

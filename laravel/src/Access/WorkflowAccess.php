@@ -30,6 +30,9 @@ final readonly class WorkflowAccess
     /** Absenden und zurückgehen, setzt {@see VIEW} voraus; ohne Regel, wer ihn gestartet hat. */
     public const string CONTINUE = 'wrkflw.continue';
 
+    /** Einen fehlgeschlagenen Durchlauf fortsetzen (ADR 25), mit {@see WorkflowInstance}; ohne Regel, wer verwaltet. */
+    public const string RESUME = 'wrkflw.resume';
+
     public function __construct(
         private Gate $gate,
         private ActorResolverInterface $actors,
@@ -63,16 +66,32 @@ final readonly class WorkflowAccess
         return $root !== null && $this->gate->forUser($user)->check([self::VIEW, self::CONTINUE], [$root]);
     }
 
+    /** Fehlt der Durchlauf, entscheidet das Recht zur Verwaltung, ob die Engine «unbekannt» melden darf. */
+    public function mayResume(Authenticatable $user, string $instanceId): bool
+    {
+        // Fehlt ein Eltern-Ablauf, entscheidet der Durchlauf selbst: Auch dann muss er sich fortsetzen lassen.
+        $instance = $this->root($instanceId) ?? $this->find($instanceId);
+
+        return $instance === null
+            ? $this->gate->forUser($user)->allows(self::ADMIN)
+            : $this->gate->forUser($user)->allows(self::RESUME, [$instance]);
+    }
+
     /** Der oberste Ablauf; null, wenn er oder einer dazwischen fehlt. */
     private function root(string $instanceId): ?WorkflowInstance
     {
-        try {
-            $instance = $this->workflows->findInstance($instanceId);
-            while (($parentId = $instance?->parentId()) !== null) {
-                $instance = $this->workflows->findInstance($parentId);
-            }
+        $instance = $this->find($instanceId);
+        while (($parentId = $instance?->parentId()) !== null) {
+            $instance = $this->find($parentId);
+        }
 
-            return $instance;
+        return $instance;
+    }
+
+    private function find(string $instanceId): ?WorkflowInstance
+    {
+        try {
+            return $this->workflows->findInstance($instanceId);
         } catch (QueryException $e) {
             throw Reportable::of($e);
         }

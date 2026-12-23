@@ -11,6 +11,7 @@ import type {
   DefinitionSummary,
   DefinitionVersion,
   HistoryEntry,
+  InstanceBrief,
   InstanceList,
   InstanceStatus,
   JsonObject,
@@ -136,6 +137,8 @@ export interface WfInstancesApi extends Pick<WfOverviewApi, 'definitions'> {
     signal: AbortSignal,
   ): Promise<{ readonly history: readonly HistoryEntry[] }>;
   cancelInstance(id: string): Promise<unknown>;
+  /** Fehlt sie (eigene Umsetzung von vor 4.1), zeigt das Element «Fortsetzen» nicht. */
+  resumeInstance?(id: string): Promise<InstanceBrief>;
 }
 
 /** Was die Veröffentlichungen brauchen; Antworten wie in `docs/openapi.yaml`. */
@@ -373,6 +376,7 @@ export function fetchApi(
       ),
     instanceHistory: (id, signal) => send('GET', path('instances', id, 'history'), { signal }),
     cancelInstance: (id) => send('POST', path('instances', id, 'cancel')),
+    resumeInstance: (id) => send('POST', path('instances', id, 'resume')),
     capabilities: (signal) => send('GET', '/capabilities', { signal }),
     publications: (signal) => send('GET', '/publications', { signal }),
     publication: (name, signal) => send('GET', path('publications', name), { signal }),

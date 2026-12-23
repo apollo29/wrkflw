@@ -2,7 +2,7 @@ import { HttpInterceptorFn, provideHttpClient, withInterceptors } from '@angular
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
+import { provideRouter, type Route, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import type { WfEditor } from '@apollo29/workflow-elements/editor';
 import { EMPTY } from 'rxjs';
@@ -10,6 +10,7 @@ import { WorkflowApi } from '../../api/workflow-api';
 import { provideWorkflowAdmin, resolveConfig, WF_CONFIG } from '../../config/config';
 import { stubDialog } from '../../elements/jsdom-dialog.testing';
 import { WfUnsavedChanges } from '../../shell/unsaved-changes';
+import { WfWorkflowOverview } from '../../overview/workflow-overview';
 import { WfWorkflowEditor } from './workflow-editor';
 
 const loaded = (id: string, version = 3) => ({
@@ -56,6 +57,7 @@ describe('WfWorkflowEditor', () => {
     url = '/admin/workflows/antrag',
     component: unknown = WfWorkflowEditor,
     interceptor: HttpInterceptorFn = (req, next) => next(req),
+    overview: Route = { children: [] },
   ) {
     asked = 0;
     guard = () => true; // Steht für «Verwerfen» in der Rückfrage des Guards.
@@ -81,7 +83,7 @@ describe('WfWorkflowEditor', () => {
             {
               path: 'admin',
               children: [
-                { path: '', pathMatch: 'full', children: [] },
+                { path: '', pathMatch: 'full', ...overview },
                 { path: 'workflows/neu', ...editor },
                 { path: 'workflows/:id', ...editor },
                 { path: 'workflows/:id/v/:version', ...editor },
@@ -236,7 +238,14 @@ describe('WfWorkflowEditor', () => {
   });
 
   it('führt nach dem Löschen zur Übersicht', async () => {
-    const { harness, root, url } = await setup();
+    const { harness, root, url } = await setup(
+      '/admin/workflows/antrag',
+      WfWorkflowEditor,
+      (req, next) => next(req),
+      {
+        component: WfWorkflowOverview,
+      },
+    );
     http
       .expectOne('/api/workflows/antrag')
       .flush({ ...loaded('antrag'), status: 'inactive', deletable: true, totalInstances: 2 });
@@ -254,6 +263,12 @@ describe('WfWorkflowEditor', () => {
     await settle(harness);
     expect(url()).toBe('/admin');
     expect(asked).toBe(0);
+    // Bestätigung und Fokus in der Übersicht, wie beim Löschen dort.
+    http.expectOne('/api/workflows').flush({ definitions: [] });
+    await settle(harness);
+    const overview = harness.fixture.nativeElement.querySelector('wf-overview').shadowRoot!;
+    expect(overview.querySelector('[data-notice]')!.textContent).toBe('«Ablauf antrag» gelöscht.');
+    expect(overview.activeElement?.tagName).toBe('H2');
   });
 
   it('fragt beim Wechsel zu einem anderen Workflow nur einmal', async () => {

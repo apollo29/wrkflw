@@ -69,6 +69,11 @@ function fakeApi(all: InstanceSummary[], history: HistoryEntry[] = [START]) {
       all[i] = { ...all[i], status: 'cancelled' };
       return Promise.resolve();
     }),
+    resumeInstance: vi.fn<NonNullable<WfInstancesApi['resumeInstance']>>((id) => {
+      const i = all.findIndex((x) => x.id === id);
+      all[i] = { ...all[i], status: 'completed', resumable: false };
+      return Promise.resolve({ id, status: 'completed' as const, currentStep: 'ende' });
+    }),
     definitions: vi.fn<WfInstancesApi['definitions']>(() => Promise.resolve({ definitions: [] })),
   };
 }
@@ -324,6 +329,63 @@ describe('<wf-instances>', () => {
     expect(all('[data-cancel-instance]')).toHaveLength(0);
     // Der offene Verlauf ist auch neu.
     expect(api.instanceHistory).toHaveBeenCalledTimes(2);
+  });
+
+  it('setzt einen fehlgeschlagenen erst nach der Rückfrage fort und sagt, was nochmals läuft', async () => {
+    const api = fakeApi([
+      instance('1', 'failed', { resumable: true, currentStep: 'mail' }),
+      instance('2', 'failed'),
+    ]);
+    await mount(api);
+    await click('[data-instance="2"] [data-history]');
+    expect(all('[data-resume-instance], [data-cancel-instance]')).toHaveLength(0);
+
+    await click('[data-instance="1"] [data-history]');
+    await click('[data-resume-instance]');
+    expect(text($('dialog'))).toContain('Der Durchlauf A-1 geht am Schritt mail weiter.');
+    expect(text($('dialog'))).toContain('geschieht das ein zweites Mal');
+    await click('[data-cancel]');
+    expect(api.resumeInstance).not.toHaveBeenCalled();
+    await click('[data-resume-instance]');
+    await click('[data-confirm]');
+    expect(api.resumeInstance).toHaveBeenCalledExactlyOnceWith('1');
+    expect($('[part=notice]').textContent).toBe('Durchlauf fortgesetzt.');
+    expect(text($('[data-instance="1"] .pill'))).toBe('Abgeschlossen');
+    expect(all('[data-resume-instance]')).toHaveLength(0);
+  });
+
+  it('sagt, wenn der Schritt nach dem Fortsetzen wieder scheitert, und nennt den Grund beim Durchlauf', async () => {
+    const list = [instance('1', 'failed', { resumable: true, lastError: 'alt' })];
+    const api = fakeApi(list);
+    api.resumeInstance.mockImplementation((id) => {
+      list[0] = { ...list[0], lastError: 'neu' };
+      return Promise.resolve({ id, status: 'failed', currentStep: 'mail' });
+    });
+    await mount(api);
+    await click('[data-history]');
+    await click('[data-resume-instance]');
+    await click('[data-confirm]');
+    expect($('[part=notice]').textContent).toContain('wieder fehlgeschlagen');
+    expect($('[data-error]').textContent).toBe('neu');
+    expect(all('[data-resume-instance]')).toHaveLength(1);
+  });
+
+  it('bricht auch einen fehlgeschlagenen ab; ohne resumeInstance() fehlt nur «Fortsetzen»', async () => {
+    const { resumeInstance: _, ...api } = fakeApi([instance('1', 'failed', { resumable: true })]);
+    await mount(api as never);
+    await click('[data-history]');
+    expect(all('[data-resume-instance]')).toHaveLength(0);
+    await click('[data-cancel-instance]');
+    expect(text($('[data-cancel]'))).toBe('So lassen');
+    await click('[data-confirm]');
+    expect(text($('.pill'))).toBe('Abgebrochen');
+  });
+
+  it('nennt, seit wann sich ein Inhalt nicht lesen lässt', async () => {
+    await mount(fakeApi([instance('1', 'running', { blockedSince: '2026-10-31T08:12:00' })]));
+    expect(text($('[data-blocked]'))).toBe(
+      'Inhalt nicht lesbar seit 31.10.2026, 08:12. Näheres steht im Log.',
+    );
   });
 
   it('gibt den Knopf nach einem Fehler beim Abbrechen frei; «Erneut versuchen» fragt nicht nochmals', async () => {

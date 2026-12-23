@@ -177,6 +177,11 @@ test.describe('Übersicht', () => {
     await page.getByRole('dialog').locator('[data-confirm]').press('Enter');
     await expect(page).toHaveURL(/\/admin$/);
     await expect(page.locator('[data-workflow="wegwerf"]')).toHaveCount(0);
+    await expect(page.locator('wf-overview [part=notice]')).toContainText('gelöscht.');
+    await expect(page.locator('wf-overview h2')).toBeFocused();
+    await page.reload();
+    await expect(page.locator('[data-workflow]').first()).toBeVisible();
+    await expect(page.locator('wf-overview [part=notice]')).toHaveCount(0);
   });
 
   test('Zeile und «+ Neuer Workflow» öffnen den Editor, auch per Tastatur', async ({ page }) => {
@@ -220,6 +225,20 @@ test.describe('Instanzen', () => {
       .getByRole('button', { name: 'Abbrechen', exact: true })
       .click();
     await expect(page.getByText('Durchlauf abgebrochen.')).toBeVisible();
+    await expect(page.getByText('Keine Durchläufe mit diesem Status.')).toBeVisible();
+  });
+
+  test('Fehlgeschlagenen Durchlauf fortsetzen, mit Hinweis auf die Wiederholung', async ({
+    page,
+  }) => {
+    await page.goto('/admin/instanzen?status=failed');
+    await page.locator('[data-instance] [data-history]').click();
+    await expect(page.getByRole('button', { name: 'Durchlauf abbrechen' })).toBeVisible();
+    await page.getByRole('button', { name: 'Fortsetzen', exact: true }).click();
+    const frage = page.getByRole('dialog', { name: 'Durchlauf fortsetzen?' });
+    await expect(frage).toContainText('geschieht das ein zweites Mal');
+    await frage.getByRole('button', { name: 'Fortsetzen', exact: true }).click();
+    await expect(page.getByText('Durchlauf fortgesetzt.')).toBeVisible();
     await expect(page.getByText('Keine Durchläufe mit diesem Status.')).toBeVisible();
   });
 

@@ -11,6 +11,7 @@ use Illuminate\Database\SQLiteConnection;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Psr\Clock\ClockInterface;
 use WorkflowEngine\Contracts\ActorEraserInterface;
+use WorkflowEngine\Contracts\BlockedInstancesInterface;
 use WorkflowEngine\Contracts\ContentCipherInterface;
 use WorkflowEngine\Contracts\ContentPurpose;
 use WorkflowEngine\Contracts\DefinitionDeleteInterface;
@@ -24,6 +25,7 @@ use WorkflowEngine\Contracts\ModelUsageQueryInterface;
 use WorkflowEngine\Contracts\SubjectInstancesInterface;
 use WorkflowEngine\Contracts\SubjectMoverInterface;
 use WorkflowEngine\Contracts\TemplateUsage;
+use WorkflowEngine\Contracts\WaitingParentsInterface;
 use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
 use WorkflowEngine\Definition\DefinitionDeleteBlock;
 use WorkflowEngine\Definition\DefinitionParser;
@@ -41,6 +43,7 @@ use WorkflowEngine\Engine\SystemClock;
 use WorkflowEngine\Exception\ContentCipherException;
 use WorkflowEngine\Exception\InvalidDefinitionException;
 use WorkflowEngine\Exception\NotFoundException;
+use WorkflowEngine\Exception\SubjectMoveException;
 use WorkflowEngine\Exception\WorkflowException;
 use WorkflowEngine\Instance\ContextKeys;
 use WorkflowEngine\Instance\HistoryEntry;
@@ -73,6 +76,8 @@ readonly class DatabaseWorkflowRepository implements
     ActorEraserInterface,
     SubjectInstancesInterface,
     SubjectMoverInterface,
+    WaitingParentsInterface,
+    BlockedInstancesInterface,
     DraftDiscardInterface,
     DefinitionLockInterface,
     DefinitionDeleteInterface
@@ -80,6 +85,7 @@ readonly class DatabaseWorkflowRepository implements
     use ErasesActors;
     use ErasesSubjects;
     use LocksInstances;
+    use RecoversInstances;
 
     private const string FORMAT = 'Y-m-d H:i:s';
 
@@ -112,6 +118,7 @@ readonly class DatabaseWorkflowRepository implements
         ContextKeys::STARTED_FROM,
         ContextKeys::SUB_WORKFLOW_DONE,
         ContextKeys::ERASED,
+        ContextKeys::BLOCKED,
     ];
 
     /** Dasselbe im Verlauf. */
@@ -122,6 +129,9 @@ readonly class DatabaseWorkflowRepository implements
      * 64 KB. Der ganze Text steht im Verlauf.
      */
     private const int SEALED_ERROR_BYTES = 16_000;
+
+    /** Zeichen in `subject_type` und `subject_id`, siehe {@see Schema\Tables}. */
+    private const int SUBJECT_LENGTH = 64;
 
     private ClaimStrategy $claim;
 
@@ -582,12 +592,20 @@ readonly class DatabaseWorkflowRepository implements
         }, 3);
     }
 
+    public function canDeleteDefinitions(): bool
+    {
+        return $this->db->getSchemaBuilder()->hasColumn($this->names->of('wf_definition'), 'deleted_at');
+    }
+
     public function deleteDefinition(string $id, string $revision): ?DefinitionDeleteBlock
     {
         return $this->transaction(function () use ($id, $revision): ?DefinitionDeleteBlock {
             $newest = $this->lockedNewest($id);
             if ($newest === null || self::isDeleted($newest)) {
                 return DefinitionDeleteBlock::NotFound;
+            }
+            if (!array_key_exists('deleted_at', $newest)) {
+                return DefinitionDeleteBlock::NotReady;
             }
             if (self::revision($newest) !== $revision) {
                 return DefinitionDeleteBlock::Stale;
@@ -753,6 +771,13 @@ readonly class DatabaseWorkflowRepository implements
 
     public function moveSubject(?string $fromType, #[\SensitiveParameter] string $fromId, ?string $toType, #[\SensitiveParameter] string $toId): int
     {
+        // Auch SQLite prüft hier: Dort fasste die Spalte mehr, nach einem Wechsel der Datenbank nicht mehr.
+        foreach (['Typ' => $toType ?? '', 'ID' => $toId] as $what => $value) {
+            if (mb_strlen($value) > self::SUBJECT_LENGTH) {
+                throw SubjectMoveException::tooLong($what, self::SUBJECT_LENGTH);
+            }
+        }
+
         return $this->withoutValues(function () use ($fromType, $fromId, $toType, $toId): int {
             $moved = 0;
             foreach ($this->instancesOfSubject($fromType, $fromId, erased: true) as $id) {
@@ -833,21 +858,7 @@ readonly class DatabaseWorkflowRepository implements
             ->limit(max(1, min($filter->limit, 500)))
             ->offset(max(0, $filter->offset));
 
-        return array_map(fn (array $row): InstanceSummary => new InstanceSummary(
-            id: Rows::str($row, 'id'),
-            definitionId: Rows::str($row, 'definition_id'),
-            definitionVersion: Rows::int($row, 'definition_ver'),
-            // Ohne Definitionszeile (gelöscht oder 2.x) steht die id da.
-            definitionName: Rows::nullableText($row, 'definition_name') ?? Rows::str($row, 'definition_id'),
-            currentStep: Rows::str($row, 'current_step'),
-            status: $this->instanceStatus($row),
-            subjectType: Rows::nullableText($row, 'subject_type'),
-            subjectId: Rows::nullableText($row, 'subject_id'),
-            wakeAt: is_string($row['wake_at'] ?? null) ? $this->time($row['wake_at']) : null,
-            lastError: $this->listedError($row),
-            createdAt: $this->time(Rows::str($row, 'created_at')),
-            updatedAt: $this->time(Rows::str($row, 'updated_at')),
-        ), Rows::all($query->get()));
+        return array_map($this->listed(...), Rows::all($query->get()));
     }
 
     public function countByStatus(?string $definitionId = null): array
@@ -1143,12 +1154,43 @@ readonly class DatabaseWorkflowRepository implements
 
     private function sealedContext(WorkflowInstance $instance): string
     {
-        return $this->content->json($instance->context, self::SEARCHABLE_CONTEXT, self::purpose('context', $instance->id));
+        // Lässt er sich speichern, ist er nicht mehr blockiert (ADR 25).
+        $context = array_diff_key($instance->context, [ContextKeys::BLOCKED => true]);
+
+        return $this->content->json($context, self::SEARCHABLE_CONTEXT, self::purpose('context', $instance->id));
     }
 
     private function sealedError(WorkflowInstance $instance): ?string
     {
         return $this->content->text($instance->lastError, self::purpose('last_error', $instance->id), self::SEALED_ERROR_BYTES);
+    }
+
+    /**
+     * @param array<string, mixed> $row Zeile aus `wf_instance` samt `definition_name`
+     */
+    private function listed(array $row): InstanceSummary
+    {
+        $status = $this->instanceStatus($row);
+        $readable = Rows::json($row, 'context');
+        $blocked = $status->isFinished() ? null : $readable[ContextKeys::BLOCKED] ?? null;
+
+        return new InstanceSummary(
+            id: Rows::str($row, 'id'),
+            definitionId: Rows::str($row, 'definition_id'),
+            definitionVersion: Rows::int($row, 'definition_ver'),
+            // Ohne Definitionszeile (gelöscht oder 2.x) steht die id da.
+            definitionName: Rows::nullableText($row, 'definition_name') ?? Rows::str($row, 'definition_id'),
+            currentStep: Rows::str($row, 'current_step'),
+            status: $status,
+            subjectType: Rows::nullableText($row, 'subject_type'),
+            subjectId: Rows::nullableText($row, 'subject_id'),
+            wakeAt: is_string($row['wake_at'] ?? null) ? $this->time($row['wake_at']) : null,
+            lastError: $this->listedError($row),
+            createdAt: $this->time(Rows::str($row, 'created_at')),
+            updatedAt: $this->time(Rows::str($row, 'updated_at')),
+            resumable: $status === InstanceStatus::Failed && !isset($readable[ContextKeys::ERASED]),
+            blockedSince: is_string($blocked) ? $this->time($blocked) : null,
+        );
     }
 
     /**

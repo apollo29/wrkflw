@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Routing\Route;
+use WorkflowEngine\Api\Access;
 use WorkflowEngine\Api\ApiError;
 use WorkflowEngine\Api\ApiRequest;
 use WorkflowEngine\Api\WorkflowApi;
@@ -35,9 +36,10 @@ final class ApiController
         $user = $request->user();
         $user = $user instanceof Authenticatable ? $user : null;
         $idempotencyKey = $request->header('Idempotency-Key');
+        $args = self::args($route);
         $in = new ApiRequest(
-            $user === null ? null : $access->of($user),
-            self::args($route),
+            $user === null ? null : self::rights($key, $args, $user, $access),
+            $args,
             $request->query->all(),
             // Aus dem rohen Inhalt: Laravel kürzt in `$request->input()` Texte und macht aus '' null.
             ApiRequest::decodeBody(
@@ -50,6 +52,23 @@ final class ApiController
         $out = $user === null ? ApiError::unauthorized() : self::denied($key, $in, $user, $access) ?? $api->handle($key, $in);
 
         return ApiFormat::write($out);
+    }
+
+    /**
+     * Fortsetzen hat eine eigene Regel (ADR 25). Für die Engine ist es Verwaltung; darum steht ihr Ergebnis
+     * bei dieser Route an der Stelle des Admin-Rechts.
+     *
+     * @param array<string, mixed> $args
+     */
+    private static function rights(string $route, array $args, Authenticatable $user, WorkflowAccess $access): Access
+    {
+        $rights = $access->of($user);
+        if ($route !== 'POST /instances/{id}/resume') {
+            return $rights;
+        }
+        $id = $args['id'] ?? null;
+
+        return new Access($rights->actor, is_string($id) && $access->mayResume($user, $id));
     }
 
     /**

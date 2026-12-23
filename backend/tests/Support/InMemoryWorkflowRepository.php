@@ -138,6 +138,11 @@ final class InMemoryWorkflowRepository implements
         return null;
     }
 
+    public function canDeleteDefinitions(): bool
+    {
+        return true;
+    }
+
     public function deleteDefinition(string $id, string $revision): ?DefinitionDeleteBlock
     {
         $versions = $this->visible($id);
@@ -329,6 +334,7 @@ final class InMemoryWorkflowRepository implements
             lastError: $i->lastError,
             createdAt: $this->createdAt[$i->id],
             updatedAt: $this->updatedAt[$i->id],
+            resumable: $i->status === InstanceStatus::Failed && !$i->isErased(),
         ), $rows);
     }
 

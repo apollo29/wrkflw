@@ -7,14 +7,17 @@ namespace WorkflowEngine\Engine;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
+use WorkflowEngine\Contracts\BlockedInstancesInterface;
 use WorkflowEngine\Contracts\InstanceQueueInterface;
 use WorkflowEngine\Contracts\TriggerInterface;
 use WorkflowEngine\Contracts\TriggerLockInterface;
 use WorkflowEngine\Contracts\TriggerSourceInterface;
+use WorkflowEngine\Contracts\WaitingParentsInterface;
 use WorkflowEngine\Contracts\WorkflowRepositoryInterface;
 use WorkflowEngine\Exception\ContentCipherException;
 use WorkflowEngine\Exception\DatabaseFailure;
 use WorkflowEngine\Instance\HistoryKind;
+use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Trigger\RegisteredTrigger;
 use WorkflowEngine\Trigger\TriggerStart;
 
@@ -23,13 +26,14 @@ use WorkflowEngine\Trigger\TriggerStart;
  *
  * 1. fällige Durchläufe belegen und weiterschalten (Timer, Wiederholungen, hängende Läufe
  *    nach Ablauf der Lease),
- * 2. Trigger abfragen und Durchläufe starten, mit Sperrfrist je Datensatz.
+ * 2. Eltern-Abläufe wecken, deren Unter-Ablauf beendet ist, ohne dass die Rückgabe ankam (ADR 25),
+ * 3. Trigger abfragen und Durchläufe starten, mit Sperrfrist je Datensatz.
  *
  * Ein Fehler betrifft nur seinen Durchlauf oder Start; der Lauf geht weiter.
  */
 final class WorkflowRunner
 {
-    /** So lange belegt ein Lauf weitere Durchläufe, wenn sich belegte nicht entschlüsseln lassen (ADR 22). */
+    /** So lange belegt ein Lauf weitere Durchläufe, wenn sich belegte nicht entschlüsseln lassen (ADR 22), und weckt er Eltern-Abläufe. */
     private const int UNREADABLE_SECONDS = 20;
 
     /** @var list<RegisteredTrigger> */
@@ -74,33 +78,43 @@ final class WorkflowRunner
         /** @var list<string> $unreadable */
         $unreadable = [];
         $reason = '';
+        $run = function (string|WorkflowInstance $instance, \Closure $work) use (&$woken, &$errors, &$unreadable, &$reason): void {
+            try {
+                if ($work()) {
+                    ++$woken;
+                }
+            } catch (ContentCipherException $e) {
+                $id = is_string($instance) ? $instance : $instance->id;
+                // Mit einem falschen Schlüssel wäre auch ein Eintrag im Verlauf falsch verschlüsselt und nach
+                // der Korrektur unlesbar. Darum steht dieser Fehler nur im Log und als Zeichen in der Übersicht.
+                ++$errors;
+                $unreadable[] = $id;
+                $reason = $e->getMessage();
+                $this->markBlocked($id);
+            } catch (\Throwable $e) {
+                ++$errors;
+                $this->reportFailure($instance, $e);
+            }
+        };
+
         $began = hrtime(true);
         do {
             $before = count($unreadable);
             foreach ($this->repo->claimDue($this->clock->now(), $this->batchSize, $this->leaseSeconds) as $instance) {
-                try {
+                $run($instance, function () use ($instance): bool {
                     $this->engine->advance($instance);
-                    $woken++;
-                } catch (ContentCipherException $e) {
-                    // Mit einem falschen Schlüssel wäre auch ein Eintrag im Verlauf falsch verschlüsselt und nach
-                    // der Korrektur unlesbar. Darum steht dieser Fehler nur im Log.
-                    $errors++;
-                    $unreadable[] = $instance->id;
-                    $reason = $e->getMessage();
-                } catch (\Throwable $e) {
-                    $errors++;
-                    $message = DatabaseFailure::messageOf($e);
-                    $this->logger->error('workflow.advance_failed', ['instanceId' => $instance->id, 'step' => $instance->currentStep, 'error' => $message]);
-                    try {
-                        $this->repo->logHistory($instance->id, HistoryKind::Error, $instance->currentStep, ['message' => $message]);
-                    } catch (\Throwable $failure) {
-                        // Der Fehler steht im Log; die übrigen Durchläufe gehen vor.
-                        $this->logger->error('workflow.history_failed', ['instanceId' => $instance->id, 'error' => DatabaseFailure::messageOf($failure)]);
-                    }
-                }
+
+                    return true;
+                });
             }
             // Unlesbare belegen den Lauf nur: gleich weiter, sonst kämen bei vielen die gesunden nie dran.
-        } while (count($unreadable) > $before && hrtime(true) - $began < self::UNREADABLE_SECONDS * 1_000_000_000);
+        } while (count($unreadable) > $before && self::within($began));
+        try {
+            $this->wakeParents($run);
+        } catch (\Throwable $e) {
+            ++$errors; // die Suche selbst; Fehler eines Durchlaufs behandelt $run
+            $this->logger->error('workflow.waiting_parents_failed', ['error' => DatabaseFailure::messageOf($e)]);
+        }
         if ($unreadable !== []) {
             $this->logger->error('workflow.unreadable', [
                 'count' => count($unreadable),
@@ -164,6 +178,61 @@ final class WorkflowRunner
         $this->logger->info('workflow.tick', $stats->toArray());
 
         return $stats;
+    }
+
+    /**
+     * Höchstens so viele wie fällige Durchläufe; der Rest kommt im nächsten Lauf. Unlesbare zählen nicht
+     * mit, damit sie die übrigen nicht aufhalten.
+     *
+     * @param \Closure(string, \Closure(): bool): void $run
+     */
+    private function wakeParents(\Closure $run): void
+    {
+        if (!$this->repo instanceof WaitingParentsInterface) {
+            return;
+        }
+        $began = hrtime(true);
+        $left = $this->batchSize;
+        foreach ($this->repo->parentsOfFinishedChildren() as $id) {
+            $run($id, function () use ($id, &$left): bool {
+                $woken = $this->engine->wakeParent($id);
+                $left -= $woken ? 1 : 0;
+
+                return $woken;
+            });
+            if ($left <= 0 || !self::within($began)) {
+                return;
+            }
+        }
+    }
+
+    private static function within(int|float $began): bool
+    {
+        return hrtime(true) - $began < self::UNREADABLE_SECONDS * 1_000_000_000;
+    }
+
+    /** Steht im Log und im Verlauf; scheitert auch das, gehen die übrigen Durchläufe vor. */
+    private function reportFailure(string|WorkflowInstance $instance, \Throwable $e): void
+    {
+        [$id, $step] = is_string($instance) ? [$instance, null] : [$instance->id, $instance->currentStep];
+        $message = DatabaseFailure::messageOf($e);
+        $this->logger->error('workflow.advance_failed', ['instanceId' => $id, 'step' => $step, 'error' => $message]);
+        try {
+            $this->repo->logHistory($id, HistoryKind::Error, $step, ['message' => $message]);
+        } catch (\Throwable $failure) {
+            $this->logger->error('workflow.history_failed', ['instanceId' => $id, 'error' => DatabaseFailure::messageOf($failure)]);
+        }
+    }
+
+    private function markBlocked(string $id): void
+    {
+        try {
+            if ($this->repo instanceof BlockedInstancesInterface) {
+                $this->repo->markBlocked($id);
+            }
+        } catch (\Throwable $e) {
+            $this->logger->error('workflow.mark_failed', ['instanceId' => $id, 'error' => DatabaseFailure::messageOf($e)]);
+        }
     }
 
     private static function subjectKey(TriggerStart $start): ?string

@@ -15,4 +15,6 @@ enum DefinitionDeleteBlock: string
     case OpenInstances = 'open_instances';
     /** Andere Abläufe, Trigger oder Veröffentlichungen zeigen darauf. */
     case Used = 'used';
+    /** Die Ablage kann es noch nicht, etwa weil eine Migration fehlt. */
+    case NotReady = 'not_ready';
 }

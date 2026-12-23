@@ -102,6 +102,14 @@ export class WfOverview extends WfElement {
     this.requestUpdate();
   }
 
+  /** Meldet einen Workflow als gelöscht, etwa wenn der Host vom Editor hierher führt. */
+  showDeleted(name: string): void {
+    this.#notice = { ok: true, text: this.t('workflow.delete.done', { name }) };
+    this.requestUpdate();
+    this.moveFocus('h2');
+    this.#showNotice();
+  }
+
   protected override forget(): void {
     this.#confirm.close();
     this.#all = null;
@@ -219,7 +227,7 @@ export class WfOverview extends WfElement {
       this.requestUpdate();
     }
     if (deleted) {
-      this.emit<WfDefinitionDeletedDetail>('wf-definition-deleted', { definitionId: id });
+      this.emit<WfDefinitionDeletedDetail>('wf-definition-deleted', { definitionId: id, name });
     }
     if (signal.aborted) {
       this.#notice = null;

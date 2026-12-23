@@ -99,6 +99,7 @@ offen ist und nichts mehr auf ihn zeigt. Prüfen und Löschen geschehen in einem
   beginnt mit der nächsten Nummer, und kein alter Durchlauf zeigt auf neuen Inhalt. Der Merker bleibt auch, wenn die
   alten Durchläufe später gelöscht werden. Einzig ein Ablauf aus lauter Entwürfen ohne Durchlauf verschwindet ganz.
 - **Offen** sind laufende, wartende und fehlgeschlagene Durchläufe: Einen fehlgeschlagenen schaut sich noch jemand an.
+  Fortsetzen oder abbrechen (ADR 25) gibt das Löschen frei, auch ohne Subjekt.
   Geleerte (ADR 23) gelten als beendet, auch fehlgeschlagene.
 - **Verweise:** Trigger der Verwaltung und Veröffentlichungen, auch ausgeschaltete, und Schritte `start_workflow`
   anderer Abläufe (neueste und startende Version, dazu jede mit offenen Durchläufen). Trigger und Starts im Code der
@@ -109,6 +110,7 @@ offen ist und nichts mehr auf ihn zeigt. Prüfen und Löschen geschehen in einem
 - **Rückschritt auf 4.0:** Gekennzeichnete Versionen stehen auf «Inaktiv» mit `active` = 0. Dort erscheint der Ablauf
   wieder in der Übersicht, startet aber nicht.
 - **Eigene Ablagen:** `DefinitionDeleteInterface` ist freiwillig. Ohne ihn fehlt der Knopf.
+- **Ohne die Migration `4.1.0-002`** fehlt der Knopf auch, und ein Versuch endet mit dem Grund `not_ready`.
 
 Erwogen: beendete Durchläufe mitlöschen (Verlauf verschwände, oft ein Nachweis) und ein eigener Status «gelöscht»
 (4.0 bricht an unbekannten Werten ab).

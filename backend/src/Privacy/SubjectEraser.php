@@ -42,7 +42,8 @@ final readonly class SubjectEraser
 
     /**
      * Wiederholbar: Ein zweiter Aufruf findet nur, was unterdessen neu gestartet wurde. Die Host-App
-     * verhindert darum zuerst neue Starts.
+     * verhindert darum zuerst neue Starts. Nie gleichzeitig mit dem Umhängen desselben Subjekts (ADR 24):
+     * Was schon beim neuen Subjekt ist, sieht dieser Aufruf nicht und meldet trotzdem Erfolg.
      *
      * @param string $reason steht bei laufenden Durchläufen im Verlauf und bleibt; ohne Angaben zur Person
      *

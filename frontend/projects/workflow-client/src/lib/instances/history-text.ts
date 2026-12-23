@@ -84,6 +84,7 @@ export function describeHistory(entries: readonly HistoryEntry[], t: Translate):
       case 'wait_timer':
       case 'wait_subworkflow':
       case 'complete':
+      case 'resumed':
         line(`history.${e.kind}`);
         break;
       default:

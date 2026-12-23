@@ -721,12 +721,53 @@ class WorkflowEngine implements WorkflowStarterInterface
     }
 
     /**
-     * Bricht einen Durchlauf ab. Ein erwartetes Kind wird mit abgebrochen; ein wartender
-     * Eltern-Ablauf läuft mit dem Endzustand «abgebrochen» weiter.
+     * Setzt einen fehlgeschlagenen Durchlauf am selben Schritt fort (ADR 25). Dessen Aktion läuft
+     * nochmals, mit frischer Zahl an Versuchen und unverändertem Kontext. Wartet der Eltern-Ablauf
+     * nicht mehr, weil er den Fehler schon übernommen hat, läuft dieser Durchlauf für sich weiter.
+     *
+     * @param Actor|null $actor wer fortsetzt, für den Verlauf
+     *
+     * @throws NotFoundException     unbekannter Durchlauf
+     * @throws InvalidStateException nicht fehlgeschlagen, geleert (ADR 23) oder ohne seine Definition
+     */
+    public function resume(string $instanceId, ?Actor $actor = null): WorkflowInstance
+    {
+        [$instance, $def] = $this->exclusively($instanceId, function () use ($instanceId, $actor): array {
+            $instance = $this->load($instanceId);
+            if ($instance->isErased()) {
+                throw new InvalidStateException('Die Inhalte dieses Durchlaufs sind gelöscht; er lässt sich nicht fortsetzen.');
+            }
+            if ($instance->status !== InstanceStatus::Failed) {
+                throw new InvalidStateException('Nur ein fehlgeschlagener Durchlauf lässt sich fortsetzen.');
+            }
+            try {
+                $def = $this->definitionOf($instance);
+                $def->step($instance->currentStep);
+            } catch (NotFoundException) {
+                throw new InvalidStateException('Den Ablauf oder den Schritt dieses Durchlaufs gibt es nicht mehr; er lässt sich nicht fortsetzen.');
+            }
+
+            $instance->status = InstanceStatus::Running;
+            $instance->attempts = 0;
+            $instance->lastError = null;
+            $instance->wakeAt = null;
+            $this->repo->saveInstance($instance);
+            $this->repo->logHistory($instance->id, HistoryKind::Resumed, $instance->currentStep, $actor === null ? [] : ['actorId' => $actor->id]);
+
+            return [$instance, $def];
+        });
+        $this->advance($instance, $def);
+
+        return $instance;
+    }
+
+    /**
+     * Bricht einen Durchlauf ab, auch einen fehlgeschlagenen. Ein erwartetes Kind wird mit abgebrochen;
+     * ein wartender Eltern-Ablauf läuft mit dem Endzustand «abgebrochen» weiter.
      */
     public function cancel(string $instanceId): WorkflowInstance
     {
-        $instance = $this->cancelLine($instanceId, 'manual')
+        $instance = $this->cancelLine($instanceId, 'manual', failedToo: true)
             ?? throw new InvalidStateException('Der Durchlauf ist bereits beendet.');
         $this->notifyParent($instance);
 
@@ -739,16 +780,17 @@ class WorkflowEngine implements WorkflowStarterInterface
      *
      * @return WorkflowInstance|null null = schon beendet
      */
-    private function cancelLine(string $instanceId, string $reason): ?WorkflowInstance
+    private function cancelLine(string $instanceId, string $reason, bool $failedToo = false): ?WorkflowInstance
     {
         do {
             $line = $this->awaitedLine($instanceId);
-            $result = $this->exclusivelyAll($line, function () use ($instanceId, $line, $reason): WorkflowInstance|false|null {
+            $result = $this->exclusivelyAll($line, function () use ($instanceId, $line, $reason, $failedToo): WorkflowInstance|false|null {
                 if ($this->awaitedLine($instanceId) !== $line) {
                     return false; // unterdessen kam ein Kind dazu oder weg: neu sperren
                 }
                 $instance = $this->load($instanceId);
-                if ($instance->isFinished()) {
+                $open = !$instance->isFinished() || ($failedToo && $instance->status === InstanceStatus::Failed && !$instance->isErased());
+                if (!$open) {
                     return null;
                 }
                 $this->cancelInstance($instance, $reason);
@@ -1113,9 +1155,9 @@ class WorkflowEngine implements WorkflowStarterInterface
     private function markFailed(WorkflowInstance $instance, string $message): bool
     {
         return $this->unlessFinished($instance, function () use ($instance, $message): void {
+            // Die Marke `SUB_WORKFLOW_DONE` bleibt: Nach dem Fortsetzen entsteht so kein zweiter Unter-Ablauf.
             $instance->status = InstanceStatus::Failed;
             $instance->wakeAt = null;
-            unset($instance->context[ContextKeys::SUB_WORKFLOW_DONE]);
             $instance->lastError = $message;
             $this->repo->saveInstance($instance);
             $this->repo->logHistory($instance->id, HistoryKind::Error, $instance->currentStep, ['message' => $message]);
@@ -1169,44 +1211,80 @@ class WorkflowEngine implements WorkflowStarterInterface
         return $this->stepBack($parent);
     }
 
-    /**
-     * Weckt einen Eltern-Ablauf, der genau auf dieses (beendete) Kind wartet. Er erhält
-     * Ergebnis und Endzustand und geht über seinen Übergang ohne Ereignis weiter, ohne den
-     * Schritt erneut auszuführen.
-     */
+    /** Weckt den Eltern-Ablauf, falls er noch auf dieses beendete Kind wartet. */
     private function notifyParent(WorkflowInstance $child): void
     {
         $parentId = $child->parentId();
-        $parent = $parentId === null ? null : $this->exclusively($parentId, function () use ($child): ?WorkflowInstance {
-            $parent = $this->parentOf($child); // erst unter der Sperre lesen (#62)
-            if ($parent === null || $parent->awaitedChildId() !== $child->id) {
+        if ($parentId !== null) {
+            $this->handOver($parentId, $child->id, $child->definitionId);
+        }
+    }
+
+    /**
+     * Holt eine verlorene Rückgabe nach: Der Unter-Ablauf ist beendet oder gelöscht, aber der Prozess
+     * brach ab, bevor der wartende Eltern-Ablauf davon erfuhr (ADR 25). Wirkt genau einmal.
+     *
+     * @internal für den {@see WorkflowRunner}
+     *
+     * @return bool geweckt?
+     */
+    public function wakeParent(string $parentId): bool
+    {
+        $parent = $this->repo->findInstance($parentId);
+        $childId = $parent?->awaitedChildId();
+        if ($parent === null || $childId === null) {
+            return false;
+        }
+        $started = $parent->context['startedWorkflow'] ?? null;
+        $definitionId = is_array($started) ? $started['definitionId'] ?? null : null;
+
+        return $this->handOver($parentId, $childId, is_string($definitionId) ? $definitionId : '');
+    }
+
+    /**
+     * Weckt einen Eltern-Ablauf, der genau auf dieses Kind wartet. Er erhält Ergebnis und Endzustand und
+     * geht über seinen Übergang ohne Ereignis weiter, ohne den Schritt erneut auszuführen.
+     *
+     * @param string $definitionId Ablauf des Kindes, falls es gelöscht ist
+     */
+    private function handOver(string $parentId, string $childId, string $definitionId): bool
+    {
+        $parent = $this->exclusively($parentId, function () use ($parentId, $childId, $definitionId): ?WorkflowInstance {
+            $parent = $this->repo->findInstance($parentId); // erst unter der Sperre lesen (#62)
+            if ($parent === null || $parent->isFinished() || $parent->awaitedChildId() !== $childId) {
+                return null;
+            }
+            // Neu lesen: Unterdessen kann jemand aus dem Kind entfernt (ADR 21), das Kind gelöscht (ADR 23)
+            // oder fortgesetzt worden sein (ADR 25).
+            $child = $this->repo->findInstance($childId);
+            if ($child !== null && !$child->isFinished()) {
                 return null;
             }
 
             unset($parent->context[ContextKeys::AWAIT_WORKFLOW]);
-            // Neu lesen: Unterdessen kann jemand aus dem Kind entfernt (ADR 21) oder das Kind gelöscht worden sein (ADR 23).
-            $child = $this->repo->findInstance($child->id) ?? new WorkflowInstance($child->id, $child->definitionId, $child->definitionVersion, $child->currentStep, InstanceStatus::Cancelled);
-            $parent->addSubmitters(...$child->submitters());
-            $parent->addSensitiveFields(...$child->sensitiveFields());
+            $parent->addSubmitters(...$child?->submitters() ?? []);
+            $parent->addSensitiveFields(...$child?->sensitiveFields() ?? []);
+            // Gelöscht oder geleert heisst «abgebrochen»: Sein Ergebnis gibt es nicht mehr.
+            $status = $child === null || $child->isErased() ? InstanceStatus::Cancelled : $child->status;
             $parent->mergeContext(['subWorkflow' => [
-                'id' => $child->id,
-                'definitionId' => $child->definitionId,
-                'status' => $child->status->value,
-                'context' => $child->publicContext(),
+                'id' => $childId,
+                'definitionId' => $child->definitionId ?? $definitionId,
+                'status' => $status->value,
+                'context' => $child?->publicContext() ?? [],
             ]]);
             // Bricht es vor dem Übergang ab, wiederholt der Hintergrundlauf die Aktion nicht.
             $parent->context[ContextKeys::SUB_WORKFLOW_DONE] = true;
             $parent->status = InstanceStatus::Running;
             $this->repo->saveInstance($parent);
             $this->repo->logHistory($parent->id, HistoryKind::SubWorkflowDone, $parent->currentStep, [
-                'childId' => $child->id,
-                'status' => $child->status->value,
+                'childId' => $childId,
+                'status' => $status->value,
             ]);
 
             return $parent;
         });
         if ($parent === null) {
-            return;
+            return false;
         }
         $parent->actorsSaved();
 
@@ -1216,11 +1294,13 @@ class WorkflowEngine implements WorkflowStarterInterface
         if ($next === null) {
             $this->finishStep($parent, $step);
 
-            return;
+            return true;
         }
 
         $this->moveTo($parent, $step, $next);
         $this->advance($parent, $def);
+
+        return true;
     }
 
     private function notYetDue(WorkflowInstance $instance): bool

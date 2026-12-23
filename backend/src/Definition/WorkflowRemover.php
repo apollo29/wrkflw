@@ -25,6 +25,12 @@ final readonly class WorkflowRemover
     ) {
     }
 
+    /** Ob sich Löschen anbieten lässt. */
+    public function isReady(): bool
+    {
+        return $this->definitions->canDeleteDefinitions();
+    }
+
     /**
      * @param string $revision {@see DefinitionRevision::of()} der neuesten Version
      *

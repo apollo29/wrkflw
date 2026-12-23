@@ -18,6 +18,7 @@ import { WfElementLoading } from '../../elements/element-loading';
 import { elementLinks } from '../../elements/element-links';
 import { elementsConfig } from '../../elements/elements-api';
 import { loadElement } from '../../elements/load-element';
+import type { WfOverviewInfo } from '../../overview/overview-info';
 import type { WfUnsavedChanges } from '../../shell/unsaved-changes';
 
 /**
@@ -81,9 +82,13 @@ export class WfWorkflowEditor implements WfUnsavedChanges {
   }
 
   /** Den Workflow gibt es nicht mehr; seine Adresse bleibt auch nicht im Verlauf des Browsers. */
-  protected onDeleted({ definitionId }: WfDefinitionDeletedDetail): void {
+  protected onDeleted({ definitionId, name }: WfDefinitionDeletedDetail): void {
     if (definitionId === this.id() && this.router.currentNavigation() === null) {
-      void this.router.navigate(['../..'], { relativeTo: this.route, replaceUrl: true });
+      void this.router.navigate(['../..'], {
+        relativeTo: this.route,
+        replaceUrl: true,
+        info: { wfDeleted: name } satisfies WfOverviewInfo,
+      });
     }
   }
 

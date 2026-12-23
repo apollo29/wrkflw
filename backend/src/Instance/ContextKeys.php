@@ -48,6 +48,9 @@ final class ContextKeys
     /** Die Inhalte wurden über das Subjekt gelöscht (ADR 23); nennt die bekannten Unter-Abläufe. */
     public const string ERASED = '__erased';
 
+    /** Seit wann ihn der Hintergrundlauf nicht lesen oder speichern kann (ADR 25); nur für die Übersicht. */
+    public const string BLOCKED = '__blocked';
+
     private function __construct()
     {
     }

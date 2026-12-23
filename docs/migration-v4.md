@@ -595,7 +595,8 @@ Ebenso freiwillig, ab 4.1:
 
 Übersicht und Editor bieten «Workflow löschen» bei ausgeschalteten Abläufen ohne laufende Durchläufe an, die REST-API
 `DELETE /workflows/{def}?revision=…`, PHP `WorkflowRemover::delete()`. Beendete Durchläufe bleiben samt Verlauf lesbar;
-fehlgeschlagene zählen als offen und verhindern das Löschen, ausser sie sind über das Subjekt geleert (ADR 23).
+fehlgeschlagene zählen als offen: zuerst fortsetzen oder abbrechen ([Betrieb](betrieb.md#fehlgeschlagene-durchläufe-fortsetzen)).
+Der Knopf erscheint erst nach der Migration `4.1.0-002`.
 
 - **Knopf ausblenden:** Attribut `hide-delete` oder Einstellung `hideDelete` (Elemente und Angular). Verbieten muss es
   der Server, mit einem Guard der Host-App für `DELETE /workflows/{def}`.
