@@ -4,7 +4,9 @@ import { repeat } from 'lit/directives/repeat.js';
 import type { CurrentStep } from '../../../workflow-client/src/lib/api/models';
 import {
   displayValue,
+  type FieldOption,
   initialValues,
+  isDate,
   newEventKey,
   optionLabel,
   parseStepUi,
@@ -43,6 +45,8 @@ interface Session {
 }
 
 const OTP_CODE = 'otpCode';
+/** Halb ausgefülltes Datumsfeld: Der Browser gibt den Text nicht her, und leer gesendet ginge er verloren. */
+const INCOMPLETE_DATE = 'unvollständig';
 /** «Zurück» in `#pending`; Ereignisse heissen nie so (kein Doppelpunkt am Ende). */
 const BACK = 'back:';
 
@@ -290,6 +294,12 @@ export class WfRunner extends WfElement {
     const step = this.#step;
     if (session === null || step === null || this.#busy) {
       return;
+    }
+    // Aus einem leeren Feld halb Ausgefülltes meldet der Browser nicht als Eingabe.
+    for (const input of this.renderRoot.querySelectorAll<HTMLInputElement>('input[type=date]')) {
+      if (input.validity.badInput) {
+        this.#values[input.dataset['field'] ?? ''] = INCOMPLETE_DATE;
+      }
     }
     const key = this.#keyFor(session, step, event);
     this.#fieldErrors = {};
@@ -614,23 +624,67 @@ export class WfRunner extends WfElement {
             aria-describedby=${describedBy || nothing}
             @change=${(e: Event) => void this.#upload(f, e.target as HTMLInputElement)}
           />`
-        : html`<input
-            id=${id}
-            type="text"
-            part="input"
-            data-field=${f.name}
-            .value=${live(String(this.#values[f.name] ?? ''))}
-            autocomplete=${f.name === OTP_CODE ? 'one-time-code' : nothing}
-            inputmode=${f.name === OTP_CODE ? 'numeric' : nothing}
-            aria-required=${required}
-            aria-invalid=${invalid}
-            aria-describedby=${describedBy || nothing}
-            @input=${(e: Event) => (this.#values[f.name] = (e.target as HTMLInputElement).value)}
-          />`;
+        : f.type === 'select'
+          ? html`<select
+              id=${id}
+              part="input"
+              data-field=${f.name}
+              aria-required=${required}
+              aria-invalid=${invalid}
+              aria-describedby=${describedBy || nothing}
+              @change=${(e: Event) => (this.#values[f.name] = (e.target as HTMLSelectElement).value)}
+            >
+              ${this.#choices(f).map(
+                (o) =>
+                  html`<option
+                    value=${o.value}
+                    .selected=${live(o.value === String(this.#values[f.name] ?? ''))}
+                  >
+                    ${o.label}
+                  </option>`,
+              )}
+            </select>`
+          : this.#renderInput(f, id, { required, invalid, describedBy: describedBy || nothing });
     return html`<div class="field" part="field">
       <label class="field-label" part="field-label" for=${id}>${label}</label>
       ${control}${notes}
     </div>`;
+  }
+
+  /** Textfeld, auch für Zahl und Datum. */
+  #renderInput(
+    f: RunnerField,
+    id: string,
+    aria: Record<'required' | 'invalid' | 'describedBy', string | typeof nothing>,
+  ): TemplateResult {
+    const value = String(this.#values[f.name] ?? '');
+    const incomplete = value === INCOMPLETE_DATE;
+    // Einen ungültigen gespeicherten Wert zeigte ein Datumsfeld nicht.
+    const date = f.type === 'date' && (value === '' || incomplete || isDate(value));
+    return html`<input
+      id=${id}
+      type=${date ? 'date' : 'text'}
+      part="input"
+      data-field=${f.name}
+      .value=${live(date && incomplete ? '' : value)}
+      placeholder=${f.type === 'date' ? this.t('runner.date.format') : nothing}
+      autocomplete=${f.name === OTP_CODE ? 'one-time-code' : nothing}
+      inputmode=${f.name === OTP_CODE ? 'numeric' : f.type === 'number' ? 'decimal' : nothing}
+      aria-required=${aria.required}
+      aria-invalid=${aria.invalid}
+      aria-describedby=${aria.describedBy}
+      @input=${(e: Event) => {
+        const input = e.target as HTMLInputElement;
+        this.#values[f.name] = input.validity.badInput ? INCOMPLETE_DATE : input.value;
+      }}
+    />`;
+  }
+
+  /** Mit leerer erster Zeile; ein nicht mehr angebotener Wert bleibt sichtbar, der Server lehnt ihn ab. */
+  #choices(f: RunnerField): readonly FieldOption[] {
+    const value = String(this.#values[f.name] ?? '');
+    const all = [{ value: '', label: this.t('runner.select.none') }, ...(f.options ?? [])];
+    return all.some((o) => o.value === value) ? all : [...all, { value, label: value }];
   }
 
   #shown(f: RunnerField, step: CurrentStep): string {

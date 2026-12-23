@@ -60,6 +60,12 @@ final class PlaceholderRendererTest extends TestCase
         self::assertSame('2026-10-31', $this->renderer->render('{{now}}', ['now' => 'nie']));
     }
 
+    /** Eine kleine Zahl stünde sonst als «1.0E-5» in der Mail (#106). */
+    public function testNumbersAreWrittenOut(): void
+    {
+        self::assertSame('12.5 | 0.00001234 | 12345678901234', $this->renderer->render('{{a}} | {{b}} | {{c}}', ['a' => 12.5, 'b' => 0.00001234, 'c' => 12345678901234]));
+    }
+
     public function testIsPlaceholderOnly(): void
     {
         self::assertSame('now', PlaceholderRenderer::singlePlaceholder('{{ now }}'));

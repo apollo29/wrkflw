@@ -2,7 +2,9 @@ import type { CurrentStep } from '../api/models';
 import {
   displayValue,
   initialValues,
+  isDate,
   optionLabel,
+  parseChoices,
   parseOptions,
   parseStepUi,
   payloadFor,
@@ -31,9 +33,10 @@ describe('runner-model', () => {
   it('kennt die Feldarten des Vertrags, jede andere ist Text (docs/schritt-ui.md)', () => {
     const typeOf = (type: string) => parseStepUi({ fields: [{ name: 'a', type }] }).fields[0].type;
     for (const type of contract.$defs.knownFieldType.enum) {
-      expect(typeOf(type)).toBe(type);
+      // Eine Auswahl ohne Optionen ist ein Textfeld.
+      expect(typeOf(type)).toBe(type === 'select' ? 'text' : type);
     }
-    expect(typeOf('number')).toBe('text');
+    expect(typeOf('uhrzeit')).toBe('text');
   });
 
   it('parses the step ui robustly (F-50)', () => {
@@ -118,6 +121,34 @@ describe('runner-model', () => {
     for (const { options, value, label } of OPTIONS.examples) {
       expect(optionLabel(parseOptions(options), value), JSON.stringify(options)).toBe(label);
     }
+  });
+
+  it('bietet dieselbe Auswahl an wie der PHP-Renderer (docs/schema)', () => {
+    expect(OPTIONS.choices.length).toBeGreaterThan(5);
+    for (const { options, choices } of OPTIONS.choices) {
+      const found = parseChoices(options).map((o) => [o.value, o.label]);
+      expect(found, JSON.stringify(options)).toEqual(choices);
+      const [field] = parseStepUi({ fields: [{ name: 'a', type: 'select', options }] }).fields;
+      expect(field!.type).toBe(choices.length > 0 ? 'select' : 'text');
+    }
+  });
+
+  it('kennt gültige Tage, und ein Bestätigungscode bleibt Text', () => {
+    expect(['1990-02-03', '2024-02-29'].every(isDate)).toBe(true);
+    expect(['2023-02-29', '1990-2-3', '3.2.1990', '', '1990-13-01'].some(isDate)).toBe(false);
+    const { fields } = parseStepUi({ fields: [{ name: 'otpCode', type: 'number' }] });
+    expect(fields[0]!.type).toBe('text');
+  });
+
+  it('füllt Zahl und Auswahl aus dem Kontext vor', () => {
+    const { fields } = parseStepUi({
+      fields: [
+        { name: 'n', type: 'number' },
+        { name: 's', type: 'select', options: [{ value: false, label: 'Nein' }] },
+      ],
+    });
+    expect(initialValues(fields, { n: 1e-7, s: false })).toEqual({ n: '0.0000001', s: 'false' });
+    expect(initialValues(fields, { n: 12.5 })).toEqual({ n: '12.5' });
   });
 
   it('nennt den Grund des Wartens', () => {

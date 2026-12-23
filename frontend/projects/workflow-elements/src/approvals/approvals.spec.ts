@@ -45,6 +45,10 @@ const OPEN: Approval = {
     field('ok', false),
     field('mehrere', ['r', 's'], { options: { r: 'Rot' } }),
     field('gruppe', { a: 1 }),
+    field('geburt', '1990-02-03', { type: 'date' }),
+    field('termin', 'im März', { type: 'date' }),
+    field('stand', 'Alt', { type: 'select', options: ['Neu', 'Alt'] }),
+    field('wahl', 7, { type: 'select', options: [{ value: 7, label: 'Sieben' }] }),
     field('beleg', 'datei-1', { type: 'file' }),
     { name: 'iban', step: 'formular', label: 'IBAN', type: 'text', hidden: true },
   ],
@@ -122,6 +126,12 @@ describe('<wf-approval>', () => {
     expect(value('ok')).toBe('Nein');
     expect(value('mehrere')).toBe('Rot, s');
     expect(value('gruppe')).toBe('Nicht darstellbar');
+    expect(['geburt', 'termin', 'stand', 'wahl'].map(value)).toEqual([
+      '3.2.1990',
+      'im März',
+      'Alt',
+      'Sieben',
+    ]);
     expect(value('iban')).toBe('Verborgen');
     expect(text()).toContain('Überfällig');
     // Der gespeicherte Wert einer Datei ist eine interne Angabe des Hosts.

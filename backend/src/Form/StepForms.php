@@ -331,13 +331,14 @@ final readonly class StepForms
                 $field->type === 'file', $field->type === 'boolean' => '',
                 // Ein abgelehnter Code ist verbraucht.
                 $field->name === self::OTP_CODE && $error !== null => '',
-                is_bool($value) => '',
+                is_bool($value) && $field->type !== 'select' => '',
                 default => FieldOptions::text($value) ?? '',
             },
             $field->type === 'boolean' && in_array(strtolower(trim(FieldOptions::text($value) ?? '')), ['1', 'true', 'ja', 'wahr', 'yes'], true),
             $hint,
             $error,
             $field->type !== 'file' || $this->uploads !== null,
+            $field->choices,
         );
     }
 

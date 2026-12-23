@@ -33,6 +33,8 @@ final readonly class FormMessages
         'runner.yes' => 'Ja',
         'runner.no' => 'Nein',
         'runner.empty' => '—',
+        'runner.select.none' => '— Bitte wählen —',
+        'runner.date.format' => 'JJJJ-MM-TT',
         'runner.file.stored' => 'Bereits hochgeladen.',
         'runner.file.unavailable' => 'Datei-Upload nur über die Seite der Anwendung.',
         'runner.file.failed' => 'Der Upload hat nicht geklappt. Bitte nochmals versuchen.',

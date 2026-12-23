@@ -74,6 +74,8 @@ final class RequiredFieldCheck
             $message = match ($type) {
                 'boolean' => $value === true ? null : self::CONFIRM,
                 'file' => self::filled($value) ? null : self::UPLOAD,
+                // Auch `false` kann ein angebotener Wert sein.
+                'select' => $value === false || self::filled($value) ? null : self::FILL,
                 default => self::filled($value) ? null : self::FILL,
             };
             if ($message !== null) {

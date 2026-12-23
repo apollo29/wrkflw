@@ -31,6 +31,10 @@ Wird 4.1.0.
    `GET /tasks`, `GET /instances/{id}/tasks` und `POST /tasks/{id}/complete`, sobald Aufgaben eingerichtet sind (in Laravel immer).
 6. **Laravel: zuerst migrieren, dann den neuen Code ausliefern** oder den Wartungsmodus nutzen. Ohne die Tabelle `wf_task` scheitern
    die Übersicht mit wartenden Durchläufen, Abbrechen und `wrkflw:forget`.
+7. **Wer Felder mit `type` `date`, `number` oder `select` von Hand geschrieben hat** (der Editor bot sie nicht an): Der Server
+   prüft sie neu, und Zahlen stehen als Zahl im Kontext. Abfrage zum Finden und was anzupassen ist, etwa bei
+   Telefon- und Kundennummern mit führender Null (Typ `text`):
+   [`docs/migration-v4.md`](docs/migration-v4.md#datum-zahl-und-auswahl-ab-41-106).
 
 ### Neu
 
@@ -38,6 +42,10 @@ Wird 4.1.0.
   Absage. Der Grund steht den Schritten in `rejection` zur Verfügung, und der Durchlauf endet weiterhin als «abgelehnt». Ohne diesen
   Übergang bleibt alles wie bisher. `GET /approvals/{id}` nennt `rejectContinues`, `FormWithApproval` nimmt `afterRejection`. Erst
   veröffentlichen, wenn alle Prozesse auf 4.1 sind. Leitfaden: [`docs/freigaben.md`](docs/freigaben.md#eigener-weg-nach-einer-ablehnung).
+- **Feldarten Datum, Zahl und Auswahl (#106, ADR 27):** im Editor wählbar, die Optionen einer Auswahl mit Wert und
+  Beschriftung ohne JSON. Der Server prüft die Werte zusammen mit den Pflichtfeldern, meldet alle Fehler am Feld und
+  speichert Ungültiges nicht. Das gilt auch für Startwerte dieser Felder, etwa aus einem öffentlichen Link. Gleich in Web Component, Angular und Formular ohne JavaScript; die Freigabe zeigt Datum und
+  Beschriftung lesbar. Vertrag der Schritt-UI 1.1: [`docs/schritt-ui.md`](docs/schritt-ui.md).
 - **Schritt mit mehreren gleichzeitig offenen Aufgaben (#107, ADR 26):** Schrittart `tasks`, je Aufgabe Titel, Rolle und Frist. Wer die
   Rolle hat, erledigt sie mit freiwilligem Kommentar; nach der letzten geht der Durchlauf weiter. Dazu
   `WorkflowEngine::completeTask()`, `TaskGate`, drei Routen, der Stand «1 von 3» in Übersicht und `current-step` und in Laravel alles
@@ -98,6 +106,7 @@ Wird 4.1.0.
 
 ### Behoben
 
+- **Sehr kleine Zahlen** stehen in Mails und Vorlagen ausgeschrieben (`0.00001`), nicht als `1.0E-5` (#106).
 - **Start und gleichzeitiges Speichern (#113):** Ein Durchlauf begann im selben Moment manchmal auf einer eben
   überschriebenen oder ausgeschalteten Version. Beides wirkt jetzt nacheinander (`DefinitionLockInterface`, freiwillig für
   eigene Ablagen). Bleibt eine Transaktion der Host-App nach `prepareStart()` offen, wartet das Speichern dieses

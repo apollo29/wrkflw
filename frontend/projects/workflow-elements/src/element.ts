@@ -222,6 +222,16 @@ export abstract class WfElement extends LitElement {
     return this.#format(iso, { dateStyle: 'medium' });
   }
 
+  /** Ein Kalendertag `JJJJ-MM-TT`, überall derselbe, etwa «3.2.1990». */
+  protected calendarDay(iso: string): string {
+    return this.#format(iso, {
+      day: 'numeric',
+      month: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
+  }
+
   #format(iso: string | null, format: Intl.DateTimeFormatOptions): string {
     const date = iso === null ? null : new Date(iso);
     if (date === null || Number.isNaN(date.getTime())) {
