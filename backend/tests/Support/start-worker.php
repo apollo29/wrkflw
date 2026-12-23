@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 /*
  * Hilfsprozess für StartRaceTest: startet Durchläufe oder ändert oder löscht denselben Ablauf wie
- * die anderen Prozesse, je Ablauf zu einem gemeinsamen Zeitpunkt.
+ * die anderen Prozesse. Der Test gibt jede Runde frei, sobald alle bereit sind: Er schreibt den Zeitpunkt
+ * (microtime) auf die Standardeingabe, der Prozess meldet sich vor jeder Runde mit «bereit» und schreibt
+ * danach, was herauskam.
  *
- * Aufruf: php start-worker.php <start|off|delete> <Startzeitpunkt (microtime)> <id,id,…>
+ * Aufruf: php start-worker.php <start|off|delete> <id,id,…>
  * Verbindung aus WF_DB_DSN / WF_DB_USER / WF_DB_PASS.
  */
 
@@ -34,24 +36,32 @@ $engine = new WorkflowEngine($repo, new ActionRegistry(), new SymfonyExpressionE
 
 $aus = static fn (string $id): WorkflowDefinition => DefinitionParser::fromArray(['id' => $id, 'name' => 'Aus', 'startStep' => 'neu', 'steps' => ['neu' => ['type' => 'interactive']]]);
 
-foreach (explode(',', $arg(3)) as $index => $id) {
-    $at = (float) $arg(2) + $index * 0.03;
+foreach (explode(',', $arg(2)) as $index => $id) {
+    echo "bereit\n";
+    $at = (float) fgets(STDIN);
     while (microtime(true) < $at) {
         usleep(50);
     }
     usleep(random_int(0, 4000));
+    // Drei Starts gegen eine Änderung: Auf langsamen Maschinen gewänne sonst kaum je die Änderung. In jeder dritten
+    // Runde hat sie darum Vorsprung.
+    if ($arg(1) === 'start' && $index % 3 === 0) {
+        usleep(20_000);
+    }
     if ($arg(1) === 'delete') {
         $saved = $repo->save($off = $aus($id), DefinitionStatus::Inactive);
-        $repo->deleteDefinition($id, DefinitionRevision::of($saved->version, $saved->status, DefinitionRevision::json($off)));
+        $block = $repo->deleteDefinition($id, DefinitionRevision::of($saved->version, $saved->status, DefinitionRevision::json($off)));
+        echo $block === null ? 'deleted' : $block->value, "\n";
         continue;
     }
     if ($arg(1) === 'off') {
-        $repo->save($aus($id), DefinitionStatus::Inactive);
+        echo 'version ', $repo->save($aus($id), DefinitionStatus::Inactive)->version, "\n";
         continue;
     }
     try {
         $engine->start($id);
+        echo "started\n";
     } catch (NotFoundException) {
-        // schon ausgeschaltet
+        echo "not_found\n"; // schon ausgeschaltet
     }
 }
