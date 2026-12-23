@@ -1,7 +1,8 @@
 # Freigaben
 
 Ein Durchlauf wartet, bis eine Person mit der verlangten Rolle freigibt oder ablehnt.
-Hintergründe und Entscheide: [ADR 18](adr/0018-freigaben.md).
+Hintergründe und Entscheide: [ADR 18](adr/0018-freigaben.md). Arbeit, die mehrere Rollen gleichzeitig erledigen,
+ist ein Schritt mit [Aufgaben](aufgaben.md).
 
 ## Beispiel «Formular mit Freigabe»
 

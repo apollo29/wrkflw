@@ -62,7 +62,7 @@ und `label` am Übergang.
 
 ### Datum, Zahl und Auswahl (ab 1.1)
 
-Die Engine prüft diese drei Arten bei jedem Ereignis ([ADR 26](adr/0026-feldarten.md)). Was nicht passt, lehnt sie mit
+Die Engine prüft diese drei Arten bei jedem Ereignis ([ADR 27](adr/0027-feldarten.md)). Was nicht passt, lehnt sie mit
 422 `input_rejected` am Feld ab und speichert es nicht; der frühere Wert bleibt, die übrigen Angaben gelten.
 
 | `type` | angenommen | gespeichert |
@@ -72,7 +72,10 @@ Die Engine prüft diese drei Arten bei jedem Ereignis ([ADR 26](adr/0026-feldart
 | `select` | ein Wert aus `options` | dieser Wert, wie er dort steht: Text, Zahl oder `true`/`false` |
 
 - Leer ist erlaubt, ausser am Pflichtfeld. `0` und eine Option mit dem Wert `false` gelten als ausgefüllt.
-- An Knöpfen mit `skipRequired` fällt Ungültiges ohne Meldung weg.
+- Geprüft wird auch, was schon im Kontext steht und nicht mitkommt, etwa ein Startwert aus einem öffentlichen Link. Ist es
+  ungültig, kommt die Meldung am Feld, und der Wert wird geleert. Zeigt eine Oberfläche ein freiwilliges Feld nicht, geht es
+  beim nächsten Absenden also weiter.
+- An Knöpfen mit `skipRequired` fällt Ungültiges ohne Meldung weg; was schon im Kontext steht, bleibt dort unverändert.
 - Ein `select` ohne brauchbare `options` ist ein Textfeld. Ein Feld `otpCode` ist es immer.
 - Die Oberfläche zeigt eine abgelehnte Eingabe weiter an. Ein Datumsfeld des Browsers kann das nicht; dort hilft für diesen
   Fall ein Textfeld.
@@ -112,6 +115,7 @@ Anzeigefeld oder in der Freigabe.
 | `finished` | Ende; `status` sagt, wie (`completed`, `failed`, `cancelled`, `rejected`) |
 | `interactive` und `status: waiting_event` | Formular aus `ui`, ein Knopf je Eintrag in `events`, «Zurück» bei `canGoBack` |
 | `type: approval` und `status: waiting_event` | wartet auf eine Freigabe; `approval` nennt ID, Rolle, Stufe und Frist |
+| `type: tasks` und `status: waiting_event` | wartet auf Aufgaben; `tasks` nennt den Stand (`done`, `total`) |
 | `status: running` | läuft im Hintergrund, nach kurzer Zeit neu abfragen |
 | sonst | wartet auf Zeit oder einen verknüpften Ablauf |
 
@@ -155,6 +159,21 @@ Freigabe ([`freigaben.md`](freigaben.md)).
 
 - `previous` sind frühere Entscheide mit Person, Zeit und Kommentar.
 - Der Kommentar ist freiwillig und höchstens 2000 Zeichen lang.
+
+## Aufgaben
+
+An einem Schritt der Art `tasks` sind mehrere Aufgaben zugleich offen ([`aufgaben.md`](aufgaben.md)). Knöpfe aus `events` gibt es nicht;
+nach der letzten geht der Durchlauf von selbst weiter.
+
+| Was | Route | Schema |
+| --- | --- | --- |
+| Meine Aufgaben | `GET /tasks` | `#/$defs/taskList` |
+| Aufgaben eines Durchlaufs | `GET /instances/{id}/tasks` | `#/$defs/instanceTasks` |
+| Erledigen | `POST /tasks/{id}/complete` | `#/$defs/completeTaskRequest` |
+
+- «Erledigen» bietet die Oberfläche nur bei `canComplete` an; in «Meine Aufgaben» gilt es für jede Zeile.
+- `round` zählt, wie oft der Durchlauf an einem solchen Schritt ankam; `done` und `total` gelten für die neueste Runde.
+- `doneBy` und `comment` fehlen ohne Admin-Recht.
 
 ## Regeln für Oberflächen
 

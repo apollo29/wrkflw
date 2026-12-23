@@ -15,8 +15,11 @@ use WorkflowEngine\Approval\ApprovalState;
 use WorkflowEngine\Definition\FormWithApproval;
 use WorkflowEngine\Definition\StepType;
 use WorkflowEngine\Instance\InstanceStatus;
+use WorkflowEngine\Task\Task;
+use WorkflowEngine\Task\TaskState;
 use WorkflowEngine\Tests\Support\ApprovalDefinitions;
 use WorkflowEngine\Tests\Support\CoreApiHarness;
+use WorkflowEngine\Tests\Support\TaskDefinitions;
 
 /**
  * Vertrag der Schritt-UI (#45, ADR 19): Was die Anwendungsschicht ausgibt, passt zu
@@ -127,6 +130,22 @@ final class StepUiContractTest extends TestCase
         }
     }
 
+    public function testTasks(): void
+    {
+        $this->api->h->define(TaskDefinitions::eintritt());
+        $id = $this->send('POST /workflows/{def}/instances', ['def' => 'eintritt'], user: 'max')->id ?? null;
+        self::assertIsString($id);
+        self::assertValid('completeTaskRequest', self::json($body = ['comment' => 'ok']));
+        $this->send('POST /tasks/{id}/complete', ['id' => '1'], $body, 'ida');
+
+        self::assertValid('currentStep', $this->send('GET /instances/{id}/current-step', ['id' => $id]));
+        self::assertValid('taskList', $list = $this->send('GET /tasks', user: 'ida'));
+        self::assertSame(1, $list->total ?? null);
+        foreach (['ida', 'admin'] as $user) {
+            self::assertValid('instanceTasks', $this->send('GET /instances/{id}/tasks', ['id' => $id], user: $user));
+        }
+    }
+
     /** Neue Fälle in der Engine gehören auch in den Vertrag. */
     public function testTheValueListsMatchTheEngine(): void
     {
@@ -135,6 +154,8 @@ final class StepUiContractTest extends TestCase
         self::assertSame(array_column(ApprovalState::cases(), 'value'), self::at('approvalDecision', 'properties', 'state', 'enum'));
         self::assertSame([...array_column(ApprovalDenial::cases(), 'value'), 'not_open', null], self::at('approval', 'allOf', 2, 'properties', 'blockedReason', 'enum'));
         self::assertSame(Approval::COMMENT_MAX, self::at('decisionRequest', 'properties', 'comment', 'maxLength'));
+        self::assertSame(Task::COMMENT_MAX, self::at('completeTaskRequest', 'properties', 'comment', 'maxLength'));
+        self::assertSame(array_column(TaskState::cases(), 'value'), self::at('instanceTasks', 'properties', 'tasks', 'items', 'allOf', 1, 'properties', 'state', 'enum'));
     }
 
     /**

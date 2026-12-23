@@ -14,4 +14,7 @@ enum StepType: string
     case Interactive = 'interactive';
     case Timer = 'timer';
     case Approval = 'approval';
+
+    /** Mehrere gleichzeitig offene Aufgaben (ADR 26). */
+    case Tasks = 'tasks';
 }

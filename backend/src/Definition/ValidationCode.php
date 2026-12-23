@@ -17,5 +17,6 @@ enum ValidationCode: string
     case ExpressionInvalid = 'expression_invalid';
     case ActionOnInvalid = 'action_on_invalid';
     case ApprovalInvalid = 'approval_invalid';
+    case TasksInvalid = 'tasks_invalid';
     case RuleViolation = 'rule_violation';
 }

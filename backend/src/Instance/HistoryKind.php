@@ -28,4 +28,8 @@ enum HistoryKind: string
 
     /** Nach einem Fehlschlag fortgesetzt (ADR 25). */
     case Resumed = 'resumed';
+
+    /** Wartet auf Aufgaben, und eine davon ist erledigt (ADR 26). */
+    case WaitTasks = 'wait_tasks';
+    case TaskDone = 'task_done';
 }

@@ -15,13 +15,18 @@ use WorkflowEngine\Contracts\AuditLogInterface;
 use WorkflowEngine\Contracts\EmailMessage;
 use WorkflowEngine\Contracts\MailerInterface;
 use WorkflowEngine\Contracts\RequestOriginInterface;
+use WorkflowEngine\Contracts\TaskListenerInterface;
+use WorkflowEngine\Contracts\TaskRepositoryInterface;
+use WorkflowEngine\Contracts\TaskSupervisorInterface;
 use WorkflowEngine\Contracts\WorkflowStarterInterface;
 use WorkflowEngine\Definition\DefinitionValidator;
 use WorkflowEngine\Engine\WorkflowEngine;
 use WorkflowEngine\Engine\WorkflowRunner;
 use WorkflowEngine\Exception\ApprovalDeniedException;
+use WorkflowEngine\Exception\TaskDeniedException;
 use WorkflowEngine\Exception\WorkflowException;
 use WorkflowEngine\Instance\InstanceStatus;
+use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Laravel\Engine\TransactionAwareEngine;
 use WorkflowEngine\Laravel\Exception\ConfigurationException;
 use WorkflowEngine\Laravel\Storage\WorkflowStorage;
@@ -32,6 +37,8 @@ use WorkflowEngine\Rest\Actor;
 use WorkflowEngine\Rest\RestOptions;
 use WorkflowEngine\Security\BlockedUrlException;
 use WorkflowEngine\Security\UrlGuard;
+use WorkflowEngine\Task\Task;
+use WorkflowEngine\Task\TaskProgress;
 
 final class WiringTest extends TestCase
 {
@@ -166,6 +173,56 @@ final class WiringTest extends TestCase
         self::assertSame(InstanceStatus::Completed, $this->saved($id)?->status);
         self::assertSame(ApprovalState::Approved, $this->service(ApprovalRepositoryInterface::class)->findApproval($approval)?->state);
         self::assertSame('chef', $this->service(AuditLogInterface::class)->entries()[0]->actor->id);
+    }
+
+    /** Aufgaben (ADR 26): dieselben Rollen, Listener und Ausnahme bindet die App. */
+    public function testTasksUseTheRolesOfTheApp(): void
+    {
+        $this->define('aufgaben', ['a' => ['type' => 'tasks', 'tasks' => [
+            ['key' => 'eins', 'title' => 'Eins', 'role' => 'leitung'],
+            ['key' => 'zwei', 'title' => 'Zwei', 'role' => 'leitung'],
+            ['key' => 'drei', 'title' => 'Drei', 'role' => 'fehlt'],
+        ]]]);
+        $listener = new class () implements TaskListenerInterface {
+            /** @var list<string> */
+            public array $calls = [];
+
+            public function opened(array $tasks, WorkflowInstance $instance): void
+            {
+                $this->calls[] = 'opened ' . count($tasks);
+            }
+
+            public function completed(Task $task, TaskProgress $progress, WorkflowInstance $instance): void
+            {
+                $this->calls[] = "{$task->key} {$progress->done}/{$progress->total}";
+            }
+        };
+        $this->laravel()->scoped(TaskListenerInterface::class, static fn () => $listener);
+        $this->laravel()->make(Repository::class)->set('wrkflw.approvers', BossApprovers::class);
+        $id = $this->engine()->start('aufgaben')->id;
+        $ids = array_map(static fn (Task $t): int => $t->id, $this->service(TaskRepositoryInterface::class)->tasksOf($id));
+
+        $chef = new Actor('chef', 'Kim');
+        $this->engine()->completeTask($ids[0], $chef);
+        try {
+            $this->engine()->completeTask($ids[2], $chef);
+            self::fail('Ohne Rolle erledigt.');
+        } catch (TaskDeniedException) {
+        }
+
+        // Eine Verwaltung ohne die Rolle, nur auf Wunsch der App.
+        $this->laravel()->scoped(TaskSupervisorInterface::class, static fn () => new class () implements TaskSupervisorInterface {
+            public function mayComplete(Task $task, Actor $actor): bool
+            {
+                return $actor->id === 'verwaltung';
+            }
+        });
+        $this->laravel()->forgetScopedInstances();
+        $this->engine()->completeTask($ids[2], new Actor('verwaltung', 'Uma'));
+        $this->engine()->completeTask($ids[1], $chef);
+
+        self::assertSame(InstanceStatus::Completed, $this->saved($id)?->status);
+        self::assertSame(['opened 3', 'eins 1/3', 'drei 2/3', 'zwei 3/3'], $listener->calls);
     }
 
     public function testSettingsFromTheEnvironmentAreTexts(): void

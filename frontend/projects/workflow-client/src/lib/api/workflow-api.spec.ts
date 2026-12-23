@@ -54,6 +54,19 @@ describe('WorkflowApi', () => {
     req.flush({});
   });
 
+  it('listet und erledigt Aufgaben (ADR 26)', () => {
+    const { api, http } = setup();
+    api.tasks.list({ limit: 20 }).subscribe();
+    http.expectOne('/api/tasks?limit=20').flush({ tasks: [], total: 0 });
+    api.tasks.ofInstance('i/1').subscribe();
+    http.expectOne('/api/instances/i%2F1/tasks').flush({ tasks: [], done: 0, total: 0 });
+    api.tasks.complete(7, 'Liegt bereit').subscribe();
+    const req = http.expectOne('/api/tasks/7/complete');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ comment: 'Liegt bereit' });
+    req.flush({});
+  });
+
   it('builds query parameters and skips empty ones', () => {
     const { api, http } = setup();
     api.instances.list({ status: 'failed', definition: '', limit: 20 }).subscribe();

@@ -19,7 +19,7 @@ Coach-Admin (`fclaenggasse/coach-admin`, git subtree unter `packages/wrkflw/`) i
 
 Eingebettete Workflow-Engine als PHP-Library. Eine **Definition** (JSON, versioniert) ist
 ein Graph aus **Steps** und **Transitions**; eine **Instanz** ist ein laufender Durchlauf
-mit eigenem Kontext. Steps sind `automatic`, `interactive`, `timer` oder `approval`. Daten der
+mit eigenem Kontext. Steps sind `automatic`, `interactive`, `timer`, `approval` oder `tasks`. Daten der
 Host-App erreicht die Engine nur über **Datenmodelle** (Persistenz: Datenbank, REST-API,
 Arbeitsspeicher oder eigene der Host-App).
 
@@ -96,11 +96,11 @@ Arbeitsspeicher oder eigene der Host-App).
 ## Projektlayout
 
 ```
-backend/   src/{Contracts,Definition,Instance,Engine,Approval,Action,Model,Persistence,Rest,Security,Trigger,Api,Form,Http,Privacy,Publication,Exception}
+backend/   src/{Contracts,Definition,Instance,Engine,Approval,Task,Action,Model,Persistence,Rest,Security,Trigger,Api,Form,Http,Privacy,Publication,Exception}
            bin/  tests/{Unit,Integration,Support,Fixtures}
 laravel/   src/  config/  database/migrations/  tests/      Laravel-Integration
 frontend/  projects/workflow-client/  projects/workflow-elements/  projects/demo/  e2e/
 docker/    docker-compose.yml
-docs/      adr/  schema/  schritt-ui.md  formulare-ohne-javascript.md  migration-v3.md  migration-v4.md  freigaben.md  betrieb.md  editor-vorgaben.md  branch-protection.md  laravel.md  crontab.example  openapi.yaml
+docs/      adr/  schema/  schritt-ui.md  formulare-ohne-javascript.md  migration-v3.md  migration-v4.md  freigaben.md  aufgaben.md  betrieb.md  editor-vorgaben.md  branch-protection.md  laravel.md  crontab.example  openapi.yaml
 tools/     ci-scope.sh  check-local.sh  check-core.sh        tests/  ci-scope-test.sh
 ```

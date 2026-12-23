@@ -24,6 +24,11 @@ final class NotFoundException extends WorkflowException
         return new self("Freigabe {$id} nicht gefunden.");
     }
 
+    public static function task(int $id): self
+    {
+        return new self("Aufgabe {$id} nicht gefunden.");
+    }
+
     public static function step(string $definitionId, string $step): self
     {
         return new self("Unbekannter Schritt '{$step}' in Workflow '{$definitionId}'.");

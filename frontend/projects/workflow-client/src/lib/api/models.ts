@@ -7,7 +7,7 @@ export type InstanceStatus =
   'running' | 'waiting_event' | 'waiting_timer' | 'completed' | 'failed' | 'cancelled' | 'rejected';
 export type DefinitionStatus = 'active' | 'inactive' | 'draft';
 export type TemplateType = 'email' | 'page';
-export type StepType = 'automatic' | 'interactive' | 'timer' | 'approval';
+export type StepType = 'automatic' | 'interactive' | 'timer' | 'approval' | 'tasks';
 export type AuthType = 'none' | 'bearer' | 'api_key' | 'basic';
 export type FieldType = 'text' | 'number' | 'bool' | 'date' | 'datetime';
 export type JsonObject = Record<string, unknown>;
@@ -47,6 +47,8 @@ export interface InstanceSummary {
   readonly resumable?: boolean;
   /** Seit wann der Hintergrundlauf nicht weiterkommt, weil sich der Inhalt nicht lesen lässt (Engine ab 4.1). */
   readonly blockedSince?: string | null;
+  /** Stand der Aufgaben, solange der Durchlauf auf welche wartet (Engine ab 4.1, ADR 26). */
+  readonly tasks?: TaskProgress;
 }
 
 export interface InstanceFilter {
@@ -79,6 +81,8 @@ export interface CurrentStep {
   readonly events: readonly StepEvent[];
   readonly canGoBack: boolean;
   readonly context: JsonObject;
+  /** Stand der Aufgaben, solange der Durchlauf an einem Schritt der Art `tasks` wartet. */
+  readonly tasks?: TaskProgress;
 }
 
 export interface HistoryEntry {
@@ -263,6 +267,8 @@ export interface Capabilities {
   readonly apiEndpoints?: boolean;
   /** Öffentliche Adressen für den Start von Workflows; fehlt bei älteren Engines. */
   readonly publications?: boolean;
+  /** Aufgaben (ADR 26); fehlt bei Engines vor 4.1. */
+  readonly tasks?: boolean;
   /** Die Host-App liefert die Rollen für Freigaben; fehlt bei Engines vor 4.1. */
   readonly roles?: boolean;
   /** Der Server nimmt nur Entwürfe an, veröffentlicht wird in der Host-App; fehlt vor 4.1. */
@@ -451,6 +457,56 @@ export interface ApiErrorBody {
       readonly errors?: readonly ValidationError[];
     } & JsonObject;
   };
+}
+
+// Aufgaben (ADR 26)
+
+/** Etwa «1 von 3»; gezählt wird nur die neueste Runde. */
+export interface TaskProgress {
+  readonly done: number;
+  readonly total: number;
+}
+
+interface TaskBase {
+  readonly id: number;
+  readonly instanceId: string;
+  readonly step: string;
+  readonly key: string;
+  readonly title: string;
+  readonly role: string;
+  readonly openedAt: string;
+  readonly dueAt: string | null;
+  readonly overdue: boolean;
+}
+
+/** Eine Zeile in «Meine Aufgaben», mit dem Stand ihres Durchlaufs (`docs/schema/step-ui.v1.json`, `taskList`). */
+export interface TaskItem extends TaskBase, TaskProgress {
+  readonly definitionId: string;
+  readonly definitionName: string;
+  readonly subjectType: string | null;
+  readonly subjectId: string | null;
+}
+
+export interface TaskList {
+  readonly tasks: readonly TaskItem[];
+  readonly total: number;
+}
+
+export interface InstanceTask extends TaskBase {
+  readonly round: number;
+  readonly state: 'open' | 'done' | 'skipped';
+  readonly canComplete: boolean;
+  readonly doneAt: string | null;
+  /** Nur für Admins. */
+  readonly doneBy?: { readonly id: string; readonly name: string } | null;
+  /** Nur für Admins. */
+  readonly comment?: string | null;
+}
+
+/** Alle Aufgaben eines Durchlaufs, auch aus früheren Runden. */
+export interface InstanceTasks extends TaskProgress {
+  readonly instanceId: string;
+  readonly tasks: readonly InstanceTask[];
 }
 
 // Freigaben (ADR 18)

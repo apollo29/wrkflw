@@ -10,7 +10,7 @@ Seit 4.0 merkt sie sich auch, wer einen Durchlauf gestartet hat. Einen Weg, das 
 | Ort | Angabe |
 | --- | --- |
 | `wf_instance.context` | `__startedBy` (wer gestartet hat), `__submittedBy` (wer eingereicht hat) |
-| `wf_approval` | `actor_id`, `actor_name`, `comment` |
+| `wf_approval`, `wf_task` (ab 4.1, ADR 26) | `actor_id`, `actor_name`, `comment` |
 | `wf_history.detail` | `actorId` bei Entscheiden |
 | `wf_audit` | `actor_id`, `actor_name`, Kopie des Kommentars in `detail` |
 

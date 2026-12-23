@@ -130,6 +130,10 @@ final class Migrations
             '4.1.0-002-definition-deleted' => static function (Builder $schema, Tables $tables): void {
                 $tables->addColumnIfMissing('wf_definition', 'deleted_at', static fn (Blueprint $t) => $t->dateTime('deleted_at')->nullable()->after('updated_at'));
             },
+            // 4.1: Aufgaben (ADR 26).
+            '4.1.0-003-task' => static function (Builder $schema, Tables $tables): void {
+                $tables->createIfMissing('wf_task');
+            },
         ];
     }
 

@@ -564,7 +564,7 @@ Regel und Beispiele: [`schritt-ui.md`](schritt-ui.md).
 ### Datum, Zahl und Auswahl (ab 4.1, #106)
 
 Felder mit `type` `date`, `number` oder `select` waren bis 4.0 Textfelder ohne Prüfung. Ab 4.1 zeigt sie die Oberfläche
-passend an, und der Server lehnt Ungültiges ab ([ADR 26](adr/0026-feldarten.md)). Betroffen ist, wer diese Arten von Hand in
+passend an, und der Server lehnt Ungültiges ab ([ADR 27](adr/0027-feldarten.md)). Betroffen ist, wer diese Arten von Hand in
 Definitionen geschrieben hat; der Editor bot sie nicht an. So finden sie sich:
 
 ```sql
@@ -578,10 +578,11 @@ WHERE definition LIKE '%"number"%' OR definition LIKE '%"date"%' OR definition L
 - **Telefon-, Kunden- und Kontonummern** gehören auf `text`: Als Zahl verlieren sie ohne Meldung führende Nullen, aus
   `0791234567` wird `791234567`. Solche Felder vor dem Umstieg ändern.
 - **`select` mit einer Liste einfacher Texte** (`["Neu", "Alt"]`): Der Text ist der gespeicherte Wert, nicht seine Position.
-- Laufende Durchläufe behalten ihre Werte; geprüft wird erst die nächste Eingabe.
-- **Startwerte prüft der Server nicht,** auch nicht die aus der Adresse eines öffentlichen Links (`urlInputs`) oder vom Start
-  über die API. Schickt jemand das Feld danach nicht mit, bleibt der ungeprüfte Wert und gilt als ausgefüllt. Wer sich auf
-  einen Wert verlässt, lässt das Feld in `urlInputs` weg.
+- Laufende Durchläufe behalten ihre Werte, bis das Formular mit dem Feld das nächste Mal abgesendet wird.
+- **Startwerte** prüft der Server beim ersten Absenden, auch wenn das Feld nicht mitkommt: aus der Adresse eines öffentlichen
+  Links (`urlInputs`), vom Start über die API oder von der Host-App. Ist einer ungültig, kommt die Meldung am Feld, und der
+  Wert wird geleert. Wer Ereignisse selbst über die API sendet, kann so bei alten Durchläufen neue 422 erhalten. Knöpfe mit
+  `skipRequired` prüfen nichts; danach kann ein ungeprüfter Wert im Kontext stehen.
 
 ## 6. Vorlagen und Abläufe: neu anlegen und veralteter Stand (#45)
 
@@ -873,7 +874,7 @@ Protokoll. Löscht oder anonymisiert der Host eine Person, entfernt er sie hier 
 use WorkflowEngine\Privacy\ActorEraser;
 
 // Dieselben Ablagen wie für die Engine; das Protokoll ist meist DatabaseDataSourceStore
-$eraser = new ActorEraser($workflowRepository, $approvalRepository, $auditLog);
+$eraser = new ActorEraser($workflowRepository, $approvalRepository, $auditLog);   // ab 4.1 mit Aufgaben: …, $auditLog, $taskRepository
 $report = $eraser->forget($actorId);                        // zuerst das Konto sperren
 $report = $eraser->forget($actorId, clearComments: true);   // samt Kommentaren an Freigaben
 ```

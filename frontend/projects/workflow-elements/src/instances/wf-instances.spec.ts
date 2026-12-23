@@ -381,6 +381,11 @@ describe('<wf-instances>', () => {
     expect(text($('.pill'))).toBe('Abgebrochen');
   });
 
+  it('nennt den Stand der Aufgaben', async () => {
+    await mount(fakeApi([instance('1', 'waiting_event', { tasks: { done: 1, total: 3 } })]));
+    expect(text($('[data-tasks]'))).toBe('1 von 3 Aufgaben erledigt');
+  });
+
   it('nennt, seit wann sich ein Inhalt nicht lesen lässt', async () => {
     await mount(fakeApi([instance('1', 'running', { blockedSince: '2026-10-31T08:12:00' })]));
     expect(text($('[data-blocked]'))).toBe(

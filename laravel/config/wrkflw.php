@@ -157,7 +157,7 @@ return [
     // Trigger aus dem Code: Klassen mit WorkflowEngine\Contracts\TriggerSourceInterface.
     'triggers' => [],
 
-    // Rollen für Freigaben: Klasse mit WorkflowEngine\Contracts\ApproverResolverInterface.
+    // Rollen für Freigaben und Aufgaben: Klasse mit WorkflowEngine\Contracts\ApproverResolverInterface.
     // null = niemand hat eine Rolle.
     'approvers' => null,
 

@@ -17,6 +17,7 @@ use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Laravel\Exception\OpenTransactionException;
 use WorkflowEngine\Laravel\Support\Reportable;
 use WorkflowEngine\Rest\Actor;
+use WorkflowEngine\Task\TaskGate;
 
 /**
  * Die Engine in Laravel, mit Rücksicht auf offene Transaktionen der Host-App (ADR 20):
@@ -25,7 +26,7 @@ use WorkflowEngine\Rest\Actor;
  *   Nach einem Rollback gibt es ihn nicht, und nichts ging nach aussen.
  * - Ist nur dort eine Transaktion offen, wo die Queue der Mails ihre Jobs ablegt, wirft auch
  *   `start()`: Der Rollback nähme die Mails mit, den Durchlauf nicht.
- * - Alles andere (Ereignis, Zurück, Entscheid, Abbruch, Fortsetzen) wirft {@see OpenTransactionException}.
+ * - Alles andere (Ereignis, Zurück, Entscheid, Aufgabe, Abbruch, Fortsetzen) wirft {@see OpenTransactionException}.
  *
  * Der Container liefert diese Klasse für {@see WorkflowEngine}.
  */
@@ -40,8 +41,9 @@ final class TransactionAwareEngine extends WorkflowEngine
         ClockInterface $clock,
         EngineOptions $options,
         ?ApprovalGate $approvals,
+        ?TaskGate $tasks = null,
     ) {
-        parent::__construct($repo, $actions, $expressions, $clock, $options, $approvals);
+        parent::__construct($repo, $actions, $expressions, $clock, $options, $approvals, $tasks);
     }
 
     /**
@@ -135,6 +137,13 @@ final class TransactionAwareEngine extends WorkflowEngine
         $this->refuse('reject');
 
         return parent::reject($approvalId, $actor, $comment);
+    }
+
+    public function completeTask(int $taskId, Actor $actor, ?string $comment = null): WorkflowInstance
+    {
+        $this->refuse('completeTask');
+
+        return parent::completeTask($taskId, $actor, $comment);
     }
 
     private function refuse(string $method): void

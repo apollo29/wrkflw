@@ -81,11 +81,21 @@ describe('describeHistory (F-90, F-91)', () => {
         t('wait_approval', 'freigabe_1', { approvalId: 7, role: 'leitung', level: 1 }),
         t('approved', 'freigabe_1', { actorId: 'u-1', actorName: 'Lea', comment: 'geheim' }),
         t('rejected', 'freigabe_2', { actorId: 'u-2' }),
+        t('wait_tasks', 'a', { round: 1, total: 3 }),
+        t('task_done', 'a', {
+          task: 'konto',
+          actorName: 'Ida',
+          comment: 'geheim',
+          done: 1,
+          total: 3,
+        }),
       ]),
     ).toEqual([
       'history.wait_approval|{"step":"freigabe_1","role":"leitung"}',
       'history.approved|{"step":"freigabe_1","actor":"Lea"}',
       'history.rejected|{"step":"freigabe_2","actor":"u-2"}',
+      'history.wait_tasks|{"step":"a","total":"3"}',
+      'history.task_done|{"step":"a","task":"konto","actor":"Ida","done":"1","total":"3"}',
     ]);
   });
 });

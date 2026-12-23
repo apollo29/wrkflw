@@ -5,10 +5,10 @@ import { WF_CONFIG } from '../config/config';
 import { WfApiError } from './api-error';
 import type {
   ActionInfo,
-  AuditEntry,
   ApiEndpointInfo,
   Approval,
   ApprovalList,
+  AuditEntry,
   Capabilities,
   RoleInfo,
   Connection,
@@ -22,17 +22,19 @@ import type {
   InstanceBrief,
   InstanceFilter,
   InstanceList,
+  InstanceTasks,
   JsonObject,
   ModelInfo,
   ModelUsage,
-  RestEndpoint,
   Publication,
   PublicationInput,
+  RestEndpoint,
   RestModel,
   SampleResult,
   SaveDefinitionRequest,
   SavedDefinition,
   StartRequest,
+  TaskList,
   Template,
   TemplateInput,
   TemplateSummary,
@@ -125,6 +127,17 @@ export class WorkflowApi {
     /** Der Durchlauf endet mit dem Status `rejected`. */
     reject: (id: number | string, comment: string | null = null): Observable<InstanceBrief> =>
       this.send('POST', apiPath('approvals', id, 'reject'), { comment }),
+  };
+
+  /** Aufgaben der angemeldeten Person (Engine ab 4.1, ADR 26); die Rolle prüft der Server. */
+  readonly tasks = {
+    list: (query: { limit?: number; offset?: number } = {}): Observable<TaskList> =>
+      this.send('GET', '/tasks', undefined, query),
+    ofInstance: (instanceId: string): Observable<InstanceTasks> =>
+      this.send('GET', apiPath('instances', instanceId, 'tasks')),
+    /** Nach der letzten Aufgabe geht der Durchlauf weiter. */
+    complete: (id: number | string, comment: string | null = null): Observable<InstanceBrief> =>
+      this.send('POST', apiPath('tasks', id, 'complete'), { comment }),
   };
 
   readonly definitions = {

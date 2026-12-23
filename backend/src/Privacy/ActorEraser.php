@@ -21,21 +21,28 @@ final readonly class ActorEraser
     /** So viele Durchgänge, bis nichts mehr da sein muss. Üblich sind zwei. */
     private const int MAX_PASSES = 10;
 
+    /** @var list<ActorEraserInterface> */
+    private array $others;
+
     /**
      * Dieselben Ablagen wie für die Engine. Ohne Freigaben oder Protokoll null.
+     *
+     * @param ActorEraserInterface ...$others weitere Ablagen mit Personen, etwa jene der Aufgaben (ADR 26)
      */
     public function __construct(
         private WorkflowRepositoryInterface $workflows,
         private ?ApprovalRepositoryInterface $approvals,
         private ?AuditLogInterface $audit,
+        ActorEraserInterface ...$others,
     ) {
+        $this->others = array_values($others);
     }
 
     /**
      * Die startende Person entfällt; sonst steht statt der ID ein zufälliges Pseudonym und statt
      * des Namens `$name`. Wiederholbar: Ein abgebrochener Aufruf lässt sich einfach neu starten.
      *
-     * @param bool $clearComments leert auch die Kommentare der Person an Freigaben. Später geht das
+     * @param bool $clearComments leert auch die Kommentare der Person an Freigaben und Aufgaben. Später geht das
      *                            nicht mehr, weil dann niemand mehr weiss, welche ihre waren.
      *
      * @throws ContentCipherException ein Kommentar liess sich nicht lesen und darum nicht leeren (nichts geändert)
@@ -83,7 +90,7 @@ final readonly class ActorEraser
     private function storages(): array
     {
         $storages = [];
-        foreach ([$this->workflows, $this->approvals, $this->audit] as $storage) {
+        foreach ([$this->workflows, $this->approvals, $this->audit, ...$this->others] as $storage) {
             if ($storage === null) {
                 continue;
             }

@@ -23,6 +23,7 @@ use WorkflowEngine\Tests\Support\ApprovalDefinitions;
 use WorkflowEngine\Tests\Support\DatabaseApprovalEngine;
 use WorkflowEngine\Tests\Support\IntegrationTestCase;
 use WorkflowEngine\Tests\Support\RunsWorkers;
+use WorkflowEngine\Tests\Support\TaskDefinitions;
 
 /** Eine Person entfernen (ADR 21): ID und Name dürfen danach in keiner Tabelle mehr stehen. */
 class ActorEraserTest extends IntegrationTestCase
@@ -44,6 +45,7 @@ class ActorEraserTest extends IntegrationTestCase
             }
         }, cipher: $this->cipher());
         $this->define(ApprovalDefinitions::spesen());
+        $this->define(TaskDefinitions::eintritt());
     }
 
     /** Mit Port dieselben Tests noch einmal, siehe {@see SealedActorEraserTest}. */
@@ -70,16 +72,16 @@ class ActorEraserTest extends IntegrationTestCase
     {
         $person = new Actor($id, $name);
         $this->leaveTracesEverywhere($person);
-        foreach (['wf_instance', 'wf_history', 'wf_approval', 'wf_audit'] as $table) {
+        foreach (['wf_instance', 'wf_history', 'wf_approval', 'wf_audit', 'wf_task'] as $table) {
             self::assertContains($table, $this->tablesWith($id), "{$table}: Der Test legt dort nichts mehr ab.");
         }
-        self::assertSame(['wf_approval', 'wf_audit'], $this->tablesWith($name));
+        self::assertSame(['wf_approval', 'wf_audit', 'wf_task'], $this->tablesWith($name));
 
         $report = $this->eraser()->forget($id);
 
         self::assertSame([], $this->tablesWith($id));
         self::assertSame([], $this->tablesWith($name));
-        self::assertEquals(new ErasureReport(started: 2, submitted: 1, approvals: 1, history: 1, audit: 2, comments: 2), $report);
+        self::assertEquals(new ErasureReport(started: 2, submitted: 1, approvals: 1, history: 1, audit: 2, comments: 3, tasks: 1), $report);
         self::assertTrue($this->eraser()->forget($id)->isEmpty());
     }
 
@@ -91,14 +93,14 @@ class ActorEraserTest extends IntegrationTestCase
         $this->eraser()->forget('lea');
 
         $ids = [];
-        foreach (['wf_instance' => 'context', 'wf_history' => 'detail', 'wf_approval' => 'actor_id', 'wf_audit' => 'actor_id'] as $table => $column) {
+        foreach (['wf_instance' => 'context', 'wf_history' => 'detail', 'wf_approval' => 'actor_id', 'wf_audit' => 'actor_id', 'wf_task' => 'actor_id'] as $table => $column) {
             foreach ($this->connection()->table($table)->pluck($column) as $value) {
                 preg_match_all('/erased:[0-9a-f]{32}/', is_string($value) ? $value : '', $m);
                 self::assertTrue($table !== 'wf_approval' || $value === null || $m[0] !== []);
                 array_push($ids, ...$m[0]);
             }
         }
-        self::assertCount(5, $ids);
+        self::assertCount(6, $ids);
         self::assertCount(1, array_unique($ids));
     }
 
@@ -106,17 +108,17 @@ class ActorEraserTest extends IntegrationTestCase
     {
         $instance = $this->leaveTracesEverywhere(new Actor('lea', 'Lea Muster'));
         $this->eraser()->forget('lea');
-        self::assertSame(['wf_approval', 'wf_audit'], $this->tablesWith('Sieht gut aus'));
+        self::assertSame(['wf_approval', 'wf_audit', 'wf_task'], $this->tablesWith('Sieht gut aus'));
         $approval = $this->h->approvals->approvalsOf($instance->id)[0];
         self::assertSame('Gelöschte Person', $approval->actor?->name);
         self::assertSame('Sieht gut aus', $approval->comment);
 
         $this->leaveTracesEverywhere(new Actor('leo', 'Leo'), 'Bitte rasch');
         $report = $this->eraser()->forget('leo', clearComments: true);
-        self::assertSame(2, $report->comments);
+        self::assertSame(3, $report->comments);
         self::assertTrue($report->commentsCleared);
         self::assertSame([], $this->tablesWith('Bitte rasch'));
-        self::assertSame(['wf_approval', 'wf_audit'], $this->tablesWith('Sieht gut aus'), 'fremde Kommentare bleiben');
+        self::assertSame(['wf_approval', 'wf_audit', 'wf_task'], $this->tablesWith('Sieht gut aus'), 'fremde Kommentare bleiben');
     }
 
     /** Die Spalten vergleichen auf MariaDB und MySQL ohne Grossschreibung und Leerzeichen am Ende. */
@@ -403,7 +405,7 @@ class ActorEraserTest extends IntegrationTestCase
 
     private function eraser(): ActorEraser
     {
-        return new ActorEraser($this->h->workflows, $this->h->approvals, $this->h->audit);
+        return new ActorEraser($this->h->workflows, $this->h->approvals, $this->h->audit, $this->h->tasks);
     }
 
     /** Startet, reicht ein, entscheidet (mit Kommentar) und ändert eine Datenquelle. */
@@ -427,6 +429,9 @@ class ActorEraserTest extends IntegrationTestCase
                 ->update(['detail' => Rows::encode(['approvalId' => $approval->id, 'actorId' => $person->id])]);
         }
         $this->h->audit->record(new AuditEntry($this->h->clock->now(), $person, 'update', 'connection', 'crm', ['fields' => ['name']]));
+
+        $task = $this->h->tasks->tasksOf($this->h->engine->start('eintritt')->id)[0];
+        self::assertTrue($this->h->tasks->complete($task->done($person, $comment, $this->h->clock->now())));
 
         return $foreign;
     }
@@ -495,7 +500,7 @@ class ActorEraserTest extends IntegrationTestCase
             'wf_history' => Rows::text($row, 'instance_id'),
             'wf_audit' => Rows::text($row, 'object_type') . ':' . Rows::text($row, 'object_id'),
             'wf_instance' => Rows::text($row, 'id'),
-            'wf_approval' => (string) Rows::int($row, 'id'),
+            'wf_approval', 'wf_task' => (string) Rows::int($row, 'id'),
             default => '',
         };
         foreach ($row as $column => $value) {

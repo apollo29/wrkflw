@@ -243,7 +243,7 @@ function interactiveAction(
   return null;
 }
 
-/** Datum, Zahl und Auswahl, vereinfacht; die Regeln der Engine stehen in `FieldValueCheck` (ADR 26). */
+/** Datum, Zahl und Auswahl, vereinfacht; die Regeln der Engine stehen in `FieldValueCheck` (ADR 27). */
 function invalidValues(
   fields: readonly Record<string, unknown>[],
   payload: Record<string, unknown>,

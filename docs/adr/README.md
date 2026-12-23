@@ -30,5 +30,6 @@ ADR 1–7 stammen aus 2.x und gelten weiter, soweit ein späterer ADR sie nicht 
 | 23 | [Alle Inhalte eines Subjekts löschen](0023-inhalte-eines-subjekts-loeschen.md) |
 | 24 | [Durchläufe auf ein anderes Subjekt umhängen](0024-subjekt-umhaengen.md) |
 | 25 | [Fehlgeschlagene Durchläufe fortsetzen, stehen gebliebene erkennen](0025-fortsetzen.md) |
-| 26 | [Datum, Zahl und Auswahl: Der Server prüft die Werte](0026-feldarten.md) |
+| 26 | [Schritt mit mehreren gleichzeitig offenen Aufgaben](0026-aufgaben.md) |
+| 27 | [Datum, Zahl und Auswahl: Der Server prüft die Werte](0027-feldarten.md) |
 | 28 | [Die Host-App gibt dem Editor vor, was er anbietet](0028-editor-vorgaben.md) |

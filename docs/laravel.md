@@ -40,7 +40,7 @@ public function store(Request $request, WorkflowEngine $engine)
 ## API und Rechte
 
 Die REST-API (`docs/openapi.yaml`) liegt unter `/wrkflw/api`, hinter `web` und `auth`. Ohne Regeln der App
-ist sie zu, bis auf die eigenen Durchläufe und Freigaben:
+ist sie zu, bis auf die eigenen Durchläufe, Freigaben und [Aufgaben](aufgaben.md):
 
 | Regel (Gate) | Erlaubt | Ohne Regel |
 | --- | --- | --- |
@@ -49,6 +49,9 @@ ist sie zu, bis auf die eigenen Durchläufe und Freigaben:
 | `wrkflw.view` | einen Durchlauf samt offenem Formular sehen | wer ihn gestartet hat |
 | `wrkflw.continue` | absenden und zurückgehen (setzt `wrkflw.view` voraus) | wer ihn gestartet hat |
 | `wrkflw.resume` | einen fehlgeschlagenen Durchlauf fortsetzen (seit 4.1, [Betrieb](betrieb.md#fehlgeschlagene-durchläufe-fortsetzen)) | wer `wrkflw.admin` hat |
+
+Wer `wrkflw.resume` ohne `wrkflw.admin` hat, darf fortsetzen, sieht aber die Liste nicht (403). Umgekehrt sieht eine Verwaltung
+ohne dieses Recht den Knopf und erhält 403.
 
 ```php
 // AppServiceProvider::boot()
@@ -373,7 +376,7 @@ Prozesse arbeitet der Scheduler die Queue ab, dann genügt der eine Cron:
 | In `DB::transaction()` | Verhalten |
 | --- | --- |
 | `start()` | Der Durchlauf ist gespeichert und hat eine ID. Schritte und Mails folgen nach dem Commit; nach einem Rollback ist nichts geschehen |
-| `handleEvent()`, `goBack()`, `cancel()`, `resume()`, `approve()`, `reject()` | `OpenTransactionException` |
+| `handleEvent()`, `goBack()`, `cancel()`, `resume()`, `approve()`, `reject()`, `completeTask()` | `OpenTransactionException` |
 
 Ein Ereignis gehört hinter den Commit:
 
@@ -461,13 +464,14 @@ Klassen stehen in `config/wrkflw.php`, der Container baut sie:
 | `roles` | Rollen zur Auswahl im Editor (`RoleCatalogInterface`) |
 | `editor.drafts_only` | `true`: Editor und API speichern nur Entwürfe, veröffentlicht wird in der App |
 | `actor`, `uploads` | siehe «API und Rechte» |
-| `approvers` | Rollen für Freigaben. Ohne sie kann niemand freigeben ([Freigaben](freigaben.md)) |
+| `approvers` | Rollen für Freigaben und Aufgaben. Ohne sie kann niemand freigeben oder erledigen ([Freigaben](freigaben.md), [Aufgaben](aufgaben.md)) |
 
 Jeden anderen Anschluss ersetzt eine Bindung im Service Provider der App, als `scoped`:
 
 ```php
 $this->app->scoped(MailerInterface::class, MeinMailer::class);
 $this->app->scoped(ApprovalListenerInterface::class, FreigabeMails::class);
+$this->app->scoped(TaskListenerInterface::class, AufgabenMails::class);
 ```
 
 ## Mandanten
@@ -515,7 +519,7 @@ anonymisiert die App ein Konto, entfernt sie die Person auch hier ([ADR 21](adr/
 
 ```bash
 php artisan wrkflw:forget user:7                    # Morph-Name und Schlüssel, ohne Morph-Map 'App\Models\User:7'
-php artisan wrkflw:forget user:7 --clear-comments   # auch ihre Kommentare an Freigaben leeren
+php artisan wrkflw:forget user:7 --clear-comments   # auch ihre Kommentare an Freigaben und Aufgaben leeren
 ```
 
 ```php
@@ -525,7 +529,7 @@ $report = app(\WorkflowEngine\Privacy\ActorEraser::class)->forget($id);   // Anz
 
 1. **Zuerst das Konto sperren.** Ein Absenden, das gerade läuft, kann die ID sonst neu eintragen. Im Zweifel den
    Aufruf nach ein paar Minuten wiederholen; er findet dann nur noch Neues.
-2. **Aufbewahrungspflicht beachten.** Auch an getroffenen Freigaben steht danach «Gelöschte Person». Wer den
+2. **Aufbewahrungspflicht beachten.** Auch an getroffenen Freigaben und erledigten Aufgaben steht danach «Gelöschte Person». Wer den
    Namen als Nachweis braucht, ruft `forget` erst nach Ablauf der Frist auf.
 3. **Über Kommentare sofort entscheiden.** Später lässt sich nicht mehr sagen, welche von dieser Person waren.
    Der Bericht nennt ihre Anzahl.
@@ -536,8 +540,8 @@ Wo die Person stand:
 | --- | --- |
 | `wf_instance`, Kontext `__startedBy` | entfällt: Der Durchlauf gehört niemandem und ist ohne eigene Regel gesperrt |
 | `wf_instance`, Kontext `__submittedBy` | Pseudonym `erased:…` |
-| `wf_approval` und `wf_audit`, ID und Name | Pseudonym und «Gelöschte Person» |
-| `wf_history`, ID bei Entscheiden | Pseudonym |
+| `wf_approval`, `wf_task` und `wf_audit`, ID und Name | Pseudonym und «Gelöschte Person» |
+| `wf_history`, ID bei Entscheiden und Aufgaben | Pseudonym |
 
 **Das muss die App selbst entfernen**, denn nur sie kennt die Bedeutung: Eingaben in Formularen (siehe nächster Abschnitt), den Bezug
 (`subjectId`), Namen in Kommentaren und Fehlermeldungen, weitere IDs derselben Person (je ID ein Aufruf), wartende
