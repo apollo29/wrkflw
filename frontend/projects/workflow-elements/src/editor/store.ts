@@ -108,8 +108,15 @@ export const EMPTY_CATALOGS: EditorCatalogs = {
   tasks: false,
 };
 
-/** Lädt alle Listen; eine fehlende bleibt leer. */
-export async function loadCatalogs(api: WfEditorApi, signal: AbortSignal): Promise<EditorCatalogs> {
+/**
+ * Lädt alle Listen; eine fehlende bleibt leer. `early` bekommt die Aktionen, sobald sie da sind: Von
+ * ihnen hängen die Karten ab, und eine andere Liste kann langsam sein.
+ */
+export async function loadCatalogs(
+  api: WfEditorApi,
+  signal: AbortSignal,
+  early?: (part: Pick<EditorCatalogs, 'actions' | 'actionsLoaded'>) => void,
+): Promise<EditorCatalogs> {
   let complete = true;
   let actionsLoaded = false;
   const list = async <T>(load: () => Promise<readonly T[]>): Promise<readonly T[]> => {
@@ -149,6 +156,7 @@ export async function loadCatalogs(api: WfEditorApi, signal: AbortSignal): Promi
     list(async () => {
       const { actions } = await api.actions(signal);
       actionsLoaded = true;
+      early?.({ actions, actionsLoaded });
       return actions;
     }),
     list(async () => (await api.dataModels(false, signal)).models),

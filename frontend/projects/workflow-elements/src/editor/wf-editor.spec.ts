@@ -593,6 +593,18 @@ describe('<wf-editor>', () => {
       expect($('.detail .issues').textContent).not.toContain('Endpunkt');
     });
 
+    it('wartet dafür nicht auf langsame andere Listen', async () => {
+      actions('send_email');
+      let answer = (_: { handlers: never[] }): void => undefined;
+      api.uploadHandlers.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      await mount({ 'definition-id': 'alles' });
+      expect(cards()).toEqual(['automatic', 'interactive', 'timer', 'approval']);
+      answer({ handlers: [] });
+      await settle();
+      expect(text()).not.toContain('Einige Auswahllisten');
+      expect(cards()).toHaveLength(4);
+    });
+
     it('macht aus einer Einstellung mit Optionen eine Auswahl', async () => {
       api.actions.mockResolvedValue({
         actions: [

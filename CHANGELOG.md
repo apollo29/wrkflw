@@ -48,12 +48,12 @@ Wird 4.1.0.
 - **Eigener Weg nach einer abgelehnten Freigabe (#116, ADR 29):** ein Übergang mit dem Ereignis `reject`, je Stufe einer, etwa für eine
   Absage. Der Grund steht den Schritten in `rejection` zur Verfügung, und der Durchlauf endet weiterhin als «abgelehnt». Ohne diesen
   Übergang bleibt alles wie bisher. `GET /approvals/{id}` nennt `rejectContinues`, `FormWithApproval` nimmt `afterRejection`; im Editor heisst
-  die Angabe «Nach einer Ablehnung». Erst
-  veröffentlichen, wenn alle Prozesse auf 4.1 sind. Leitfaden: [`docs/freigaben.md`](docs/freigaben.md#eigener-weg-nach-einer-ablehnung).
+  die Angabe «Nach einer Ablehnung». Erst veröffentlichen, wenn alle Prozesse auf 4.1 sind. Leitfaden: [`docs/freigaben.md`](docs/freigaben.md#eigener-weg-nach-einer-ablehnung).
 - **Feldarten Datum, Zahl und Auswahl (#106, ADR 27):** im Editor wählbar, die Optionen einer Auswahl mit Wert und
   Beschriftung ohne JSON. Der Server prüft die Werte zusammen mit den Pflichtfeldern, meldet alle Fehler am Feld und
-  speichert Ungültiges nicht. Das gilt auch für Startwerte dieser Felder, etwa aus einem öffentlichen Link. Gleich in Web Component, Angular und Formular ohne JavaScript; die Freigabe zeigt Datum und
-  Beschriftung lesbar. Vertrag der Schritt-UI 1.1: [`docs/schritt-ui.md`](docs/schritt-ui.md).
+  speichert Ungültiges nicht. Das gilt auch für Startwerte dieser Felder, etwa aus einem öffentlichen Link. Gleich in Web
+  Component, Angular und Formular ohne JavaScript; die Freigabe zeigt Datum und Beschriftung lesbar. Vertrag der Schritt-UI 1.1:
+  [`docs/schritt-ui.md`](docs/schritt-ui.md).
 - **Schritt mit mehreren gleichzeitig offenen Aufgaben (#107, ADR 26):** Schrittart `tasks`, je Aufgabe Titel, Rolle und Frist. Wer die
   Rolle hat, erledigt sie mit freiwilligem Kommentar; nach der letzten geht der Durchlauf weiter. Dazu
   `WorkflowEngine::completeTask()`, `TaskGate`, drei Routen, der Stand «1 von 3» in Übersicht und `current-step` und in Laravel alles

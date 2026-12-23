@@ -239,16 +239,22 @@ export class WfEditor extends WfElement {
     }
     this.#listLoad?.abort();
     const load = (this.#listLoad = new AbortController());
-    const catalogs = await loadCatalogs(api, load.signal);
-    if (load.signal.aborted) {
-      return;
+    const apply = (catalogs: EditorCatalogs): void => {
+      this.#catalogs = catalogs;
+      if (this.#store !== null) {
+        this.#store.catalogs = catalogs;
+      }
+      this.requestUpdate();
+    };
+    const catalogs = await loadCatalogs(api, load.signal, (part) => {
+      if (!load.signal.aborted) {
+        apply({ ...this.#catalogs, ...part });
+      }
+    });
+    if (!load.signal.aborted) {
+      this.#listsFailed = !catalogs.complete;
+      apply(catalogs);
     }
-    this.#catalogs = catalogs;
-    this.#listsFailed = !catalogs.complete;
-    if (this.#store !== null) {
-      this.#store.catalogs = catalogs;
-    }
-    this.requestUpdate();
   }
 
   // ------------------------------------------------------------ Lebenszyklus
