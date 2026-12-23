@@ -146,13 +146,13 @@ final readonly class Step
         return $this->type === StepType::Automatic;
     }
 
-    /** Wartet auf den Entscheid einer Person mit der Rolle `role` (ADR 18). */
     /** Ob es nach einer Ablehnung dieser Freigabe einen eigenen Weg gibt (ADR 29). */
     public function continuesAfterRejection(): bool
     {
         return $this->isApproval() && array_any($this->transitions, static fn (Transition $t): bool => $t->isRejection());
     }
 
+    /** Wartet auf den Entscheid einer Person mit der Rolle `role` (ADR 18). */
     public function isApproval(): bool
     {
         return $this->type === StepType::Approval;
