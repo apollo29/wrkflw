@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:apollo29:wrkflw:step-ui:1",
-  "$comment": "Vertrag 1.0. Regeln zu Versionen und Bedeutung: docs/schritt-ui.md. Ändern heisst: Eigenschaft ergänzen (1.x) oder neue Datei step-ui.v2.json.",
-  "title": "wrkflw Schritt-UI 1.0",
+  "$comment": "Vertrag 1.1. Regeln zu Versionen und Bedeutung: docs/schritt-ui.md. Ändern heisst: Eigenschaft ergänzen (1.x) oder neue Datei step-ui.v2.json.",
+  "title": "wrkflw Schritt-UI 1.1",
   "description": "Wurzel: das Objekt `ui` eines Schritts in der Definition. Unter $defs: was eine Oberfläche von der Engine bekommt und ihr schickt. Unbekannte Eigenschaften sind erlaubt; Oberflächen übergehen sie.",
   "type": "object",
   "properties": {
@@ -27,8 +27,9 @@
       "showSensitive": ["iban"],
       "fields": [
         { "name": "hinweis", "label": "Budget", "type": "display" },
-        { "name": "betrag", "label": "Betrag", "type": "text", "required": true },
-        { "name": "art", "label": "Art", "type": "text", "options": { "reise": "Reise", "material": "Material" } },
+        { "name": "betrag", "label": "Betrag", "type": "number", "required": true },
+        { "name": "datum", "label": "Datum", "type": "date" },
+        { "name": "art", "label": "Art", "type": "select", "options": [{ "value": "reise", "label": "Reise" }, { "value": "material", "label": "Material" }] },
         { "name": "iban", "label": "IBAN", "type": "text", "sensitive": true },
         { "name": "beleg", "label": "Beleg", "type": "file", "handler": "beleg_pdf", "required": true },
         { "name": "bestaetigt", "label": "Angaben stimmen", "type": "boolean", "required": true }
@@ -38,8 +39,8 @@
   "$defs": {
     "knownFieldType": {
       "type": "string",
-      "enum": ["text", "boolean", "file", "display"],
-      "description": "Arten, die jede Oberfläche kennt. Jede andere Art stellt sie als `text` dar."
+      "enum": ["text", "number", "date", "select", "boolean", "file", "display"],
+      "description": "Arten, die jede Oberfläche kennt. `number`, `date` und `select` seit 1.1; ihre Werte prüft die Engine (ADR 27). Jede andere Art stellt sie als `text` dar."
     },
     "field": {
       "type": "object",
@@ -52,7 +53,7 @@
         "sensitive": { "type": "boolean", "description": "Heikles Feld (ADR 18), nur bei genau `true`. Die API gibt den Wert nicht aus, ausser im offenen Formular, das ihn abfragt." },
         "handler": { "type": "string", "description": "Nur `file`: Prüfung der Host-App für die hochgeladene Datei." },
         "options": {
-          "description": "Beschriftungen zu Werten: Wert → Text, oder eine Liste aus `{value, label}`. Ein einfacher Text in der Liste steht für den Wert seiner Position (0, 1, …): `[\"Nein\", \"Ja\"]` ist dasselbe wie `{\"0\": \"Nein\", \"1\": \"Ja\"}`, und so gibt die API Letzteres auch aus.",
+          "description": "An `select` die Auswahl, sonst Beschriftungen zu Werten: Wert → Text, oder eine Liste aus `{value, label}`. Ein einfacher Text in der Liste steht für den Wert seiner Position (0, 1, …): `[\"Nein\", \"Ja\"]` ist dasselbe wie `{\"0\": \"Nein\", \"1\": \"Ja\"}`, und so gibt die API Letzteres auch aus. An `select` ist ein einfacher Text dagegen selbst der Wert.",
           "oneOf": [
             { "type": "object", "additionalProperties": { "type": "string" } },
             {

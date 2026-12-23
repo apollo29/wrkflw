@@ -63,18 +63,27 @@ final class StartRaceTest extends IntegrationTestCase
      */
     private function race(array $commands, array $ids): void
     {
-        $start = (string) (microtime(true) + 0.6);
         $workers = [];
         foreach ($commands as $command) {
             $process = proc_open(
-                [PHP_BINARY, dirname(__DIR__, 2) . '/Support/start-worker.php', $command, $start, implode(',', $ids)],
-                [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                [PHP_BINARY, dirname(__DIR__, 2) . '/Support/start-worker.php', $command, implode(',', $ids)],
+                [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
                 $pipes,
             );
             self::assertIsResource($process);
-            $workers[] = [$process, $pipes[1], $pipes[2]];
+            $workers[] = [$process, $pipes[0], $pipes[1], $pipes[2]];
         }
-        foreach ($workers as [$process, $stdout, $stderr]) {
+        // Jede Runde beginnt für alle zugleich, sonst hinkt ein langsamer Prozess hinterher und tritt nie an.
+        foreach ($ids as $id) {
+            foreach ($workers as [, , $stdout, $stderr]) {
+                self::assertSame("bereit\n", $line = fgets($stdout), $id . ': ' . ($line === false ? stream_get_contents($stderr) : $line));
+            }
+            $at = (microtime(true) + 0.002) . "\n";
+            foreach ($workers as [, $stdin]) {
+                fwrite($stdin, $at);
+            }
+        }
+        foreach ($workers as [$process, , $stdout, $stderr]) {
             $output = stream_get_contents($stdout) . stream_get_contents($stderr);
             self::assertSame(0, proc_close($process), $output);
         }

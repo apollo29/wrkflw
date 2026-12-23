@@ -40,6 +40,8 @@ export const MESSAGES_RUNNER_DE = {
   'runner.yes': 'Ja',
   'runner.no': 'Nein',
   'runner.empty': '—',
+  'runner.select.none': '— Bitte wählen —',
+  'runner.date.format': 'JJJJ-MM-TT',
   'runner.file.choose': 'Datei wählen',
   'runner.file.checking': 'Wird geprüft …',
   'runner.file.done': 'Hochgeladen: {name}',

@@ -28,6 +28,8 @@ async function submitExpenses(page: Page, purpose: string): Promise<void> {
   await page.getByRole('button', { name: 'Spesen erfassen' }).click();
   await page.getByRole('textbox', { name: 'Zweck' }).fill(purpose);
   await page.getByLabel('Betrag in Franken').fill('120');
+  await page.getByLabel('Datum des Belegs').fill('2026-02-03');
+  await page.getByLabel('Art').selectOption('Reise');
   await page.getByRole('textbox', { name: 'IBAN' }).fill('CH93-GEHEIM');
   await page.getByRole('button', { name: 'Einreichen' }).click();
   await expect(page.getByRole('button', { name: 'Einreichen' })).toHaveCount(0);
@@ -71,6 +73,10 @@ test('Spesen: einreichen, zwei Stufen freigeben, Mail geht hinaus', async ({ pag
   await as(page, 'leitung');
   await openApproval(page, purpose);
   await expect(page.getByText('CH93-GEHEIM')).toHaveCount(0);
+  const fact = (name: string) => page.locator(`wf-approval [data-field="${name}"]`);
+  await expect(fact('betrag')).toHaveText('120');
+  await expect(fact('datum')).toHaveText('3.2.2026');
+  await expect(fact('art')).toHaveText('Reise');
   await decide(page, 'Freigeben', 'In Ordnung');
   expect(mails()).not.toContain(purpose);
 
@@ -161,7 +167,24 @@ test.describe('ohne JavaScript', () => {
     await expect(page.getByLabel('Betrag in Franken')).toHaveAttribute('aria-invalid', 'true');
     await expect(page.getByRole('textbox', { name: 'Zweck' })).toHaveValue('<b>Taxi</b> & Zug');
 
-    await page.getByLabel('Betrag in Franken').fill('40');
+    // Eine falsche Zahl bleibt stehen, der Rest auch (#106).
+    await page.getByLabel('Betrag in Franken').fill("1'000");
+    await page.getByLabel('Datum des Belegs').fill('2026-02-03');
+    await page.getByLabel('Art').selectOption('Reise');
+    await page.getByRole('button', { name: 'Einreichen' }).click();
+    await expect(page.getByLabel('Betrag in Franken')).toHaveValue("1'000");
+    await expect(page.getByText(/ohne Tausendertrennzeichen/).first()).toBeVisible();
+    await expect(page.getByLabel('Datum des Belegs')).toHaveValue('2026-02-03');
+    await expect(page.getByLabel('Art')).toHaveValue('reise');
+    // Ein `select` wird sonst so breit wie seine längste Option.
+    await page.getByLabel('Art').evaluate((select) => {
+      const long =
+        'Eine sehr lange Beschriftung, die auf keinem Telefon Platz hat, auch nicht quer gehalten';
+      (select as HTMLSelectElement).options[1].text = long;
+    });
+    await page.setViewportSize({ width: 320, height: 640 });
+    expect(await page.locator('html').evaluate((e) => e.scrollWidth)).toBeLessThanOrEqual(320);
+    await page.getByLabel('Betrag in Franken').fill('40,5');
     await page.getByRole('button', { name: 'Einreichen' }).click();
     await expect(page.getByRole('button', { name: 'Einreichen' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Aktualisieren' })).toBeVisible();

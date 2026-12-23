@@ -405,28 +405,35 @@ class WorkflowEngine implements WorkflowStarterInterface
             ]);
         }
 
-        $instance->mergeContext($filtered->payload);
+        // Ungültiges gelangt nie in den Kontext; der frühere Wert bleibt (ADR 27).
+        $checked = FieldValueCheck::of($step, $filtered->payload);
+        $instance->mergeContext($checked->payload);
         if ($actor !== null) {
             // Auch bei einer Ablehnung weiter unten: die Eingaben bleiben im Kontext.
             $instance->addSubmitters($actor->id);
         }
 
-        // Pflichtfelder (ADR 15): vor der Aktion, damit sie nie mit fehlenden Angaben läuft.
+        // Werte (ADR 27) und Pflichtfelder (ADR 15): vor der Aktion, damit sie nie mit fehlenden Angaben läuft.
         // Abgelehnt ist nicht angewendet: kein Idempotenz-Eintrag, derselbe Schlüssel darf
         // es erneut versuchen.
-        $missing = RequiredFieldCheck::appliesTo($step, $event) ? RequiredFieldCheck::missing($step, $instance->context) : [];
-        if ($missing !== []) {
+        $rejected = [];
+        if (RequiredFieldCheck::appliesTo($step, $event)) {
+            $stored = FieldValueCheck::stored($step, $instance->context, $filtered->payload);
+            $instance->mergeContext($stored->payload);
+            $rejected = self::inFieldOrder($step, $checked->errors + $stored->errors + RequiredFieldCheck::missing($step, $instance->context));
+        }
+        if ($rejected !== []) {
             $this->repo->logHistory($instance->id, HistoryKind::Event, $step->name, [
                 'event' => $event,
                 'payloadKeys' => array_keys($filtered->payload),
-                'rejected' => array_keys($missing),
+                'rejected' => array_keys($rejected),
             ]);
             $duplicate = $this->whileWaiting($instance, $step, $event, $eventId, fn () => $this->repo->saveInstance($instance));
             if ($duplicate !== null) {
                 return $duplicate;
             }
 
-            throw new InputRejectedException($missing);
+            throw new InputRejectedException($rejected);
         }
 
         $result = $step->runsActionOn($event) ? $this->runInteractiveAction($instance, $step) : null;
@@ -473,6 +480,23 @@ class WorkflowEngine implements WorkflowStarterInterface
         }
 
         return $instance;
+    }
+
+    /**
+     * @param array<string, string> $errors
+     *
+     * @return array<string, string>
+     */
+    private static function inFieldOrder(Step $step, array $errors): array
+    {
+        $sorted = [];
+        foreach ($step->inputFieldNames() as $name) {
+            if (isset($errors[$name])) {
+                $sorted[$name] = $errors[$name];
+            }
+        }
+
+        return $sorted;
     }
 
     /**

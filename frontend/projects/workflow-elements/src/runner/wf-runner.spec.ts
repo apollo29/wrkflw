@@ -92,6 +92,71 @@ describe('<wf-runner>', () => {
     ).toEqual(['Freigeben', 'Ablehnen']);
   });
 
+  it('Datum, Zahl und Auswahl: Eingabe, Vorbelegung und eine Ablehnung', async () => {
+    const api = fakeApi({
+      ...STEP,
+      ui: {
+        fields: [
+          { name: 'geburt', label: 'Geburtsdatum', type: 'date' },
+          { name: 'betrag', label: 'Betrag', type: 'number' },
+          {
+            name: 'art',
+            label: 'Art',
+            type: 'select',
+            required: true,
+            options: ['Reise', '<b>x</b>'],
+          },
+          { name: 'alt', label: 'Alt', type: 'date' },
+        ],
+      },
+      context: { geburt: '1990-02-03', betrag: 12.5, alt: 'im März' },
+    });
+    await mount(api);
+    expect(field('geburt')).toMatchObject({ type: 'date', value: '1990-02-03' });
+    expect(field('betrag')).toMatchObject({ type: 'text', inputMode: 'decimal', value: '12.5' });
+    expect(field('alt')).toMatchObject({ type: 'text', value: 'im März' });
+    const select = $<HTMLSelectElement>('select[data-field="art"]');
+    expect([...select.options].map((o) => o.textContent.trim())).toEqual([
+      '— Bitte wählen —',
+      'Reise',
+      '<b>x</b>',
+    ]);
+    expect(select.value).toBe('');
+    expect($('label[for="f2"]').textContent).toBe('Art *');
+
+    select.value = 'Reise';
+    select.dispatchEvent(new Event('change'));
+    type('betrag', "1'000");
+    api.sendEvent.mockRejectedValueOnce(
+      new WfApiError(422, 'input_rejected', '', { betrag: ['Bitte eine Zahl.'] }),
+    );
+    await click('submit');
+    expect(api.sendEvent.mock.lastCall![2]).toEqual({
+      geburt: '1990-02-03',
+      betrag: "1'000",
+      art: 'Reise',
+      alt: 'im März',
+    });
+    expect(field('betrag').value).toBe("1'000");
+    expect(field('betrag').getAttribute('aria-invalid')).toBe('true');
+    expect(select.value).toBe('Reise');
+  });
+
+  it('sendet ein halb ausgefülltes Datum nicht als leer', async () => {
+    const api = fakeApi({ ...STEP, ui: { fields: [{ name: 'geburt', type: 'date' }] } });
+    await mount(api);
+    Object.defineProperty(field('geburt'), 'validity', { value: { badInput: true } });
+    await click('submit');
+    expect(api.sendEvent.mock.lastCall![2]).toEqual({ geburt: 'unvollständig' });
+    expect(field('geburt').type).toBe('date');
+  });
+
+  it('zeigt einen nicht mehr angebotenen Wert', async () => {
+    const ui = { fields: [{ name: 'art', type: 'select', options: { a: 'A' } }] };
+    await mount(fakeApi({ ...STEP, ui, context: { art: 'weg' } }));
+    expect($<HTMLSelectElement>('select').value).toBe('weg');
+  });
+
   it('setzt fremde Texte nie als HTML ein', async () => {
     const evil = '"><img src=x onerror=x()>';
     await mount(

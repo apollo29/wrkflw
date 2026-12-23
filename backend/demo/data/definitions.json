@@ -219,6 +219,17 @@
           "fields": [
             { "name": "zweck", "label": "Zweck", "type": "text", "required": true },
             { "name": "betrag", "label": "Betrag in Franken", "type": "number", "required": true },
+            { "name": "datum", "label": "Datum des Belegs", "type": "date" },
+            {
+              "name": "art",
+              "label": "Art",
+              "type": "select",
+              "options": [
+                { "value": "reise", "label": "Reise" },
+                { "value": "verpflegung", "label": "Verpflegung" },
+                { "value": "material", "label": "Material" }
+              ]
+            },
             { "name": "iban", "label": "IBAN", "type": "text", "sensitive": true }
           ]
         },
