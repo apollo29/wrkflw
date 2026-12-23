@@ -50,6 +50,9 @@ ist sie zu, bis auf die eigenen Durchläufe, Freigaben und [Aufgaben](aufgaben.m
 | `wrkflw.continue` | absenden und zurückgehen (setzt `wrkflw.view` voraus) | wer ihn gestartet hat |
 | `wrkflw.resume` | einen fehlgeschlagenen Durchlauf fortsetzen (seit 4.1, [Betrieb](betrieb.md#fehlgeschlagene-durchläufe-fortsetzen)) | wer `wrkflw.admin` hat |
 
+Wer `wrkflw.resume` ohne `wrkflw.admin` hat, darf fortsetzen, sieht aber die Liste nicht (403). Umgekehrt sieht eine Verwaltung
+ohne dieses Recht den Knopf und erhält 403.
+
 ```php
 // AppServiceProvider::boot()
 use WorkflowEngine\Instance\WorkflowInstance;

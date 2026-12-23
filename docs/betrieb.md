@@ -103,7 +103,9 @@ Die Engine wirft `ContentCipherException` mit dem Ort, etwa «Durchlauf 4f1c…�
 wie er ist: Er wird nicht `failed` und verbraucht keine Versuche. Der Hintergrundlauf meldet ihn im Log
 (`workflow.unreadable`, eine Zeile je Lauf mit Anzahl und den ersten zehn IDs), nicht im Verlauf, und arbeitet die
 übrigen ab. In der Übersicht steht er weiter als laufend, dazu «Inhalt nicht lesbar seit …» (REST: `blockedSince`); dasselbe
-gilt, wenn sich ein Durchlauf gerade nicht verschlüsseln lässt. Den Grund nennt nur das Log. Der Hinweis verschwindet, sobald
+gilt, wenn sich ein Durchlauf gerade nicht verschlüsseln lässt. Den Grund nennt nur das Log. Der Hinweis
+erscheint nur bei Durchläufen, die der Hintergrundlauf anfasst: Wartet einer auf ein Formular oder läuft sein Timer noch, steht
+nichts. Ohne Hinweis heisst darum nicht, dass alles lesbar ist. Er verschwindet, sobald
 der Durchlauf wieder gespeichert wird. Listen zeigen anstelle des unlesbaren Inhalts einen Hinweis. Stimmt der Schlüssel wieder, läuft er von selbst weiter, spätestens nach Ablauf der Lease.
 
 Was unterdessen gespeichert wurde, ist mit dem falschen Schlüssel verschlüsselt: neue Durchläufe und alte, noch
