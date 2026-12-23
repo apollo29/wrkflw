@@ -575,8 +575,13 @@ WHERE definition LIKE '%"number"%' OR definition LIKE '%"date"%' OR definition L
 - **Soll ein Feld alles annehmen,** den Typ auf `text` setzen.
 - **Zahlen** stehen neu als Zahl im Kontext (`120` statt `"120"`). Vergleiche mit `==`, `<` und `>` wirken wie bisher; ein
   `===` mit einem Text in Bedingungen oder im Code der Host-App anpassen.
+- **Telefon-, Kunden- und Kontonummern** gehören auf `text`: Als Zahl verlieren sie ohne Meldung führende Nullen, aus
+  `0791234567` wird `791234567`. Solche Felder vor dem Umstieg ändern.
 - **`select` mit einer Liste einfacher Texte** (`["Neu", "Alt"]`): Der Text ist der gespeicherte Wert, nicht seine Position.
 - Laufende Durchläufe behalten ihre Werte; geprüft wird erst die nächste Eingabe.
+- **Startwerte prüft der Server nicht,** auch nicht die aus der Adresse eines öffentlichen Links (`urlInputs`) oder vom Start
+  über die API. Schickt jemand das Feld danach nicht mit, bleibt der ungeprüfte Wert und gilt als ausgefüllt. Wer sich auf
+  einen Wert verlässt, lässt das Feld in `urlInputs` weg.
 
 ## 6. Vorlagen und Abläufe: neu anlegen und veralteter Stand (#45)
 

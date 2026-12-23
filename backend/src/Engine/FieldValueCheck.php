@@ -95,7 +95,18 @@ final readonly class FieldValueCheck
     private static function number(mixed &$value): ?string
     {
         if (is_int($value) || is_float($value)) {
-            return abs($value) <= self::MAX_INTEGER ? null : self::DIGITS;
+            if (!(abs($value) <= self::MAX_INTEGER)) {
+                return self::DIGITS;
+            }
+            if ((float) (int) $value === (float) $value) {
+                $value = (int) $value;
+
+                return null;
+            }
+            // Dieselbe Grenze wie bei Text; die kürzeste Schreibweise steht so auch in der Ablage.
+            $digits = preg_replace('/e.*|\D/i', '', json_encode($value, JSON_THROW_ON_ERROR));
+
+            return strlen(ltrim((string) $digits, '0')) > self::MAX_DIGITS ? self::DIGITS : null;
         }
         if (!is_string($value) || preg_match('/^([+-]?)(\d+)(?:[.,](\d+))?$/D', trim($value), $m) !== 1) {
             return self::NUMBER;

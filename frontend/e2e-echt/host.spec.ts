@@ -176,6 +176,12 @@ test.describe('ohne JavaScript', () => {
     await expect(page.getByText(/ohne Tausendertrennzeichen/).first()).toBeVisible();
     await expect(page.getByLabel('Datum des Belegs')).toHaveValue('2026-02-03');
     await expect(page.getByLabel('Art')).toHaveValue('reise');
+    // Ein `select` wird sonst so breit wie seine längste Option.
+    await page.getByLabel('Art').evaluate((select) => {
+      const long =
+        'Eine sehr lange Beschriftung, die auf keinem Telefon Platz hat, auch nicht quer gehalten';
+      (select as HTMLSelectElement).options[1].text = long;
+    });
     await page.setViewportSize({ width: 320, height: 640 });
     expect(await page.locator('html').evaluate((e) => e.scrollWidth)).toBeLessThanOrEqual(320);
     await page.getByLabel('Betrag in Franken').fill('40,5');

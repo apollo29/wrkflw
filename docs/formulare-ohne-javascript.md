@@ -141,6 +141,14 @@ final class MyTemplate extends FormTemplate
 (z. B. mit Blade) setzt `FormTemplateInterface` um und muss alle `$view->hidden` ausgeben. Texte
 ersetzt `new FormMessages(['runner.back' => 'Zurück'])`.
 
+**Eigenes CSS muss auch `select` begrenzen:** Es ist so breit wie seine längste Option und zieht auf dem Telefon sonst die
+ganze Seite auseinander.
+
+```css
+.wf-field { min-width: 0; }
+.wf-field input:not([type='checkbox']), .wf-field select { width: 100%; min-width: 0; box-sizing: border-box; }
+```
+
 Pflichtfelder tragen « *» und `aria-required`, aber kein `required`: Der Browser sperrte sonst auch
 Knöpfe, die Pflichtfelder überspringen dürfen (`skipRequired`).
 

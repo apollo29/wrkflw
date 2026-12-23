@@ -80,12 +80,16 @@ button {
 .wf-hint {
   color: var(--wfb-text-muted);
 }
+/* Ein `select` ist so breit wie seine längste Option und zöge die Seite auseinander. */
 .wf-field {
   display: grid;
   gap: var(--wfb-space-1);
+  min-width: 0;
 }
-.wf-field input {
+.wf-field input,
+.wf-field select {
   width: 100%;
+  min-width: 0;
   box-sizing: border-box;
 }
 .wf-field input[type='checkbox'] {
