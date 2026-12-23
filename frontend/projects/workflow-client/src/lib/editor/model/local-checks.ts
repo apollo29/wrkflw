@@ -4,6 +4,7 @@ import { contextVariables } from './context-vars';
 import { EditorModel } from './definition-mapping';
 import { parseSchema, schemaTree, unknownMapped, unmappedRequired } from './payload-schema';
 import { stepKind } from './operations';
+import { taskRows, taskText } from './tasks';
 
 export type CheckCode =
   | 'id_missing'
@@ -167,7 +168,13 @@ export function localChecks(model: EditorModel, ctx: CheckContext): LocalCheck[]
     if (kind === 'api-call' && ctx.hasAction('api_call')) {
       out.push(...apiCallChecks(step.name, step.config, ctx));
     }
-    if (step.type === 'approval' && step.role && ctx.hasRole?.(step.role) === false) {
+    const roles =
+      step.type === 'approval'
+        ? [step.role ?? '']
+        : step.type === 'tasks'
+          ? taskRows(step).map((task) => taskText(task['role']))
+          : [];
+    if (roles.some((role) => role !== '' && ctx.hasRole?.(role) === false)) {
       out.push({ code: 'role_unknown', step: step.name, severity: 'hint' });
     }
     if (step.type === 'interactive') {

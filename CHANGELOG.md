@@ -53,7 +53,8 @@ Wird 4.1.0.
   Rolle hat, erledigt sie mit freiwilligem Kommentar; nach der letzten geht der Durchlauf weiter. Dazu
   `WorkflowEngine::completeTask()`, `TaskGate`, drei Routen, der Stand «1 von 3» in Übersicht und `current-step` und in Laravel alles
   ohne Einrichten. Die Migration `4.1.0-003-task` legt `wf_task` an. Solche Abläufe erst veröffentlichen, wenn alle Prozesse auf 4.1
-  sind; 4.0 kann sie nicht lesen. Leitfaden: [`docs/aufgaben.md`](docs/aufgaben.md).
+  sind; 4.0 kann sie nicht lesen. Leitfaden: [`docs/aufgaben.md`](docs/aufgaben.md). Im Editor gibt es dafür die
+  Karte «Aufgaben», sobald die Host-App sie eingerichtet hat.
 - **Fehlgeschlagene Durchläufe fortsetzen (#17, ADR 25):** `WorkflowEngine::resume()`, `POST /instances/{id}/resume` und
   «Fortsetzen» in der Übersicht. Die gescheiterte Aktion läuft nochmals, mit frischer Zahl an Versuchen; der Verlauf nennt
   die Person (`resumed`). In Laravel mit eigener Regel `wrkflw.resume`, vorgegeben ist `wrkflw.admin`. Einzelheiten:

@@ -61,7 +61,7 @@ const actions = [
   { key: 'start_workflow', label: 'Workflow starten', fields: [] },
 ];
 
-async function serve(page: Page, attributes = '', draftsOnly = false) {
+async function serve(page: Page, attributes = '', draftsOnly = false, tasks = false) {
   const errors: string[] = [];
   const saved: Record<string, any>[] = [];
   page.on('console', (m) => {
@@ -78,7 +78,7 @@ async function serve(page: Page, attributes = '', draftsOnly = false) {
     '/api/upload-handlers': { handlers: [] },
     '/api/templates': { templates: [] },
     '/api/api-endpoints': { endpoints: [] },
-    '/api/capabilities': { dataSources: false, roles: true, draftsOnly },
+    '/api/capabilities': { dataSources: false, roles: true, draftsOnly, tasks },
     '/api/roles': {
       roles: [
         { key: 'leitung', label: 'Leitung' },
@@ -126,7 +126,7 @@ const step = (page: Page, name: string) =>
   page.locator(`[data-step="${name}"]`).getByRole('button', { name, exact: true });
 
 /** axe und waagrechtes Scrollen, Desktop und 320 px, hell und dunkel; Bilder nur mit `WF_BILDER`. */
-async function views(page: Page, name: string): Promise<void> {
+async function views(page: Page, name: string, issue = 109): Promise<void> {
   const dir = process.env['WF_BILDER'];
   const before = page.viewportSize()!;
   for (const width of [1280, 320]) {
@@ -140,7 +140,7 @@ async function views(page: Page, name: string): Promise<void> {
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
       if (dir) {
         await page.screenshot({
-          path: join(dir, `109-${name}-${width}-${theme}.png`),
+          path: join(dir, `${issue}-${name}-${width}-${theme}.png`),
           fullPage: true,
         });
       }
@@ -181,6 +181,51 @@ test.describe('Vorgaben der Host-App im Editor', () => {
     await expect(page.getByText('Gespeichert: antrag v4 (entwurf).')).toBeVisible();
     expect(saved[0]!['definition'].steps.freigabe.role).toBe('finanzen');
     expect(saved[0]!['definition'].steps.liste.config).toEqual({ liste: 'neu' });
+    expect(errors).toEqual([]);
+  });
+
+  test('Aufgaben anlegen, ordnen und speichern, mit der Tastatur (#107)', async ({ page }) => {
+    const { errors, saved } = await serve(page, '', false, true);
+    const { keyboard } = page;
+    await page.locator('.add-step[data-kind="tasks"]').press('Enter');
+    await expect(page.getByRole('textbox', { name: 'Schrittname' })).toBeFocused();
+    const name = await page.getByRole('textbox', { name: 'Schrittname' }).inputValue();
+    await expect(page.getByRole('combobox', { name: 'Schritt-Art' })).toBeDisabled();
+
+    const add = page.locator('#task-add');
+    await add.press('Enter');
+    await expect(page.locator('#task-0-title')).toBeFocused();
+    await keyboard.type('Schlüssel übergeben');
+    await keyboard.press('Tab');
+    await expect(page.locator('#task-0-role')).toBeFocused();
+    await expect(page.locator('#task-0-key')).toHaveValue('schluessel_uebergeben');
+    await keyboard.type('Leitung');
+    await keyboard.press('Tab');
+    await keyboard.type('5');
+
+    await add.press('Enter');
+    await expect(page.locator('#task-1-title')).toBeFocused();
+    await keyboard.type(
+      'Vertrag für die neue Person unterschreiben lassen und danach im Archiv ablegen',
+    );
+    await keyboard.press('Tab');
+    await expect(page.locator('#task-1-role')).toHaveAccessibleDescription(/Bitte ausfüllen/);
+    await views(page, 'aufgaben', 107);
+    await keyboard.type('Finanzen');
+    await page.locator('#task-1-up').press('Enter');
+    await expect(page.locator('#task-0-down')).toBeFocused();
+
+    await page.getByRole('combobox', { name: 'Status' }).selectOption('Entwurf');
+    await page.getByRole('button', { name: 'Speichern' }).click();
+    await expect(page.getByText('Gespeichert: antrag v4 (entwurf).')).toBeVisible();
+    expect(saved[0]!['definition'].steps[name].tasks).toEqual([
+      {
+        key: 'vertrag_fuer_die_neue_person_unterschreiben_lassen_und_danach_im',
+        title: 'Vertrag für die neue Person unterschreiben lassen und danach im Archiv ablegen',
+        role: 'finanzen',
+      },
+      { key: 'schluessel_uebergeben', title: 'Schlüssel übergeben', role: 'leitung', dueDays: 5 },
+    ]);
     expect(errors).toEqual([]);
   });
 

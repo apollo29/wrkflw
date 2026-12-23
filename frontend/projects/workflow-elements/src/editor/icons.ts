@@ -10,6 +10,7 @@ const ICONS: Readonly<Record<EditorKind, TemplateResult>> = {
   interactive: svg`<rect x="2.5" y="2" width="11" height="12" rx="1.5" /><path d="M5 5.5h6M5 8h6M5 10.5h3.5" />`,
   timer: svg`<circle cx="8" cy="8" r="6" /><path d="M8 4.8V8l2.3 1.5" />`,
   approval: svg`<circle cx="8" cy="8" r="6" /><path d="m5.2 8.2 2 2 3.6-4.2" />`,
+  tasks: svg`<path d="m2 4 1.2 1.2L5.5 3M2 8.5l1.2 1.2 2.3-2.2M2 13l1.2 1.2L5.5 12M8 4.2h6M8 8.7h6M8 13.2h6" />`,
   workflow: svg`<circle cx="3.8" cy="8" r="2.2" /><circle cx="12.2" cy="8" r="2.2" /><path d="M6 8h4" />`,
   'data-check': svg`${cylinder(8, 5)}<path d="M3 3.8v8.4c0 1 2.2 1.9 5 1.9s5-.9 5-1.9V3.8M3 8c0 1 2.2 1.9 5 1.9s5-.9 5-1.9" />`,
   'data-write': svg`${cylinder(9.5, 4.5)}<path d="M5 3.8v8.4c0 1 2 1.8 4.5 1.8s4.5-.8 4.5-1.8V3.8M1 9h5.5M4.5 7l2 2-2 2" />`,

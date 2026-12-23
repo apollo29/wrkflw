@@ -46,7 +46,8 @@ export const editorStyles = css`
     --k-bd: var(--wfb-otp-bd, ButtonBorder);
     --k-fg: var(--wfb-otp-fg, currentColor);
   }
-  [data-kind='approval'] {
+  [data-kind='approval'],
+  [data-kind='tasks'] {
     --k-bg: var(--wfb-bg, transparent);
     --k-bd: var(--wfb-border-strong, ButtonBorder);
     --k-fg: var(--wfb-text, currentColor);

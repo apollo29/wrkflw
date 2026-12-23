@@ -31,7 +31,7 @@ import {
 import { editorStyles } from './styles';
 
 const MESSAGES = { ...MESSAGES_ELEMENTS_DE, ...MESSAGES_EDITOR };
-const CARDS: readonly EditorKind[] = [...ADDABLE_KINDS, 'approval'];
+const CARDS: readonly EditorKind[] = [...ADDABLE_KINDS, 'approval', 'tasks'];
 const COLLAPSE_KEY = 'wf.editor.flowCollapsed';
 
 /** Teile des HTML-Editors, die auch über `wf-editor::part(…)` erreichbar sind. */

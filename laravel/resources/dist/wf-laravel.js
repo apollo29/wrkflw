@@ -13,7 +13,7 @@ function configureWorkflowElements(config) {
 var BUNDLES = [
   ["wf-runner wf-approvals wf-approval wf-overview", () => import("./wf-elements.js?v=e1e6ae23c273")],
   ["wf-templates", () => import("./wf-templates.js?v=403210f9fb5d")],
-  ["wf-editor", () => import("./wf-editor.js?v=e8651ae6649e")],
+  ["wf-editor", () => import("./wf-editor.js?v=5cbf3d2093f8")],
   ["wf-admin-nav wf-instances wf-publication-manager wf-source-manager", () => import("./wf-admin.js?v=4a5d0da81659")]
 ];
 function page2() {

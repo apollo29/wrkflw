@@ -38,8 +38,10 @@ geht der Durchlauf von selbst weiter. Seit 4.1. Hintergründe und Entscheide: [A
 | `dueDays` | Frist in Tagen ab dem Erreichen des Schritts (0 bis 365); sortiert die Liste, erzwingt nichts |
 
 Ein Schritt hat 1 bis 50 Aufgaben, keine Aktion, und seine Übergänge haben kein `event`; Bedingungen gehen. Fehler meldet
-die Prüfung mit `tasks_invalid`. Ein Formular davor braucht es nicht. Eine Karte im Editor folgt; bis dahin lässt er einen solchen
-Schritt beim Speichern unverändert.
+die Prüfung mit `tasks_invalid`. Ein Formular davor braucht es nicht. Im Editor
+(`<wf-editor>`) legt die Karte «Aufgaben» einen solchen Schritt an, sobald die Host-App Aufgaben eingerichtet hat
+(`tasks` in `GET /capabilities`). Der Schlüssel entsteht dort aus dem ersten Titel und bleibt danach gleich, damit der Verlauf
+zuordenbar bleibt. Die Schritt-Art ist fest, damit ein Wechsel die Aufgaben nicht verliert.
 
 ## Einrichten
 

@@ -762,6 +762,49 @@ describe('<wf-editor>', () => {
     expect($('#role')).toHaveProperty('value', '');
   });
 
+  it('Aufgaben: anlegen, der Schlüssel folgt nur dem ersten Titel (#107)', async () => {
+    Object.assign(api, {
+      capabilities: () => Promise.resolve({ dataSources: false, tasks: true }),
+    });
+    await mount();
+    await click('.add-step[data-kind=tasks]');
+    expect($('#step-kind')).toHaveProperty('disabled', true);
+    expect($('.detail').textContent).toContain('braucht mindestens eine');
+    const name = $<HTMLInputElement>('#step-name').value;
+    const title = async (i: number, text: string) => {
+      await set(`task-${i}-title`, text);
+      $(`#task-${i}-title`).dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      await el.updateComplete;
+    };
+
+    await click('#task-add');
+    expect($('[data-task="0"]').textContent).not.toContain('Bitte ausfüllen.');
+    await title(0, 'Schlüssel übergeben');
+    expect($('#task-0-key')).toHaveProperty('value', 'schluessel_uebergeben');
+    expect($('[data-task="0"]').textContent).toContain('Bitte ausfüllen.');
+    await set('task-0-role', 'empfang');
+    await title(0, 'Schlüssel und Badge');
+    expect($('#task-0-key')).toHaveProperty('value', 'schluessel_uebergeben');
+
+    await click('#task-add');
+    await title(1, 'Konto');
+    await set('task-1-role', 'it');
+    await set('task-1-due', '3');
+    await click('#task-1-up');
+    expect(await savedStep(name)).toMatchObject({
+      type: 'tasks',
+      tasks: [
+        { key: 'konto', title: 'Konto', role: 'it', dueDays: 3 },
+        { key: 'schluessel_uebergeben', title: 'Schlüssel und Badge', role: 'empfang' },
+      ],
+    });
+    await set('task-0-due', '');
+    await click('[data-task="1"] [part~=button-remove]');
+    expect((await savedStep(name))['tasks']).toEqual([
+      { key: 'konto', title: 'Konto', role: 'it' },
+    ]);
+  });
+
   it('heikles Feld und Beschriftungen samt Hinweis zur Position', async () => {
     await mount();
     expect($('#field-0-sensitive')).toHaveProperty('checked', true);
