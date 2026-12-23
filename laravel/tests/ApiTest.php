@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
+use WorkflowEngine\Action\ActionRegistry;
 use WorkflowEngine\Api\Routes;
 use WorkflowEngine\Contracts\AdminTriggerRepositoryInterface;
 use WorkflowEngine\Contracts\PublicationRepositoryInterface;
@@ -26,10 +27,12 @@ use WorkflowEngine\Definition\DefinitionParser;
 use WorkflowEngine\Definition\DefinitionStatus;
 use WorkflowEngine\Exception\DatabaseFailure;
 use WorkflowEngine\Laravel\Access\WorkflowStart;
+use WorkflowEngine\Laravel\Exception\ConfigurationException;
 use WorkflowEngine\Laravel\Http\ApiFormat;
 use WorkflowEngine\Laravel\Http\ApiRoutes;
 use WorkflowEngine\Laravel\Tests\Support\PdfUploads;
 use WorkflowEngine\Laravel\Tests\Support\Person;
+use WorkflowEngine\Laravel\Tests\Support\TeamRoles;
 use WorkflowEngine\Publication\Publication;
 use WorkflowEngine\Rest\AdminTrigger;
 
@@ -309,16 +312,19 @@ final class ApiTest extends TestCase
         $this->admin();
         $this->api('GET', '/capabilities')->assertOk()->assertJson(['dataSources' => true, 'publications' => false, 'approvals' => true]);
         $this->api('GET', '/upload-handlers')->assertOk()->assertExactJson(['handlers' => []]);
+        $this->api('GET', '/roles')->assertOk()->assertExactJson(['roles' => []]);
 
         $config = $this->laravel()->make(Repository::class);
         $config->set('wrkflw.data_sources', false);
         $config->set('wrkflw.publications.url', 'https://app.example.org/w');
         $config->set('wrkflw.uploads', PdfUploads::class);
+        $config->set('wrkflw.roles', TeamRoles::class);
         $this->laravel()->forgetScopedInstances();
 
         $this->api('GET', '/capabilities')->assertOk()->assertJson(['dataSources' => false, 'publications' => true]);
         $this->api('GET', '/data-sources/connections')->assertNotFound();
         $this->api('GET', '/upload-handlers')->assertOk()->assertJsonPath('handlers.0.key', 'pdf');
+        $this->api('GET', '/roles')->assertOk()->assertExactJson(['roles' => [['key' => 'leitung', 'label' => 'Leitung']]]);
         $this->define('antrag', self::FORM);
         $this->repo()->save(DefinitionParser::fromArray(['id' => 'person', 'inputs' => [['name' => 'person']], 'startStep' => 'eingabe', 'steps' => self::FORM]), DefinitionStatus::Active);
         $config->set('wrkflw.publications.protected_inputs', ['person']);
@@ -329,6 +335,39 @@ final class ApiTest extends TestCase
         $this->api('POST', '/publications', ['name' => 'antrag', 'definitionId' => 'antrag', 'title' => 'Antrag'])
             ->assertCreated()
             ->assertJsonPath('url', 'https://app.example.org/w/antrag');
+    }
+
+    /** Der Editor bietet abgeschaltete Aktionen nicht an, und die Prüfung lehnt sie ab (#109). */
+    public function testDisabledActions(): void
+    {
+        $this->admin();
+        $config = $this->laravel()->make(Repository::class);
+        $config->set('wrkflw.disabled_actions', ['api_call', 'otp_request']);
+        $this->laravel()->forgetScopedInstances();
+
+        $keys = array_column((array) $this->api('GET', '/actions')->assertOk()->json('actions'), 'key');
+        self::assertContains('send_email', $keys);
+        self::assertNotContains('api_call', $keys);
+        $this->api('POST', '/workflows/x', ['definition' => ['startStep' => 'a', 'steps' => ['a' => ['action' => 'api_call']]]])
+            ->assertStatus(422);
+
+        $config->set('wrkflw.disabled_actions', ['api_cal']);
+        $this->laravel()->forgetScopedInstances();
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage("'api_cal'");
+        $this->laravel()->make(ActionRegistry::class);
+    }
+
+    public function testOnlyDraftsWhenTheAppPublishesItself(): void
+    {
+        $this->admin();
+        $this->laravel()->make(Repository::class)->set('wrkflw.editor.drafts_only', true);
+        $this->laravel()->forgetScopedInstances();
+        $body = ['definition' => ['startStep' => 'ende', 'steps' => ['ende' => new \stdClass()]]];
+
+        $this->api('GET', '/capabilities')->assertOk()->assertJson(['draftsOnly' => true]);
+        $this->api('POST', '/workflows/x', $body)->assertStatus(422)->assertJsonStructure(['error' => ['details' => ['fields' => ['status']]]]);
+        $this->api('POST', '/workflows/x', ['status' => 'draft'] + $body)->assertCreated();
     }
 
     /**

@@ -57,6 +57,46 @@ describe('localChecks', () => {
     ]);
   });
 
+  it('meldet abgeschaltete Aktionen auch am Bestätigungscode (#109)', () => {
+    const model = fromDefinition({
+      id: 'a',
+      startStep: 'code',
+      steps: {
+        code: {
+          type: 'interactive',
+          action: 'otp_request',
+          config: { entity: 'a', field: 'b', emailField: 'c' },
+        },
+      },
+    });
+    expect(localChecks(model, { hasAction: () => false })).toEqual([
+      { code: 'action_unknown', step: 'code', severity: 'error' },
+    ]);
+  });
+
+  it('weist auf Werte und Rollen hin, die es nicht mehr gibt (#109)', () => {
+    const model = fromDefinition({
+      id: 'a',
+      startStep: 'liste',
+      steps: {
+        liste: { action: 'eintragen', config: { liste: 'alt' }, transitions: [{ to: 'chef' }] },
+        chef: { type: 'approval', role: 'chef', transitions: [] },
+        leer: { type: 'approval', role: '', transitions: [] },
+      },
+    });
+    const ctx = {
+      hasAction: () => true,
+      actionFields: () => [
+        { name: 'liste', label: 'Liste', type: 'select', options: [{ value: 'neu', label: 'N' }] },
+      ],
+      hasRole: (role: string) => role === 'leitung',
+    };
+    expect(localChecks(model, ctx)).toEqual([
+      { code: 'choice_unknown', step: 'liste', severity: 'hint' },
+      { code: 'role_unknown', step: 'chef', severity: 'hint' },
+    ]);
+  });
+
   it('reports an interactive step whose exits have no button', () => {
     const model = fromDefinition({
       id: 'f',

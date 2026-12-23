@@ -121,6 +121,9 @@ export interface WfEditorApi
   ): Promise<{ readonly models: readonly ModelInfo[] }>;
   uploadHandlers(signal: AbortSignal): Promise<{ readonly handlers: readonly UploadHandler[] }>;
   apiEndpoints(signal: AbortSignal): Promise<{ readonly endpoints: readonly ApiEndpointInfo[] }>;
+  /** Freiwillig (seit 4.1), ebenso {@link roles}: Fehlen sie, ist die Rolle ein Textfeld. */
+  capabilities?(signal: AbortSignal): Promise<Capabilities>;
+  roles?(signal: AbortSignal): Promise<{ readonly roles: readonly RoleInfo[] }>;
 }
 
 /** Was die Liste der Durchläufe braucht; Antworten wie in `docs/openapi.yaml`. */
@@ -377,6 +380,7 @@ export function fetchApi(
     instanceHistory: (id, signal) => send('GET', path('instances', id, 'history'), { signal }),
     cancelInstance: (id) => send('POST', path('instances', id, 'cancel')),
     resumeInstance: (id) => send('POST', path('instances', id, 'resume')),
+    roles: (signal) => send('GET', '/roles', { signal }),
     capabilities: (signal) => send('GET', '/capabilities', { signal }),
     publications: (signal) => send('GET', '/publications', { signal }),
     publication: (name, signal) => send('GET', path('publications', name), { signal }),

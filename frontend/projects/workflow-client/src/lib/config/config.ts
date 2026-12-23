@@ -71,6 +71,14 @@ export interface WorkflowAdminConfig {
    * entscheidet der Server.
    */
   readonly hideDelete?: boolean;
+  /**
+   * Der Editor speichert nur Entwürfe und zeigt keinen Status; das Veröffentlichen übernimmt die
+   * Host-App. Durchsetzen muss es der Server (`draftsOnly` bzw. `editor.drafts_only`); ist er so
+   * eingestellt, richtet sich der Editor auch ohne diese Angabe danach.
+   */
+  readonly draftsOnly?: boolean;
+  /** Der Editor zeigt jeden Workflow schreibgeschützt. Ein Schutz ist das nicht, siehe `hideDelete`. */
+  readonly editorReadOnly?: boolean;
 }
 
 export interface ResolvedWorkflowAdminConfig {
@@ -82,6 +90,8 @@ export interface ResolvedWorkflowAdminConfig {
   readonly fileUrl?: WfFileUrl | null;
   readonly fileOrigins?: readonly string[];
   readonly hideDelete?: boolean;
+  readonly draftsOnly?: boolean;
+  readonly editorReadOnly?: boolean;
 }
 
 export const WF_CONFIG = new InjectionToken<ResolvedWorkflowAdminConfig>('WF_CONFIG');
@@ -98,6 +108,8 @@ export function resolveConfig(config: WorkflowAdminConfig): ResolvedWorkflowAdmi
     fileUrl: config.fileUrl ?? null,
     fileOrigins: config.fileOrigins ?? [],
     hideDelete: config.hideDelete ?? false,
+    draftsOnly: config.draftsOnly ?? false,
+    editorReadOnly: config.editorReadOnly ?? false,
   };
 }
 

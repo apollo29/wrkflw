@@ -7,6 +7,7 @@ namespace WorkflowEngine\Api\Handler;
 use WorkflowEngine\Api\ApiRequest;
 use WorkflowEngine\Api\ApiResult;
 use WorkflowEngine\Api\ApiServices;
+use WorkflowEngine\Contracts\Role;
 use WorkflowEngine\Contracts\UploadHandler;
 
 /**
@@ -45,6 +46,17 @@ final readonly class CatalogHandler
         ]);
     }
 
+    /** Rollen für Freigaben; ob es überhaupt eine Liste gibt, steht unter `/capabilities`. */
+    public function roles(ApiRequest $request): ApiResult
+    {
+        return ApiResult::ok([
+            'roles' => array_map(
+                static fn (Role $r): array => ['key' => $r->key, 'label' => $r->label],
+                $this->s->roles?->roles() ?? [],
+            ),
+        ]);
+    }
+
     /**
      * Ohne Datenquellen-Teil fehlen die Routen unter `/data-sources` (ApiServices). Die
      * Oberfläche fragt hier nach, statt sie aufzurufen und einen 404 zu zeigen.
@@ -56,6 +68,8 @@ final readonly class CatalogHandler
             'apiEndpoints' => $this->s->dataSources?->endpoints !== null,
             'publications' => $this->s->publications !== null,
             'approvals' => $this->s->engine->approvals() !== null,
+            'roles' => $this->s->roles !== null,
+            'draftsOnly' => $this->s->draftsOnly,
         ]);
     }
 

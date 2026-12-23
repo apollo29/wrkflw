@@ -220,6 +220,8 @@ export interface ActionInfo {
     readonly name: string;
     readonly label: string;
     readonly type: string;
+    /** Auswahl bei `type` `select` (seit 4.1). */
+    readonly options?: readonly { readonly value: string; readonly label: string }[];
   }[];
 }
 
@@ -247,6 +249,12 @@ export interface UploadHandler {
   readonly description: string;
 }
 
+/** Eine Rolle der Host-App (`GET /roles`). */
+export interface RoleInfo {
+  readonly key: string;
+  readonly label: string;
+}
+
 /** Welche optionalen Teile die Host-App eingeschaltet hat (`GET /capabilities`). */
 export interface Capabilities {
   /** REST-Verbindungen, REST-Datenmodelle und Trigger ohne Code (9.16). */
@@ -255,6 +263,10 @@ export interface Capabilities {
   readonly apiEndpoints?: boolean;
   /** Öffentliche Adressen für den Start von Workflows; fehlt bei älteren Engines. */
   readonly publications?: boolean;
+  /** Die Host-App liefert die Rollen für Freigaben; fehlt bei Engines vor 4.1. */
+  readonly roles?: boolean;
+  /** Der Server nimmt nur Entwürfe an, veröffentlicht wird in der Host-App; fehlt vor 4.1. */
+  readonly draftsOnly?: boolean;
 }
 
 // ------------------------------------------------------------------ Endpunkte (ADR 14)

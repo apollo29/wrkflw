@@ -148,6 +148,7 @@ final class WorkflowApiTest extends TestCase
             'GET /actions',
             'GET /data-models',
             'GET /upload-handlers',
+            'GET /roles',
             'GET /capabilities',
             'GET /api-endpoints',
             'GET /templates',

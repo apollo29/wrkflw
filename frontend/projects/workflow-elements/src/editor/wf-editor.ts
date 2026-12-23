@@ -55,7 +55,9 @@ export type WfDefinitionDiscardedDetail = Omit<WfDefinitionEventDetail, 'created
  * 9.10). Der Zugang braucht das Admin-Recht der Engine-API.
  *
  * Ohne `definition-id` beginnt ein neuer. `version` zeigt eine ältere Fassung, schreibgeschützt.
- * `overview-url` verlinkt die Übersicht, `hide-delete` blendet «Workflow löschen» aus. Offene Änderungen schützt das Element wie
+ * `overview-url` verlinkt die Übersicht, `hide-delete` blendet «Workflow löschen» aus. Mit `readonly`
+ * lässt sich nichts ändern, auch nicht an der neuesten Version; mit `drafts-only` speichert der Editor
+ * nur Entwürfe, und der Status fehlt. Durchsetzen muss beides der Server. Offene Änderungen schützt das Element wie
  * `<wf-templates>`; andere Router fragen {@link dirty}.
  *
  * @fires wf-definition-saved - gespeichert, {@link WfDefinitionEventDetail}
@@ -70,6 +72,8 @@ export class WfEditor extends WfElement {
     version: { reflect: true },
     overviewUrl: { attribute: 'overview-url' },
     hideDelete: { type: Boolean, attribute: 'hide-delete' },
+    readOnly: { type: Boolean, attribute: 'readonly' },
+    draftsOnly: { type: Boolean, attribute: 'drafts-only' },
   };
 
   declare definitionId: string | null;
@@ -77,6 +81,10 @@ export class WfEditor extends WfElement {
   declare overviewUrl: string | null;
   /** Blendet «Workflow löschen» aus. */
   declare hideDelete: boolean;
+  /** Zeigt jeden Workflow nur zum Lesen. */
+  declare readOnly: boolean;
+  /** Speichert nur Entwürfe; das Veröffentlichen übernimmt die Host-App. */
+  declare draftsOnly: boolean;
 
   readonly #confirm = new ConfirmController(this);
   readonly #unsaved = new UnsavedController(this, {
@@ -112,6 +120,8 @@ export class WfEditor extends WfElement {
     this.version = null;
     this.overviewUrl = null;
     this.hideDelete = false;
+    this.readOnly = false;
+    this.draftsOnly = false;
   }
 
   protected override get catalog(): Readonly<Record<string, string>> {
@@ -314,10 +324,17 @@ export class WfEditor extends WfElement {
     this.#deleted = null;
     this.#draft = { step: '' };
     if (store !== null) {
+      this.#applyLimits(store);
       store.catalogs = this.#catalogs;
       store.connect(this.#api);
     }
     this.requestUpdate();
+  }
+
+  /** Was Attribute und Einstellungen der Host-App vorgeben. */
+  #applyLimits(store: EditorStore): void {
+    store.locked = this.readOnly || this.settings.editorReadOnly === true;
+    store.onlyDrafts = this.draftsOnly || this.settings.draftsOnly === true;
   }
 
   readonly #translate: Translate = (key, params) => this.t(key, params);
@@ -363,6 +380,9 @@ export class WfEditor extends WfElement {
 
   protected override render(): TemplateResult {
     const store = this.#store;
+    if (store !== null) {
+      this.#applyLimits(store);
+    }
     return html`${this.renderDiscarded()}
       ${this.renderBanner(this.#loadError, () => this.#loadDefinition())}
       ${
@@ -434,7 +454,9 @@ export class WfEditor extends WfElement {
       </h2>
       ${
         store.savedStatus === null
-          ? nothing
+          ? store.readOnly
+            ? html`<p class="state" part="text" data-state>${t('editor.readOnly.host')}</p>`
+            : nothing
           : html`<p class="state" part="text" data-state>
               <span class="pill ${store.savedStatus}" part="pill"
                 >${t(`status.definition.${store.savedStatus}`)}</span
@@ -468,7 +490,9 @@ export class WfEditor extends WfElement {
         ${
           store.readOnly
             ? nothing
-            : f.select({
+            : store.draftsOnly
+              ? f.hint(t('editor.draftsOnly'))
+              : f.select({
                 id: 'definition-status',
                 label: t('editor.status.label'),
                 hint: this.#statusHint(store),
@@ -540,18 +564,19 @@ export class WfEditor extends WfElement {
   }
 
   /** Was die gezeigte Fassung bedeutet und womit neue Durchläufe starten. */
-  #stateText({ readOnly, version, activeVersion }: EditorStore): string {
+  #stateText({ archived: readOnly, locked, version, activeVersion }: EditorStore): string {
     if (activeVersion === undefined) {
       return this.t('editor.readOnly');
     }
+    const prefix = locked && !readOnly ? `${this.t('editor.readOnly.host')} ` : '';
     if (activeVersion !== null && activeVersion === version) {
-      return this.t(readOnly ? 'editor.state.readOnlyActive' : 'editor.state.active');
+      return prefix + this.t(readOnly ? 'editor.state.readOnlyActive' : 'editor.state.active');
     }
     const state =
       activeVersion === null
         ? this.t('editor.state.off')
         : this.t('editor.state.activeIs', { version: activeVersion });
-    return readOnly ? `${this.t('editor.readOnly')} ${state}` : state;
+    return readOnly ? `${this.t('editor.readOnly')} ${state}` : prefix + state;
   }
 
   #renderMessage({ store, t }: Form): TemplateResult {
@@ -625,7 +650,7 @@ export class WfEditor extends WfElement {
               }
               ${general.map((e) => html`<p class="error" part="error">${e.message}</p>`)}
               ${
-                store.status === 'active'
+                store.target === 'active'
                   ? html`<p class="hint" part="hint">${t('editor.issues.activeBlocked')}</p>`
                   : nothing
               }
@@ -661,7 +686,7 @@ export class WfEditor extends WfElement {
     return html`<section class="block" aria-labelledby="add-title">
       <h3 id="add-title" part="subtitle">${t('editor.add.title')}</h3>
       <div class="cards">
-        ${CARDS.map(
+        ${CARDS.filter((kind) => store.offers(kind)).map(
           (kind) =>
             html`<button
               type="button"

@@ -25,6 +25,12 @@ final class ConfigurationException extends WorkflowException
         return new self("config/wrkflw.php: '{$key}' nennt {$class}; die Klasse muss {$interface} erfüllen.");
     }
 
+    /** Nennt den Wert, denn er ist der Schlüssel einer Aktion und nie geheim. */
+    public static function unknownAction(string $key): self
+    {
+        return new self("config/wrkflw.php: 'disabled_actions' nennt die Aktion '{$key}', die es nicht gibt.");
+    }
+
     public static function apiDisabled(): self
     {
         return new self("config/wrkflw.php: 'api.enabled' ist false. Die Komponente braucht dann das Attribut api-base mit der Adresse der eigenen Gruppe.");

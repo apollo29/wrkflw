@@ -10,6 +10,7 @@ import type {
   Approval,
   ApprovalList,
   Capabilities,
+  RoleInfo,
   Connection,
   ConnectionInput,
   ConnectionTest,
@@ -156,6 +157,7 @@ export class WorkflowApi {
       this.send('GET', '/data-models', undefined, writable ? { writable: 1 } : {}),
     uploadHandlers: (): Observable<{ handlers: UploadHandler[] }> =>
       this.send('GET', '/upload-handlers'),
+    roles: (): Observable<{ roles: RoleInfo[] }> => this.send('GET', '/roles'),
     capabilities: (): Observable<Capabilities> => this.send('GET', '/capabilities'),
     apiEndpoints: (): Observable<{ endpoints: ApiEndpointInfo[] }> =>
       this.send('GET', '/api-endpoints'),

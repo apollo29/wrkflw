@@ -42,6 +42,7 @@ final class Routes
         ['GET', '/actions', 'actions'],
         ['GET', '/data-models', 'dataModels'],
         ['GET', '/upload-handlers', 'uploadHandlers'],
+        ['GET', '/roles', 'roles'],
         ['GET', '/capabilities', 'capabilities'],
         ['GET', '/api-endpoints', 'apiEndpoints'],
     ];
