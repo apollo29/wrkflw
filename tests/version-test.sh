@@ -102,7 +102,12 @@ fuelle() { # <Version>
   printf '{\n  "version": "%s"\n}\n' "$1" > "$ELEMENTE/package.json"
   printf '## [Unreleased]\n\n## [%s] – heute\n\nText\n' "$1" > "$VOLL/CHANGELOG.md"
   git -C "$VOLL" add -A
-  git -C "$VOLL" commit -q --allow-empty -m "$1"
+  gemergt "$1" "v${1%%.*}"
+}
+# Commit, der auch im Versions-Branch liegt: Sonst braeche schon die Pruefung des Branches ab.
+gemergt() { # <Nachricht> <Branch>
+  git -C "$VOLL" commit -q -a --allow-empty -m "$1"
+  git -C "$VOLL" update-ref "refs/remotes/origin/$2" HEAD
 }
 bereit() { REPO="$VOLL" pruefe "$1" "$2" bereit 4.1.1; }
 fuelle 4.1.1
@@ -110,12 +115,19 @@ bereit "bereit fuer den Tag" "4.1.1 ist bereit."
 for datei in backend/src/Version.php docs/openapi.yaml frontend/projects/workflow-client/src/lib/version.ts \
   frontend/projects/workflow-client/package.json frontend/projects/workflow-elements/package.json CHANGELOG.md; do
   sed -i 's/4\.1\.1/4.0.1/' "$VOLL/$datei"
-  git -C "$VOLL" commit -q -am alt
+  gemergt alt v4
   bereit "alte Version in $datei" Abbruch
   fuelle 4.1.1
 done
+# Beide Angaben im Client einzeln, sonst deckt die eine die andere.
+for zeile in '"version"' workflow-elements; do
+  sed -i "/$zeile/s/4\\.1\\.1/4.0.1/" "$CLIENT/package.json"
+  gemergt alt v4
+  bereit "Client: nur $zeile alt" Abbruch
+  fuelle 4.1.1
+done
 sed -i 's/Unreleased\]/&\n\nNoch offen/' "$VOLL/CHANGELOG.md"
-git -C "$VOLL" commit -q -am offen
+gemergt offen v4
 bereit "Unreleased hat Inhalt" Abbruch
 fuelle 4.1.1
 echo x >> "$VOLL/CHANGELOG.md"
@@ -123,5 +135,49 @@ bereit "nicht committet" Abbruch
 fuelle 4.1.1
 git -C "$VOLL" tag client-v4.1.1
 bereit "Tag gibt es schon" Abbruch
+git -C "$VOLL" commit -q --allow-empty -m "noch nicht gemergt"
+git -C "$VOLL" tag -d client-v4.1.1 >/dev/null
+bereit "Commit liegt nicht in v4" Abbruch
+
+# In den Workflows: Der Tag besteht schon, der Stand muss trotzdem passen (#131).
+tag() { REPO="$VOLL" pruefe "$1" "$2" pruefe-tag "$3"; }
+fuelle 4.1.1
+git -C "$VOLL" tag v4.1.1
+tag "Engine, passt"                  "v4.1.1 passt zum Stand." v4.1.1
+tag "Client, passt"                  "client-v4.1.1 passt zum Stand." client-v4.1.1
+tag "wie bei v4.1.0: alter Stand"    Abbruch v4.1.2
+tag "Client auf altem Stand"         Abbruch client-v4.1.2
+tag "Vorabversion braucht eigenen Stand" Abbruch v4.1.1-rc1
+for name in 4.1.1 v4.1 v4.1.1rc1 vkaputt; do tag "unbrauchbarer Name $name" Abbruch "$name"; done
+git -C "$VOLL" commit -q --allow-empty -m "noch nicht gemergt"
+tag "Commit liegt nicht in v4"       Abbruch v4.1.1
+git -C "$VOLL" update-ref -d refs/remotes/origin/v4
+tag "Branch v4 fehlt"                Abbruch v4.1.1
+fuelle 4.2.0-rc1
+tag "Vorabversion"                   "v4.2.0-rc1 passt zum Stand." v4.2.0-rc1
+REPO="$VOLL" pruefe "Vorabversion, bereit" "4.2.0-rc1 ist bereit." bereit 4.2.0-rc1
+# 3.x hat noch keine Web Components.
+fuelle 3.7.2
+sed -i '/workflow-elements/d' "$CLIENT/package.json"
+git -C "$VOLL" rm -q -r frontend/projects/workflow-elements
+git -C "$VOLL" commit -q -am "ohne Web Components"
+tag "3.x nur in v4 gemergt"          Abbruch v3.7.2
+git -C "$VOLL" update-ref refs/remotes/origin/v3 HEAD
+tag "3.x ohne Web Components"        "v3.7.2 passt zum Stand." v3.7.2
+
+# Die Meldung sagt, was fehlt und was zu tun ist.
+MELDUNG="$("$VOLL/scripts/version.sh" pruefe-tag v3.7.3 2>&1 || true)"
+for text in "Version.php" "CHANGELOG.md" "nichts veröffentlicht" "docs/veroeffentlichen.md"; do
+  case "$MELDUNG" in *"$text"*) echo "ok     Meldung nennt $text" ;; *) echo "FEHLER Meldung ohne $text"; FEHLER=1 ;; esac
+done
+
+# Beide Workflows pruefen gleich nach dem Checkout, also bevor etwas veroeffentlicht ist.
+for name in release publish-npm; do
+  schritt="$(grep -E '^      - ' "$(dirname "$SKRIPT")/../.github/workflows/$name.yml" | sed -n 2p)"
+  case "$schritt" in
+    *"Passt der Stand zum Tag?"*) echo "ok     $name.yml prueft zuerst" ;;
+    *) echo "FEHLER $name.yml prueft nicht zuerst: $schritt"; FEHLER=1 ;;
+  esac
+done
 
 exit "$FEHLER"

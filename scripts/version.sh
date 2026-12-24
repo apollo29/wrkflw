@@ -11,6 +11,7 @@
 #   version.sh ist-vorab <ver>    true fuer alles ausser X.Y.Z, z. B. 4.0.0-rc1
 #   version.sh npm-tag <ver>      Dist-Tag des Clients: latest, latest-1, next, next-1
 #   version.sh bereit <ver>       Vor dem Tag: bricht ab, wenn eine Angabe im Code nicht passt
+#   version.sh pruefe-tag <tag>   In den Workflows: dasselbe fuer einen gesetzten Tag
 #   version.sh unreleased-leer    Exit 0, wenn [Unreleased] keinen Inhalt hat
 #
 # Warum ein Skript und nicht alles im YAML: so laesst es sich ausprobieren,
@@ -126,31 +127,76 @@ npm_tag() {
   if [ "${hoechste%%$'\n'*}" = "$basis" ]; then echo "$name"; else echo "$name-${basis%%.*}"; fi
 }
 
+FEHLER=0
+abweichung() {
+  echo "- $1" >&2
+  FEHLER=1
+}
+
 # Passt der ausgecheckte Stand zur Nummer? v4.1.0 stand auf einem Commit, der sich noch
-# 4.0.1 nannte. Nennt alle Abweichungen, nicht nur die erste.
-bereit() {
-  local ver="$1" fehler=0 tag
+# 4.0.1 nannte. Nennt alle Abweichungen, nicht nur die erste. Eine Vorabversion braucht
+# ihre eigene Nummer im Code und ihren eigenen Abschnitt im CHANGELOG.
+pruefe_stand() {
+  local ver="$1" branch
   local client=frontend/projects/workflow-client elemente=frontend/projects/workflow-elements
-  abweichung() { echo "$1" >&2; fehler=1; }
   enthaelt() { # <Datei> <Text>
     grep -qF -- "$2" "$ROOT/$1" || abweichung "$1: «$2» fehlt."
   }
   volle_historie
-  if [ "$(ist_vorab "$ver")" = true ]; then echo "Keine Version X.Y.Z: $ver" >&2; exit 2; fi
   enthaelt backend/src/Version.php "ENGINE = '$ver'"
   grep -qxF -- "  version: $ver" "$ROOT/docs/openapi.yaml" || abweichung "docs/openapi.yaml: «version: $ver» fehlt."
   enthaelt "$client/src/lib/version.ts" "CLIENT_VERSION = '$ver'"
   enthaelt "$client/package.json" "\"version\": \"$ver\""
-  enthaelt "$client/package.json" "\"@apollo29/workflow-elements\": \"$ver\""
-  enthaelt "$elemente/package.json" "\"version\": \"$ver\""
+  # Web Components gibt es erst seit 4.0.
+  if [ -e "$ROOT/$elemente" ]; then
+    enthaelt "$client/package.json" "\"@apollo29/workflow-elements\": \"$ver\""
+    enthaelt "$elemente/package.json" "\"version\": \"$ver\""
+  fi
   [ -n "$(notes "$ver" | tr -d '[:space:]')" ] || abweichung "CHANGELOG.md: Abschnitt [$ver] fehlt oder ist leer."
   unreleased_leer || abweichung "CHANGELOG.md: [Unreleased] hat noch Inhalt."
+
+  # Je Hauptversion ein Branch `vN`; 2.x auf `main` hat eigene Workflows ohne diese Pruefung.
+  branch="v${ver%%.*}"
+  git -C "$ROOT" merge-base --is-ancestor HEAD "refs/remotes/origin/$branch" 2>/dev/null \
+    || abweichung "Der Commit liegt nicht in origin/$branch. Ist der Release-PR gemergt?"
+}
+
+# Nur X.Y.Z oder X.Y.Z-rc1.
+versionsnummer() {
+  [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "Keine Version X.Y.Z: $1" >&2; exit 2; }
+}
+
+# Von Hand, vor dem Tag.
+bereit() {
+  local ver="$1" tag
+  versionsnummer "$ver"
+  pruefe_stand "$ver"
   [ -z "$(git -C "$ROOT" status --porcelain)" ] || abweichung "Es gibt nicht committete Änderungen."
   for tag in "v$ver" "client-v$ver"; do
     ! git -C "$ROOT" rev-parse -q --verify "refs/tags/$tag" >/dev/null || abweichung "$tag gibt es schon."
   done
-  [ "$fehler" = 0 ] || exit 1
+  [ "$FEHLER" = 0 ] || exit 1
   echo "$ver ist bereit."
+}
+
+# In `release.yml` und `publish-npm.yml`, bevor etwas veroeffentlicht ist.
+pruefe_tag() {
+  local tag="$1" ver="${1#client-}"
+  if [ "${ver#v}" = "$ver" ]; then echo "Kein Release-Tag: $tag" >&2; exit 2; fi
+  ver="${ver#v}"
+  versionsnummer "$ver"
+  pruefe_stand "$ver"
+  if [ "$FEHLER" != 0 ]; then
+    cat >&2 <<TEXT
+Der Stand passt nicht zum Tag $tag. Dieser Lauf hat nichts veröffentlicht.
+Was zu tun ist, steht in docs/veroeffentlichen.md unter «Wenn etwas schiefgeht».
+TEXT
+    if [ "${GITHUB_ACTIONS:-}" = true ]; then
+      echo "::error title=$tag nicht veröffentlicht::Der Stand passt nicht zum Tag. Einzelheiten im Protokoll, Vorgehen in docs/veroeffentlichen.md."
+    fi
+    exit 1
+  fi
+  echo "$tag passt zum Stand."
 }
 
 case "${1:-}" in
@@ -158,9 +204,10 @@ case "${1:-}" in
   aus-changelog)  aus_changelog ;;
   naechste)       naechste "${2:?Bump fehlt}" ;;
   bereit)         bereit "${2:?Version fehlt}" ;;
+  pruefe-tag)     pruefe_tag "${2:?Tag fehlt}" ;;
   unreleased-leer) unreleased_leer ;;
   ist-vorab)      ist_vorab "${2:?Version fehlt}" ;;
   npm-tag)        npm_tag "${2:?Version fehlt}" ;;
   ist-neueste)    ist_neueste "${2:?Version fehlt}" ;;
-  *) sed -n '3,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '3,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
