@@ -21,6 +21,9 @@ jobs:
           # Alle Tags, sonst haelt `ist-neueste` jede Version fuer die hoechste.
           fetch-depth: 0
 
+      - name: Passt der Stand zum Tag?
+        run: scripts/version.sh pruefe-tag "$GITHUB_REF_NAME"
+
       - name: Release-Notes aus CHANGELOG extrahieren
         run: |
           set -euo pipefail

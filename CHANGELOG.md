@@ -9,6 +9,11 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 
 ## [Unreleased]
 
+### Geändert
+
+- **Release:** Ein Tag veröffentlicht nur noch, wenn Versionsangaben und CHANGELOG dazu passen und der Commit im Versions-Branch liegt
+  (#131). Vorgehen: [`docs/veroeffentlichen.md`](docs/veroeffentlichen.md).
+
 ## [4.1.1] – 2026-12-23
 
 Vervollständigt 4.1.0: richtige Versionsangaben, Leitfaden zum Umstieg und eine Korrektur im Editor. Wer von 4.0 kommt, geht direkt

@@ -26,6 +26,10 @@ jobs:
           # Alle Tags, `npm-tag` vergleicht mit den anderen Linien.
           fetch-depth: 0
 
+      - name: Passt der Stand zum Tag?
+        working-directory: ${{ github.workspace }}
+        run: scripts/version.sh pruefe-tag "$GITHUB_REF_NAME"
+
       - name: Setup Node (GitHub Packages)
         uses: actions/setup-node@v5
         with:
