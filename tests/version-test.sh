@@ -102,8 +102,12 @@ fuelle() { # <Version>
   printf '{\n  "version": "%s"\n}\n' "$1" > "$ELEMENTE/package.json"
   printf '## [Unreleased]\n\n## [%s] – heute\n\nText\n' "$1" > "$VOLL/CHANGELOG.md"
   git -C "$VOLL" add -A
-  git -C "$VOLL" commit -q --allow-empty -m "$1"
-  git -C "$VOLL" update-ref "refs/remotes/origin/v${1%%.*}" HEAD
+  gemergt "$1" "v${1%%.*}"
+}
+# Commit, der auch im Versions-Branch liegt: Sonst braeche schon die Pruefung des Branches ab.
+gemergt() { # <Nachricht> <Branch>
+  git -C "$VOLL" commit -q -a --allow-empty -m "$1"
+  git -C "$VOLL" update-ref "refs/remotes/origin/$2" HEAD
 }
 bereit() { REPO="$VOLL" pruefe "$1" "$2" bereit 4.1.1; }
 fuelle 4.1.1
@@ -111,12 +115,19 @@ bereit "bereit fuer den Tag" "4.1.1 ist bereit."
 for datei in backend/src/Version.php docs/openapi.yaml frontend/projects/workflow-client/src/lib/version.ts \
   frontend/projects/workflow-client/package.json frontend/projects/workflow-elements/package.json CHANGELOG.md; do
   sed -i 's/4\.1\.1/4.0.1/' "$VOLL/$datei"
-  git -C "$VOLL" commit -q -am alt
+  gemergt alt v4
   bereit "alte Version in $datei" Abbruch
   fuelle 4.1.1
 done
+# Beide Angaben im Client einzeln, sonst deckt die eine die andere.
+for zeile in '"version"' workflow-elements; do
+  sed -i "/$zeile/s/4\\.1\\.1/4.0.1/" "$CLIENT/package.json"
+  gemergt alt v4
+  bereit "Client: nur $zeile alt" Abbruch
+  fuelle 4.1.1
+done
 sed -i 's/Unreleased\]/&\n\nNoch offen/' "$VOLL/CHANGELOG.md"
-git -C "$VOLL" commit -q -am offen
+gemergt offen v4
 bereit "Unreleased hat Inhalt" Abbruch
 fuelle 4.1.1
 echo x >> "$VOLL/CHANGELOG.md"

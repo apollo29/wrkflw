@@ -22,11 +22,12 @@ scripts/version.sh bereit 4.1.1 \
   && git push origin client-v4.1.1
 ```
 
-`bereit` prüft, ob alle Versionsangaben im Code und der CHANGELOG zur Nummer passen, der Commit in `v4` liegt und die Tags noch frei sind. Passt etwas
-nicht, nennt sie es, und es entsteht kein Tag. Meist fehlt dann der Merge des Release-PR.
+`bereit` prüft, ob alle Versionsangaben im Code und der CHANGELOG zur Nummer passen, der Commit in `v4` liegt und die Tags noch
+frei sind. Passt etwas nicht, steht es in der Ausgabe, und es entsteht kein Tag. Meist fehlt dann der Merge des Release-PR.
 
 Mehr ist nicht nötig, auch kein Token: Der Rest läuft in GitHub Actions. Beide Workflows prüfen den Stand zuerst noch einmal und brechen
-ab, bevor etwas veröffentlicht ist.
+sonst ab, bevor Release-Seite oder npm-Pakete entstehen. **Für Composer ist der Tag selbst schon die Veröffentlichung:** Die Engine hält nur
+`bereit` vor dem Tag auf.
 
 | Tag | Workflow | Ergebnis |
 | --- | --- | --- |
@@ -54,10 +55,12 @@ Workflow aus dem getaggten Commit: Bis die Prüfung auch in `v3` liegt, hält do
     git tag -d v4.1.1 client-v4.1.1
     ```
 
-    Fehlt nur der Merge, genügt es, ihn nachzuholen. Composer kann einen Tag sofort laden, auch ohne Release-Seite: Bestand er länger oder
-    hat ihn jemand benutzt, lieber eine neue Patch-Version nehmen.
-  - **Etwas ist schon veröffentlicht:** die Tags stehen lassen und eine neue Patch-Version veröffentlichen.
+    Nennt das Protokoll nur den Branch, steht der Tag auf dem richtigen Commit, und bloss der Merge fehlt: PR mergen und den Lauf
+    wiederholen. Das geht nur, wenn der Commit unverändert in den Branch kommt, also nicht mit Squash oder Rebase.
 
+    Composer kann einen Tag sofort laden, auch ohne Release-Seite: Bestand er länger oder hat ihn jemand benutzt, lieber eine neue
+    Patch-Version nehmen.
+  - **Etwas ist schon veröffentlicht:** die Tags stehen lassen und eine neue Patch-Version veröffentlichen.
 - **«Publish npm» bricht ab:** den Lauf in GitHub Actions wiederholen. Schon veröffentlichte Pakete lässt er stehen.
 - **Fehler in der Version:** einen veröffentlichten Tag nie verschieben oder löschen, sondern eine neue Patch-Version
   veröffentlichen. Apps haben die alte womöglich schon geladen.

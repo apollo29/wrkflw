@@ -155,9 +155,8 @@ pruefe_stand() {
   [ -n "$(notes "$ver" | tr -d '[:space:]')" ] || abweichung "CHANGELOG.md: Abschnitt [$ver] fehlt oder ist leer."
   unreleased_leer || abweichung "CHANGELOG.md: [Unreleased] hat noch Inhalt."
 
-  # 2.x liegt auf `main`, jede spaetere Hauptversion auf `vN`.
+  # Je Hauptversion ein Branch `vN`; 2.x auf `main` hat eigene Workflows ohne diese Pruefung.
   branch="v${ver%%.*}"
-  if [ "$branch" = v2 ]; then branch=main; fi
   git -C "$ROOT" merge-base --is-ancestor HEAD "refs/remotes/origin/$branch" 2>/dev/null \
     || abweichung "Der Commit liegt nicht in origin/$branch. Ist der Release-PR gemergt?"
 }

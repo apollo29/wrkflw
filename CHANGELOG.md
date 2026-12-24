@@ -11,8 +11,8 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 
 ### Geändert
 
-- **Release:** Ein Tag veröffentlicht nur noch, wenn Versionsangaben und CHANGELOG dazu passen und der Commit im Versions-Branch liegt
-  (#131). Vorgehen: [`docs/veroeffentlichen.md`](docs/veroeffentlichen.md).
+- **Release:** Release-Seite und npm-Pakete entstehen nur noch, wenn Versionsangaben und CHANGELOG zum Tag passen und der
+  Commit im Versions-Branch liegt (#131). Vorgehen: [`docs/veroeffentlichen.md`](docs/veroeffentlichen.md).
 
 ## [4.1.1] – 2026-12-23
 
