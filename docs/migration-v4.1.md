@@ -4,9 +4,9 @@
 trotzdem einen Blick: die Datenbank, ausgeschaltete Abläufe und von Hand geschriebene Feldarten, die neu der Server prüft. Voraussetzungen und
 Abhängigkeiten sind dieselben wie bei 4.0.
 
-**Direkt auf 4.1.1 gehen.** 4.1.0 hat dieselben Funktionen und dieselbe Datenbank, nennt sich im Code aber noch 4.0.1. Wer es schon
-installiert hat, aktualisiert Engine und Client auf 4.1.1, in Laravel auch die Dateien der Oberfläche (Schritt 5); eine Migration
-braucht es nicht.
+**Direkt auf 4.1.2 gehen.** 4.1.0 und 4.1.1 haben dieselbe Datenbank. Wer eine davon schon installiert hat, aktualisiert Engine und
+Client auf 4.1.2, in Laravel auch die Dateien der Oberfläche (Schritt 5), und prüft die Ausdrücke (Schritt 6); eine Migration braucht
+es nicht.
 
 Von 3.x her zuerst [migration-v4.md](migration-v4.md) lesen; die Datenbank hebt 4.1 auch von dort in einem Zug.
 
@@ -45,8 +45,8 @@ Zuerst auf einer Kopie der Datenbank durchspielen.
 3. **Engine und Client zusammen aktualisieren:**
 
    ```bash
-   composer require apollo29/workflow-engine:^4.1.1
-   npm install @apollo29/workflow-client@^4.1.1     # nur mit Angular
+   composer require apollo29/workflow-engine:^4.1.2
+   npm install @apollo29/workflow-client@^4.1.2     # nur mit Angular
    ```
 
    Slim-Apps nennen `slim/slim` und `slim/psr7` schon selbst; daran ändert sich nichts.
@@ -65,7 +65,15 @@ Zuerst auf einer Kopie der Datenbank durchspielen.
    | `4.1.0-003-task` | neue Tabelle `wf_task` |
 
 5. **Laravel:** `php artisan vendor:publish --tag=wrkflw-assets --force`, falls das nicht nach jedem Update von selbst läuft.
-6. **Prüfen und einschalten:** Übersicht, Editor und einen wartenden Durchlauf ansehen. Abläufe aus Schritt 1, die laufen sollen,
+6. **Ausdrücke prüfen:** Seit 4.1.2 gilt für Bedingungen und Zeitpunkte eine [feste Regel](betrieb.md#ausdrücke-in-abläufen). Der
+   Befehl nennt Ausdrücke, die nicht dazu passen, und ändert nichts:
+
+   ```bash
+   php artisan wrkflw:check                                              # Laravel
+   php vendor/apollo29/workflow-engine/backend/bin/check-definitions.php  # sonst
+   ```
+
+7. **Prüfen und einschalten:** Übersicht, Editor und einen wartenden Durchlauf ansehen. Abläufe aus Schritt 1, die laufen sollen,
    im Editor als «Aktiv» speichern. Danach Queue und Hintergrundlauf starten.
 
 **Ohne Wartungsmodus** zuerst migrieren, dann den neuen Code ausliefern: Ohne `wf_task` scheitern in Laravel die Übersicht mit wartenden
