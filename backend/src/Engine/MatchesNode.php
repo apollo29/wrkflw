@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace WorkflowEngine\Engine;
 
 use Symfony\Component\ExpressionLanguage\Node\Node;
+use WorkflowEngine\Exception\ExpressionException;
 
 /**
  * `matches` mit festem, schon geprüftem Muster. Kommt PHP beim Vergleichen an seine Grenze, ist das ein
@@ -16,7 +17,7 @@ final class MatchesNode extends Node
 {
     private const array LIMITS = [PREG_BACKTRACK_LIMIT_ERROR, PREG_RECURSION_LIMIT_ERROR, PREG_JIT_STACKLIMIT_ERROR];
 
-    public function __construct(Node $left, private readonly string $pattern)
+    public function __construct(Node $left, private readonly string $pattern, private readonly int $maxTextLength)
     {
         parent::__construct(['left' => $left]);
     }
@@ -33,9 +34,14 @@ final class MatchesNode extends Node
             throw new \TypeError("'matches' vergleicht nur Text.");
         }
 
-        $found = preg_match($this->pattern, (string) $text);
+        $text = (string) $text;
+        if (mb_strlen($text) > $this->maxTextLength) {
+            throw ExpressionException::invalid("Der Text für 'matches' ist länger als {$this->maxTextLength} Zeichen.");
+        }
+
+        $found = preg_match($this->pattern, $text);
         if ($found === false && in_array(preg_last_error(), self::LIMITS, true)) {
-            throw new \RuntimeException("'matches' ist für diesen Text zu aufwendig.");
+            throw ExpressionException::invalid("'matches' ist für diesen Text zu aufwendig.");
         }
 
         return (int) $found;

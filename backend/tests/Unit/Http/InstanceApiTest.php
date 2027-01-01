@@ -40,6 +40,17 @@ final class InstanceApiTest extends TestCase
         self::assertSame('antrag', ApiHarness::at($show, 'subjectType'));
     }
 
+    /** Der Durchlauf ist angelegt: 201, und der Status sagt, dass er fehlgeschlagen ist. */
+    public function testAStartWhoseConditionCannotBeEvaluatedIs201WithFailed(): void
+    {
+        $this->api->h->define(['id' => 'bedingt', 'startStep' => 'a', 'steps' => ['a' => ['transitions' => [['to' => 'b', 'when' => "context['betrag'] + 1 > 5"]]], 'b' => []]]);
+
+        $response = $this->api->send('POST', '/workflows/bedingt/instances', ['context' => ['betrag' => 'vertraulich']]);
+
+        self::assertSame([201, 'failed'], [$response->getStatusCode(), ApiHarness::at($response, 'status')]);
+        self::assertStringNotContainsString('vertraulich', (string) $response->getBody());
+    }
+
     public function testMissingInputIs422WithTheNames(): void
     {
         $response = $this->api->send('POST', '/workflows/antrag/instances', ['context' => []]);

@@ -413,7 +413,7 @@ readonly class DatabaseDataSourceStore implements
             (int) Rows::text($row, 'interval_minutes'),
             (int) Rows::text($row, 'lock_days'),
             Rows::text($row, 'active') === '1',
-            is_string($polled) ? new \DateTimeImmutable($polled, $this->clock->now()->getTimezone()) : null,
+            is_string($polled) ? LocalTime::past($polled, $this->clock->now()) : null,
         );
     }
 

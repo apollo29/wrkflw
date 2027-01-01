@@ -33,6 +33,49 @@ final class LocalTime
     }
 
     /**
+     * Liest ein gespeichertes Ende wie {@see \WorkflowEngine\Contracts\InstanceQueueInterface::claimDue()}, das die
+     * Texte vergleicht: Bis zur Umstellung gilt die erste der doppelten Stunden, danach die zweite.
+     */
+    public static function upcoming(string $text, \DateTimeImmutable $now): \DateTimeImmutable
+    {
+        [$first, $second, $change] = self::readings($text, $now->getTimezone());
+
+        return $now->setTimestamp($now->getTimestamp() < $change ? $first : $second);
+    }
+
+    /** Liest eine gespeicherte Zeit, die schon vorbei ist: in der doppelten Stunde die spätere, die es schon gab. */
+    public static function past(string $text, \DateTimeImmutable $now): \DateTimeImmutable
+    {
+        [$first, $second] = self::readings($text, $now->getTimezone());
+
+        return $now->setTimestamp($second <= $now->getTimestamp() ? $second : $first);
+    }
+
+    /**
+     * Welche der doppelten Stunden PHP beim Lesen nimmt, hängt von der Zeitzone ab; darum hier von Hand.
+     *
+     * @return array{int, int, int} erste und zweite Lesart (meist dieselbe) und die Umstellung dazwischen
+     */
+    private static function readings(string $text, \DateTimeZone $zone): array
+    {
+        $at = new \DateTimeImmutable($text, $zone);
+        $wall = $at->getTimestamp() + $at->getOffset();
+        $found = [];
+        foreach ([-86_400, 86_400] as $near) {
+            $candidate = $wall - $at->setTimestamp($at->getTimestamp() + $near)->getOffset();
+            if ($candidate + $at->setTimestamp($candidate)->getOffset() === $wall) {
+                $found[] = $candidate;
+            }
+        }
+        $found = $found === [] ? [$at->getTimestamp()] : $found;
+        $first = min($found);
+        $second = max($found);
+        $changes = $first === $second ? [] : ($zone->getTransitions($first, $second + 1) ?: []);
+
+        return [$first, $second, $changes[1]['ts'] ?? $second];
+    }
+
+    /**
      * Die Ortszeit für ein Ende in der Zukunft. Liegt es in der zweiten der doppelten Stunden und `$now` noch
      * vor der Umstellung, zeigte die Uhr diese Zeit schon vorher an; dann gilt das Ende der doppelten Stunde.
      *

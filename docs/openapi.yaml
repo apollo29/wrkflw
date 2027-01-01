@@ -63,7 +63,7 @@ paths:
                 subjectType: { type: string }
                 subjectId: { type: string }
       responses:
-        '201': { description: Gestartet, content: { application/json: { schema: { $ref: '#/components/schemas/InstanceBrief' } } } }
+        '201': { description: 'Gestartet; `status` sagt, wie weit (`failed`, wenn ein automatischer Schritt schon gescheitert ist)', content: { application/json: { schema: { $ref: '#/components/schemas/InstanceBrief' } } } }
         '404': { $ref: '#/components/responses/Error' }
         '422': { description: 'Pflichtangaben fehlen (`missing_input`, `details.missing`)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 

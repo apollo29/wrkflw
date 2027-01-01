@@ -4,32 +4,22 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Tests\Unit\Persistence;
 
-use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DataProviderExternal;
 use PHPUnit\Framework\TestCase;
 use WorkflowEngine\Persistence\LocalTime;
+use WorkflowEngine\Tests\Support\ClockChanges;
 use WorkflowEngine\Tests\Support\FrozenClock;
 
-/** Grenzen in Ortszeit über die Zeitumstellungen vom 28.3.2027 und 31.10.2027, jeweils um 01:00 UTC. */
+/** Grenzen in Ortszeit über die Zeitumstellungen in {@see ClockChanges}. */
 final class LocalTimeTest extends TestCase
 {
     private const string FORMAT = 'Y-m-d H:i:s';
 
-    /**
-     * @return iterable<string, array{string, string}>
-     */
-    public static function days(): iterable
-    {
-        foreach (['Europe/Zurich', 'UTC', '+02:00'] as $zone) {
-            yield "28.3.2027, {$zone}" => ['2027-03-27 22:00:00', $zone];
-            yield "31.10.2027, {$zone}" => ['2027-10-30 22:00:00', $zone];
-        }
-    }
-
     /** Was jünger ist als die Frist, liegt immer nach der Grenze. */
-    #[DataProvider('days')]
-    public function testNothingYoungerCountsAsOld(string $from, string $zone): void
+    #[DataProviderExternal(ClockChanges::class, 'all')]
+    public function testNothingYoungerCountsAsOld(string $zone, string $change): void
     {
-        $start = FrozenClock::atUtc($from, $zone)->now();
+        $start = ClockChanges::clock($zone, $change, -180)->now();
         for ($minute = 0; $minute < 360; $minute += 5) {
             $now = $start->setTimestamp($start->getTimestamp() + $minute * 60);
             foreach ([60, 900, 3600] as $seconds) {
@@ -43,10 +33,10 @@ final class LocalTimeTest extends TestCase
     }
 
     /** Wann die Uhr ein Ende in der Zukunft erreicht: frühestens dann, spätestens eine Stunde danach. */
-    #[DataProvider('days')]
-    public function testWhenAnEndIsReached(string $from, string $zone): void
+    #[DataProviderExternal(ClockChanges::class, 'all')]
+    public function testWhenAnEndIsReached(string $zone, string $change): void
     {
-        $start = FrozenClock::atUtc($from, $zone)->now();
+        $start = ClockChanges::clock($zone, $change, -180)->now();
         for ($minute = 0; $minute < 300; $minute += 10) {
             $now = $start->setTimestamp($start->getTimestamp() + $minute * 60);
             for ($wait = 300; $wait <= 7200; $wait += 300) {
@@ -75,5 +65,23 @@ final class LocalTimeTest extends TestCase
 
         self::assertSame('2027-10-31 03:00:00', LocalTime::until($at, FrozenClock::atUtc('2027-10-31 00:45:00')->now()));
         self::assertSame('2027-10-31 02:15:00', LocalTime::until($at, FrozenClock::atUtc('2027-10-31 01:10:00')->now()));
+    }
+
+    /** Eine gespeicherte Zeit liest sich je nach Jetzt als erste oder zweite der doppelten Stunden, in jeder Zeitzone gleich. */
+    public function testReadingAStoredTime(): void
+    {
+        foreach ([['Europe/Zurich', '2027-10-31 01:00:00', '2027-10-31 02:15:00'], ['America/New_York', '2027-11-07 06:00:00', '2027-11-07 01:15:00'], ['Australia/Sydney', '2027-04-03 16:00:00', '2027-04-04 02:15:00']] as [$zone, $change, $text]) {
+            $at = static fn (int $minutes): \DateTimeImmutable => ClockChanges::clock($zone, $change, $minutes)->now();
+            $minutes = static fn (\DateTimeImmutable $read): int => intdiv($read->getTimestamp() - $at(0)->getTimestamp(), 60);
+
+            self::assertSame([-45, -45, 15, 15], array_map(static fn (int $now): int => $minutes(LocalTime::upcoming($text, $at($now))), [-400_000, -1, 0, 20]), $zone);
+            self::assertSame([-45, -45, 15, 15], array_map(static fn (int $now): int => $minutes(LocalTime::past($text, $at($now))), [-40, 14, 15, 90]), $zone);
+            self::assertSame($zone, LocalTime::past($text, $at(0))->getTimezone()->getName());
+        }
+        foreach (['UTC', '+02:00', 'Europe/Zurich'] as $zone) {
+            $now = FrozenClock::atUtc('2027-06-01 12:00:00', $zone)->now();
+            self::assertEquals($now, LocalTime::past($now->format(self::FORMAT), $now));
+            self::assertEquals($now, LocalTime::upcoming($now->format(self::FORMAT), $now));
+        }
     }
 }

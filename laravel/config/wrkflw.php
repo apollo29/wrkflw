@@ -109,6 +109,8 @@ return [
         // Werte in allen Listen und Bereichen (1..5) eines Ausdrucks zusammen.
         'max_values' => 1000,
         'max_pattern_length' => 500,
+        // Zeichen des Textes, den `matches` vergleicht.
+        'max_text_length' => 10000,
     ],
 
     'runner' => [

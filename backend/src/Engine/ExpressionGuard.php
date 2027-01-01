@@ -74,7 +74,7 @@ final class ExpressionGuard
             if ($operator === '..') {
                 $this->count($this->rangeSize($node));
             } elseif ($operator === 'matches') {
-                $node = new MatchesNode(self::child($node, 'left'), $this->pattern(self::child($node, 'right')));
+                $node = new MatchesNode(self::child($node, 'left'), $this->pattern(self::child($node, 'right')), $this->limits->maxTextLength);
             } elseif (!in_array($operator, self::BINARY, true)) {
                 throw self::unknown($operator);
             }

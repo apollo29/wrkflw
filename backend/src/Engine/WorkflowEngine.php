@@ -1536,7 +1536,14 @@ class WorkflowEngine implements WorkflowStarterInterface
 
         $def = $this->definitionOf($parent);
         $step = $def->step($parent->currentStep);
-        $next = $this->transitions->select($step, $parent, null);
+        try {
+            $next = $this->transitions->select($step, $parent, null);
+        } catch (ExpressionException $e) {
+            // Das Kind ist beendet und gespeichert: Der Fehler gehört dem Eltern-Ablauf, nicht dem Aufruf am Kind.
+            $this->fail($parent, $e->getMessage());
+
+            return true;
+        }
         if ($next === null) {
             $this->finishStep($parent, $step);
 

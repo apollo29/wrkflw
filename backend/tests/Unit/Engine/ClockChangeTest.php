@@ -11,6 +11,7 @@ use WorkflowEngine\Engine\WorkflowRunner;
 use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Rest\Actor;
 use WorkflowEngine\Rest\AdminTrigger;
+use WorkflowEngine\Tests\Support\ClockChanges;
 use WorkflowEngine\Tests\Support\EngineHarness;
 use WorkflowEngine\Tests\Support\FrozenClock;
 use WorkflowEngine\Tests\Support\InMemoryTriggerLock;
@@ -34,7 +35,15 @@ final class ClockChangeTest extends TestCase
                 yield "{$day}, 36 Stunden, {$zone}" => [$zone, "{$day} 00:00:00", 129_600, (new \DateTimeImmutable("{$day} 12:00:00 +1 day"))->format('Y-m-d H:i:s')];
             }
         }
+        foreach (ClockChanges::all() as $name => [$zone, $change]) {
+            foreach ([-50, 10] as $from) {
+                $at = static fn (int $minutes): string => ClockChanges::clock('UTC', $change, $minutes)->now()->format('Y-m-d H:i:s');
+                yield "{$name}, ab {$from}, 1 Stunde" => [$zone, $at($from), 3600, $at($from + 60)];
+            }
+        }
         // Ganze Tage: dieselbe Uhrzeit.
+        yield '3 Tage ab 12.3., New York' => ['America/New_York', '2027-03-12 13:00:00', 259_200, '2027-03-15 12:00:00'];
+        yield '3 Tage ab 5.11., New York' => ['America/New_York', '2027-11-05 12:00:00', 259_200, '2027-11-08 13:00:00'];
         yield '3 Tage ab 26.3., Zürich' => ['Europe/Zurich', '2027-03-26 08:00:00', 259_200, '2027-03-29 07:00:00'];
         yield '3 Tage ab 29.10., Zürich' => ['Europe/Zurich', '2027-10-29 07:00:00', 259_200, '2027-11-01 08:00:00'];
         yield '3 Tage ab 26.3., UTC' => ['UTC', '2027-03-26 08:00:00', 259_200, '2027-03-29 08:00:00'];

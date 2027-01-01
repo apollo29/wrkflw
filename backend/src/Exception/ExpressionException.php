@@ -7,7 +7,7 @@ namespace WorkflowEngine\Exception;
 /** Ein Ausdruck (Bedingung, Zeitangabe) ist ungültig oder liess sich nicht auswerten. */
 final class ExpressionException extends WorkflowException
 {
-    /** Der Ausdruck selbst ist ungültig: Die Meldung hängt nur an der Definition. */
+    /** Eine Regel oder Grenze für Ausdrücke ist verletzt: Die Meldung nennt nur Definition und Grenze. */
     private bool $invalid = false;
 
     public static function invalid(string $message, ?\Throwable $previous = null): self

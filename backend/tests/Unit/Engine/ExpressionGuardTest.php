@@ -159,6 +159,17 @@ final class ExpressionGuardTest extends TestCase
         }
     }
 
+    public function testTheTextOfMatchesHasAMaximumLength(): void
+    {
+        $evaluate = static fn (int $length, ExpressionLimits $limits = new ExpressionLimits()): bool => (new SymfonyExpressionEvaluator(limits: $limits))
+            ->evaluate("context['a'] matches '/^x/'", ['context' => ['a' => str_repeat('ä', $length)]]);
+
+        self::assertFalse($evaluate(10_000));
+        self::assertFalse($evaluate(10_001, new ExpressionLimits(maxTextLength: 10_001)));
+        $this->expectExceptionObject(new ExpressionException("Der Text für 'matches' ist länger als 10000 Zeichen."));
+        $evaluate(10_001);
+    }
+
     public function testReleasedFunctionsTakeListsAndRanges(): void
     {
         $e = new SymfonyExpressionEvaluator(providers: [new class () implements ExpressionFunctionProviderInterface {

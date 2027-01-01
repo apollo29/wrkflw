@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Tests\Integration\Persistence;
 
-use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DataProviderExternal;
 use WorkflowEngine\Persistence\DatabaseOtpThrottle;
+use WorkflowEngine\Tests\Support\ClockChanges;
 use WorkflowEngine\Tests\Support\FrozenClock;
 use WorkflowEngine\Tests\Support\IntegrationTestCase;
 
@@ -68,23 +69,12 @@ final class DatabaseOtpThrottleTest extends IntegrationTestCase
         self::assertTrue($this->acquire($throttle, 'kennung-z', 'ina'));
     }
 
-    /**
-     * @return iterable<string, array{string, string}>
-     */
-    public static function clockChanges(): iterable
-    {
-        foreach (['Europe/Zurich', 'UTC'] as $zone) {
-            yield "28.3.2027, {$zone}" => ['2027-03-28 00:30:00', $zone];
-            yield "31.10.2027, {$zone}" => ['2027-10-31 00:30:00', $zone];
-        }
-    }
-
     /** Sperre und Obergrenze je Stunde, unabhängig von der Zeitzone. */
-    #[DataProvider('clockChanges')]
-    public function testTheLimitsInEachTimeZone(string $start, string $zone): void
+    #[DataProviderExternal(ClockChanges::class, 'all')]
+    public function testTheLimitsInEachTimeZone(string $zone, string $change): void
     {
         $throttle = new DatabaseOtpThrottle($this->connection());
-        $this->clock = FrozenClock::atUtc($start, $zone);
+        $this->clock = ClockChanges::clock($zone, $change, -30);
         $sent = [];
         for ($i = 0; $i < 360; $i++) { // drei Stunden lang alle 30 Sekunden
             if ($this->acquire($throttle, "kennung-{$i}", 'ina')) {
