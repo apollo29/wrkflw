@@ -1,13 +1,13 @@
 # Eine Version veröffentlichen
 
 Veröffentlicht wird nur über Tags: `vX.Y.Z` für die Engine samt Laravel-Integration, `client-vX.Y.Z` für die beiden npm-Pakete.
-Beide zeigen auf denselben Commit des Versions-Branches. Beispiel für 4.1.1:
+Beide zeigen auf denselben Commit des Versions-Branches. Beispiel für 4.1.2:
 
 ## Vorher
 
 - Der Release-PR ist in `v4` gemergt, «CI passed» ist grün. Ein Merge der letzten Funktion genügt nicht.
 - Das Datum im `CHANGELOG.md` stimmt, `[Unreleased]` ist leer.
-- Der Text der Release-Seite ist der Abschnitt aus dem CHANGELOG. Ansehen: `scripts/version.sh notes 4.1.1`.
+- Der Text der Release-Seite ist der Abschnitt aus dem CHANGELOG. Ansehen: `scripts/version.sh notes 4.1.2`.
 
 ## Tags setzen
 
@@ -15,11 +15,11 @@ Beide zeigen auf denselben Commit des Versions-Branches. Beispiel für 4.1.1:
 git fetch origin --tags
 git switch --detach origin/v4
 
-scripts/version.sh bereit 4.1.1 \
-  && git tag -a v4.1.1 -m "v4.1.1" \
-  && git tag -a client-v4.1.1 -m "client-v4.1.1" \
-  && git push origin v4.1.1 \
-  && git push origin client-v4.1.1
+scripts/version.sh bereit 4.1.2 \
+  && git tag -a v4.1.2 -m "v4.1.2" \
+  && git tag -a client-v4.1.2 -m "client-v4.1.2" \
+  && git push origin v4.1.2 \
+  && git push origin client-v4.1.2
 ```
 
 `bereit` prüft, ob alle Versionsangaben im Code und der CHANGELOG zur Nummer passen, der Commit in `v4` liegt und die Tags noch
@@ -31,13 +31,13 @@ sonst ab, bevor Release-Seite oder npm-Pakete entstehen. **Für Composer ist der
 
 | Tag | Workflow | Ergebnis |
 | --- | --- | --- |
-| `v4.1.1` | «Release» | Release-Seite mit dem Text aus dem CHANGELOG; Composer findet die Version über den Tag |
-| `client-v4.1.1` | «Publish npm» | `@apollo29/workflow-elements` und `@apollo29/workflow-client` in GitHub Packages, Release mit Paketen und Bundles |
+| `v4.1.2` | «Release» | Release-Seite mit dem Text aus dem CHANGELOG; Composer findet die Version über den Tag |
+| `client-v4.1.2` | «Publish npm» | `@apollo29/workflow-elements` und `@apollo29/workflow-client` in GitHub Packages, Release mit Paketen und Bundles |
 
 ## Nachher prüfen
 
-- Beide Workflows sind grün, `v4.1.1` trägt «Latest».
-- `npm view @apollo29/workflow-client version` und `npm view @apollo29/workflow-elements version` zeigen 4.1.1.
+- Beide Workflows sind grün, `v4.1.2` trägt «Latest».
+- `npm view @apollo29/workflow-client version` und `npm view @apollo29/workflow-elements version` zeigen 4.1.2.
 - In einer App: `composer require apollo29/workflow-engine:^4.1`.
 
 **Vorabversionen** wie `4.2.0-rc1` gehen gleich: Die Nummer steht überall im Code, und der CHANGELOG hat einen Abschnitt
@@ -51,8 +51,8 @@ Workflow aus dem getaggten Commit: Bis die Prüfung auch in `v3` liegt, hält do
   - **Es gibt weder Release noch Pakete:** beide Tags löschen, den Fehler über einen PR beheben und die Tags neu setzen.
 
     ```bash
-    git push origin --delete v4.1.1 client-v4.1.1
-    git tag -d v4.1.1 client-v4.1.1
+    git push origin --delete v4.1.2 client-v4.1.2
+    git tag -d v4.1.2 client-v4.1.2
     ```
 
     Nennt das Protokoll nur den Branch, steht der Tag auf dem richtigen Commit, und bloss der Merge fehlt: PR mergen und den Lauf
