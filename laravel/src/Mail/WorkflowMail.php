@@ -86,9 +86,7 @@ final class WorkflowMail extends Mailable implements ShouldQueue, ShouldBeEncryp
         $out = [];
         foreach ([$this->to, $this->cc, $this->bcc] as $list) {
             foreach ($list as $entry) {
-                if (is_array($entry) && is_string($entry['address'] ?? null)) {
-                    $out[] = $entry['address'];
-                }
+                $out[] = $entry['address'];
             }
         }
 
