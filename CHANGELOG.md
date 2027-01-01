@@ -9,7 +9,7 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 
 ## [Unreleased]
 
-## [4.1.2] – 2027-01-01
+## [4.1.2] – 2027-01-02
 
 Korrekturen für Wartezeiten, Bedingungen und Unter-Abläufe, dazu eine feste Regel für Ausdrücke. Wer von 4.0 kommt, geht direkt auf
 4.1.2: [Leitfaden 4.0 → 4.1](https://github.com/apollo29/wrkflw/blob/v4.1.2/docs/migration-v4.1.md).
