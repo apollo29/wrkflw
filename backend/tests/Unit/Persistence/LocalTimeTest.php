@@ -42,9 +42,9 @@ final class LocalTimeTest extends TestCase
         }
     }
 
-    /** Ein Ende in der Zukunft erreicht die Uhr nie früher, und spätestens eine Stunde danach. */
+    /** Wann die Uhr ein Ende in der Zukunft erreicht: frühestens dann, spätestens eine Stunde danach. */
     #[DataProvider('days')]
-    public function testAnEndIsNeverReachedEarly(string $from, string $zone): void
+    public function testWhenAnEndIsReached(string $from, string $zone): void
     {
         $start = FrozenClock::atUtc($from, $zone)->now();
         for ($minute = 0; $minute < 300; $minute += 10) {

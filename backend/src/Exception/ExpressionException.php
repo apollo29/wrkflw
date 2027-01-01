@@ -7,7 +7,7 @@ namespace WorkflowEngine\Exception;
 /** Ein Ausdruck (Bedingung, Zeitangabe) ist ungültig oder liess sich nicht auswerten. */
 final class ExpressionException extends WorkflowException
 {
-    /** Der Ausdruck selbst ist ungültig: Die Meldung hängt nur an der Definition, nicht an den Daten. */
+    /** Der Ausdruck selbst ist ungültig: Die Meldung hängt nur an der Definition. */
     private bool $invalid = false;
 
     public static function invalid(string $message, ?\Throwable $previous = null): self
@@ -19,7 +19,7 @@ final class ExpressionException extends WorkflowException
     }
 
     /**
-     * Für Verlauf und Fehlertext: wo es geschah und was nicht ging, ohne Daten. Bei einem ungültigen Ausdruck
+     * Für Verlauf und Fehlertext: wo es geschah und was nicht ging. Bei einem ungültigen Ausdruck
      * steht der Grund da, sonst die Art des Fehlers; der Fehler selbst hängt als Ursache an.
      *
      * @param string $where etwa «Schritt 'pruefen'»

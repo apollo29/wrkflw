@@ -146,11 +146,11 @@ final class ExpressionGuardTest extends TestCase
         new ExpressionLimits(maxValues: 0);
     }
 
-    public function testAPatternThatIsTooExpensiveIsAnError(): void
+    public function testTheLimitOfPhpIsAnError(): void
     {
-        $limit = ini_set('pcre.backtrack_limit', '100');
+        $limit = ini_set('pcre.backtrack_limit', '10');
         try {
-            (new SymfonyExpressionEvaluator())->evaluate("context['a'] matches '/^(a+)+\$/'", ['context' => ['a' => str_repeat('a', 40) . '!']]);
+            (new SymfonyExpressionEvaluator())->evaluate("context['a'] matches '/a.*b .*[0-9]/'", ['context' => ['a' => 'ab und noch etwas mehr Text ohne Zahl']]);
             self::fail('Kein Fehler.');
         } catch (ExpressionException $e) {
             self::assertStringContainsString('zu aufwendig', $e->getMessage());

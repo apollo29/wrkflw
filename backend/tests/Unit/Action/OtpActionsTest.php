@@ -207,8 +207,8 @@ final class OtpActionsTest extends TestCase
         self::assertSame(['Bitte einen neuen Code anfordern.'], $this->rejection($id, $code));
     }
 
-    /** Auch über die Zeitumstellungen vom 28.3.2027 und 31.10.2027 gilt der Code genau so lange wie eingestellt. */
-    public function testTheCodeExpiresOnTimeAcrossAClockChange(): void
+    /** Die Gültigkeit ist vergangene Zeit, unabhängig von der Zeitzone. */
+    public function testTheValidityIsElapsedTime(): void
     {
         foreach (['2027-03-28 00:55:00', '2027-10-31 00:55:00'] as $now) {
             foreach (['Europe/Zurich', 'UTC'] as $zone) {

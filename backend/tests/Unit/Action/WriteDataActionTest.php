@@ -152,8 +152,8 @@ final class WriteDataActionTest extends TestCase
         );
     }
 
-    /** Eine Bedingung in `wenn` gilt beim Prüfen wie beim Schreiben, und ihr Fehler nennt keine Daten. */
-    public function testAConditionIsCheckedAndItsErrorNamesNoData(): void
+    /** Eine Bedingung in `wenn` gilt beim Prüfen wie beim Schreiben; der Fehler nennt Feld und Grund. */
+    public function testAConditionIsCheckedAndItsErrorNamesTheField(): void
     {
         $config = static fn (string $condition): array => ['entity' => 'antrag', 'id' => 'A-1', 'values' => ['titel' => ['wert' => 'neu', 'wenn' => $condition]]];
         $step = static fn (string $condition): array => ['id' => 'c', 'startStep' => 's', 'steps' => ['s' => ['action' => 'write_data', 'config' => $config($condition), 'transitions' => [['to' => 'e']]], 'e' => []]];

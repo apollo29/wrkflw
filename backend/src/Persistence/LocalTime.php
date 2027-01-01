@@ -10,8 +10,7 @@ use WorkflowEngine\Engine\Duration;
  * Grenzen für Zeitpunkte, die als DATETIME in Ortszeit gespeichert sind, also ohne Offset.
  *
  * Endet die Sommerzeit, gibt es eine Stunde doppelt, und der gespeicherte Text sagt nicht, welche gemeint
- * ist. Die Grenzen sind dort auf der sicheren Seite: Eine Frist endet höchstens um die Umstellung später,
- * nie früher.
+ * ist. Dann gilt die spätere.
  *
  * @internal
  */
@@ -20,8 +19,8 @@ final class LocalTime
     private const string FORMAT = 'Y-m-d H:i:s';
 
     /**
-     * Was bis zu dieser Ortszeit gespeichert wurde, ist sicher mindestens `$seconds` alt.
-     * Die frühere aus vergangener Zeit und Uhr an der Wand.
+     * Was bis zu dieser Ortszeit gespeichert wurde, ist mindestens `$seconds` alt: die frühere aus
+     * vergangener Zeit und Uhr an der Wand.
      */
     public static function before(\DateTimeImmutable $now, int $seconds): string
     {

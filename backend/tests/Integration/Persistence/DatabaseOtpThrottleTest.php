@@ -79,9 +79,9 @@ final class DatabaseOtpThrottleTest extends IntegrationTestCase
         }
     }
 
-    /** Sperre und Obergrenze je Stunde gelten auch über die Zeitumstellung (01:00 UTC) hinweg. */
+    /** Sperre und Obergrenze je Stunde, unabhängig von der Zeitzone. */
     #[DataProvider('clockChanges')]
-    public function testTheLimitsHoldAcrossAClockChange(string $start, string $zone): void
+    public function testTheLimitsInEachTimeZone(string $start, string $zone): void
     {
         $throttle = new DatabaseOtpThrottle($this->connection());
         $this->clock = FrozenClock::atUtc($start, $zone);

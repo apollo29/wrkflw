@@ -50,7 +50,7 @@ final class TransitionFailureTest extends TestCase
         ]]);
     }
 
-    public function testTheInstanceFailsWithAReasonWithoutData(): void
+    public function testTheInstanceFailsWithItsReason(): void
     {
         $instance = $this->h->engine->start('w', ['betrag' => 'vertraulich']);
 
@@ -103,6 +103,21 @@ final class TransitionFailureTest extends TestCase
         self::assertSame(InstanceStatus::Cancelled, $this->h->engine->cancel($id)->status);
     }
 
+    /** Trifft es einen Schritt nach dem Formular, ist das Ereignis verarbeitet und der Durchlauf fehlgeschlagen. */
+    public function testAStepAfterAFormFails(): void
+    {
+        $this->h->define(['id' => 'n', 'startStep' => 'form', 'steps' => [
+            'form' => ['type' => 'interactive', 'transitions' => [['to' => 'a', 'event' => 'weiter']]],
+            'a' => ['transitions' => [['to' => 'b', 'when' => "context['betrag'] + 1 > 5"]]],
+            'b' => [],
+        ]]);
+        $id = $this->h->engine->start('n', ['betrag' => 'vertraulich'])->id;
+
+        $instance = $this->h->engine->handleEvent($id, 'weiter');
+
+        self::assertSame([InstanceStatus::Failed, 'a', self::REASON], [$instance->status, $instance->currentStep, $instance->lastError]);
+    }
+
     public function testAWaitingParentGoesOn(): void
     {
         $this->h->define(['id' => 'eltern', 'startStep' => 'starten', 'steps' => [
@@ -147,7 +162,7 @@ final class TransitionFailureTest extends TestCase
         self::assertSame("Schritt 'a': Der Zeitpunkt lässt sich nicht auswerten. Ungültiger Ausdruck: mehr als 1000 Werte in Listen und Bereichen.", $until->lastError);
     }
 
-    public function testAnErrorInUntilNamesNoDataEither(): void
+    public function testAnErrorInUntilNamesTheStep(): void
     {
         $this->h->define(['id' => 'z', 'startStep' => 'a', 'steps' => ['a' => ['type' => 'timer', 'until' => "context['betrag'] * 2", 'transitions' => [['to' => 'b']]], 'b' => []]]);
 
@@ -164,9 +179,9 @@ final class TransitionFailureTest extends TestCase
         yield 'Funktion mit falschem Wert' => ["days(context['betrag']) > 1", ''];
     }
 
-    /** An einem Formular steht der Durchlauf danach unverändert da; auch dort nennt die Meldung keine Daten. */
+    /** An einem Formular steht der Durchlauf danach unverändert da; die Meldung nennt Schritt und Ziel. */
     #[DataProvider('expressions')]
-    public function testTheMessageNeverContainsData(string $when, string $class): void
+    public function testAFormStaysOpenAndTheMessageNamesStepAndTarget(string $when, string $class): void
     {
         $this->h->define(['id' => 'f', 'startStep' => 'a', 'steps' => [
             'a' => ['type' => 'interactive', 'transitions' => [['to' => 'b', 'event' => 'weiter', 'when' => $when]]],

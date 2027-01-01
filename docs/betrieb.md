@@ -157,8 +157,9 @@ php vendor/apollo29/workflow-engine/backend/bin/check-definitions.php
 ```
 
 Der Befehl nennt Ausdrücke ausserhalb der Regel in aktiven Versionen und in solchen mit Durchläufen, die laufen oder fehlgeschlagen sind und
-sich fortsetzen lassen; beide Zahlen stehen getrennt da. Er ändert nichts und zeigt keine Daten aus Durchläufen. Exit-Code: 0 alles zulässig, 1 Treffer, 2 nicht geprüft. Ohne Laravel zeigt `WF_EXPRESSIONS` auf
-eine PHP-Datei, die den `SymfonyExpressionEvaluator` der App zurückgibt, falls sie Funktionen freigibt oder Grenzen setzt.
+sich fortsetzen lassen; beide Zahlen stehen getrennt da. Er ändert nichts und zeigt keine Daten aus Durchläufen. Exit-Code: 0 alles
+zulässig, 1 Treffer, 2 nicht geprüft. Ohne Laravel zeigt `WF_EXPRESSIONS` auf eine PHP-Datei, die den
+`SymfonyExpressionEvaluator` der App zurückgibt, falls sie Funktionen freigibt oder Grenzen setzt.
 
 Ein Treffer in einer aktiven Version braucht eine korrigierte Version. **Laufende Durchläufe behalten ihre Version:** Erreichen sie einen
 solchen Ausdruck, enden sie als fehlgeschlagen. Überschreitet er nur eine Grenze, diese erhöhen, bis sie fertig sind; bereits
@@ -167,12 +168,12 @@ fehlgeschlagene lassen sich danach fortsetzen.
 ## Wartezeiten und Zeitumstellung
 
 - **Minuten und Stunden sind vergangene Zeit:** Eine Wartezeit von drei Stunden dauert auch in der Nacht der Zeitumstellung drei
-  Stunden. Dasselbe gilt für Wiederholungen, die Lease des Hintergrundlaufs und die Gültigkeit von Bestätigungscodes.
+  Stunden. Dasselbe gilt für Wiederholungen und den Hintergrundlauf.
 - **Ganze Tage sind Kalendertage** in der Zeitzone der Anwendung: Wartezeit, Takt und Sperrfrist eines Triggers und die Frist von
   Freigaben und Aufgaben enden zur selben Uhrzeit. 24 Stunden gelten als ein Tag.
 - **In `until`** sind `days()`, `hours()` und `minutes()` immer Sekunden; `days(1)` sind also genau 24 Stunden.
 - **Endet die Sommerzeit,** gibt es eine Stunde doppelt, und die Datenbank unterscheidet sie nicht. Was in dieser Nacht abläuft,
-  endet darum bis zu einer Stunde später, aber nie früher. Läuft die Anwendung in UTC, kommt das nicht vor.
+  kann darum bis zu einer Stunde später enden. Läuft die Anwendung in UTC, kommt das nicht vor.
 
 ## Fehlgeschlagene Durchläufe fortsetzen
 
@@ -187,7 +188,11 @@ $instance = $engine->resume($instanceId, $actor);   // Actor|null, steht mit ID 
 - **Die gescheiterte Aktion läuft nochmals**, mit frischer Zahl an Versuchen und unverändertem Kontext. Hat sie vor dem Fehler
   schon etwas bewirkt, geschieht das ein zweites Mal. Frühere Schritte laufen nicht nochmals.
 - **Lässt sich die Bedingung eines Übergangs nicht auswerten,** endet der Durchlauf ebenfalls als fehlgeschlagen. Der Grund nennt Schritt
-  und Ziel, aber keine Daten. Beim Fortsetzen läuft die Aktion dieses Schritts nochmals, und eine Wartezeit beginnt von vorn.
+  und Ziel. Beim Fortsetzen läuft die Aktion dieses Schritts nochmals, und eine Wartezeit beginnt von vorn.
+  `start()`, `continueStart()` und `resume()` werfen dann keine Ausnahme, sondern geben den fehlgeschlagenen Durchlauf zurück; im
+  eigenen Code darum `$instance->status` prüfen. Für `handleEvent()`, `approve()`, `reject()` und `completeTask()` gilt das, wenn es
+  einen folgenden automatischen Schritt trifft. Lässt sich die Bedingung am Formular, an der Freigabe oder an der Aufgabe selbst
+  nicht auswerten, werfen sie `ExpressionException` (422), und der Durchlauf bleibt, wo er ist.
 - **Von selbst** setzt die Engine nichts fort. Rufen zwei Personen zugleich auf, gibt es eine Fortsetzung; die andere erhält
   `InvalidStateException` (409).
 - **Nicht fortsetzen** lassen sich abgebrochene und abgelehnte Durchläufe, solche mit gelöschten Inhalten und solche, deren

@@ -210,7 +210,7 @@ final class ClaimDueInstancesTest extends IntegrationTestCase
     }
 
     #[DataProvider('timersAcrossAClockChange')]
-    public function testATimerNeverWakesEarlyAcrossAClockChange(string $zone, int $seconds, string $start, string $latest): void
+    public function testWhenATimerWakesAcrossAClockChange(string $zone, int $seconds, string $start, string $latest): void
     {
         $this->clock = FrozenClock::atUtc($start, $zone);
         $repo = $this->repo(ClaimStrategy::CompareAndSet);
