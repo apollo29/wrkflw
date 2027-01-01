@@ -75,9 +75,9 @@ final class EngineHarness
     /** Absender der laufenden Anfrage für `otp_request`; im Test frei setzbar. */
     public readonly FixedRequestOrigin $origin;
 
-    public function __construct(EngineOptions $options = new EngineOptions(), bool $withApprovals = true, bool $withTasks = true)
+    public function __construct(EngineOptions $options = new EngineOptions(), bool $withApprovals = true, bool $withTasks = true, ?FrozenClock $clock = null)
     {
-        $this->clock = new FrozenClock();
+        $this->clock = $clock ?? new FrozenClock();
         $this->repo = new InMemoryWorkflowRepository($this->clock);
         $this->mailer = new ArrayMailer();
         $this->templates = new InMemoryTemplateRepository();

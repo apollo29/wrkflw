@@ -434,7 +434,7 @@ final class InMemoryWorkflowRepository implements
 
     public function claimDue(\DateTimeImmutable $now, int $limit, int $leaseSeconds): array
     {
-        $stale = $now->modify("-{$leaseSeconds} seconds");
+        $stale = $now->setTimestamp($now->getTimestamp() - $leaseSeconds);
         $claimed = [];
         foreach ($this->instances as $id => $instance) {
             $due = ($instance->status === InstanceStatus::WaitingTimer && $instance->wakeAt !== null && $instance->wakeAt <= $now)

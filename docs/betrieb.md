@@ -125,6 +125,16 @@ Hintergrundlauf holt die Rückgabe nach ([unten](#verlorene-rückgaben-von-unter
 Dasselbe wie bei einem falschen Schlüssel passiert, wenn die Verschlüsselung wieder ausgeschaltet wird:
 Verschlüsselte Durchläufe lassen sich dann nicht mehr lesen.
 
+## Wartezeiten und Zeitumstellung
+
+- **Minuten und Stunden sind vergangene Zeit:** Eine Wartezeit von drei Stunden dauert auch in der Nacht der Zeitumstellung drei
+  Stunden. Dasselbe gilt für Wiederholungen, die Lease des Hintergrundlaufs und die Gültigkeit von Bestätigungscodes.
+- **Ganze Tage sind Kalendertage** in der Zeitzone der Anwendung: Wartezeit, Takt und Sperrfrist eines Triggers und die Frist von
+  Freigaben und Aufgaben enden zur selben Uhrzeit. 24 Stunden gelten als ein Tag.
+- **In `until`** sind `days()`, `hours()` und `minutes()` immer Sekunden; `days(1)` sind also genau 24 Stunden.
+- **Endet die Sommerzeit,** gibt es eine Stunde doppelt, und die Datenbank unterscheidet sie nicht. Was in dieser Nacht abläuft,
+  endet darum bis zu einer Stunde später, aber nie früher. Läuft die Anwendung in UTC, kommt das nicht vor.
+
 ## Fehlgeschlagene Durchläufe fortsetzen
 
 Ist die Ursache behoben, etwa ein Dienst wieder erreichbar, geht ein fehlgeschlagener Durchlauf am selben Schritt weiter

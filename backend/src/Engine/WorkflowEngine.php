@@ -1316,7 +1316,7 @@ class WorkflowEngine implements WorkflowStarterInterface
             return;
         }
 
-        $wakeAt = $this->clock->now()->modify("+{$delay} seconds");
+        $wakeAt = Duration::elapsed($this->clock->now(), $delay);
         $this->halt($instance, InstanceStatus::WaitingTimer, $wakeAt, HistoryKind::Retry, $step->name, [
             'attempt' => $instance->attempts,
             'maxAttempts' => $this->retry->maxAttempts,

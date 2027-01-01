@@ -24,7 +24,7 @@ final readonly class WakeTimeCalculator
         $now = $this->clock->now();
 
         if ($step->delaySeconds !== null) {
-            return $now->modify("+{$step->delaySeconds} seconds");
+            return Duration::after($now, $step->delaySeconds);
         }
 
         if ($step->untilExpr !== null) {

@@ -726,7 +726,7 @@ readonly class DatabaseWorkflowRepository implements
             'current_step' => $instance->currentStep,
             'status' => $instance->status->value,
             'context' => $this->sealedContext($instance),
-            'wake_at' => $instance->wakeAt === null ? null : $this->format($instance->wakeAt),
+            'wake_at' => $instance->wakeAt === null ? null : LocalTime::until($instance->wakeAt, $this->clock->now()),
             'attempts' => $instance->attempts,
             'last_error' => $this->sealedError($instance),
             'updated_at' => $now,
@@ -886,7 +886,7 @@ readonly class DatabaseWorkflowRepository implements
     public function claimDue(\DateTimeImmutable $now, int $limit, int $leaseSeconds): array
     {
         $nowSql = $this->format($now);
-        $stale = $this->format($now->modify("-{$leaseSeconds} seconds"));
+        $stale = LocalTime::before($now->setTimezone($this->clock->now()->getTimezone()), $leaseSeconds);
         $limit = max(1, $limit);
 
         if ($this->claim === ClaimStrategy::CompareAndSet) {

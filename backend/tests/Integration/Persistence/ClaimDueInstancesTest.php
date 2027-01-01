@@ -7,6 +7,7 @@ namespace WorkflowEngine\Tests\Integration\Persistence;
 use PHPUnit\Framework\Attributes\DataProvider;
 use WorkflowEngine\Definition\DefinitionParser;
 use WorkflowEngine\Definition\DefinitionStatus;
+use WorkflowEngine\Engine\Duration;
 use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Persistence\ClaimStrategy;
@@ -158,6 +159,70 @@ final class ClaimDueInstancesTest extends IntegrationTestCase
         self::assertSame([], array_keys(array_filter($counts, static fn (int $n): bool => $n > 1)), 'doppelt belegt');
         sort($claimed);
         self::assertSame($ids, $claimed, 'alle genau einmal belegt');
+    }
+
+    /**
+     * Zeitumstellung jeweils um 01:00 UTC.
+     *
+     * @return iterable<string, array{ClaimStrategy, string, string, string, string}> Strategie, Zeitzone, belegt um, letzter Versuch in der Lease, danach
+     */
+    public static function leasesAcrossAClockChange(): iterable
+    {
+        foreach (self::strategies() as $name => [$strategy]) {
+            foreach (['Europe/Zurich', 'UTC'] as $zone) {
+                yield "{$name}, 28.3.2027 über die Umstellung, {$zone}" => [$strategy, $zone, '2027-03-28 00:55:00', '2027-03-28 01:09:59', '2027-03-28 01:10:00'];
+                yield "{$name}, 28.3.2027 danach, {$zone}" => [$strategy, $zone, '2027-03-28 01:02:00', '2027-03-28 01:16:59', '2027-03-28 01:17:00'];
+                yield "{$name}, 31.10.2027 danach, {$zone}" => [$strategy, $zone, '2027-10-31 01:05:00', '2027-10-31 01:19:59', '2027-10-31 01:20:00'];
+                // In der doppelten Stunde ist 02:55 nicht eindeutig: frei spätestens eine Stunde später.
+                yield "{$name}, 31.10.2027 über die Umstellung, {$zone}" => [$strategy, $zone, '2027-10-31 00:55:00', '2027-10-31 01:09:59', '2027-10-31 02:10:00'];
+            }
+        }
+    }
+
+    #[DataProvider('leasesAcrossAClockChange')]
+    public function testTheLeaseHoldsAcrossAClockChange(ClaimStrategy $strategy, string $zone, string $claimed, string $within, string $after): void
+    {
+        $this->clock = FrozenClock::atUtc($claimed, $zone);
+        $repo = $this->repo($strategy);
+        $this->save('000000000001', InstanceStatus::Running);
+
+        for ($now = $this->clock->now()->getTimestamp(), $end = FrozenClock::atUtc($within)->now()->getTimestamp(); $now <= $end; $now += 60) {
+            self::assertSame([], $repo->claimDue($this->clock->now(), 10, 900), $this->clock->now()->format('c'));
+            $this->clock->elapse(60);
+        }
+        $this->clock = FrozenClock::atUtc($within, $zone);
+        self::assertSame([], $this->repo($strategy)->claimDue($this->clock->now(), 10, 900));
+
+        $this->clock = FrozenClock::atUtc($after, $zone);
+        self::assertCount(1, $this->repo($strategy)->claimDue($this->clock->now(), 10, 900));
+    }
+
+    /**
+     * @return iterable<string, array{string, int, string, string}> Zeitzone, Wartezeit, Start, spätestens geweckt
+     */
+    public static function timersAcrossAClockChange(): iterable
+    {
+        foreach (['Europe/Zurich', 'UTC'] as $zone) {
+            yield "28.3.2027, {$zone}" => [$zone, 1800, '2027-03-28 00:50:00', '2027-03-28 01:20:00'];
+            yield "31.10.2027, {$zone}" => [$zone, 1800, '2027-10-31 00:50:00', '2027-10-31 02:00:00'];
+            yield "31.10.2027 danach, {$zone}" => [$zone, 1800, '2027-10-31 01:10:00', '2027-10-31 01:40:00'];
+        }
+    }
+
+    #[DataProvider('timersAcrossAClockChange')]
+    public function testATimerNeverWakesEarlyAcrossAClockChange(string $zone, int $seconds, string $start, string $latest): void
+    {
+        $this->clock = FrozenClock::atUtc($start, $zone);
+        $repo = $this->repo(ClaimStrategy::CompareAndSet);
+        $wake = Duration::after($this->clock->now(), $seconds);
+        $repo->saveInstance(new WorkflowInstance('00000000-0000-4000-8000-000000000001', 'w', 1, 's', InstanceStatus::WaitingTimer, [], $wake));
+
+        for ($left = $seconds; $left > 0; $left -= 60) {
+            self::assertSame([], $repo->claimDue($this->clock->now(), 10, 900), $this->clock->now()->format('c'));
+            $this->clock->elapse(60);
+        }
+        $this->clock = FrozenClock::atUtc($latest, $zone);
+        self::assertCount(1, $this->repo(ClaimStrategy::CompareAndSet)->claimDue($this->clock->now(), 10, 900));
     }
 
     private function repo(ClaimStrategy $strategy): DatabaseWorkflowRepository

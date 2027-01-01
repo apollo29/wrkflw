@@ -54,7 +54,7 @@ readonly class DatabaseOtpThrottle implements RequesterAwareOtpThrottleInterface
         int $perRequesterHour,
         int $perHour,
     ): bool {
-        $before = static fn (int $seconds): string => $now->modify("-{$seconds} seconds")->format(self::FORMAT);
+        $before = static fn (int $seconds): string => LocalTime::before($now, $seconds);
 
         $this->rows()->where('sent_at', '<=', $before(max(self::WINDOW_SECONDS, $resendSeconds)))->delete();
         $id = $this->rows()->insertGetId([

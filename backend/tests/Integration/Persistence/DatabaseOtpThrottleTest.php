@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Tests\Integration\Persistence;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use WorkflowEngine\Persistence\DatabaseOtpThrottle;
 use WorkflowEngine\Tests\Support\FrozenClock;
 use WorkflowEngine\Tests\Support\IntegrationTestCase;
@@ -65,6 +66,38 @@ final class DatabaseOtpThrottleTest extends IntegrationTestCase
         // Eine Stunde nach der ersten Mail ist wieder Platz für eine.
         $this->clock->advance('+3300 seconds');
         self::assertTrue($this->acquire($throttle, 'kennung-z', 'ina'));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function clockChanges(): iterable
+    {
+        foreach (['Europe/Zurich', 'UTC'] as $zone) {
+            yield "28.3.2027, {$zone}" => ['2027-03-28 00:30:00', $zone];
+            yield "31.10.2027, {$zone}" => ['2027-10-31 00:30:00', $zone];
+        }
+    }
+
+    /** Sperre und Obergrenze je Stunde gelten auch über die Zeitumstellung (01:00 UTC) hinweg. */
+    #[DataProvider('clockChanges')]
+    public function testTheLimitsHoldAcrossAClockChange(string $start, string $zone): void
+    {
+        $throttle = new DatabaseOtpThrottle($this->connection());
+        $this->clock = FrozenClock::atUtc($start, $zone);
+        $sent = [];
+        for ($i = 0; $i < 360; $i++) { // drei Stunden lang alle 30 Sekunden
+            if ($this->acquire($throttle, "kennung-{$i}", 'ina')) {
+                $sent[] = $this->clock->now()->getTimestamp();
+            }
+            $this->clock->elapse(30);
+        }
+
+        foreach ($sent as $i => $at) {
+            self::assertGreaterThanOrEqual(60, $at - ($sent[$i - 1] ?? 0));
+            self::assertGreaterThanOrEqual(3600, $at - ($sent[$i - 5] ?? 0), 'höchstens fünf je Stunde');
+        }
+        self::assertGreaterThanOrEqual(10, count($sent), 'nach der Umstellung geht es weiter');
     }
 
     /** Die fünf gelten je Anfragendem; über alle Anfragenden zusammen höchstens 20. */

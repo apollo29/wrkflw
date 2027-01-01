@@ -14,6 +14,12 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 - **Release:** Release-Seite und npm-Pakete entstehen nur noch, wenn Versionsangaben und CHANGELOG zum Tag passen und der
   Commit im Versions-Branch liegt (#131). Vorgehen: [`docs/veroeffentlichen.md`](docs/veroeffentlichen.md).
 
+### Behoben
+
+- **Zeitumstellung:** Minuten und Stunden zählen als vergangene Zeit, ganze Tage als Kalendertage. Das gilt für Wartezeiten,
+  Wiederholungen, Trigger, den Hintergrundlauf und Bestätigungscodes. Einzelheiten:
+  [`docs/betrieb.md`](docs/betrieb.md#wartezeiten-und-zeitumstellung).
+
 ## [4.1.1] – 2026-12-23
 
 Vervollständigt 4.1.0: richtige Versionsangaben, Leitfaden zum Umstieg und eine Korrektur im Editor. Wer von 4.0 kommt, geht direkt
