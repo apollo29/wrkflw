@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Rest;
 
+use WorkflowEngine\Engine\Duration;
 use WorkflowEngine\Model\Condition;
 use WorkflowEngine\Model\ConditionOperator;
 
@@ -37,7 +38,7 @@ final readonly class AdminTrigger
     public function isDue(\DateTimeImmutable $now): bool
     {
         return $this->active
-            && ($this->lastPolledAt === null || $this->lastPolledAt->modify("+{$this->intervalMinutes} minutes") <= $now);
+            && ($this->lastPolledAt === null || Duration::after($this->lastPolledAt, $this->intervalMinutes * 60) <= $now);
     }
 
     public function key(): string

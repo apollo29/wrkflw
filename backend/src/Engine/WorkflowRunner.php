@@ -148,7 +148,7 @@ final class WorkflowRunner
                 $subject = self::subjectKey($start);
                 if ($lockSeconds !== null && $subject !== null) {
                     $now = $this->clock->now();
-                    if (!$this->lock->acquire($key, $subject, $now, $now->modify("+{$lockSeconds} seconds"))) {
+                    if (!$this->lock->acquire($key, $subject, $now, Duration::after($now, $lockSeconds))) {
                         $locked++;
                         continue;
                     }

@@ -31,7 +31,7 @@ readonly class DatabaseTriggerLock implements TriggerLockInterface
         $row = [
             'trigger_key' => $triggerKey,
             'subject_key' => $subjectKey,
-            'locked_until' => $until->setTimezone($now->getTimezone())->format(self::FORMAT),
+            'locked_until' => LocalTime::until($until, $now),
         ];
         // Zweiter Versuch nur, wenn die Zeile zwischen Einfügen und Erneuern freigegeben wurde.
         for ($attempt = 0; $attempt < 2; ++$attempt) {

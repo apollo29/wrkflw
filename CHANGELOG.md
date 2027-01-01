@@ -9,10 +9,43 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 
 ## [Unreleased]
 
+### Was zu tun ist
+
+- **Nach dem Update** `php artisan wrkflw:check` ausführen, ohne Laravel `bin/check-definitions.php`. Der Befehl nennt Ausdrücke in aktiven
+  Abläufen sowie in laufenden und fehlgeschlagenen, fortsetzbaren Durchläufen, die nicht mehr zulässig sind. Er ändert nichts.
+  Was der Assistent im Editor erzeugt, ist zulässig, ausser ein Vergleichswert macht den Ausdruck länger als 4000 Zeichen. Vorgehen bei Treffern: [`docs/betrieb.md`](docs/betrieb.md#ausdrücke-in-abläufen).
+
+### Hinzugefügt
+
+- **Prüfbefehl** `wrkflw:check` und `bin/check-definitions.php` für Ausdrücke in gespeicherten Abläufen.
+- **Grenzen für Ausdrücke** sind einstellbar: `ExpressionLimits`, in Laravel `expressions` in `config/wrkflw.php`.
+
 ### Geändert
 
+- **Ausdrücke** in Bedingungen und Zeitpunkten haben eine feste Liste erlaubter Operatoren und eine Höchstlänge von 4000 Zeichen. Bereiche
+  wie `1..5` brauchen feste ganze Zahlen, Listen und Bereiche haben zusammen höchstens 1000 Werte, und `matches` braucht ein festes Muster
+  bis 500 Zeichen und vergleicht Texte bis 10 000 Zeichen. Der Zugriff mit Punkt (`context.feld`) gehört nicht dazu. Beim Veröffentlichen und beim Ausführen gilt dasselbe.
+- **«Daten schreiben»:** Die Bedingung in `wenn` wird beim Veröffentlichen mitgeprüft, sofern die Aktion `write_data` heisst. Ein Ablauf mit einem ungültigen `wenn` lässt sich
+  darum neu nicht mehr veröffentlichen, bis es korrigiert ist.
+- **`start()` gibt einen fehlgeschlagenen Durchlauf zurück** statt eine Ausnahme zu werfen, wenn sich die Bedingung eines Übergangs nicht
+  auswerten lässt. Host-Apps prüfen darum `$instance->status`. Dasselbe gilt für `continueStart()`, `resume()` und, wenn es einen
+  folgenden automatischen Schritt trifft, für `handleEvent()`, `approve()`, `reject()` und `completeTask()`. Lässt sich die Bedingung am
+  Formular, an der Freigabe oder an der Aufgabe selbst nicht auswerten, bleibt es bei der `ExpressionException`.
+  Über REST antwortet der Start in diesem Fall mit 201 und `status: failed` statt mit 422. Ein Trigger zählt ihn als gestartet, und
+  die Sperrfrist gilt.
 - **Release:** Release-Seite und npm-Pakete entstehen nur noch, wenn Versionsangaben und CHANGELOG zum Tag passen und der
   Commit im Versions-Branch liegt (#131). Vorgehen: [`docs/veroeffentlichen.md`](docs/veroeffentlichen.md).
+
+### Behoben
+
+- **Zeitumstellung:** Minuten und Stunden zählen als vergangene Zeit, ganze Tage als Kalendertage. Das gilt für Wartezeiten,
+  Wiederholungen, Trigger und den Hintergrundlauf. Einzelheiten:
+  [`docs/betrieb.md`](docs/betrieb.md#wartezeiten-und-zeitumstellung).
+- **Bedingungen an Übergängen:** Lässt sich eine nicht auswerten, endet der Durchlauf als fehlgeschlagen, mit Schritt und Ziel als Grund.
+  Er lässt sich fortsetzen oder abbrechen wie andere fehlgeschlagene Durchläufe. Trifft es nach dem Ende eines Unter-Ablaufs den
+  Eltern-Ablauf, endet dieser so; der Aufruf am Unter-Ablauf gelingt.
+- **Wartezeiten:** Ein Zeitpunkt aus `until` oder `delaySeconds` liegt in den Jahren 1000 bis 9999. Sonst endet der Durchlauf als
+  fehlgeschlagen, mit Grund.
 
 ## [4.1.1] – 2026-12-23
 

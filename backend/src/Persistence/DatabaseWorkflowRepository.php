@@ -498,6 +498,7 @@ readonly class DatabaseWorkflowRepository implements
             ->select(['d.version', 'd.name', 'd.status', 'd.created_at', 'd.updated_at'])
             ->selectSub(Rows::count($this->onVersion()), 'total')
             ->selectSub($this->runningOn(), 'running')
+            ->selectSub(Rows::count($this->onVersion()->where('i.status', InstanceStatus::Failed->value)->whereNull('i.context->' . ContextKeys::ERASED)), 'resumable')
             ->where('d.id', $id)
             ->where('d.version', '>', $this->deletedUpTo($id, $current))
             ->orderByDesc('d.version')
@@ -525,6 +526,7 @@ readonly class DatabaseWorkflowRepository implements
                     $total > 0 => VersionDeleteBlock::Referenced,
                     default => null,
                 },
+                resumableInstances: Rows::int($row, 'resumable'),
             );
         }
 
@@ -726,7 +728,7 @@ readonly class DatabaseWorkflowRepository implements
             'current_step' => $instance->currentStep,
             'status' => $instance->status->value,
             'context' => $this->sealedContext($instance),
-            'wake_at' => $instance->wakeAt === null ? null : $this->format($instance->wakeAt),
+            'wake_at' => $instance->wakeAt === null ? null : LocalTime::until($instance->wakeAt, $this->clock->now()),
             'attempts' => $instance->attempts,
             'last_error' => $this->sealedError($instance),
             'updated_at' => $now,
@@ -886,7 +888,7 @@ readonly class DatabaseWorkflowRepository implements
     public function claimDue(\DateTimeImmutable $now, int $limit, int $leaseSeconds): array
     {
         $nowSql = $this->format($now);
-        $stale = $this->format($now->modify("-{$leaseSeconds} seconds"));
+        $stale = LocalTime::before($now->setTimezone($this->clock->now()->getTimezone()), $leaseSeconds);
         $limit = max(1, $limit);
 
         if ($this->claim === ClaimStrategy::CompareAndSet) {
@@ -1208,7 +1210,7 @@ readonly class DatabaseWorkflowRepository implements
             status: $status,
             subjectType: Rows::nullableText($row, 'subject_type'),
             subjectId: Rows::nullableText($row, 'subject_id'),
-            wakeAt: is_string($row['wake_at'] ?? null) ? $this->time($row['wake_at']) : null,
+            wakeAt: is_string($row['wake_at'] ?? null) ? LocalTime::upcoming($row['wake_at'], $this->clock->now()) : null,
             lastError: $this->listedError($row),
             createdAt: $this->time(Rows::str($row, 'created_at')),
             updatedAt: $this->time(Rows::str($row, 'updated_at')),
@@ -1265,7 +1267,7 @@ readonly class DatabaseWorkflowRepository implements
             currentStep: Rows::str($row, 'current_step'),
             status: $this->instanceStatus($row),
             context: $sealed ? Rows::stringKeys(Rows::json($row, 'context')) : $this->content->openJson($row, 'context', self::purpose('context', Rows::str($row, 'id'))),
-            wakeAt: is_string($row['wake_at'] ?? null) ? $this->time($row['wake_at']) : null,
+            wakeAt: is_string($row['wake_at'] ?? null) ? LocalTime::upcoming($row['wake_at'], $this->clock->now()) : null,
             subjectType: Rows::nullableText($row, 'subject_type'),
             subjectId: Rows::nullableText($row, 'subject_id'),
             lastError: $sealed ? null : $this->content->openText($row, 'last_error', self::purpose('last_error', Rows::str($row, 'id'))),

@@ -125,6 +125,63 @@ Hintergrundlauf holt die Rückgabe nach ([unten](#verlorene-rückgaben-von-unter
 Dasselbe wie bei einem falschen Schlüssel passiert, wenn die Verschlüsselung wieder ausgeschaltet wird:
 Verschlüsselte Durchläufe lassen sich dann nicht mehr lesen.
 
+## Ausdrücke in Abläufen
+
+Bedingungen (`when`, in «Daten schreiben» `wenn`) und Zeitpunkte (`until`) folgen beim Veröffentlichen und beim Ausführen derselben Regel:
+
+| Erlaubt | |
+| --- | --- |
+| Zugriff | `context['feld']`, `context['a']['b']`, `now` |
+| Vergleich und Logik | `==` `!=` `===` `!==` `<` `>` `<=` `>=`, `and` `or` `xor` `not`, `&&` `\|\|` `!`, `? :`, `??` |
+| Rechnen | `+` `-` `*` `/` `%` `**`, Bit-Operatoren |
+| Text | `~`, `contains`, `starts with`, `ends with`, `matches` mit festem Muster |
+| Listen | `in`, `not in`, `[1, 2]`, `{'a': 1}`, `1..5` mit festen ganzen Zahlen |
+| Funktionen | `days()`, `hours()`, `minutes()` und was die App freigibt |
+
+Der Zugriff mit Punkt (`context.feld`) gehört nicht dazu. Dazu kommen vier Grenzen:
+
+| Grenze | Vorgabe | `ExpressionLimits` | Laravel (`config/wrkflw.php`) |
+| --- | --- | --- | --- |
+| Zeichen je Ausdruck | 4000 | `maxLength` | `expressions.max_length` |
+| Werte in allen Listen und Bereichen eines Ausdrucks zusammen | 1000 | `maxValues` | `expressions.max_values` |
+| Zeichen je Muster von `matches` | 500 | `maxPatternLength` | `expressions.max_pattern_length` |
+| Zeichen des Textes, den `matches` vergleicht | 10 000 | `maxTextLength` | `expressions.max_text_length` |
+
+Ohne Laravel: `new SymfonyExpressionEvaluator($clock, $providers, new ExpressionLimits(maxValues: 2000))`. **Freigegebene Funktionen**
+verantwortet die App: Die Grenzen gelten nicht für das, was eine Funktion tut oder zurückgibt.
+
+Die Länge des Textes zeigt sich erst beim Ausführen, die übrigen Grenzen schon beim Veröffentlichen. Was der Assistent im Editor
+erzeugt, ist zulässig, ausser ein sehr langer Vergleichswert macht den Ausdruck länger als erlaubt. `wenn` wird beim Veröffentlichen
+und vom Prüfbefehl geprüft, wenn die Aktion des Schritts `write_data` heisst; hat die App sie unter einem anderen Namen registriert,
+gilt dieselbe Regel erst beim Ausführen.
+
+**Nach einem Update prüfen,** am besten zuerst auf einer Kopie der Datenbank:
+
+```bash
+php artisan wrkflw:check                                          # Laravel, je Mandant mit --connection/--prefix
+php vendor/apollo29/workflow-engine/backend/bin/check-definitions.php
+```
+
+Der Befehl nennt Ausdrücke ausserhalb der Regel in aktiven Versionen und in solchen mit Durchläufen, die laufen oder fehlgeschlagen sind und
+sich fortsetzen lassen; beide Zahlen stehen getrennt da. Er ändert nichts und zeigt keine Daten aus Durchläufen. Exit-Code: 0 alles
+zulässig, 1 Treffer, 2 nicht geprüft. Ohne Laravel zeigt `WF_EXPRESSIONS` auf eine PHP-Datei, die den
+`SymfonyExpressionEvaluator` der App zurückgibt, falls sie Funktionen freigibt oder Grenzen setzt.
+
+Ein Treffer in einer aktiven Version braucht eine korrigierte Version. **Laufende Durchläufe behalten ihre Version:** Erreichen sie einen
+solchen Ausdruck, enden sie als fehlgeschlagen. Überschreitet er nur eine Grenze, diese erhöhen, bis sie fertig sind; bereits
+fehlgeschlagene lassen sich danach fortsetzen.
+
+## Wartezeiten und Zeitumstellung
+
+- **Minuten und Stunden sind vergangene Zeit:** Eine Wartezeit von drei Stunden dauert auch in der Nacht der Zeitumstellung drei
+  Stunden. Dasselbe gilt für Wiederholungen und den Hintergrundlauf.
+- **Ganze Tage sind Kalendertage** in der Zeitzone der Anwendung: Wartezeit, Takt und Sperrfrist eines Triggers und die Frist von
+  Freigaben und Aufgaben enden zur selben Uhrzeit. 24 Stunden gelten als ein Tag.
+- **In `until`** sind `days()`, `hours()` und `minutes()` immer Sekunden; `days(1)` sind also genau 24 Stunden.
+- **Ein Zeitpunkt** liegt in den Jahren 1000 bis 9999. Ergibt `until` oder die Wartezeit etwas anderes, endet der Durchlauf als fehlgeschlagen.
+- **Endet die Sommerzeit,** gibt es eine Stunde doppelt, und die Datenbank unterscheidet sie nicht. Was in dieser Nacht abläuft,
+  kann darum bis zu einer Stunde später enden. Läuft die Anwendung in UTC, kommt das nicht vor.
+
 ## Fehlgeschlagene Durchläufe fortsetzen
 
 Ist die Ursache behoben, etwa ein Dienst wieder erreichbar, geht ein fehlgeschlagener Durchlauf am selben Schritt weiter
@@ -137,6 +194,14 @@ $instance = $engine->resume($instanceId, $actor);   // Actor|null, steht mit ID 
 
 - **Die gescheiterte Aktion läuft nochmals**, mit frischer Zahl an Versuchen und unverändertem Kontext. Hat sie vor dem Fehler
   schon etwas bewirkt, geschieht das ein zweites Mal. Frühere Schritte laufen nicht nochmals.
+- **Lässt sich die Bedingung eines Übergangs nicht auswerten,** endet der Durchlauf ebenfalls als fehlgeschlagen. Der Grund nennt Schritt
+  und Ziel. Beim Fortsetzen läuft die Aktion dieses Schritts nochmals, und eine Wartezeit beginnt von vorn.
+  `start()`, `continueStart()` und `resume()` werfen dann keine Ausnahme, sondern geben den fehlgeschlagenen Durchlauf zurück; im
+  eigenen Code darum `$instance->status` prüfen. Für `handleEvent()`, `approve()`, `reject()` und `completeTask()` gilt das, wenn es
+  einen folgenden automatischen Schritt trifft. Lässt sich die Bedingung am Formular, an der Freigabe oder an der Aufgabe selbst
+  nicht auswerten, werfen sie `ExpressionException` (422), und der Durchlauf bleibt, wo er ist.
+  Über REST antwortet der Start mit 201 und `status: failed`. Ein Trigger zählt den Durchlauf als gestartet, und die Sperrfrist gilt.
+  Trifft es nach dem Ende eines Unter-Ablaufs den Eltern-Ablauf, endet dieser als fehlgeschlagen; der Aufruf am Unter-Ablauf gelingt.
 - **Von selbst** setzt die Engine nichts fort. Rufen zwei Personen zugleich auf, gibt es eine Fortsetzung; die andere erhält
   `InvalidStateException` (409).
 - **Nicht fortsetzen** lassen sich abgebrochene und abgelehnte Durchläufe, solche mit gelöschten Inhalten und solche, deren

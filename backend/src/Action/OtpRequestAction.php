@@ -19,6 +19,7 @@ use WorkflowEngine\Contracts\RequestOriginInterface;
 use WorkflowEngine\Contracts\Template;
 use WorkflowEngine\Contracts\TemplateRepositoryInterface;
 use WorkflowEngine\Definition\Step;
+use WorkflowEngine\Engine\Duration;
 use WorkflowEngine\Engine\PlaceholderRenderer;
 use WorkflowEngine\Engine\SystemClock;
 use WorkflowEngine\Exception\WorkflowException;
@@ -162,7 +163,7 @@ final readonly class OtpRequestAction implements ActionInterface, ConfigurableAc
                 // dann so ab wie bei einem falschen Code.
                 'hash' => $recordId !== null ? hash_hmac('sha256', $code, $salt) : bin2hex(random_bytes(32)),
                 'salt' => $salt,
-                'expiresAt' => $now->modify("+{$minutes} minutes")->format(\DATE_ATOM),
+                'expiresAt' => Duration::elapsed($now, $minutes * 60)->format(\DATE_ATOM),
                 'sentAt' => $now->format(\DATE_ATOM),
                 'attempts' => 0,
                 'entity' => $entity,

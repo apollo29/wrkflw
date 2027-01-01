@@ -16,6 +16,21 @@ final class FrozenClock implements ClockInterface
         $this->now = new \DateTimeImmutable($now, new \DateTimeZone('Europe/Zurich'));
     }
 
+    /** Ein eindeutiger Zeitpunkt in UTC, angezeigt in der Zeitzone der Anwendung; auch in der doppelten Stunde. */
+    public static function atUtc(string $utc, string $zone = 'Europe/Zurich'): self
+    {
+        $clock = new self();
+        $clock->now = (new \DateTimeImmutable($utc, new \DateTimeZone('UTC')))->setTimezone(new \DateTimeZone($zone));
+
+        return $clock;
+    }
+
+    /** Vergangene Zeit, auch über eine Zeitumstellung; {@see advance()} stellt die Uhr an der Wand. */
+    public function elapse(int $seconds): void
+    {
+        $this->now = $this->now->setTimestamp($this->now->getTimestamp() + $seconds);
+    }
+
     public function now(): \DateTimeImmutable
     {
         return $this->now;

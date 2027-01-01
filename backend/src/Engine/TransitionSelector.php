@@ -8,6 +8,7 @@ use Psr\Clock\ClockInterface;
 use WorkflowEngine\Contracts\ExpressionEvaluatorInterface;
 use WorkflowEngine\Definition\Step;
 use WorkflowEngine\Definition\Transition;
+use WorkflowEngine\Exception\ExpressionException;
 use WorkflowEngine\Instance\WorkflowInstance;
 
 /**
@@ -22,6 +23,7 @@ final readonly class TransitionSelector
     ) {
     }
 
+    /** @throws ExpressionException wenn sich eine Bedingung nicht auswerten lässt */
     public function select(Step $step, WorkflowInstance $instance, ?string $event): ?Transition
     {
         $scope = ['context' => $instance->context, 'now' => $this->clock->now()->getTimestamp()];
@@ -30,7 +32,12 @@ final readonly class TransitionSelector
             if ($transition->event !== $event) {
                 continue;
             }
-            if ($this->expressions->evaluate($transition->when, $scope)) {
+            try {
+                $applies = $this->expressions->evaluate($transition->when, $scope);
+            } catch (\Throwable $e) {
+                throw ExpressionException::at("Schritt '{$step->name}'", "Die Bedingung für den Übergang nach '{$transition->to}'", $e);
+            }
+            if ($applies) {
                 return $transition;
             }
         }

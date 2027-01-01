@@ -22,6 +22,7 @@ use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Model\DataModel;
 use WorkflowEngine\Tests\Support\ArrayLogger;
 use WorkflowEngine\Tests\Support\EngineHarness;
+use WorkflowEngine\Tests\Support\FrozenClock;
 use WorkflowEngine\Tests\Support\ThrowingLogger;
 
 /**
@@ -34,7 +35,12 @@ final class OtpActionsTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->h = new EngineHarness();
+        $this->setUpWith(new FrozenClock());
+    }
+
+    private function setUpWith(FrozenClock $clock): void
+    {
+        $this->h = new EngineHarness(clock: $clock);
         $this->h->addModel(
             DataModel::define('person', 'Personen')
                 ->text('name', 'Name')
@@ -199,6 +205,25 @@ final class OtpActionsTest extends TestCase
         $this->h->clock->advance('+6 minutes');
 
         self::assertSame(['Bitte einen neuen Code anfordern.'], $this->rejection($id, $code));
+    }
+
+    /** Die Gültigkeit ist vergangene Zeit, unabhängig von der Zeitzone. */
+    public function testTheValidityIsElapsedTime(): void
+    {
+        foreach (['2027-03-28 00:55:00', '2027-10-31 00:55:00'] as $now) {
+            foreach (['Europe/Zurich', 'UTC'] as $zone) {
+                $clock = FrozenClock::atUtc($now, $zone);
+                $this->setUpWith($clock);
+                $id = $this->start(['validMinutes' => 10]);
+                $this->request($id, '4711');
+                $code = $this->sentCode();
+
+                $clock->elapse(599);
+                self::assertNotSame(['Bitte einen neuen Code anfordern.'], $this->rejection($id, $code === '000000' ? '111111' : '000000'), 'noch gültig');
+                $clock->elapse(1);
+                self::assertSame(['Bitte einen neuen Code anfordern.'], $this->rejection($id, $code));
+            }
+        }
     }
 
     /** @return iterable<string, array{string}> */

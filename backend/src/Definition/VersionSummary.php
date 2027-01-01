@@ -7,6 +7,7 @@ namespace WorkflowEngine\Definition;
 /** Eine Version eines Ablaufs mit ihren Durchläufen und ob sie entfernt werden darf (E-65, E-66). */
 final readonly class VersionSummary
 {
+    /** @param int $resumableInstances fehlgeschlagene Durchläufe, die sich fortsetzen lassen */
     public function __construct(
         public int $version,
         public string $name,
@@ -16,6 +17,7 @@ final readonly class VersionSummary
         public int $runningInstances,
         public int $totalInstances,
         public ?VersionDeleteBlock $deleteBlockedBy,
+        public int $resumableInstances = 0,
     ) {
     }
 

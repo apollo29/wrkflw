@@ -86,6 +86,7 @@ use WorkflowEngine\Laravel\Access\StarterRule;
 use WorkflowEngine\Laravel\Access\UserActor;
 use WorkflowEngine\Laravel\Access\WorkflowAccess;
 use WorkflowEngine\Laravel\Approval\NoApprovers;
+use WorkflowEngine\Laravel\Console\CheckCommand;
 use WorkflowEngine\Laravel\Console\EraseSubjectCommand;
 use WorkflowEngine\Laravel\Console\ForgetCommand;
 use WorkflowEngine\Laravel\Console\MigrateCommand;
@@ -224,7 +225,7 @@ final class WrkflwServiceProvider extends ServiceProvider
         $this->publishes([self::path('config/wrkflw.php') => $this->app->configPath('wrkflw.php')], 'wrkflw-config');
         // Unter `laravel-assets` holt eine übliche Laravel-App sie nach jedem `composer update` neu.
         $this->publishes([self::path('resources/dist') => $this->app->publicPath(Frontend::ASSETS)], ['wrkflw-assets', 'laravel-assets']);
-        $this->commands([RunCommand::class, MigrateCommand::class, RotateSecretsCommand::class, ForgetCommand::class, EraseSubjectCommand::class, MoveSubjectCommand::class]);
+        $this->commands([RunCommand::class, MigrateCommand::class, RotateSecretsCommand::class, CheckCommand::class, ForgetCommand::class, EraseSubjectCommand::class, MoveSubjectCommand::class]);
         $this->callAfterResolving(Schedule::class, self::schedule(...));
     }
 
@@ -440,7 +441,7 @@ final class WrkflwServiceProvider extends ServiceProvider
             ),
 
             // ------------------------------------------------------------ Engine
-            ExpressionEvaluatorInterface::class => static fn (Application $app): SymfonyExpressionEvaluator => new SymfonyExpressionEvaluator($app->make(LaravelClock::class)),
+            ExpressionEvaluatorInterface::class => static fn (Application $app): SymfonyExpressionEvaluator => new SymfonyExpressionEvaluator($app->make(LaravelClock::class), limits: $app->make(Settings::class)->expressionLimits()),
             PlaceholderRenderer::class => static fn (Application $app): PlaceholderRenderer => new PlaceholderRenderer($app->make(LaravelClock::class)),
             ActionRegistry::class => static fn (): ActionRegistry => new ActionRegistry(),
             DefinitionValidator::class => static function (Application $app): DefinitionValidator {

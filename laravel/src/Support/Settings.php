@@ -6,6 +6,7 @@ namespace WorkflowEngine\Laravel\Support;
 
 use Illuminate\Contracts\Config\Repository;
 use WorkflowEngine\Engine\EngineOptions;
+use WorkflowEngine\Engine\ExpressionLimits;
 use WorkflowEngine\Laravel\Exception\ConfigurationException;
 use WorkflowEngine\Rest\RestOptions;
 
@@ -28,6 +29,18 @@ final readonly class Settings
             maxAttempts: $this->int('engine.max_attempts', 3),
             baseRetryDelaySeconds: $this->int('engine.retry_delay_seconds', 60),
             stepLimit: $this->int('engine.step_limit', 1000),
+        );
+    }
+
+    public function expressionLimits(): ExpressionLimits
+    {
+        $default = new ExpressionLimits();
+
+        return new ExpressionLimits(
+            maxLength: $this->int('expressions.max_length', $default->maxLength),
+            maxValues: $this->int('expressions.max_values', $default->maxValues),
+            maxPatternLength: $this->int('expressions.max_pattern_length', $default->maxPatternLength),
+            maxTextLength: $this->int('expressions.max_text_length', $default->maxTextLength),
         );
     }
 

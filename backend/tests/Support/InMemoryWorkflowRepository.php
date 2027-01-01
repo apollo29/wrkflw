@@ -252,6 +252,7 @@ final class InMemoryWorkflowRepository implements
                 runningInstances: count(array_filter($mine, static fn (WorkflowInstance $i): bool => !$i->status->isFinished())),
                 totalInstances: $total,
                 deleteBlockedBy: $first ? VersionDeleteBlock::Latest : ($version === $this->governing($id) ? VersionDeleteBlock::Current : ($total > 0 ? VersionDeleteBlock::Referenced : null)),
+                resumableInstances: count(array_filter($mine, static fn (WorkflowInstance $i): bool => $i->status === InstanceStatus::Failed && !$i->isErased())),
             );
             $first = false;
         }
@@ -434,7 +435,7 @@ final class InMemoryWorkflowRepository implements
 
     public function claimDue(\DateTimeImmutable $now, int $limit, int $leaseSeconds): array
     {
-        $stale = $now->modify("-{$leaseSeconds} seconds");
+        $stale = $now->setTimestamp($now->getTimestamp() - $leaseSeconds);
         $claimed = [];
         foreach ($this->instances as $id => $instance) {
             $due = ($instance->status === InstanceStatus::WaitingTimer && $instance->wakeAt !== null && $instance->wakeAt <= $now)
