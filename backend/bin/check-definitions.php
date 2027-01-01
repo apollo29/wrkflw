@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 /*
- * Prüft, ob die Ausdrücke gespeicherter Abläufe zulässig sind: aktive Versionen und solche mit laufenden
- * Durchläufen. Ändert nichts und zeigt keine Daten aus Durchläufen.
+ * Prüft, ob die Ausdrücke gespeicherter Abläufe zulässig sind: aktive Versionen und solche mit
+ * laufenden oder fehlgeschlagenen, fortsetzbaren Durchläufen. Ändert nichts und zeigt keine Daten aus Durchläufen.
  *
  *   php bin/check-definitions.php
  *

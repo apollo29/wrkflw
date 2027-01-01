@@ -156,8 +156,8 @@ php artisan wrkflw:check                                          # Laravel, je 
 php vendor/apollo29/workflow-engine/backend/bin/check-definitions.php
 ```
 
-Der Befehl nennt Ausdrücke ausserhalb der Regel in aktiven Versionen und in solchen mit laufenden Durchläufen. Er ändert nichts und
-zeigt keine Daten aus Durchläufen. Exit-Code: 0 alles zulässig, 1 Treffer, 2 nicht geprüft. Ohne Laravel zeigt `WF_EXPRESSIONS` auf
+Der Befehl nennt Ausdrücke ausserhalb der Regel in aktiven Versionen und in solchen mit Durchläufen, die laufen oder fehlgeschlagen sind und
+sich fortsetzen lassen; beide Zahlen stehen getrennt da. Er ändert nichts und zeigt keine Daten aus Durchläufen. Exit-Code: 0 alles zulässig, 1 Treffer, 2 nicht geprüft. Ohne Laravel zeigt `WF_EXPRESSIONS` auf
 eine PHP-Datei, die den `SymfonyExpressionEvaluator` der App zurückgibt, falls sie Funktionen freigibt oder Grenzen setzt.
 
 Ein Treffer in einer aktiven Version braucht eine korrigierte Version. **Laufende Durchläufe behalten ihre Version:** Erreichen sie einen

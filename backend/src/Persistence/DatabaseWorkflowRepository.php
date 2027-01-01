@@ -498,6 +498,7 @@ readonly class DatabaseWorkflowRepository implements
             ->select(['d.version', 'd.name', 'd.status', 'd.created_at', 'd.updated_at'])
             ->selectSub(Rows::count($this->onVersion()), 'total')
             ->selectSub($this->runningOn(), 'running')
+            ->selectSub(Rows::count($this->onVersion()->where('i.status', InstanceStatus::Failed->value)->whereNull('i.context->' . ContextKeys::ERASED)), 'resumable')
             ->where('d.id', $id)
             ->where('d.version', '>', $this->deletedUpTo($id, $current))
             ->orderByDesc('d.version')
@@ -525,6 +526,7 @@ readonly class DatabaseWorkflowRepository implements
                     $total > 0 => VersionDeleteBlock::Referenced,
                     default => null,
                 },
+                resumableInstances: Rows::int($row, 'resumable'),
             );
         }
 

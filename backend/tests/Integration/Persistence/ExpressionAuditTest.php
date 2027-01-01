@@ -9,6 +9,7 @@ use WorkflowEngine\Definition\DefinitionStatus;
 use WorkflowEngine\Definition\ExpressionAudit;
 use WorkflowEngine\Definition\ExpressionFinding;
 use WorkflowEngine\Engine\SymfonyExpressionEvaluator;
+use WorkflowEngine\Instance\ContextKeys;
 use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Persistence\DatabaseWorkflowRepository;
@@ -53,6 +54,27 @@ final class ExpressionAuditTest extends IntegrationTestCase
         self::assertStringContainsString('aktiv, Version 1 (aktiv, 0 laufend)', $output);
         self::assertStringContainsString("Bedingung für das Feld 'titel'", $output);
         self::assertStringNotContainsString('vertraulich', $output);
+    }
+
+    /** Fortsetzbare Durchläufe stehen für sich da; abgebrochene und gelöschte zählen nicht. */
+    public function testListsVersionsWithInstancesThatCanBeResumed(): void
+    {
+        foreach (['fehler', 'weg', 'abbruch'] as $id) {
+            $this->save($id, 'context.a == 1');
+        }
+        $this->start('fehler', 1, InstanceStatus::Failed);
+        $this->start('weg', 1, InstanceStatus::Failed, [ContextKeys::ERASED => ['children' => []]]);
+        $this->start('abbruch', 1, InstanceStatus::Cancelled);
+        foreach (['fehler', 'weg', 'abbruch'] as $id) {
+            $this->save($id, 'true');
+        }
+
+        $findings = (new ExpressionAudit($this->repo, new SymfonyExpressionEvaluator()))->run();
+
+        self::assertSame([['fehler', 1, false, 0, 1]], array_map(static fn (ExpressionFinding $f): array => [$f->definitionId, $f->version, $f->active, $f->running, $f->resumable], $findings));
+        [$exit, $output] = $this->command();
+        self::assertSame(1, $exit, $output);
+        self::assertStringContainsString('fehler, Version 1 (0 laufend, 1 fehlgeschlagen und fortsetzbar): ', $output);
     }
 
     public function testTheCommandSaysWhenAllIsWellAndWhenItCouldNotCheck(): void
@@ -102,8 +124,9 @@ final class ExpressionAuditTest extends IntegrationTestCase
         ]]), $status);
     }
 
-    private function start(string $id, int $version, InstanceStatus $status): void
+    /** @param array<string, mixed> $context */
+    private function start(string $id, int $version, InstanceStatus $status, array $context = ['a' => 'vertraulich']): void
     {
-        $this->repo->saveInstance(new WorkflowInstance(sprintf('00000000-0000-4000-8000-%012d', crc32($id)), $id, $version, 'a', $status, ['a' => 'vertraulich']));
+        $this->repo->saveInstance(new WorkflowInstance(sprintf('00000000-0000-4000-8000-%012d', crc32($id)), $id, $version, 'a', $status, $context));
     }
 }

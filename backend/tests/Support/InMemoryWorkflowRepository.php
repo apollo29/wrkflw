@@ -252,6 +252,7 @@ final class InMemoryWorkflowRepository implements
                 runningInstances: count(array_filter($mine, static fn (WorkflowInstance $i): bool => !$i->status->isFinished())),
                 totalInstances: $total,
                 deleteBlockedBy: $first ? VersionDeleteBlock::Latest : ($version === $this->governing($id) ? VersionDeleteBlock::Current : ($total > 0 ? VersionDeleteBlock::Referenced : null)),
+                resumableInstances: count(array_filter($mine, static fn (WorkflowInstance $i): bool => $i->status === InstanceStatus::Failed && !$i->isErased())),
             );
             $first = false;
         }

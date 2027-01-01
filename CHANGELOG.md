@@ -12,7 +12,7 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 ### Was zu tun ist
 
 - **Nach dem Update** `php artisan wrkflw:check` ausführen, ohne Laravel `bin/check-definitions.php`. Der Befehl nennt Ausdrücke in aktiven
-  Abläufen und laufenden Durchläufen, die nicht mehr zulässig sind. Er ändert nichts. Was der Assistent im Editor erzeugt, ist
+  Abläufen, laufenden und fehlgeschlagenen, fortsetzbaren Durchläufen, die nicht mehr zulässig sind. Er ändert nichts. Was der Assistent im Editor erzeugt, ist
   immer zulässig. Vorgehen bei Treffern: [`docs/betrieb.md`](docs/betrieb.md#ausdrücke-in-abläufen).
 
 ### Hinzugefügt

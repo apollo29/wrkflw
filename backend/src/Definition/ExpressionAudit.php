@@ -9,7 +9,8 @@ use WorkflowEngine\Contracts\ExpressionCheckerInterface;
 use WorkflowEngine\Exception\InvalidDefinitionException;
 
 /**
- * Prüft die Ausdrücke gespeicherter Abläufe: jede aktive Version und jede mit laufenden Durchläufen.
+ * Prüft die Ausdrücke gespeicherter Abläufe: jede aktive Version und jede mit Durchläufen, die laufen oder
+ * sich fortsetzen lassen.
  * Liest nur Definitionen und Zähler, keine Inhalte von Durchläufen, und ändert nichts.
  */
 final readonly class ExpressionAudit
@@ -30,11 +31,11 @@ final readonly class ExpressionAudit
         foreach ($this->definitions->listDefinitions() as $definition) {
             foreach ($this->definitions->versions($definition->id) as $version) {
                 $active = $version->version === $definition->activeVersion;
-                if (!$active && $version->runningInstances === 0) {
+                if (!$active && $version->runningInstances === 0 && $version->resumableInstances === 0) {
                     continue;
                 }
                 foreach ($this->messages($definition->id, $version->version) as $message) {
-                    $findings[] = new ExpressionFinding($definition->id, $version->version, $active, $version->runningInstances, $message);
+                    $findings[] = new ExpressionFinding($definition->id, $version->version, $active, $version->runningInstances, $message, $version->resumableInstances);
                 }
             }
         }

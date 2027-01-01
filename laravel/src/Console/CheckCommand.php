@@ -15,7 +15,7 @@ use WorkflowEngine\Exception\DatabaseFailure;
 use WorkflowEngine\Laravel\Storage\StorageLocatorInterface;
 use WorkflowEngine\Laravel\Storage\StorageSwitch;
 
-/** Prüft die Ausdrücke aktiver Abläufe und solcher mit laufenden Durchläufen; ändert nichts. */
+/** Prüft die Ausdrücke aktiver Abläufe und solcher mit laufenden oder fortsetzbaren Durchläufen; ändert nichts. */
 #[AsCommand('wrkflw:check')]
 final class CheckCommand extends Command
 {
