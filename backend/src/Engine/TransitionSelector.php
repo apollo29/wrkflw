@@ -8,6 +8,7 @@ use Psr\Clock\ClockInterface;
 use WorkflowEngine\Contracts\ExpressionEvaluatorInterface;
 use WorkflowEngine\Definition\Step;
 use WorkflowEngine\Definition\Transition;
+use WorkflowEngine\Exception\ExpressionException;
 use WorkflowEngine\Instance\WorkflowInstance;
 
 /**
@@ -22,6 +23,7 @@ final readonly class TransitionSelector
     ) {
     }
 
+    /** @throws ExpressionException wenn sich eine Bedingung nicht auswerten lässt */
     public function select(Step $step, WorkflowInstance $instance, ?string $event): ?Transition
     {
         $scope = ['context' => $instance->context, 'now' => $this->clock->now()->getTimestamp()];
@@ -30,12 +32,26 @@ final readonly class TransitionSelector
             if ($transition->event !== $event) {
                 continue;
             }
-            if ($this->expressions->evaluate($transition->when, $scope)) {
+            try {
+                $applies = $this->expressions->evaluate($transition->when, $scope);
+            } catch (\Throwable $e) {
+                throw self::failure($step, $transition, $e);
+            }
+            if ($applies) {
                 return $transition;
             }
         }
 
         return null;
+    }
+
+    /** Nennt nur Schritt, Ziel und Art des Fehlers, keine Daten; der Fehler selbst hängt als Ursache an. */
+    private static function failure(Step $step, Transition $transition, \Throwable $e): ExpressionException
+    {
+        $cause = $e instanceof ExpressionException ? $e->getPrevious() : $e;
+        $kind = $cause === null ? '' : ' (' . basename(str_replace('\\', '/', get_debug_type($cause))) . ')';
+
+        return new ExpressionException("Schritt '{$step->name}': Die Bedingung für den Übergang nach '{$transition->to}' lässt sich nicht auswerten{$kind}.", 0, $e);
     }
 
     /**

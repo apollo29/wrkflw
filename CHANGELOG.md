@@ -19,6 +19,8 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 - **Zeitumstellung:** Minuten und Stunden zählen als vergangene Zeit, ganze Tage als Kalendertage. Das gilt für Wartezeiten,
   Wiederholungen, Trigger, den Hintergrundlauf und Bestätigungscodes. Einzelheiten:
   [`docs/betrieb.md`](docs/betrieb.md#wartezeiten-und-zeitumstellung).
+- **Bedingungen an Übergängen:** Lässt sich eine nicht auswerten, endet der Durchlauf als fehlgeschlagen, mit Schritt und Ziel als Grund
+  und ohne Daten im Text. Er lässt sich fortsetzen oder abbrechen wie andere fehlgeschlagene Durchläufe.
 
 ## [4.1.1] – 2026-12-23
 

@@ -27,6 +27,7 @@ use WorkflowEngine\Exception\ActionFailedException;
 use WorkflowEngine\Exception\ApprovalDeniedException;
 use WorkflowEngine\Exception\ContentCipherException;
 use WorkflowEngine\Exception\DatabaseFailure;
+use WorkflowEngine\Exception\ExpressionException;
 use WorkflowEngine\Exception\InputRejectedException;
 use WorkflowEngine\Exception\InvalidStateException;
 use WorkflowEngine\Exception\MissingInputException;
@@ -352,7 +353,13 @@ class WorkflowEngine implements WorkflowStarterInterface
                 return;
             }
 
-            $next = $this->transitions->select($step, $instance, null);
+            try {
+                $next = $this->transitions->select($step, $instance, null);
+            } catch (ExpressionException $e) {
+                $this->fail($instance, $e->getMessage());
+
+                return;
+            }
             if ($next === null) {
                 $this->finishStep($instance, $step);
 

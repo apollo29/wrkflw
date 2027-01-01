@@ -147,6 +147,8 @@ $instance = $engine->resume($instanceId, $actor);   // Actor|null, steht mit ID 
 
 - **Die gescheiterte Aktion läuft nochmals**, mit frischer Zahl an Versuchen und unverändertem Kontext. Hat sie vor dem Fehler
   schon etwas bewirkt, geschieht das ein zweites Mal. Frühere Schritte laufen nicht nochmals.
+- **Lässt sich die Bedingung eines Übergangs nicht auswerten,** endet der Durchlauf ebenfalls als fehlgeschlagen. Der Grund nennt Schritt
+  und Ziel, aber keine Daten. Beim Fortsetzen läuft die Aktion dieses Schritts nochmals, und eine Wartezeit beginnt von vorn.
 - **Von selbst** setzt die Engine nichts fort. Rufen zwei Personen zugleich auf, gibt es eine Fortsetzung; die andere erhält
   `InvalidStateException` (409).
 - **Nicht fortsetzen** lassen sich abgebrochene und abgelehnte Durchläufe, solche mit gelöschten Inhalten und solche, deren
