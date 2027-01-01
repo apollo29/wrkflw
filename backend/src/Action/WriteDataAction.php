@@ -10,6 +10,7 @@ use WorkflowEngine\Contracts\ConfigurableActionInterface;
 use WorkflowEngine\Contracts\ExpressionEvaluatorInterface;
 use WorkflowEngine\Definition\Step;
 use WorkflowEngine\Engine\PlaceholderRenderer;
+use WorkflowEngine\Exception\ExpressionException;
 use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Model\ChangeOrigin;
 use WorkflowEngine\Model\DataGateway;
@@ -121,8 +122,12 @@ final readonly class WriteDataAction implements ActionInterface, ConfigurableAct
                 continue;
             }
             if (is_array($value)) {
-                $condition = isset($value['wenn']) && is_string($value['wenn']) ? trim($value['wenn']) : '';
-                $applies = $condition === '' || $this->expressions->evaluate($condition, ['context' => $context]);
+                $condition = self::condition($value);
+                try {
+                    $applies = $condition === '' || $this->expressions->evaluate($condition, ['context' => $context]);
+                } catch (\Throwable $e) {
+                    throw ExpressionException::at("Feld '{$field}'", "Die Bedingung in 'wenn'", $e);
+                }
                 $branch = $applies ? 'wert' : 'sonst';
                 if (!array_key_exists($branch, $value)) {
                     continue;
@@ -140,6 +145,33 @@ final readonly class WriteDataAction implements ActionInterface, ConfigurableAct
         }
 
         return $out;
+    }
+
+    /**
+     * Die Bedingungen in `wenn`, wie sie beim Schreiben gelten.
+     *
+     * @param array<string, mixed> $config
+     *
+     * @return array<string, string> Feld => Ausdruck
+     */
+    public static function conditions(array $config): array
+    {
+        $out = [];
+        foreach (is_array($config['values'] ?? null) ? $config['values'] : [] as $field => $value) {
+            if (is_string($field) && preg_match(self::COLUMN_PATTERN, $field) === 1 && is_array($value) && ($condition = self::condition($value)) !== '') {
+                $out[$field] = $condition;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param array<mixed> $value
+     */
+    private static function condition(array $value): string
+    {
+        return is_string($value['wenn'] ?? null) ? trim($value['wenn']) : '';
     }
 
     /** Ja/Nein aus der Konfiguration; `"false"`, `"0"` und `"nein"` sind Nein. */

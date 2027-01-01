@@ -133,12 +133,33 @@ final class TransitionFailureTest extends TestCase
         self::assertSame([InstanceStatus::Failed, self::REASON], [$this->h->reload($id)->status, $this->h->reload($id)->lastError]);
     }
 
+    /** Ein ungültiger Ausdruck in einer gespeicherten Version: Der Grund nennt, was daran nicht geht. */
+    public function testAnInvalidExpressionFailsWithItsReason(): void
+    {
+        $this->h->define(['id' => 'u', 'startStep' => 'a', 'steps' => ['a' => ['transitions' => [['to' => 'b', 'when' => "context['a'].b == 1"]]], 'b' => []]], validate: false);
+        $this->h->define(['id' => 'z', 'startStep' => 'a', 'steps' => ['a' => ['type' => 'timer', 'until' => '1..5000', 'transitions' => [['to' => 'b']]], 'b' => []]], validate: false);
+
+        $condition = $this->h->engine->start('u', ['a' => 'vertraulich']);
+        $until = $this->h->engine->start('z');
+
+        self::assertSame([InstanceStatus::Failed, InstanceStatus::Failed], [$condition->status, $until->status]);
+        self::assertSame("Schritt 'a': Die Bedingung für den Übergang nach 'b' lässt sich nicht auswerten. Ungültiger Ausdruck: der Zugriff mit Punkt ist nicht erlaubt, nur mit Klammern wie context['feld'].", $condition->lastError);
+        self::assertSame("Schritt 'a': Der Zeitpunkt lässt sich nicht auswerten. Ungültiger Ausdruck: mehr als 1000 Werte in Listen und Bereichen.", $until->lastError);
+    }
+
+    public function testAnErrorInUntilNamesNoDataEither(): void
+    {
+        $this->h->define(['id' => 'z', 'startStep' => 'a', 'steps' => ['a' => ['type' => 'timer', 'until' => "context['betrag'] * 2", 'transitions' => [['to' => 'b']]], 'b' => []]]);
+
+        self::assertSame("Schritt 'a': Der Zeitpunkt lässt sich nicht auswerten (TypeError).", $this->h->engine->start('z', ['betrag' => 'vertraulich'])->lastError);
+    }
+
     /**
      * @return iterable<string, array{string, string}>
      */
     public static function expressions(): iterable
     {
-        yield 'Muster aus den Daten' => ["'x' matches context['betrag']", 'SyntaxError'];
+        yield 'Liste erwartet' => ["1 in context['betrag']", 'TypeError'];
         yield 'falscher Typ' => ["context['betrag'] * 2 > 1", 'TypeError'];
         yield 'Funktion mit falschem Wert' => ["days(context['betrag']) > 1", ''];
     }

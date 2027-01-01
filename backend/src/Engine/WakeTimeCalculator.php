@@ -28,10 +28,14 @@ final readonly class WakeTimeCalculator
         }
 
         if ($step->untilExpr !== null) {
-            $value = $this->expressions->evaluateValue($step->untilExpr, [
-                'context' => $instance->context,
-                'now' => $now->getTimestamp(),
-            ]);
+            try {
+                $value = $this->expressions->evaluateValue($step->untilExpr, [
+                    'context' => $instance->context,
+                    'now' => $now->getTimestamp(),
+                ]);
+            } catch (\Throwable $e) {
+                throw ExpressionException::at("Schritt '{$step->name}'", 'Der Zeitpunkt', $e);
+            }
             if (!is_numeric($value)) {
                 throw new ExpressionException("Der Zeitpunkt von Schritt '{$step->name}' ergab keinen Zeitstempel.");
             }

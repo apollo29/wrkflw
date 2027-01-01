@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace WorkflowEngine\Definition;
 
+use WorkflowEngine\Action\WriteDataAction;
 use WorkflowEngine\Contracts\ExpressionCheckerInterface;
 use WorkflowEngine\Contracts\StepRuleInterface;
 use WorkflowEngine\Exception\ExpressionException;
@@ -236,6 +237,18 @@ final readonly class DefinitionValidator
                 $errors[] = new ValidationError(
                     ValidationCode::ExpressionInvalid,
                     "Schritt '{$step->name}', Zeitpunkt: {$e->getMessage()}",
+                    $step->name,
+                );
+            }
+        }
+
+        foreach ($step->action === 'write_data' ? WriteDataAction::conditions($step->config) : [] as $field => $condition) {
+            try {
+                $this->checker->check($condition);
+            } catch (ExpressionException $e) {
+                $errors[] = new ValidationError(
+                    ValidationCode::ExpressionInvalid,
+                    "Schritt '{$step->name}', Bedingung für das Feld '{$field}': {$e->getMessage()}",
                     $step->name,
                 );
             }

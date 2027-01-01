@@ -6,10 +6,13 @@ namespace WorkflowEngine\Tests\Unit\Action;
 
 use PHPUnit\Framework\TestCase;
 use WorkflowEngine\Action\WriteDataAction;
+use WorkflowEngine\Definition\DefinitionParser;
+use WorkflowEngine\Definition\DefinitionValidator;
 use WorkflowEngine\Definition\Step;
 use WorkflowEngine\Definition\StepType;
 use WorkflowEngine\Engine\PlaceholderRenderer;
 use WorkflowEngine\Engine\SymfonyExpressionEvaluator;
+use WorkflowEngine\Exception\ExpressionException;
 use WorkflowEngine\Instance\InstanceStatus;
 use WorkflowEngine\Instance\WorkflowInstance;
 use WorkflowEngine\Model\DataGateway;
@@ -147,5 +150,29 @@ final class WriteDataActionTest extends TestCase
             ['entity' => 'write-entity-ref', 'id' => 'text', 'values' => 'field-value-map', 'anlegen' => 'boolean', 'as' => 'text'],
             array_column($this->action()->configSchema(), 'type', 'name'),
         );
+    }
+
+    /** Eine Bedingung in `wenn` gilt beim Prüfen wie beim Schreiben, und ihr Fehler nennt keine Daten. */
+    public function testAConditionIsCheckedAndItsErrorNamesNoData(): void
+    {
+        $config = static fn (string $condition): array => ['entity' => 'antrag', 'id' => 'A-1', 'values' => ['titel' => ['wert' => 'neu', 'wenn' => $condition]]];
+        $step = static fn (string $condition): array => ['id' => 'c', 'startStep' => 's', 'steps' => ['s' => ['action' => 'write_data', 'config' => $config($condition), 'transitions' => [['to' => 'e']]], 'e' => []]];
+        $expressions = new SymfonyExpressionEvaluator();
+
+        $codes = static fn (string $condition): array => array_column((new DefinitionValidator($expressions))->check(DefinitionParser::fromArray($step($condition), 1))->errors, 'message');
+        self::assertSame([], $codes("context['a'] == 1"));
+        self::assertSame([], $codes(' '));
+        self::assertSame(["Schritt 's', Bedingung für das Feld 'titel': Ungültiger Ausdruck: der Zugriff mit Punkt ist nicht erlaubt, nur mit Klammern wie context['feld']."], $codes('context.a == 1'));
+
+        foreach (['context.a == 1' => 'Ungültiger Ausdruck', "context['a'] * 2 > 1" => '(TypeError)'] as $condition => $reason) {
+            try {
+                $this->write($config($condition), ['a' => 'vertraulich']);
+                self::fail('Geschrieben.');
+            } catch (ExpressionException $e) {
+                self::assertStringStartsWith("Feld 'titel': Die Bedingung in 'wenn' lässt sich nicht auswerten", $e->getMessage());
+                self::assertStringContainsString($reason, $e->getMessage());
+                self::assertStringNotContainsString('vertraulich', $e->getMessage());
+            }
+        }
     }
 }

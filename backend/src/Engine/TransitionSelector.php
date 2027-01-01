@@ -35,7 +35,7 @@ final readonly class TransitionSelector
             try {
                 $applies = $this->expressions->evaluate($transition->when, $scope);
             } catch (\Throwable $e) {
-                throw self::failure($step, $transition, $e);
+                throw ExpressionException::at("Schritt '{$step->name}'", "Die Bedingung für den Übergang nach '{$transition->to}'", $e);
             }
             if ($applies) {
                 return $transition;
@@ -43,15 +43,6 @@ final readonly class TransitionSelector
         }
 
         return null;
-    }
-
-    /** Nennt nur Schritt, Ziel und Art des Fehlers, keine Daten; der Fehler selbst hängt als Ursache an. */
-    private static function failure(Step $step, Transition $transition, \Throwable $e): ExpressionException
-    {
-        $cause = $e instanceof ExpressionException ? $e->getPrevious() : $e;
-        $kind = $cause === null ? '' : ' (' . basename(str_replace('\\', '/', get_debug_type($cause))) . ')';
-
-        return new ExpressionException("Schritt '{$step->name}': Die Bedingung für den Übergang nach '{$transition->to}' lässt sich nicht auswerten{$kind}.", 0, $e);
     }
 
     /**

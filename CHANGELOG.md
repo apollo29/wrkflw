@@ -9,8 +9,24 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 
 ## [Unreleased]
 
+### Was zu tun ist
+
+- **Nach dem Update** `php artisan wrkflw:check` ausführen, ohne Laravel `bin/check-definitions.php`. Der Befehl nennt Ausdrücke in aktiven
+  Abläufen und laufenden Durchläufen, die nicht mehr zulässig sind. Er ändert nichts. Was der Assistent im Editor erzeugt, ist
+  immer zulässig. Vorgehen bei Treffern: [`docs/betrieb.md`](docs/betrieb.md#ausdrücke-in-abläufen).
+
+### Hinzugefügt
+
+- **Prüfbefehl** `wrkflw:check` und `bin/check-definitions.php` für Ausdrücke in gespeicherten Abläufen.
+- **Grenzen für Ausdrücke** sind einstellbar: `ExpressionLimits`, in Laravel `expressions` in `config/wrkflw.php`.
+
 ### Geändert
 
+- **Ausdrücke** in Bedingungen und Zeitpunkten haben eine feste Liste erlaubter Operatoren und eine Höchstlänge von 4000 Zeichen. Bereiche
+  wie `1..5` brauchen feste ganze Zahlen, Listen und Bereiche haben zusammen höchstens 1000 Werte, und `matches` braucht ein festes Muster
+  bis 500 Zeichen. Der Zugriff mit Punkt (`context.feld`) gehört nicht dazu. Beim Veröffentlichen und beim Ausführen gilt dasselbe.
+- **«Daten schreiben»:** Die Bedingung in `wenn` wird beim Veröffentlichen mitgeprüft. Ein Ablauf mit einem ungültigen `wenn` lässt sich
+  darum neu nicht mehr veröffentlichen, bis es korrigiert ist.
 - **Release:** Release-Seite und npm-Pakete entstehen nur noch, wenn Versionsangaben und CHANGELOG zum Tag passen und der
   Commit im Versions-Branch liegt (#131). Vorgehen: [`docs/veroeffentlichen.md`](docs/veroeffentlichen.md).
 
@@ -19,8 +35,8 @@ Die Einträge bis 2.3.1 stehen im CHANGELOG auf `main`.
 - **Zeitumstellung:** Minuten und Stunden zählen als vergangene Zeit, ganze Tage als Kalendertage. Das gilt für Wartezeiten,
   Wiederholungen, Trigger, den Hintergrundlauf und Bestätigungscodes. Einzelheiten:
   [`docs/betrieb.md`](docs/betrieb.md#wartezeiten-und-zeitumstellung).
-- **Bedingungen an Übergängen:** Lässt sich eine nicht auswerten, endet der Durchlauf als fehlgeschlagen, mit Schritt und Ziel als Grund
-  und ohne Daten im Text. Er lässt sich fortsetzen oder abbrechen wie andere fehlgeschlagene Durchläufe.
+- **Bedingungen an Übergängen:** Lässt sich eine nicht auswerten, endet der Durchlauf als fehlgeschlagen, mit Schritt und Ziel als Grund.
+  Er lässt sich fortsetzen oder abbrechen wie andere fehlgeschlagene Durchläufe. Der Grund enthält keine Daten, auch bei `until` und `wenn`.
 
 ## [4.1.1] – 2026-12-23
 

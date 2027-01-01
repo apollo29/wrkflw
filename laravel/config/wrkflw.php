@@ -103,6 +103,14 @@ return [
         'step_limit' => 1000,
     ],
 
+    // Grenzen für Bedingungen und Zeitpunkte in Abläufen; siehe docs/betrieb.md.
+    'expressions' => [
+        'max_length' => 4000,
+        // Werte in allen Listen und Bereichen (1..5) eines Ausdrucks zusammen.
+        'max_values' => 1000,
+        'max_pattern_length' => 500,
+    ],
+
     'runner' => [
         // Hintergrundlauf jede Minute über den Scheduler von Laravel.
         'schedule' => true,
